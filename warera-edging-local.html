@@ -2986,6 +2986,9 @@ const sessionCache = {
   gameConfig: null,
   gameDates: null,
   gameDatesFetchedAt: 0,
+  itemPrices: null,
+  itemPricesFetchedAt: 0,
+  regionsObject: null,
 };
 
 const rateState = {
@@ -3049,7 +3052,7 @@ function unwrapTrpcResponse(json) {
 /**
  * Performs a single read-only GET call against WarEra's official tRPC API.
  */
-async function trpcGet(procedure, inputObj = undefined, apiKey = '') {
+async function trpcGet(procedure, inputObj = undefined, apiKey = '', { authMode = 'apiKey' } = {}) {
   const now = Date.now();
   if (now < rateState.blockedUntil) {
     const waitSec = Math.ceil((rateState.blockedUntil - now) / 1000);
@@ -3063,7 +3066,11 @@ async function trpcGet(procedure, inputObj = undefined, apiKey = '') {
   };
   const cleanKey = (apiKey || '').trim();
   if (cleanKey) {
-    headers['X-API-Key'] = cleanKey;
+    if (authMode === 'bearer') {
+      headers.Authorization = `Bearer ${cleanKey}`;
+    } else {
+      headers['X-API-Key'] = cleanKey;
+    }
   }
 
   const url = buildTrpcUrl(procedure, inputObj);
@@ -3790,21 +3797,55 @@ async function loadEmployeeManagerData(apiKey, { fallbackUserId = '' } = {}) {
 
   const getWithFallback = async (proc) => {
     try {
-      return await trpcGet(proc, undefined, clean);
+      return await trpcGet(proc, undefined, clean, { authMode: 'apiKey' });
     } catch (err) {
       if (err.code === 'HTTP_ERROR' && /400/.test(err.message)) {
-        return await trpcGet(proc, {}, clean);
+        return await trpcGet(proc, {}, clean, { authMode: 'apiKey' });
+      }
+      if (err.code === 'AUTH_ERROR' && err.status === 401) {
+        // Fallback: some WarEra token procedures check Authorization: Bearer
+        try {
+          return await trpcGet(proc, undefined, clean, { authMode: 'bearer' });
+        } catch (bearerErr) {
+          if (bearerErr.code === 'HTTP_ERROR' && /400/.test(bearerErr.message)) {
+            return await trpcGet(proc, {}, clean, { authMode: 'bearer' });
+          }
+          throw err;
+        }
       }
       throw err;
     }
   };
 
-  const [rawEmpRes, rawInvRes, gameConfig, pricesRes, regionsRes] = await Promise.all([
-    getWithFallback('employee.getMyEmployees'),
+  // Call employee.getMyEmployees FIRST so we fail fast on auth/rate-limit before fanning out
+  const rawEmpRes = await getWithFallback('employee.getMyEmployees');
+
+  const nowMs = Date.now();
+  const pricesPromise =
+    sessionCache.itemPrices && nowMs - sessionCache.itemPricesFetchedAt < 300_000
+      ? Promise.resolve(sessionCache.itemPrices)
+      : trpcGet('itemTrading.getPrices', {}, clean)
+          .then((p) => {
+            sessionCache.itemPrices = p;
+            sessionCache.itemPricesFetchedAt = Date.now();
+            return p;
+          })
+          .catch(() => ({}));
+
+  const regionsPromise = sessionCache.regionsObject
+    ? Promise.resolve(sessionCache.regionsObject)
+    : trpcGet('region.getRegionsObject', {}, clean)
+        .then((r) => {
+          sessionCache.regionsObject = r;
+          return r;
+        })
+        .catch(() => ({}));
+
+  const [rawInvRes, gameConfig, pricesRes, regionsRes] = await Promise.all([
     getWithFallback('inventory.getMyInventory').catch(() => null),
     fetchGameConfig(clean).catch(() => null),
-    trpcGet('itemTrading.getPrices', {}, clean).catch(() => ({})),
-    trpcGet('region.getRegionsObject', {}, clean).catch(() => ({})),
+    pricesPromise,
+    regionsPromise,
   ]);
 
   const gameItems = gameConfig?.items || {};
