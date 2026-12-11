@@ -10,7 +10,7 @@ import {
   searchPlayerSuggestions,
   rankPlayerSuggestions,
   extractUserIdFromInput,
-} from './warera-api.js?v=2';
+} from './warera-api.js?v=3';
 import {
   HOUR_MS,
   MIN_ATTACK_HP,
@@ -18,14 +18,19 @@ import {
   resolveClockTargetMs,
   calculateFullEdging,
   calculateFineTill,
-} from './edging.js?v=2';
-import { ReturnClock } from './clock.js?v=2';
+} from './edging.js?v=3';
+import { ReturnClock } from './clock.js?v=3';
 
 const STORAGE_KEYS = {
   token: 'warera_tools_api_key_v1',
   identifier: 'warera_tools_player_id_v1',
   remember: 'warera_tools_remember_token_v1',
+  pinnedPlayers: 'warera_tools_pinned_players_v1',
+  recentPlayers: 'warera_tools_recent_players_v1',
 };
+
+const MAX_PINNED_PLAYERS = 3;
+const MAX_RECENT_PLAYERS = 3;
 
 // Offline fallback roster (only used when api2.warera.io is unreachable / offline)
 const OFFLINE_DEMO_ROSTER = [
@@ -104,6 +109,7 @@ const els = {
   toggleTokenVisBtn: document.getElementById('btn-toggle-token-vis'),
   clearTokenBtn: document.getElementById('btn-clear-token'),
   identifierInput: document.getElementById('player-identifier-input'),
+  playerHistoryBar: document.getElementById('player-history-bar'),
   autofillMenu: document.getElementById('autofill-menu'),
   autofillList: document.getElementById('autofill-list'),
   autofillSourceLabel: document.getElementById('autofill-source-label'),
@@ -886,6 +892,155 @@ document.addEventListener('click', (e) => {
   }
 });
 
+// === Pinned & Recent Players Bar (max 3 pinned, max 3 unpinned recent) ===
+const playerHistory = {
+  pinned: [],
+  recent: [],
+};
+
+function samePlayerEntry(a, b) {
+  if (!a || !b) return false;
+  if (a.userId && b.userId) return a.userId === b.userId;
+  return (a.username || '').trim().toLowerCase() === (b.username || '').trim().toLowerCase();
+}
+
+function sanitizeHistoryList(raw, limit) {
+  if (!Array.isArray(raw)) return [];
+  const out = [];
+  for (const item of raw) {
+    const username = String(item?.username || '').trim();
+    const userId = String(item?.userId || '').trim();
+    if (!username && !userId) continue;
+    const clean = { userId, username: username || userId };
+    if (!out.some((x) => samePlayerEntry(x, clean))) {
+      out.push(clean);
+      if (out.length >= limit) break;
+    }
+  }
+  return out;
+}
+
+function loadPlayerHistory() {
+  try {
+    const pinnedRaw = JSON.parse(localStorage.getItem(STORAGE_KEYS.pinnedPlayers) || '[]');
+    const recentRaw = JSON.parse(localStorage.getItem(STORAGE_KEYS.recentPlayers) || '[]');
+    playerHistory.pinned = sanitizeHistoryList(pinnedRaw, MAX_PINNED_PLAYERS);
+    playerHistory.recent = sanitizeHistoryList(recentRaw, 8);
+  } catch (_) {
+    playerHistory.pinned = [];
+    playerHistory.recent = [];
+  }
+}
+
+function savePlayerHistory() {
+  try {
+    localStorage.setItem(STORAGE_KEYS.pinnedPlayers, JSON.stringify(playerHistory.pinned));
+    localStorage.setItem(STORAGE_KEYS.recentPlayers, JSON.stringify(playerHistory.recent));
+  } catch (_) {}
+}
+
+function recordUsedPlayer(userId, username) {
+  const cleanName = String(username || '').trim();
+  const cleanId = String(userId || '').trim();
+  if (!cleanName && !cleanId) return;
+  const entry = { userId: cleanId, username: cleanName || cleanId };
+
+  // Keep matching pinned entry fresh
+  playerHistory.pinned = playerHistory.pinned.map((p) => (samePlayerEntry(p, entry) ? entry : p));
+
+  // Move to front of recent list
+  playerHistory.recent = [entry, ...playerHistory.recent.filter((r) => !samePlayerEntry(r, entry))].slice(0, 8);
+  savePlayerHistory();
+  renderPlayerHistory();
+}
+
+function togglePinPlayer(entry) {
+  const idx = playerHistory.pinned.findIndex((p) => samePlayerEntry(p, entry));
+  if (idx >= 0) {
+    const [removed] = playerHistory.pinned.splice(idx, 1);
+    // Keep in recent list so unpinning moves it back to recents cleanly
+    playerHistory.recent = [removed, ...playerHistory.recent.filter((r) => !samePlayerEntry(r, removed))].slice(0, 8);
+  } else {
+    if (playerHistory.pinned.length >= MAX_PINNED_PLAYERS) return;
+    playerHistory.pinned.push({ userId: entry.userId || '', username: entry.username || entry.userId });
+  }
+  savePlayerHistory();
+  renderPlayerHistory();
+}
+
+const PIN_ICON_SVG =
+  '<svg width="11" height="11" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M9.828.722a.5.5 0 0 1 .354.146l4.95 4.95a.5.5 0 0 1 0 .707c-.48.48-1.072.588-1.503.588-.177 0-.335-.018-.46-.039l-3.134 3.134a6 6 0 0 1 .16 1.013c.046.702-.032 1.687-.72 2.375a.5.5 0 0 1-.707 0l-2.829-2.828-3.182 3.182c-.195.195-1.219.902-1.414.707s.512-1.22.707-1.414l3.182-3.182-2.828-2.829a.5.5 0 0 1 0-.707c.688-.688 1.673-.767 2.375-.72a6 6 0 0 1 1.013.16l3.134-3.133a3 3 0 0 1-.04-.461c0-.43.108-1.022.589-1.503a.5.5 0 0 1 .353-.146z"/></svg>';
+
+function renderPlayerHistory() {
+  if (!els.playerHistoryBar) return;
+  const pinned = playerHistory.pinned.slice(0, MAX_PINNED_PLAYERS);
+  const recents = playerHistory.recent
+    .filter((r) => !pinned.some((p) => samePlayerEntry(p, r)))
+    .slice(0, MAX_RECENT_PLAYERS);
+
+  if (pinned.length === 0 && recents.length === 0) {
+    els.playerHistoryBar.hidden = true;
+    els.playerHistoryBar.innerHTML = '';
+    return;
+  }
+
+  const currentEntry = state.mode === 'live' ? { userId: state.player.userId, username: state.player.username } : null;
+  const pinsFull = pinned.length >= MAX_PINNED_PLAYERS;
+
+  const chipHtml = (entry, isPinned) => {
+    const isCurrent = currentEntry && samePlayerEntry(entry, currentEntry);
+    const idAttr = escapeHtml(entry.userId || '');
+    const nameAttr = escapeHtml(entry.username || '');
+    const pinDisabled = !isPinned && pinsFull ? ' disabled' : '';
+    const pinTitle = isPinned
+      ? `Unpin ${entry.username}`
+      : pinsFull
+        ? `Max ${MAX_PINNED_PLAYERS} pinned players`
+        : `Pin ${entry.username}`;
+
+    return `
+      <span class="player-chip${isPinned ? ' is-pinned' : ''}${isCurrent ? ' is-current' : ''}">
+        <button type="button" class="player-chip-load" data-user-id="${idAttr}" data-username="${nameAttr}" title="Load ${nameAttr}">${nameAttr}</button>
+        <button type="button" class="player-chip-pin" data-user-id="${idAttr}" data-username="${nameAttr}" title="${escapeHtml(pinTitle)}" aria-label="${escapeHtml(pinTitle)}"${pinDisabled}>${PIN_ICON_SVG}</button>
+      </span>
+    `;
+  };
+
+  const parts = [];
+  if (pinned.length > 0) {
+    parts.push('<span class="history-group-label">Pinned</span>');
+    parts.push(pinned.map((p) => chipHtml(p, true)).join(''));
+  }
+  if (pinned.length > 0 && recents.length > 0) {
+    parts.push('<span class="history-sep" aria-hidden="true"></span>');
+  }
+  if (recents.length > 0) {
+    parts.push('<span class="history-group-label">Recent</span>');
+    parts.push(recents.map((r) => chipHtml(r, false)).join(''));
+  }
+
+  els.playerHistoryBar.innerHTML = parts.join('');
+  els.playerHistoryBar.hidden = false;
+}
+
+els.playerHistoryBar.addEventListener('click', (e) => {
+  const pinBtn = e.target.closest('.player-chip-pin');
+  if (pinBtn) {
+    e.stopPropagation();
+    togglePinPlayer({ userId: pinBtn.dataset.userId || '', username: pinBtn.dataset.username || '' });
+    return;
+  }
+  const loadBtn = e.target.closest('.player-chip-load');
+  if (loadBtn) {
+    const id = loadBtn.dataset.userId || loadBtn.dataset.username || '';
+    if (!id) return;
+    els.identifierInput.value = loadBtn.dataset.username || id;
+    autofill.selectedUserId = loadBtn.dataset.userId || null;
+    autofill.selectedDemoPlayer = null;
+    handleLoadPlayer(null, { forcedIdentifier: id });
+  }
+});
+
 // === Site-Wide Private API Key Verification ===
 let keyDetectTimer = null;
 let lastVerifiedToken = '';
@@ -909,6 +1064,8 @@ function applyLoadedPlayerResult(result, apiKey, statusPrefix = 'Loaded live sta
   try {
     localStorage.setItem(STORAGE_KEYS.identifier, result.player.username);
   } catch (_) {}
+
+  recordUsedPlayer(result.player.userId, result.player.username);
 
   syncManualInputsFromPlayer();
   els.lastSyncLabel.textContent = `Synced ${fmtHHMM(result.fetchedAt)} · ${apiKey ? 'Player API' : 'Public API'}`;
@@ -1165,8 +1322,10 @@ async function init() {
     }
   } catch (_) {}
 
+  loadPlayerHistory();
   syncManualInputsFromPlayer();
   updateApiModeUI();
+  renderPlayerHistory();
   renderAll();
 
   if (savedToken) {
