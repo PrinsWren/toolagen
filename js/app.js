@@ -10,7 +10,7 @@ import {
   searchPlayerSuggestions,
   rankPlayerSuggestions,
   extractUserIdFromInput,
-} from './warera-api.js';
+} from './warera-api.js?v=2';
 import {
   HOUR_MS,
   MIN_ATTACK_HP,
@@ -18,8 +18,8 @@ import {
   resolveClockTargetMs,
   calculateFullEdging,
   calculateFineTill,
-} from './edging.js';
-import { ReturnClock } from './clock.js';
+} from './edging.js?v=2';
+import { ReturnClock } from './clock.js?v=2';
 
 const STORAGE_KEYS = {
   token: 'warera_tools_api_key_v1',
