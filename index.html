@@ -92,7 +92,7 @@
           <div class="field autocomplete-field">
             <label for="player-identifier-input">
               <span>Player Username, ID, or Profile URL</span>
-              <span id="key-owner-status" style="font-weight:400; color: var(--text-dim);">Type 2+ chars for top 5</span>
+              <span style="font-weight:400; color: var(--text-dim);">Type 2+ chars for top 5</span>
             </label>
             <div class="input-wrap">
               <input
@@ -124,10 +124,7 @@
             <input type="checkbox" id="chk-remember-token" />
             <span>Remember API token locally in this browser (off by default — never share screenshots showing your token)</span>
           </label>
-          <div class="player-actions">
-            <button type="button" class="btn btn-ghost" id="btn-bind-self" hidden title="Bind the currently loaded player to this API key">Set as my account</button>
-            <span class="mono" id="last-sync-label">Mode: Demo profile</span>
-          </div>
+          <span class="mono" id="last-sync-label">Mode: Demo profile</span>
         </div>
 
         <div class="status-banner" id="api-status-banner" hidden role="status" aria-live="polite"></div>

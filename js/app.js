@@ -4,12 +4,11 @@
 
 import {
   loadPlayerProfile,
+  loadPlayerFromToken,
   getRateState,
   extractFoodConfigs,
   searchPlayerSuggestions,
   rankPlayerSuggestions,
-  hashApiKey,
-  tryResolveApiKeyOwner,
   extractUserIdFromInput,
 } from './warera-api.js';
 import {
@@ -25,7 +24,6 @@ const STORAGE_KEYS = {
   token: 'warera_tools_api_key_v1',
   identifier: 'warera_tools_player_id_v1',
   remember: 'warera_tools_remember_token_v1',
-  keyOwners: 'warera_tools_key_owners_v1', // maps non-reversible keyHash -> { userId, username }
 };
 
 // Offline fallback roster (only used when api2.warera.io is unreachable / offline)
@@ -70,7 +68,6 @@ const state = {
   hoursAway: 6,
   clockHour: null,
   clockMinute: null,
-  activeKeyHash: '',
 };
 
 const autofill = {
@@ -101,11 +98,9 @@ const els = {
   toggleTokenVisBtn: document.getElementById('btn-toggle-token-vis'),
   clearTokenBtn: document.getElementById('btn-clear-token'),
   identifierInput: document.getElementById('player-identifier-input'),
-  keyOwnerStatus: document.getElementById('key-owner-status'),
   autofillMenu: document.getElementById('autofill-menu'),
   autofillList: document.getElementById('autofill-list'),
   autofillSourceLabel: document.getElementById('autofill-source-label'),
-  bindSelfBtn: document.getElementById('btn-bind-self'),
   loadBtn: document.getElementById('btn-load-player'),
   refreshBtn: document.getElementById('btn-refresh-player'),
   rememberChk: document.getElementById('chk-remember-token'),
@@ -624,55 +619,6 @@ els.playerStrip.addEventListener('keydown', (e) => {
 
 els.minimizeConnectBtn.addEventListener('click', () => setConnectionCollapsed(true));
 
-// === Key-Owner Binding Storage (stores non-reversible keyHash -> { userId, username }) ===
-function readKeyOwnersMap() {
-  try {
-    const raw = localStorage.getItem(STORAGE_KEYS.keyOwners);
-    return raw ? JSON.parse(raw) : {};
-  } catch (_) {
-    return {};
-  }
-}
-
-function saveKeyOwner(keyHash, owner) {
-  if (!keyHash || !owner?.username) return;
-  try {
-    const map = readKeyOwnersMap();
-    map[keyHash] = { userId: owner.userId || '', username: owner.username };
-    localStorage.setItem(STORAGE_KEYS.keyOwners, JSON.stringify(map));
-  } catch (_) {}
-}
-
-function getSavedKeyOwner(keyHash) {
-  if (!keyHash) return null;
-  const map = readKeyOwnersMap();
-  return map[keyHash] || null;
-}
-
-async function updateKeyOwnerUi() {
-  const apiKey = els.tokenInput.value.trim();
-  if (!apiKey) {
-    state.activeKeyHash = '';
-    els.keyOwnerStatus.textContent = 'Type 2+ chars for top 5';
-    els.bindSelfBtn.hidden = true;
-    return;
-  }
-  const keyHash = await hashApiKey(apiKey);
-  state.activeKeyHash = keyHash;
-  const bound = getSavedKeyOwner(keyHash);
-  if (bound) {
-    els.keyOwnerStatus.textContent = `Key owner: ${bound.username}`;
-    const isDifferentPlayer =
-      state.player.username &&
-      state.player.username.toLowerCase() !== bound.username.toLowerCase() &&
-      state.mode === 'live';
-    els.bindSelfBtn.hidden = !isDifferentPlayer;
-  } else {
-    els.keyOwnerStatus.textContent = 'Pick your name once to link this key';
-    els.bindSelfBtn.hidden = state.mode !== 'live';
-  }
-}
-
 // === Top-5 Autofill Dropdown Controller ===
 function escapeHtml(str) {
   return String(str).replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
@@ -853,32 +799,48 @@ document.addEventListener('click', (e) => {
   }
 });
 
-// === API Key Auto-Select Own Player ===
+// === Direct Token-to-User Auto-Load ===
 let keyDetectTimer = null;
-let lastAutoResolvedKeyHash = '';
+let lastAutoLoadedToken = '';
 
-async function handleApiKeyAutoSelect(apiKey) {
+function applyLoadedPlayerResult(result, apiKey, statusPrefix = 'Loaded live stats for') {
+  state.mode = 'live';
+  state.player = result.player;
+  state.foods = result.foods;
+  state.lastFetchedAt = result.fetchedAt;
+  state.nextRegenAtMs = result.dates?.nextRegenAt ? Date.parse(result.dates.nextRegenAt) : null;
+
+  els.identifierInput.value = result.player.username;
+  autofill.selectedUserId = result.player.userId;
+
+  try {
+    localStorage.setItem(STORAGE_KEYS.identifier, result.player.username);
+  } catch (_) {}
+
+  syncManualInputsFromPlayer();
+  els.lastSyncLabel.textContent = `Synced ${fmtHHMM(result.fetchedAt)} · ${apiKey ? 'API Key active' : 'Public mode'}`;
+  els.refreshBtn.disabled = false;
+
+  const multiNote =
+    result.candidates && result.candidates.length > 1
+      ? ` (matched "${result.player.username}" out of ${result.candidates.length} search results)`
+      : '';
+  showBanner(`${statusPrefix} ${result.player.username}${multiNote}.`, 'ok');
+  setConnectionCollapsed(true);
+  renderAll();
+}
+
+async function handleTokenAutoLoad(apiKey) {
   const clean = (apiKey || '').trim();
   if (!clean) {
-    lastAutoResolvedKeyHash = '';
-    await updateKeyOwnerUi();
+    lastAutoLoadedToken = '';
     return;
   }
 
-  // Wait until key looks complete (wae_... or 16+ chars)
-  const looksLikeKey = /^wae_[a-zA-Z0-9_-]{8,}$/i.test(clean) || clean.length >= 16;
-  if (!looksLikeKey) {
-    await updateKeyOwnerUi();
-    return;
-  }
-
-  const keyHash = await hashApiKey(clean);
-  state.activeKeyHash = keyHash;
-  if (keyHash === lastAutoResolvedKeyHash) {
-    await updateKeyOwnerUi();
-    return;
-  }
-  lastAutoResolvedKeyHash = keyHash;
+  // Wait until token looks complete (wae_... or 16+ chars)
+  const looksLikeToken = /^wae_[a-zA-Z0-9_-]{8,}$/i.test(clean) || clean.length >= 16;
+  if (!looksLikeToken || clean === lastAutoLoadedToken) return;
+  lastAutoLoadedToken = clean;
 
   if (els.rememberChk.checked) {
     try {
@@ -887,60 +849,45 @@ async function handleApiKeyAutoSelect(apiKey) {
     } catch (_) {}
   }
 
-  // 1. Check if this API key is already locally linked to the player's own account
-  const savedOwner = getSavedKeyOwner(keyHash);
-  if (savedOwner) {
-    els.identifierInput.value = savedOwner.username;
-    autofill.selectedUserId = savedOwner.userId || null;
-    await updateKeyOwnerUi();
-    await handleLoadPlayer(null, {
-      forcedIdentifier: savedOwner.userId || savedOwner.username,
-      displayHint: savedOwner.username,
-      skipCooldownHint: true,
-    });
-    return;
-  }
+  els.loadBtn.disabled = true;
+  els.refreshBtn.disabled = true;
+  els.loadBtn.textContent = 'Checking token…';
+  showBanner('Verifying API token and loading your WarEra profile…', 'info');
 
-  // 2. Probe WarEra API in case a self/getMe endpoint is available
   try {
-    const me = await tryResolveApiKeyOwner(clean);
-    if (me && (me.userId || me.username)) {
-      saveKeyOwner(keyHash, { userId: me.userId, username: me.username });
-      els.identifierInput.value = me.username || me.userId;
-      autofill.selectedUserId = me.userId || null;
-      await updateKeyOwnerUi();
-      await handleLoadPlayer(null, { forcedIdentifier: me.userId || me.username, displayHint: me.username });
-      return;
-    }
+    const result = await loadPlayerFromToken(clean);
+    applyLoadedPlayerResult(result, clean, 'Token verified — loaded');
   } catch (err) {
-    if (err.code === 'AUTH_ERROR') {
-      showBanner(err.message, 'error');
-      return;
-    }
+    lastAutoLoadedToken = '';
+    setConnectionCollapsed(false);
+    showBanner(
+      err.message || 'Could not pull your profile from this token. You can still type your username below.',
+      err.code === 'AUTH_ERROR' ? 'error' : 'info'
+    );
+    if (state.mode === 'live') els.refreshBtn.disabled = false;
+  } finally {
+    els.loadBtn.disabled = false;
+    els.loadBtn.textContent = 'Load Player';
   }
-
-  // 3. Current WarEra public API has no /me endpoint: guide user to pick their name once to bind it
-  await updateKeyOwnerUi();
-  showBanner(
-    'API key detected. WarEra’s public API doesn’t return your username from a key alone — select your username once below and we’ll auto-select you whenever you enter this key.',
-    'info'
-  );
-  els.identifierInput.focus();
 }
+
+els.tokenInput.addEventListener('paste', () => {
+  clearTimeout(keyDetectTimer);
+  keyDetectTimer = setTimeout(() => handleTokenAutoLoad(els.tokenInput.value), 60);
+});
 
 els.tokenInput.addEventListener('input', () => {
   clearTimeout(keyDetectTimer);
   const val = els.tokenInput.value;
-  keyDetectTimer = setTimeout(() => handleApiKeyAutoSelect(val), 420);
+  if (!val.trim()) {
+    lastAutoLoadedToken = '';
+    return;
+  }
+  keyDetectTimer = setTimeout(() => handleTokenAutoLoad(val), 450);
 });
 
-els.bindSelfBtn.addEventListener('click', async () => {
-  const apiKey = els.tokenInput.value.trim();
-  if (!apiKey || !state.player.username) return;
-  const keyHash = await hashApiKey(apiKey);
-  saveKeyOwner(keyHash, { userId: state.player.userId, username: state.player.username });
-  await updateKeyOwnerUi();
-  showBanner(`Bound ${state.player.username} as your default player for this API key.`, 'ok');
+els.clearTokenBtn.addEventListener('click', () => {
+  lastAutoLoadedToken = '';
 });
 
 // Load player from WarEra API
@@ -964,9 +911,16 @@ async function handleLoadPlayer(e, opts = {}) {
   const identifier = opts.forcedIdentifier || autofill.selectedUserId || rawInput;
   const apiKey = els.tokenInput.value.trim();
 
+  // If player field is blank but a token is entered, pull the token owner's profile directly
+  if (!identifier && apiKey) {
+    lastAutoLoadedToken = '';
+    await handleTokenAutoLoad(apiKey);
+    return;
+  }
+
   if (!identifier) {
     setConnectionCollapsed(false);
-    showBanner('Enter your WarEra username, User ID, or profile URL to load your stats.', 'error');
+    showBanner('Paste your WarEra API token or enter a username, User ID, or profile URL.', 'error');
     return;
   }
 
@@ -986,40 +940,7 @@ async function handleLoadPlayer(e, opts = {}) {
 
   try {
     const result = await loadPlayerProfile(identifier, apiKey);
-    state.mode = 'live';
-    state.player = result.player;
-    state.foods = result.foods;
-    state.lastFetchedAt = result.fetchedAt;
-    state.nextRegenAtMs = result.dates?.nextRegenAt ? Date.parse(result.dates.nextRegenAt) : null;
-
-    els.identifierInput.value = result.player.username;
-    autofill.selectedUserId = result.player.userId;
-
-    try {
-      localStorage.setItem(STORAGE_KEYS.identifier, result.player.username);
-    } catch (_) {}
-
-    // If an API key is entered and doesn't have an owner bound yet, bind this first loaded player automatically
-    if (apiKey) {
-      const keyHash = await hashApiKey(apiKey);
-      state.activeKeyHash = keyHash;
-      if (!getSavedKeyOwner(keyHash)) {
-        saveKeyOwner(keyHash, { userId: result.player.userId, username: result.player.username });
-      }
-    }
-    await updateKeyOwnerUi();
-
-    syncManualInputsFromPlayer();
-    els.lastSyncLabel.textContent = `Synced ${fmtHHMM(result.fetchedAt)} · ${apiKey ? 'API Key active' : 'Public mode'}`;
-    els.refreshBtn.disabled = false;
-
-    const multiNote =
-      result.candidates.length > 1
-        ? ` (matched "${result.player.username}" out of ${result.candidates.length} search results)`
-        : '';
-    showBanner(`Loaded live stats for ${result.player.username}${multiNote}.`, 'ok');
-    setConnectionCollapsed(true);
-    renderAll();
+    applyLoadedPlayerResult(result, apiKey, 'Loaded live stats for');
   } catch (err) {
     setConnectionCollapsed(false);
     showBanner(err.message || 'Failed to load player data.', 'error');
@@ -1124,6 +1045,7 @@ els.foodTypeBtns.forEach((btn) => {
 
 // Restore optional saved preferences
 async function init() {
+  let savedToken = '';
   try {
     const savedId = localStorage.getItem(STORAGE_KEYS.identifier);
     if (savedId) els.identifierInput.value = savedId;
@@ -1131,23 +1053,19 @@ async function init() {
     const remember = localStorage.getItem(STORAGE_KEYS.remember) === '1';
     els.rememberChk.checked = remember;
     if (remember) {
-      const savedToken = localStorage.getItem(STORAGE_KEYS.token);
+      savedToken = localStorage.getItem(STORAGE_KEYS.token) || '';
       if (savedToken) {
         els.tokenInput.value = savedToken;
-        // Auto-select own player bound to saved API key if present
-        const keyHash = await hashApiKey(savedToken);
-        const bound = getSavedKeyOwner(keyHash);
-        if (bound) {
-          els.identifierInput.value = bound.username;
-          autofill.selectedUserId = bound.userId || null;
-        }
       }
     }
   } catch (_) {}
 
-  await updateKeyOwnerUi();
   syncManualInputsFromPlayer();
   renderAll();
+
+  if (savedToken) {
+    handleTokenAutoLoad(savedToken);
+  }
 
   // Purely client-side 1s tick for the countdown; full re-render only when minute changes (ZERO API calls)
   let lastMinuteBucket = Math.floor(Date.now() / 60_000);

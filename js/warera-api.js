@@ -51,7 +51,10 @@ export function extractUserIdFromInput(rawInput) {
 
 function buildTrpcUrl(procedure, inputObj) {
   const encodedProc = encodeURIComponent(procedure);
-  const encodedInput = encodeURIComponent(JSON.stringify(inputObj === undefined ? {} : inputObj));
+  if (inputObj === undefined || inputObj === null) {
+    return `${WARERA_API_BASE}/${encodedProc}`;
+  }
+  const encodedInput = encodeURIComponent(JSON.stringify(inputObj));
   return `${WARERA_API_BASE}/${encodedProc}?input=${encodedInput}`;
 }
 
@@ -76,7 +79,7 @@ function unwrapTrpcResponse(json) {
 /**
  * Performs a single read-only GET call against WarEra's official tRPC API.
  */
-export async function trpcGet(procedure, inputObj = {}, apiKey = '') {
+export async function trpcGet(procedure, inputObj = undefined, apiKey = '') {
   const now = Date.now();
   if (now < rateState.blockedUntil) {
     const waitSec = Math.ceil((rateState.blockedUntil - now) / 1000);
@@ -329,7 +332,6 @@ function clamp(val, min, max) {
 const userLiteCache = new Map(); // userId -> { id, username, level }
 const searchCache = new Map(); // lowerQuery -> { ts, items }
 const SEARCH_CACHE_TTL_MS = 60_000;
-const selfProbeCache = new Map(); // keyHash -> user | null
 
 /**
  * Ranks candidate players by closeness to `query` and returns the top `limit` (default 5).
@@ -454,65 +456,53 @@ export async function searchPlayerSuggestions(query, apiKey = '', { limit = 5 } 
 }
 
 /**
- * Produces a non-reversible fingerprint for a WarEra API key so we can locally remember
- * which player belongs to that key without ever storing the raw key unless opted in.
+ * Uses the provided WarEra API token directly to pull the token owner's username and stats
+ * via `user.getMe` (void input, falling back to `{}`), then hydrates full skills + server dates.
  */
-export async function hashApiKey(apiKey) {
+export async function loadPlayerFromToken(apiKey) {
   const clean = (apiKey || '').trim();
-  if (!clean) return '';
+  if (!clean) {
+    throw new Error('Enter a WarEra API token first.');
+  }
+
+  // Call user.getMe with void input first (tRPC z.void() rejects ?input={}), fallback to {} on 400
+  let rawMe;
   try {
-    if (typeof crypto !== 'undefined' && crypto.subtle) {
-      const data = new TextEncoder().encode(`warera-key:${clean}`);
-      const buf = await crypto.subtle.digest('SHA-256', data);
-      return Array.from(new Uint8Array(buf))
-        .slice(0, 12)
-        .map((b) => b.toString(16).padStart(2, '0'))
-        .join('');
-    }
-  } catch (_) {
-    // Fallback hash for non-secure contexts (e.g. file://)
-  }
-  let h = 2166136261;
-  for (let i = 0; i < clean.length; i++) {
-    h ^= clean.charCodeAt(i);
-    h = Math.imul(h, 16777619);
-  }
-  return `fnv_${(h >>> 0).toString(16)}_${clean.length}`;
-}
-
-/**
- * Attempts to resolve the API key owner directly from WarEra's API if a self endpoint exists.
- * Returns normalized player payload if supported, or `null` when the public API does not expose one.
- */
-export async function tryResolveApiKeyOwner(apiKey) {
-  const clean = (apiKey || '').trim();
-  if (!clean) return null;
-
-  const keyHash = await hashApiKey(clean);
-  if (selfProbeCache.has(keyHash)) {
-    return selfProbeCache.get(keyHash);
-  }
-
-  try {
-    const me = await trpcGet('user.getMe', {}, clean);
-    if (me && (me._id || me.username)) {
-      const result = {
-        userId: me._id || '',
-        username: me.username || '',
-        hasSkills: Boolean(me.skills?.health),
-        rawUser: me,
-      };
-      selfProbeCache.set(keyHash, result);
-      return result;
-    }
+    rawMe = await trpcGet('user.getMe', undefined, clean);
   } catch (err) {
-    // Expected on current WarEra public API (no user.getMe endpoint); rethrow only auth/rate errors
-    if (err.code === 'AUTH_ERROR' || err.code === 'RATE_LIMITED' || err.code === 'NETWORK_ERROR') {
+    if (err.code === 'HTTP_ERROR' && /400/.test(err.message)) {
+      rawMe = await trpcGet('user.getMe', {}, clean);
+    } else {
       throw err;
     }
   }
 
-  selfProbeCache.set(keyHash, null);
-  return null;
+  const me = rawMe?.user || rawMe;
+  const userId = me?._id || me?.id || '';
+  const username = me?.username || '';
+
+  if (!userId && !username) {
+    throw new Error('WarEra API did not return a user profile for this token.');
+  }
+
+  rateState.lastManualFetchAt = Date.now();
+
+  // If user.getMe already includes full skills, use it directly; otherwise fetch user.getUserById
+  const needsFullUser = !me?.skills?.health && Boolean(userId);
+  const [fullUser, dates, gameConfig] = await Promise.all([
+    needsFullUser ? trpcGet('user.getUserById', { userId }, clean) : Promise.resolve(me),
+    fetchGameDates(clean, { force: true }).catch(() => null),
+    fetchGameConfig(clean).catch(() => null),
+  ]);
+
+  return {
+    player: normalizePlayer(fullUser),
+    rawUser: fullUser,
+    dates,
+    foods: extractFoodConfigs(gameConfig),
+    candidates: [{ id: fullUser._id || userId, username: fullUser.username || username, level: fullUser.leveling?.level }],
+    fetchedAt: Date.now(),
+  };
 }
+
 

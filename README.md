@@ -8,7 +8,7 @@ A modular, rules-compliant companion web app for **WarEra** (`warera.io`), built
 Calculates exact **Target Health** and **Target Food (Hunger)** bars before you go inactive so you don't waste hourly regeneration while away.
 
 - **Top-5 Player Autofill:** Type a username to get the top 5 closest WarEra players (click to fill, press **Enter** to pick the current top suggestion, or use `↑`/`↓`).
-- **API Key Auto-Select:** Enter your WarEra `X-API-Key` to link your own account locally (via a non-reversible SHA-256 fingerprint) so inserting your key automatically pulls your own player.
+- **Direct API Token Auto-Load:** Paste your WarEra API token and once verified (`user.getMe`), it automatically fills your username, loads your Health/Food/Armor/Dodge stats, and minimizes the connection panel (you can still unfold it to check any other player).
 - **Collapsible Player Connection:** Auto-minimizes into a compact stats bar once loaded; click the bar anytime to unfold and switch players or edit stats manually.
 - **Two-Way Time Controls:** Use the **Hours Away** stepper/slider/presets **or** click & drag the **24-hour interactive SVG clock dial** (or pick an exact `HH:MM` return time).
 - **Visual Target Health & Food Bars:**
