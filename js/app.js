@@ -5,12 +5,13 @@
 import {
   loadPlayerProfile,
   verifyApiKey,
+  scanArticlesForGiveaways,
   getRateState,
   extractFoodConfigs,
   searchPlayerSuggestions,
   rankPlayerSuggestions,
   extractUserIdFromInput,
-} from './warera-api.js?v=4';
+} from './warera-api.js?v=5';
 import {
   HOUR_MS,
   MIN_ATTACK_HP,
@@ -18,8 +19,8 @@ import {
   resolveClockTargetMs,
   calculateFullEdging,
   calculateFineTill,
-} from './edging.js?v=4';
-import { ReturnClock } from './clock.js?v=4';
+} from './edging.js?v=5';
+import { ReturnClock } from './clock.js?v=5';
 
 const STORAGE_KEYS = {
   token: 'warera_tools_api_key_v1',
@@ -27,6 +28,8 @@ const STORAGE_KEYS = {
   remember: 'warera_tools_remember_token_v1',
   pinnedPlayers: 'warera_tools_pinned_players_v1',
   recentPlayers: 'warera_tools_recent_players_v1',
+  activeTab: 'warera_tools_active_tab_v1',
+  joinedGiveaways: 'warera_tools_joined_giveaways_v1',
 };
 
 const MAX_PINNED_PLAYERS = 3;
@@ -89,6 +92,26 @@ const autofill = {
 
 // DOM References
 const els = {
+  tabEdging: document.getElementById('tab-edging'),
+  tabGiveaways: document.getElementById('tab-giveaways'),
+  viewEdging: document.getElementById('tool-view-edging'),
+  viewGiveaways: document.getElementById('tool-view-giveaways'),
+
+  gaAgeSelect: document.getElementById('ga-age-select'),
+  gaCategorySelect: document.getElementById('ga-category-select'),
+  gaLangSelect: document.getElementById('ga-lang-select'),
+  gaSearchInput: document.getElementById('ga-search-input'),
+  gaChkKeywords: document.getElementById('ga-chk-keywords'),
+  gaChkHideJoined: document.getElementById('ga-chk-hide-joined'),
+  gaChkPositive: document.getElementById('ga-chk-positive'),
+  gaScanBtn: document.getElementById('btn-scan-giveaways'),
+  gaClearJoinedBtn: document.getElementById('btn-ga-clear-joined'),
+  gaJoinedCount: document.getElementById('ga-joined-count'),
+  gaStatusBanner: document.getElementById('ga-status-banner'),
+  gaResultsMeta: document.getElementById('ga-results-meta'),
+  gaResultsSummary: document.getElementById('ga-results-summary'),
+  gaResultsList: document.getElementById('ga-results-list'),
+
   apiMenuWrap: document.getElementById('api-menu-wrap'),
   apiMenuToggle: document.getElementById('btn-api-menu-toggle'),
   apiDropdown: document.getElementById('api-dropdown'),
@@ -1307,10 +1330,241 @@ els.foodTypeBtns.forEach((btn) => {
   });
 });
 
+// === Tool Tabs Switching ===
+function setActiveToolTab(tabKey) {
+  const isGiveaways = tabKey === 'giveaways';
+  els.tabEdging.classList.toggle('is-active', !isGiveaways);
+  els.tabGiveaways.classList.toggle('is-active', isGiveaways);
+  els.viewEdging.hidden = isGiveaways;
+  els.viewGiveaways.hidden = !isGiveaways;
+  document.title = isGiveaways
+    ? "Bornagen's Warera tools — Giveaway Finder"
+    : "Bornagen's Warera tools — Edging Calculator";
+  try {
+    localStorage.setItem(STORAGE_KEYS.activeTab, isGiveaways ? 'giveaways' : 'edging');
+  } catch (_) {}
+}
+
+els.tabEdging.addEventListener('click', () => setActiveToolTab('edging'));
+els.tabGiveaways.addEventListener('click', () => setActiveToolTab('giveaways'));
+
+// === Giveaway Finder Controller ===
+const giveawayState = {
+  items: [],
+  hasScanned: false,
+  scanning: false,
+  joinedKeys: new Set(),
+};
+
+function giveawayItemKey(item) {
+  return (item.giveawayIds && item.giveawayIds[0]) ? `ga:${item.giveawayIds[0]}` : `art:${item.articleId}`;
+}
+
+function loadJoinedGiveaways() {
+  try {
+    const raw = JSON.parse(localStorage.getItem(STORAGE_KEYS.joinedGiveaways) || '[]');
+    if (Array.isArray(raw)) {
+      giveawayState.joinedKeys = new Set(raw.map((k) => String(k)));
+    }
+  } catch (_) {
+    giveawayState.joinedKeys = new Set();
+  }
+}
+
+function saveJoinedGiveaways() {
+  try {
+    localStorage.setItem(STORAGE_KEYS.joinedGiveaways, JSON.stringify(Array.from(giveawayState.joinedKeys)));
+  } catch (_) {}
+}
+
+function showGaStatus(message, type = 'info') {
+  els.gaStatusBanner.textContent = message;
+  els.gaStatusBanner.className = `status-banner is-${type}`;
+  els.gaStatusBanner.hidden = false;
+}
+
+function fmtRelativeAge(ms) {
+  const diffSec = Math.max(0, Math.floor((Date.now() - ms) / 1000));
+  if (diffSec < 60) return 'just now';
+  const mins = Math.floor(diffSec / 60);
+  if (mins < 60) return `${mins}m ago`;
+  const hrs = Math.floor(mins / 60);
+  if (hrs < 24) return `${hrs}h ${mins % 60}m ago`;
+  const days = Math.floor(hrs / 24);
+  return `${days}d ${hrs % 24}h ago`;
+}
+
+function renderGiveawayResults() {
+  const joinedCount = giveawayState.joinedKeys.size;
+  els.gaJoinedCount.textContent = String(joinedCount);
+  els.gaClearJoinedBtn.hidden = joinedCount === 0;
+
+  if (!giveawayState.hasScanned) return;
+
+  const includeKeywords = els.gaChkKeywords.checked;
+  const hideJoined = els.gaChkHideJoined.checked;
+  const query = (els.gaSearchInput.value || '').trim().toLowerCase();
+
+  let hiddenJoinedCount = 0;
+  const visible = giveawayState.items.filter((item) => {
+    if (!includeKeywords && !item.hasEmbeddedGiveaway) return false;
+    const key = giveawayItemKey(item);
+    const isJoined = giveawayState.joinedKeys.has(key);
+    if (hideJoined && isJoined) {
+      hiddenJoinedCount += 1;
+      return false;
+    }
+    if (query) {
+      const hay = `${item.title} ${item.authorName} ${item.category} ${item.language} ${item.snippet}`.toLowerCase();
+      if (!hay.includes(query)) return false;
+    }
+    return true;
+  });
+
+  els.gaResultsMeta.hidden = false;
+  const hiddenNote = hiddenJoinedCount > 0 ? ` (${hiddenJoinedCount} joined hidden)` : '';
+  els.gaResultsSummary.textContent = `Showing ${visible.length} ${visible.length === 1 ? 'giveaway' : 'giveaways'}${hiddenNote}`;
+
+  if (visible.length === 0) {
+    els.gaResultsList.innerHTML = `
+      <div class="ga-empty-state">
+        <p>${
+          hiddenJoinedCount > 0
+            ? 'All matching giveaways in this window are marked as joined. Uncheck <strong>Hide marked as joined</strong> to view them.'
+            : 'No giveaways matched your current filters. Try widening the age window or enabling text-only mentions.'
+        }</p>
+      </div>
+    `;
+    return;
+  }
+
+  els.gaResultsList.innerHTML = visible
+    .map((item) => {
+      const key = giveawayItemKey(item);
+      const isJoined = giveawayState.joinedKeys.has(key);
+      const safeTitle = escapeHtml(item.title);
+      const safeSnippet = escapeHtml(item.snippet || 'No text preview.');
+      const safeAuthor = escapeHtml(item.authorName || item.authorId || 'Unknown author');
+      const safeCat = escapeHtml(item.category || 'other');
+      const safeLang = item.language ? escapeHtml(item.language.toUpperCase()) : '';
+      const exactDate = new Date(item.publishedAtMs).toLocaleString();
+      const relAge = fmtRelativeAge(item.publishedAtMs);
+
+      const typeBadge = item.hasEmbeddedGiveaway
+        ? `<span class="ga-badge is-embedded">Embedded Giveaway${item.giveawayIds.length > 1 ? ` ×${item.giveawayIds.length}` : ''}</span>`
+        : '<span class="ga-badge is-keyword">Keyword Mention</span>';
+
+      return `
+        <article class="ga-card${isJoined ? ' is-joined' : ''}">
+          <div class="ga-card-top">
+            <div class="ga-badges">
+              ${typeBadge}
+              <span class="ga-badge">${safeCat}</span>
+              ${safeLang ? `<span class="ga-badge">${safeLang}</span>` : ''}
+            </div>
+            <span class="ga-time mono" title="${escapeHtml(exactDate)}">${relAge}</span>
+          </div>
+          <h3 class="ga-title">
+            <a href="${escapeHtml(item.url)}" target="_blank" rel="noopener noreferrer">${safeTitle}</a>
+          </h3>
+          <p class="ga-snippet">${safeSnippet}</p>
+          <div class="ga-card-footer">
+            <div class="ga-meta-stats">
+              <span>By <strong>${safeAuthor}</strong></span>
+              <span class="mono">♥ ${item.stats.likes} · 💬 ${item.stats.comments} · 👁 ${item.stats.views}</span>
+            </div>
+            <div class="ga-card-actions">
+              <a class="btn btn-primary ga-open-link" href="${escapeHtml(item.url)}" target="_blank" rel="noopener noreferrer">Open in WarEra ↗</a>
+              <button type="button" class="btn btn-ghost ga-join-btn${isJoined ? ' is-joined' : ''}" data-ga-key="${escapeHtml(key)}">${isJoined ? 'Joined ✓' : 'Mark Joined'}</button>
+            </div>
+          </div>
+        </article>
+      `;
+    })
+    .join('');
+}
+
+async function handleScanGiveaways() {
+  if (giveawayState.scanning) return;
+  giveawayState.scanning = true;
+  els.gaScanBtn.disabled = true;
+  els.gaScanBtn.textContent = 'Scanning…';
+
+  const maxAgeHours = Number(els.gaAgeSelect.value) || 24;
+  const cat = els.gaCategorySelect.value;
+  const lang = els.gaLangSelect.value;
+  const positiveScoreOnly = els.gaChkPositive.checked;
+
+  showGaStatus('Scanning recent WarEra articles…', 'info');
+
+  try {
+    const res = await scanArticlesForGiveaways(
+      {
+        maxAgeHours,
+        categories: cat ? [cat] : [],
+        languages: lang ? [lang] : [],
+        positiveScoreOnly,
+        maxPages: maxAgeHours >= 72 ? 12 : 8,
+        onProgress({ page, scanned, found }) {
+          showGaStatus(`Scanning page ${page}… ${scanned} articles checked, ${found} matches so far.`, 'info');
+          els.sessionApiCounter.textContent = `API calls: ${getRateState().requestCountThisSession}`;
+        },
+      },
+      getActiveApiKey()
+    );
+
+    giveawayState.items = res.items;
+    giveawayState.hasScanned = true;
+    els.sessionApiCounter.textContent = `API calls: ${getRateState().requestCountThisSession}`;
+
+    const embeddedCount = res.items.filter((i) => i.hasEmbeddedGiveaway).length;
+    const keywordOnlyCount = res.items.length - embeddedCount;
+    const cutoffNote = res.reachedCutoff ? '' : ' (hit page cap)';
+    showGaStatus(
+      `Scanned ${res.scannedCount} articles across ${res.pagesFetched} ${res.pagesFetched === 1 ? 'page' : 'pages'}${cutoffNote} — found ${embeddedCount} embedded ${embeddedCount === 1 ? 'giveaway' : 'giveaways'}${keywordOnlyCount > 0 ? ` + ${keywordOnlyCount} text mentions` : ''}.`,
+      'ok'
+    );
+    renderGiveawayResults();
+  } catch (err) {
+    showGaStatus(err.message || 'Failed to scan WarEra articles.', 'error');
+  } finally {
+    giveawayState.scanning = false;
+    els.gaScanBtn.disabled = false;
+    els.gaScanBtn.textContent = 'Scan Articles';
+  }
+}
+
+els.gaScanBtn.addEventListener('click', handleScanGiveaways);
+els.gaSearchInput.addEventListener('input', renderGiveawayResults);
+els.gaChkKeywords.addEventListener('change', renderGiveawayResults);
+els.gaChkHideJoined.addEventListener('change', renderGiveawayResults);
+
+els.gaClearJoinedBtn.addEventListener('click', () => {
+  giveawayState.joinedKeys.clear();
+  saveJoinedGiveaways();
+  renderGiveawayResults();
+});
+
+els.gaResultsList.addEventListener('click', (e) => {
+  const joinBtn = e.target.closest('.ga-join-btn');
+  if (!joinBtn) return;
+  const key = joinBtn.dataset.gaKey;
+  if (!key) return;
+  if (giveawayState.joinedKeys.has(key)) {
+    giveawayState.joinedKeys.delete(key);
+  } else {
+    giveawayState.joinedKeys.add(key);
+  }
+  saveJoinedGiveaways();
+  renderGiveawayResults();
+});
+
 // Restore optional saved preferences
 async function init() {
   let savedToken = '';
+  let savedTab = 'edging';
   try {
+    savedTab = localStorage.getItem(STORAGE_KEYS.activeTab) || 'edging';
     const savedId = localStorage.getItem(STORAGE_KEYS.identifier);
     if (savedId) els.identifierInput.value = savedId;
 
@@ -1325,9 +1579,12 @@ async function init() {
   } catch (_) {}
 
   loadPlayerHistory();
+  loadJoinedGiveaways();
+  setActiveToolTab(savedTab);
   syncManualInputsFromPlayer();
   updateApiModeUI();
   renderPlayerHistory();
+  renderGiveawayResults();
   renderAll();
 
   if (savedToken) {
