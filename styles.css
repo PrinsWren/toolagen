@@ -212,17 +212,19 @@ select {
 }
 
 .brand-mark {
-  width: 26px;
-  height: 26px;
-  border-radius: var(--radius-sm);
+  width: 28px;
+  height: 28px;
+  border-radius: var(--radius-md);
   background: var(--accent);
   color: var(--on-accent);
   display: grid;
   place-items: center;
-  font-family: var(--font-mono);
-  font-weight: 800;
-  font-size: 12px;
-  letter-spacing: -0.03em;
+  flex-shrink: 0;
+  transition: transform 160ms ease, background 140ms ease;
+}
+
+.brand-btn:hover .brand-mark {
+  transform: rotate(-12deg);
 }
 
 .brand-title {
