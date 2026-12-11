@@ -11,7 +11,7 @@ import {
   searchPlayerSuggestions,
   rankPlayerSuggestions,
   extractUserIdFromInput,
-} from './warera-api.js?v=6';
+} from './warera-api.js?v=7';
 import {
   HOUR_MS,
   MIN_ATTACK_HP,
@@ -19,8 +19,8 @@ import {
   resolveClockTargetMs,
   calculateFullEdging,
   calculateFineTill,
-} from './edging.js?v=6';
-import { ReturnClock } from './clock.js?v=6';
+} from './edging.js?v=7';
+import { ReturnClock } from './clock.js?v=7';
 
 const STORAGE_KEYS = {
   token: 'warera_tools_api_key_v1',
@@ -30,7 +30,12 @@ const STORAGE_KEYS = {
   recentPlayers: 'warera_tools_recent_players_v1',
   activeTab: 'warera_tools_active_tab_v1',
   joinedGiveaways: 'warera_tools_joined_giveaways_v1',
-  theme: 'toolagen_theme_v1',
+  customTheme: 'toolagen_custom_theme_v1',
+};
+
+const DEFAULT_THEME = {
+  base: '#141311',
+  accent: '#e07638',
 };
 
 const MAX_PINNED_PLAYERS = 3;
@@ -94,7 +99,15 @@ const autofill = {
 // DOM References
 const els = {
   goHomeBtn: document.getElementById('btn-go-home'),
+  themeMenuWrap: document.getElementById('theme-menu-wrap'),
   themeToggleBtn: document.getElementById('btn-theme-toggle'),
+  themeDropdown: document.getElementById('theme-dropdown'),
+  themeBaseInput: document.getElementById('theme-base-input'),
+  themeAccentInput: document.getElementById('theme-accent-input'),
+  themeBaseHex: document.getElementById('theme-base-hex'),
+  themeAccentHex: document.getElementById('theme-accent-hex'),
+  themeResetBtn: document.getElementById('btn-theme-reset'),
+  themeSwatches: Array.from(document.querySelectorAll('.theme-swatch')),
   tabEdging: document.getElementById('tab-edging'),
   tabGiveaways: document.getElementById('tab-giveaways'),
   viewHome: document.getElementById('tool-view-home'),
@@ -662,6 +675,9 @@ function renderAll() {
 
 // Top-right API dropdown toggle
 function setApiDropdownOpen(open) {
+  if (open && els.themeDropdown && !els.themeDropdown.hidden) {
+    setThemeDropdownOpen(false);
+  }
   els.apiDropdown.hidden = !open;
   els.apiMenuToggle.setAttribute('aria-expanded', String(open));
 }
@@ -1335,51 +1351,162 @@ els.foodTypeBtns.forEach((btn) => {
   });
 });
 
-// === Theme Toggle (defaults to system prefers-color-scheme) ===
-const SUN_ICON_SVG =
-  '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>';
-const MOON_ICON_SVG =
-  '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>';
-
-const systemDarkMq = window.matchMedia ? window.matchMedia('(prefers-color-scheme: dark)') : null;
-
-function getEffectiveTheme() {
-  const attr = document.documentElement.getAttribute('data-theme');
-  if (attr === 'light' || attr === 'dark') return attr;
-  return systemDarkMq && systemDarkMq.matches ? 'dark' : 'light';
+// === Custom Paintbrush Theme Engine (default: clean dark mode) ===
+function parseHex(hex) {
+  const m = /^#([0-9a-f]{6})$/i.exec(String(hex || '').trim());
+  if (!m) return null;
+  const n = parseInt(m[1], 16);
+  return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
 }
 
-function applyTheme(theme, { persist = false } = {}) {
-  const next = theme === 'dark' ? 'dark' : 'light';
-  document.documentElement.setAttribute('data-theme', next);
-  if (els.themeToggleBtn) {
-    els.themeToggleBtn.innerHTML = next === 'dark' ? SUN_ICON_SVG : MOON_ICON_SVG;
-    els.themeToggleBtn.title = next === 'dark' ? 'Switch to light mode' : 'Switch to dark mode';
-    els.themeToggleBtn.setAttribute('aria-label', els.themeToggleBtn.title);
-  }
+function toHex(r, g, b) {
+  return (
+    '#' +
+    [r, g, b]
+      .map((v) => Math.max(0, Math.min(255, Math.round(v))).toString(16).padStart(2, '0'))
+      .join('')
+  );
+}
+
+function mixRgb(a, b, t) {
+  return [
+    a[0] + (b[0] - a[0]) * t,
+    a[1] + (b[1] - a[1]) * t,
+    a[2] + (b[2] - a[2]) * t,
+  ];
+}
+
+function relLuminance([r, g, b]) {
+  return (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255;
+}
+
+function loadSavedTheme() {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEYS.customTheme);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      return {
+        base: parseHex(parsed?.base) ? parsed.base.toLowerCase() : DEFAULT_THEME.base,
+        accent: parseHex(parsed?.accent) ? parsed.accent.toLowerCase() : DEFAULT_THEME.accent,
+      };
+    }
+  } catch (_) {}
+  return { ...DEFAULT_THEME };
+}
+
+function applyCustomTheme(baseHex, accentHex, { persist = false } = {}) {
+  const baseRgb = parseHex(baseHex) || parseHex(DEFAULT_THEME.base);
+  const accentRgb = parseHex(accentHex) || parseHex(DEFAULT_THEME.accent);
+  const cleanBase = toHex(...baseRgb);
+  const cleanAccent = toHex(...accentRgb);
+
+  const isDark = relLuminance(baseRgb) < 0.45;
+  const root = document.documentElement;
+  root.setAttribute('data-theme', isDark ? 'dark' : 'light');
+
+  const white = [255, 255, 255];
+  const black = [0, 0, 0];
+
+  const surface = isDark ? mixRgb(baseRgb, white, 0.055) : mixRgb(baseRgb, white, 0.78);
+  const surfaceElev = isDark ? mixRgb(baseRgb, white, 0.1) : mixRgb(baseRgb, white, 0.48);
+  const surfaceInset = isDark ? mixRgb(baseRgb, black, 0.2) : mixRgb(baseRgb, black, 0.05);
+  const border = isDark ? mixRgb(baseRgb, white, 0.12) : mixRgb(baseRgb, black, 0.11);
+  const borderStrong = isDark ? mixRgb(baseRgb, white, 0.21) : mixRgb(baseRgb, black, 0.21);
+
+  const accentHover = mixRgb(accentRgb, isDark ? black : black, 0.14);
+  const accentText = isDark ? mixRgb(accentRgb, white, 0.22) : mixRgb(accentRgb, black, 0.16);
+  const onAccent = relLuminance(accentRgb) < 0.54 ? '#ffffff' : '#141311';
+
+  const setVar = (k, v) => root.style.setProperty(k, v);
+  setVar('--bg', cleanBase);
+  setVar('--topbar-bg', `rgba(${baseRgb[0]}, ${baseRgb[1]}, ${baseRgb[2]}, 0.94)`);
+  setVar('--surface', toHex(...surface));
+  setVar('--surface-elevated', toHex(...surfaceElev));
+  setVar('--surface-inset', toHex(...surfaceInset));
+  setVar('--border', toHex(...border));
+  setVar('--border-strong', toHex(...borderStrong));
+  setVar('--bar-track-bg', toHex(...surfaceInset));
+
+  setVar('--accent', cleanAccent);
+  setVar('--accent-hover', toHex(...accentHover));
+  setVar('--accent-dim', `rgba(${accentRgb[0]}, ${accentRgb[1]}, ${accentRgb[2]}, ${isDark ? 0.15 : 0.11})`);
+  setVar('--accent-border', `rgba(${accentRgb[0]}, ${accentRgb[1]}, ${accentRgb[2]}, 0.36)`);
+  setVar('--accent-text', toHex(...accentText));
+  setVar('--on-accent', onAccent);
+  setVar('--clock-arc-normal', `rgba(${accentRgb[0]}, ${accentRgb[1]}, ${accentRgb[2]}, 0.56)`);
+
+  if (els.themeBaseInput) els.themeBaseInput.value = cleanBase;
+  if (els.themeAccentInput) els.themeAccentInput.value = cleanAccent;
+  if (els.themeBaseHex) els.themeBaseHex.textContent = cleanBase;
+  if (els.themeAccentHex) els.themeAccentHex.textContent = cleanAccent;
+
+  els.themeSwatches.forEach((btn) => {
+    const group = btn.closest('[data-swatch-target]')?.dataset.swatchTarget;
+    const color = (btn.dataset.color || '').toLowerCase();
+    const active = group === 'base' ? color === cleanBase : color === cleanAccent;
+    btn.classList.toggle('is-selected', active);
+  });
+
   if (persist) {
     try {
-      localStorage.setItem(STORAGE_KEYS.theme, next);
+      localStorage.setItem(STORAGE_KEYS.customTheme, JSON.stringify({ base: cleanBase, accent: cleanAccent }));
     } catch (_) {}
   }
 }
 
-if (els.themeToggleBtn) {
-  els.themeToggleBtn.addEventListener('click', () => {
-    const next = getEffectiveTheme() === 'dark' ? 'light' : 'dark';
-    applyTheme(next, { persist: true });
-  });
+function setThemeDropdownOpen(open) {
+  if (open && !els.apiDropdown.hidden) {
+    setApiDropdownOpen(false);
+  }
+  els.themeDropdown.hidden = !open;
+  els.themeToggleBtn.setAttribute('aria-expanded', String(open));
 }
 
-if (systemDarkMq && typeof systemDarkMq.addEventListener === 'function') {
-  systemDarkMq.addEventListener('change', (e) => {
-    try {
-      const saved = localStorage.getItem(STORAGE_KEYS.theme);
-      if (saved === 'light' || saved === 'dark') return;
-    } catch (_) {}
-    applyTheme(e.matches ? 'dark' : 'light');
+els.themeToggleBtn.addEventListener('click', (e) => {
+  e.stopPropagation();
+  setThemeDropdownOpen(els.themeDropdown.hidden);
+});
+
+document.addEventListener('click', (e) => {
+  if (!els.themeDropdown.hidden && !els.themeMenuWrap.contains(e.target)) {
+    setThemeDropdownOpen(false);
+  }
+});
+
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && !els.themeDropdown.hidden) {
+    setThemeDropdownOpen(false);
+    els.themeToggleBtn.focus();
+  }
+});
+
+els.themeBaseInput.addEventListener('input', () => {
+  applyCustomTheme(els.themeBaseInput.value, els.themeAccentInput.value, { persist: true });
+});
+
+els.themeAccentInput.addEventListener('input', () => {
+  applyCustomTheme(els.themeBaseInput.value, els.themeAccentInput.value, { persist: true });
+});
+
+els.themeSwatches.forEach((btn) => {
+  btn.addEventListener('click', () => {
+    const group = btn.closest('[data-swatch-target]')?.dataset.swatchTarget;
+    const color = btn.dataset.color;
+    if (!color) return;
+    if (group === 'base') {
+      applyCustomTheme(color, els.themeAccentInput.value, { persist: true });
+    } else if (group === 'accent') {
+      applyCustomTheme(els.themeBaseInput.value, color, { persist: true });
+    }
   });
-}
+});
+
+els.themeResetBtn.addEventListener('click', () => {
+  try {
+    localStorage.removeItem(STORAGE_KEYS.customTheme);
+  } catch (_) {}
+  applyCustomTheme(DEFAULT_THEME.base, DEFAULT_THEME.accent);
+});
 
 // === Tool Tabs & Home Navigation ===
 function setActiveToolTab(tabKey) {
@@ -1637,7 +1764,8 @@ async function init() {
     }
   } catch (_) {}
 
-  applyTheme(getEffectiveTheme());
+  const savedTheme = loadSavedTheme();
+  applyCustomTheme(savedTheme.base, savedTheme.accent);
   loadPlayerHistory();
   loadJoinedGiveaways();
   setActiveToolTab(savedTab);
