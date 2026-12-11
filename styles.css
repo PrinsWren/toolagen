@@ -735,6 +735,10 @@ select {
   gap: 10px;
 }
 
+.page > .status-banner {
+  margin-top: -6px;
+}
+
 .status-banner[hidden] {
   display: none;
 }

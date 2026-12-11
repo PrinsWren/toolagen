@@ -744,6 +744,10 @@ select {
   gap: 10px;
 }
 
+.page > .status-banner {
+  margin-top: -6px;
+}
+
 .status-banner[hidden] {
   display: none;
 }
@@ -1672,8 +1676,6 @@ select {
           <span class="mono" id="last-sync-label">Mode: Demo profile</span>
         </div>
 
-        <div class="status-banner" id="api-status-banner" hidden role="status" aria-live="polite"></div>
-
         <!-- Optional Manual Override / Offline Test Panel -->
         <div class="manual-editor" id="manual-editor" hidden>
           <div class="manual-grid">
@@ -1728,6 +1730,8 @@ select {
         </div>
       </div>
     </section>
+
+    <div class="status-banner" id="api-status-banner" hidden role="status" aria-live="polite"></div>
 
     <!-- Edging Calculator Workspace -->
     <section class="workspace-grid" aria-label="Edging Calculator">
@@ -4233,7 +4237,9 @@ async function handleLoadPlayer(e, opts = {}) {
     const result = await loadPlayerProfile(identifier, apiKey);
     applyLoadedPlayerResult(result, apiKey, 'Loaded live stats for');
   } catch (err) {
-    setConnectionCollapsed(false);
+    if (err.code !== 'COOLDOWN' && err.code !== 'RATE_LIMITED') {
+      setConnectionCollapsed(false);
+    }
     showBanner(err.message || 'Failed to load player data.', 'error');
     if (state.mode === 'live') els.refreshBtn.disabled = false;
   } finally {

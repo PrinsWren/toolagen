@@ -10,7 +10,7 @@ import {
   searchPlayerSuggestions,
   rankPlayerSuggestions,
   extractUserIdFromInput,
-} from './warera-api.js?v=3';
+} from './warera-api.js?v=4';
 import {
   HOUR_MS,
   MIN_ATTACK_HP,
@@ -18,8 +18,8 @@ import {
   resolveClockTargetMs,
   calculateFullEdging,
   calculateFineTill,
-} from './edging.js?v=3';
-import { ReturnClock } from './clock.js?v=3';
+} from './edging.js?v=4';
+import { ReturnClock } from './clock.js?v=4';
 
 const STORAGE_KEYS = {
   token: 'warera_tools_api_key_v1',
@@ -1204,7 +1204,9 @@ async function handleLoadPlayer(e, opts = {}) {
     const result = await loadPlayerProfile(identifier, apiKey);
     applyLoadedPlayerResult(result, apiKey, 'Loaded live stats for');
   } catch (err) {
-    setConnectionCollapsed(false);
+    if (err.code !== 'COOLDOWN' && err.code !== 'RATE_LIMITED') {
+      setConnectionCollapsed(false);
+    }
     showBanner(err.message || 'Failed to load player data.', 'error');
     if (state.mode === 'live') els.refreshBtn.disabled = false;
   } finally {
