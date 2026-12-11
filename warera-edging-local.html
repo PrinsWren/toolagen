@@ -1325,6 +1325,159 @@ select {
   color: var(--safe-text);
 }
 
+/* Employee Manager */
+.emp-controls-grid {
+  display: grid;
+  grid-template-columns: 180px 180px 1fr;
+  gap: 12px;
+  align-items: end;
+}
+
+@media (max-width: 720px) {
+  .emp-controls-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.emp-toggle-field {
+  padding-bottom: 6px;
+}
+
+.emp-summary-strip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.emp-summary-strip[hidden] {
+  display: none;
+}
+
+.emp-rec-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.emp-rec-card {
+  background: var(--surface-inset);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.emp-rec-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.emp-rec-title {
+  font-size: 13.5px;
+  font-weight: 650;
+  color: var(--text);
+}
+
+.emp-rec-sub {
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.emp-rec-metrics {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+@media (max-width: 600px) {
+  .emp-rec-metrics {
+    grid-template-columns: 1fr;
+  }
+}
+
+.emp-metric-pill {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 6px 9px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.emp-metric-pill span:first-child {
+  font-size: 11px;
+  color: var(--text-dim);
+}
+
+.emp-metric-pill strong {
+  font-size: 12.5px;
+}
+
+.emp-roster-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(290px, 1fr));
+  gap: 12px;
+}
+
+.emp-company-card {
+  background: var(--surface-inset);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.emp-company-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.emp-company-name {
+  font-size: 13.5px;
+  font-weight: 650;
+}
+
+.emp-worker-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding-top: 7px;
+  border-top: 1px solid var(--border);
+  font-size: 12px;
+}
+
+.emp-debug-box {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  padding: 10px 14px;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.emp-debug-box pre {
+  margin: 10px 0 0;
+  max-height: 240px;
+  overflow: auto;
+  font-size: 11px;
+  background: var(--surface-inset);
+  padding: 10px;
+  border-radius: var(--radius-sm);
+}
+
 .status-banner[hidden] {
   display: none;
 }
@@ -2172,6 +2325,7 @@ select {
         <nav class="tool-tabs" aria-label="Tools">
           <button type="button" class="tool-tab" id="tab-edging">Edging Calculator</button>
           <button type="button" class="tool-tab" id="tab-giveaways">Giveaway Finder</button>
+          <button type="button" class="tool-tab" id="tab-employees">Employee Manager</button>
         </nav>
       </div>
 
@@ -2307,6 +2461,15 @@ select {
             <p class="home-tool-desc">Scan recent WarEra articles for embedded giveaways, filter by age or category, and track what you've joined.</p>
           </div>
           <span class="home-tool-cta">Open finder →</span>
+        </button>
+
+        <button type="button" class="home-tool-card" data-open-tool="employees">
+          <div>
+            <span class="home-tool-tag">Workforce Optimizer</span>
+            <h2 class="home-tool-name">Employee Manager</h2>
+            <p class="home-tool-desc">Optimize tool assignments from your inventory and find better company placements across multi-day horizons.</p>
+          </div>
+          <span class="home-tool-cta">Open manager →</span>
         </button>
       </div>
     </div>
@@ -2705,6 +2868,94 @@ select {
           </div>
         </div>
       </section>
+    </div>
+
+    <!-- Employee Manager Tool View -->
+    <div class="tool-view" id="tool-view-employees" hidden>
+      <section class="panel" aria-labelledby="emp-heading">
+        <div class="panel-header">
+          <div>
+            <h2 class="panel-title" id="emp-heading">Employee Manager</h2>
+          </div>
+          <div class="player-actions">
+            <button type="button" class="btn btn-primary" id="btn-load-employees">Load Employees</button>
+          </div>
+        </div>
+
+        <div class="emp-controls-grid">
+          <div class="field">
+            <label for="emp-horizon-select"><span>Move Horizon</span></label>
+            <select id="emp-horizon-select" class="ga-select">
+              <option value="7">7 days</option>
+              <option value="14">14 days</option>
+              <option value="30" selected>30 days</option>
+              <option value="60">60 days</option>
+              <option value="90">90 days</option>
+            </select>
+          </div>
+
+          <div class="field">
+            <label for="emp-metric-select"><span>Optimize For</span></label>
+            <select id="emp-metric-select" class="ga-select">
+              <option value="cc" selected>Profit (cc)</option>
+              <option value="pp">Production (PP)</option>
+            </select>
+          </div>
+
+          <div class="field emp-toggle-field">
+            <label class="checkbox-label">
+              <input type="checkbox" id="emp-chk-reassign-tools" checked />
+              <span>Include reassigning equipped tools</span>
+            </label>
+          </div>
+        </div>
+
+        <div class="status-banner" id="emp-status-banner" hidden role="status" aria-live="polite"></div>
+      </section>
+
+      <div class="emp-summary-strip" id="emp-summary-strip" hidden>
+        <span class="meta-chip">Companies <strong class="mono" id="emp-stat-companies">0</strong></span>
+        <span class="meta-chip">Employees <strong class="mono" id="emp-stat-employees">0</strong></span>
+        <span class="meta-chip">Inventory Tools <strong class="mono" id="emp-stat-tools">0</strong></span>
+        <span class="meta-chip">Management <strong class="mono" id="emp-stat-mgmt">Lvl 0</strong></span>
+      </div>
+
+      <!-- Tool Assignment Recommendations -->
+      <section class="panel" id="emp-tools-panel" hidden aria-labelledby="emp-tools-heading">
+        <div class="panel-header">
+          <div>
+            <h3 class="panel-title" id="emp-tools-heading">Tool Assignments</h3>
+          </div>
+          <span class="ga-badge" id="emp-tools-count">0 changes</span>
+        </div>
+        <div class="emp-rec-list" id="emp-tool-recs"></div>
+      </section>
+
+      <!-- Company Move & Swap Recommendations -->
+      <section class="panel" id="emp-moves-panel" hidden aria-labelledby="emp-moves-heading">
+        <div class="panel-header">
+          <div>
+            <h3 class="panel-title" id="emp-moves-heading">Company Moves &amp; Swaps</h3>
+          </div>
+          <span class="ga-badge" id="emp-moves-count">0 moves</span>
+        </div>
+        <div class="emp-rec-list" id="emp-move-recs"></div>
+      </section>
+
+      <!-- Current Companies & Roster Overview -->
+      <section class="panel" id="emp-roster-panel" hidden aria-labelledby="emp-roster-heading">
+        <div class="panel-header">
+          <div>
+            <h3 class="panel-title" id="emp-roster-heading">Companies &amp; Roster</h3>
+          </div>
+        </div>
+        <div class="emp-roster-grid" id="emp-roster-list"></div>
+      </section>
+
+      <details class="emp-debug-box" id="emp-debug-box" hidden>
+        <summary>Inspect raw API payload sample</summary>
+        <pre class="mono" id="emp-debug-pre"></pre>
+      </details>
     </div>
 
     <p class="footer-note">
@@ -3422,6 +3673,235 @@ async function scanArticlesForGiveaways(
   };
 }
 
+function normalizeToolObject(raw, gameItems = {}) {
+  if (!raw || typeof raw !== 'object') return null;
+  const code = String(raw.code || raw.itemCode || raw.item?.code || raw.templateCode || '').trim();
+  const famMatch = /^(sickle|pickaxe|skillet|hammer|flask|caliper)([1-6])?$/i.exec(code);
+  const itemCfg = gameItems?.[code] || {};
+  const isTool =
+    Boolean(famMatch) ||
+    raw.type === 'tool' ||
+    itemCfg.type === 'tool' ||
+    Boolean(raw.toolType);
+  if (!isTool) return null;
+
+  const family = (raw.family || raw.toolType || (famMatch ? famMatch[1] : '')).toLowerCase();
+  const tier = famMatch && famMatch[2] ? Number(famMatch[2]) : Number(raw.tier) || 1;
+  const rarity = String(raw.rarity || itemCfg.rarity || ['common', 'uncommon', 'rare', 'epic', 'legendary', 'mythic'][Math.max(0, tier - 1)] || 'common').toLowerCase();
+
+  // Extract rolled production bonus % from common WarEra tool shapes
+  const stats = raw.stats || raw.dynamicStats || raw.modifiers || {};
+  let bonusPct =
+    Number(stats.production) ||
+    Number(raw.production) ||
+    Number(raw.productionBonus) ||
+    Number(raw.bonusPct) ||
+    Number(raw.bonus) ||
+    0;
+  if (!bonusPct && Array.isArray(itemCfg.dynamicStats?.production)) {
+    const [lo, hi] = itemCfg.dynamicStats.production;
+    bonusPct = (Number(lo) + Number(hi)) / 2;
+  }
+
+  return {
+    id: String(raw._id || raw.id || `${code}_${bonusPct}_${Math.random().toString(36).slice(2, 7)}`),
+    code: code || `${family}${tier}`,
+    family,
+    rarity,
+    bonusPct: Math.max(0, Number(bonusPct) || 0),
+    durability: raw.durability ?? raw.currentDurability ?? null,
+    maxDurability: raw.maxDurability ?? null,
+    allowedItems: Array.isArray(raw.allowedItems) ? raw.allowedItems : null,
+  };
+}
+
+function normalizeEmployeeObject(raw, gameItems = {}) {
+  if (!raw || typeof raw !== 'object') return null;
+  const id = String(raw._id || raw.id || '');
+  const companyId = String(
+    (typeof raw.company === 'object' ? raw.company?._id || raw.company?.id : raw.company) ||
+    raw.companyId ||
+    ''
+  );
+  const ownerId = String(
+    (typeof raw.user === 'object' ? raw.user?._id || raw.user?.id : raw.user) ||
+    raw.owner ||
+    raw.ownerId ||
+    raw.userId ||
+    ''
+  );
+  const name = String(
+    raw.name ||
+    [raw.firstName, raw.lastName].filter(Boolean).join(' ') ||
+    raw.username ||
+    `Employee ${id.slice(-4)}`
+  ).trim();
+
+  const stats = raw.stats || raw.skills || {};
+  const production = Number(stats.production ?? raw.production ?? raw.productionStat ?? 0) || 0;
+  const luck = Number(stats.luck ?? raw.luck ?? 0) || 0;
+  const responsibility = Number(stats.responsibility ?? raw.responsibility ?? 0) || 0;
+  const happiness = Number(raw.happiness ?? raw.morale ?? 50);
+  const age = raw.age ?? null;
+
+  // Estimate same-good tenure days from explicit field or timestamps
+  let tenureDays = Number(raw.tenureDays ?? raw.sameGoodDays ?? raw.daysInCompany ?? raw.loyaltyDays ?? NaN);
+  if (!Number.isFinite(tenureDays)) {
+    const refTs = raw.sameGoodSince || raw.movedAt || raw.hiredAt || raw.joinedAt || raw.createdAt;
+    tenureDays = refTs ? Math.max(0, Math.floor((Date.now() - Date.parse(refTs)) / 86_400_000)) : 0;
+  }
+
+  const rawTraits = raw.traits || raw.personalities || (raw.trait ? [raw.trait] : []);
+  const traits = Array.isArray(rawTraits)
+    ? rawTraits.map((t) => (typeof t === 'string' ? t : t?.name || t?.code || t?.id || '')).filter(Boolean)
+    : [];
+
+  const rawTool = raw.tool || raw.equippedTool || raw.equipment?.tool || null;
+  const tool = normalizeToolObject(rawTool, gameItems);
+
+  return {
+    id: id || `${name}_${companyId}`,
+    name,
+    companyId,
+    ownerId,
+    production,
+    luck,
+    responsibility,
+    happiness: Number.isFinite(happiness) ? happiness : 50,
+    age,
+    tenureDays: Math.max(0, Math.min(20, tenureDays)),
+    traits,
+    tool,
+    wage: Number(raw.wage ?? raw.hourlyWage ?? raw.salary ?? 0) || 0,
+  };
+}
+
+/**
+ * Loads the authenticated player's employees, inventory tools, companies,
+ * region deposit bonuses, and live item prices for the Employee Manager.
+ */
+async function loadEmployeeManagerData(apiKey, { fallbackUserId = '' } = {}) {
+  const clean = (apiKey || '').trim();
+  if (!clean) {
+    const err = new Error('Add your WarEra Player API key in the top-right API menu to load your employees and tool inventory.');
+    err.code = 'AUTH_ERROR';
+    throw err;
+  }
+
+  const getWithFallback = async (proc) => {
+    try {
+      return await trpcGet(proc, undefined, clean);
+    } catch (err) {
+      if (err.code === 'HTTP_ERROR' && /400/.test(err.message)) {
+        return await trpcGet(proc, {}, clean);
+      }
+      throw err;
+    }
+  };
+
+  const [rawEmpRes, rawInvRes, gameConfig, pricesRes, regionsRes] = await Promise.all([
+    getWithFallback('employee.getMyEmployees'),
+    getWithFallback('inventory.getMyInventory').catch(() => null),
+    fetchGameConfig(clean).catch(() => null),
+    trpcGet('itemTrading.getPrices', {}, clean).catch(() => ({})),
+    trpcGet('region.getRegionsObject', {}, clean).catch(() => ({})),
+  ]);
+
+  const gameItems = gameConfig?.items || {};
+  const prices = pricesRes && typeof pricesRes === 'object' ? pricesRes : {};
+  const regions = regionsRes && typeof regionsRes === 'object' ? regionsRes : {};
+
+  // Unwrap employees array
+  const rawEmpList = Array.isArray(rawEmpRes)
+    ? rawEmpRes
+    : rawEmpRes?.employees || rawEmpRes?.items || rawEmpRes?.data || [];
+  const employees = rawEmpList.map((e) => normalizeEmployeeObject(e, gameItems)).filter(Boolean);
+
+  // Unwrap unequipped tools from inventory
+  const rawInvList = Array.isArray(rawInvRes)
+    ? rawInvRes
+    : [
+        ...(Array.isArray(rawInvRes?.tools) ? rawInvRes.tools : []),
+        ...(Array.isArray(rawInvRes?.equipments) ? rawInvRes.equipments : []),
+        ...(Array.isArray(rawInvRes?.items) ? rawInvRes.items : []),
+        ...(Array.isArray(rawInvRes?.equipment) ? rawInvRes.equipment : []),
+      ];
+  const inventoryTools = rawInvList
+    .filter((item) => !item?.equipped && !item?.employee && !item?.employeeId)
+    .map((item) => normalizeToolObject(item, gameItems))
+    .filter(Boolean);
+
+  // Collect all company IDs from employees + owner's company list (to include empty companies!)
+  const ownerUserId = employees.find((e) => e.ownerId)?.ownerId || fallbackUserId || '';
+  const companyIdSet = new Set(employees.map((e) => e.companyId).filter(Boolean));
+
+  let ownerManagementLvl = 0;
+  if (ownerUserId) {
+    const [compListRes, ownerUser] = await Promise.all([
+      trpcGet('company.getCompanies', { userId: ownerUserId, perPage: 50 }, clean).catch(() => null),
+      trpcGet('user.getUserById', { userId: ownerUserId }, clean).catch(() => null),
+    ]);
+    const ids = Array.isArray(compListRes?.items) ? compListRes.items : Array.isArray(compListRes) ? compListRes : [];
+    for (const cid of ids) {
+      const idStr = typeof cid === 'string' ? cid : cid?._id || cid?.id;
+      if (idStr) companyIdSet.add(String(idStr));
+    }
+    ownerManagementLvl = Number(ownerUser?.skills?.management?.level ?? ownerUser?.skills?.management ?? 0) || 0;
+  }
+
+  // Hydrate companies in batches of 5
+  const companyIds = Array.from(companyIdSet);
+  const companies = [];
+  for (let i = 0; i < companyIds.length; i += 5) {
+    const batch = companyIds.slice(i, i + 5);
+    const hydrated = await Promise.all(
+      batch.map(async (cid) => {
+        try {
+          const c = await trpcGet('company.getById', { companyId: cid }, clean);
+          if (!c) return null;
+          const regionId = typeof c.region === 'object' ? c.region?._id || c.region?.id : c.region;
+          const reg = regionId ? regions[regionId] : null;
+          const depositType = reg?.deposit?.type || reg?.depositType || (typeof reg?.deposit === 'string' ? reg.deposit : '');
+          const breakRoom = Math.max(1, Number(c.activeUpgradeLevels?.breakRoom) || 1);
+          return {
+            id: String(c._id || cid),
+            name: String(c.name || `${c.itemCode || 'Company'} #${cid.slice(-4)}`),
+            itemCode: String(c.itemCode || ''),
+            regionId: String(regionId || ''),
+            regionName: String(reg?.name || ''),
+            hasDeposit: Boolean(depositType && c.itemCode && depositType === c.itemCode),
+            maxSlots: breakRoom,
+            breakRoomLvl: breakRoom,
+            autoEngineLvl: Number(c.activeUpgradeLevels?.automatedEngine) || 0,
+            storageLvl: Number(c.activeUpgradeLevels?.storage) || 0,
+          };
+        } catch (_) {
+          return null;
+        }
+      })
+    );
+    for (const comp of hydrated) {
+      if (comp) companies.push(comp);
+    }
+  }
+
+  return {
+    employees,
+    inventoryTools,
+    companies,
+    gameItems,
+    prices,
+    ownerManagementLvl,
+    ownerUserId,
+    rawSample: {
+      employeeSample: rawEmpList[0] || null,
+      inventoryCount: rawInvList.length,
+      inventorySample: rawInvList[0] || null,
+    },
+    fetchedAt: Date.now(),
+  };
+}
+
 // === edging.js ===
 /**
  * WarEra Edging Calculator — Pure Calculation Engine
@@ -3992,10 +4472,623 @@ class ReturnClock {
   }
 }
 
+// === employees.js ===
+/**
+ * Toolagen — WarEra Employee Manager Optimization Engine
+ *
+ * Pure client-side calculator for:
+ * 1. Optimal tool assignment (inventory + equipped tools -> employees)
+ * 2. Optimal company placement & swaps (accounting for traits, break room slots,
+ *    -10 happiness 7-day move penalty, same-good tenure reset/ramp, and X-day horizon)
+ */
+
+// WarEra v0.27+ constants
+const MOVE_HAPPINESS_PENALTY = 10; // -10 happiness (-10% output) for 7 days
+const MOVE_PENALTY_DAYS = 7;
+const MAX_TENURE_BONUS_PCT = 20; // +1% per day on same good, capped at +20%
+
+// Six tool families mapped to WarEra producible itemCodes
+const TOOL_FAMILY_ITEMS = {
+  sickle: ['grain', 'livestock', 'fish', 'coca', 'wood'],
+  pickaxe: ['limestone', 'iron', 'lead', 'petroleum'],
+  skillet: ['bread', 'steak', 'cookedFish'],
+  hammer: ['concrete', 'steel', 'paper'],
+  flask: ['oil', 'cocain'],
+  caliper: ['lightAmmo', 'ammo', 'heavyAmmo'],
+};
+
+const ITEM_TO_TOOL_FAMILY = Object.fromEntries(
+  Object.entries(TOOL_FAMILY_ITEMS).flatMap(([fam, items]) => items.map((item) => [item, fam]))
+);
+
+const TOOL_FAMILY_LABELS = {
+  sickle: 'Sickle',
+  pickaxe: 'Pickaxe',
+  skillet: 'Skillet',
+  hammer: 'Hammer',
+  flask: 'Flask',
+  caliper: 'Caliper',
+};
+
+const RARITY_ORDER = {
+  common: 1,
+  uncommon: 2,
+  rare: 3,
+  epic: 4,
+  legendary: 5,
+  mythic: 6,
+};
+
+/**
+ * Normalizes a trait string/object into a lowercase key.
+ */
+function normalizeTraitKey(trait) {
+  if (!trait) return '';
+  if (typeof trait === 'string') return trait.trim().toLowerCase().replace(/[^a-z0-9]/g, '');
+  const raw = trait.code || trait.id || trait.key || trait.name || '';
+  return String(raw).trim().toLowerCase().replace(/[^a-z0-9]/g, '');
+}
+
+function getEmployeeTraitKeys(emp) {
+  const list = Array.isArray(emp?.traits) ? emp.traits : [];
+  return list.map(normalizeTraitKey).filter(Boolean);
+}
+
+function hasTrait(emp, key) {
+  return getEmployeeTraitKeys(emp).includes(key);
+}
+
+/**
+ * Returns the tool family ('sickle', 'pickaxe', etc.) for a tool code like 'pickaxe3'.
+ */
+function getToolFamily(toolCode) {
+  const m = /^(sickle|pickaxe|skillet|hammer|flask|caliper)/i.exec(String(toolCode || '').trim());
+  return m ? m[1].toLowerCase() : '';
+}
+
+/**
+ * Checks whether a tool can be used by an employee in a company producing `itemCode`.
+ */
+function isToolCompatibleWithItem(tool, itemCode) {
+  if (!tool || !itemCode) return false;
+  if (Array.isArray(tool.allowedItems) && tool.allowedItems.length > 0) {
+    return tool.allowedItems.includes(itemCode);
+  }
+  const fam = tool.family || getToolFamily(tool.code);
+  const allowed = TOOL_FAMILY_ITEMS[fam];
+  return Array.isArray(allowed) ? allowed.includes(itemCode) : true;
+}
+
+/**
+ * Computes net market value (in cc) per 1 Production Point (PP) for an item,
+ * accounting for input material costs for processed products.
+ */
+function computeValuePerPP(itemCode, gameItems = {}, prices = {}) {
+  const itemCfg = gameItems?.[itemCode];
+  const unitPrice = Number(prices?.[itemCode]) || 0;
+  const ppPerUnit = Math.max(0.0001, Number(itemCfg?.productionPoints) || 1);
+
+  let inputCostPerUnit = 0;
+  const needs = itemCfg?.productionNeeds;
+  if (needs && typeof needs === 'object') {
+    for (const [matCode, qty] of Object.entries(needs)) {
+      inputCostPerUnit += (Number(qty) || 0) * (Number(prices?.[matCode]) || 0);
+    }
+  }
+
+  const netPerUnit = Math.max(0, unitPrice - inputCostPerUnit);
+  return {
+    unitPrice,
+    inputCostPerUnit,
+    netPerUnit,
+    ppPerUnit,
+    ccPerPP: netPerUnit / ppPerUnit,
+  };
+}
+
+/**
+ * Computes effective tool bonus percentage for an employee (accounting for Handy trait +40% tool efficiency).
+ */
+function computeEffectiveToolBonusPct(emp, tool) {
+  if (!tool) return 0;
+  const rawPct = Math.max(0, Number(tool.bonusPct) || 0);
+  if (rawPct <= 0) return 0;
+  const handyMult = hasTrait(emp, 'handy') ? 1.4 : 1.0;
+  return rawPct * handyMult;
+}
+
+/**
+ * Computes trait-based production modifier (%) for an employee given coworker count and company itemCode.
+ */
+function computeTraitProductionPct(emp, coworkerCount, itemCode) {
+  let pct = 0;
+  const traits = getEmployeeTraitKeys(emp);
+  for (const t of traits) {
+    if (t === 'loner') {
+      if (coworkerCount === 0) pct += 100;
+    } else if (t === 'sociable') {
+      pct += 25 * Math.max(0, coworkerCount);
+    } else if (t === 'workaholic' || t === 'diligent') {
+      pct += 10;
+    } else if (t === 'lazy' || t === 'slacker') {
+      pct -= 10;
+    }
+    // Check item-specific specialist traits if present (e.g. 'miner', 'farmer')
+    if (t === 'miner' && TOOL_FAMILY_ITEMS.pickaxe.includes(itemCode)) pct += 15;
+    if (t === 'farmer' && TOOL_FAMILY_ITEMS.sickle.includes(itemCode)) pct += 15;
+    if (t === 'chef' && TOOL_FAMILY_ITEMS.skillet.includes(itemCode)) pct += 15;
+  }
+  return pct;
+}
+
+/**
+ * Computes hourly PP for an employee on a specific day given environment parameters.
+ *
+ * WarEra v0.27+ formula:
+ * - Base hourly PP = productionStat / 4
+ * - Happiness modifier = (happiness - 50)%
+ * - Management bonus = ownerManagementSkill * 2%
+ * - Tenure bonus = min(20, tenureDays)%
+ * - Tool bonus = toolBonusPct * (Handy ? 1.4 : 1.0)
+ * - Trait bonus = Loner (+100% alone), Sociable (+25% / coworker), etc.
+ * - Deposit bonus = +30% if company region has matching deposit
+ */
+function computeEmployeeHourlyPP({
+  emp,
+  company,
+  coworkerCount = 0,
+  tool = null,
+  happinessOffset = 0,
+  tenureDays = 0,
+  ownerManagementLvl = 0,
+}) {
+  const basePP = Math.max(0, Number(emp.production) || 0) / 4;
+  if (basePP <= 0) return 0;
+
+  const effHappiness = Math.max(0, Math.min(100, (Number(emp.happiness) || 50) + happinessOffset));
+  const happinessPct = effHappiness - 50;
+  const mgmtPct = Math.max(0, Number(ownerManagementLvl) || 0) * 2;
+  const tenurePct = Math.max(0, Math.min(MAX_TENURE_BONUS_PCT, Math.floor(Number(tenureDays) || 0)));
+  const toolPct = tool && isToolCompatibleWithItem(tool, company?.itemCode)
+    ? computeEffectiveToolBonusPct(emp, tool)
+    : 0;
+  const traitPct = computeTraitProductionPct(emp, coworkerCount, company?.itemCode);
+  const depositPct = company?.hasDeposit ? 30 : 0;
+
+  const totalMult = Math.max(0.1, 1 + (happinessPct + mgmtPct + tenurePct + toolPct + traitPct + depositPct) / 100);
+  return basePP * totalMult;
+}
+
+/**
+ * Simulates an employee's total PP and cc output over `horizonDays` days,
+ * either staying in their current company or after moving to a target company.
+ */
+function simulateEmployeeHorizon({
+  emp,
+  company,
+  coworkerCount,
+  tool,
+  moved = false,
+  changedItem = false,
+  horizonDays = 30,
+  ownerManagementLvl = 0,
+  ccPerPP = 0,
+}) {
+  const days = Math.max(1, Math.min(180, Math.round(Number(horizonDays) || 30)));
+  const startTenure = moved && changedItem ? 0 : Math.max(0, Number(emp.tenureDays) || 0);
+
+  let totalPP = 0;
+  let day1HourlyPP = 0;
+  let steadyHourlyPP = 0;
+  const dailyPP = [];
+
+  for (let d = 1; d <= days; d++) {
+    const hapOffset = moved && d <= MOVE_PENALTY_DAYS ? -MOVE_HAPPINESS_PENALTY : 0;
+    const tenure = Math.min(MAX_TENURE_BONUS_PCT, startTenure + (d - 1));
+    const hourlyPP = computeEmployeeHourlyPP({
+      emp,
+      company,
+      coworkerCount,
+      tool,
+      happinessOffset: hapOffset,
+      tenureDays: tenure,
+      ownerManagementLvl,
+    });
+    const dayPP = hourlyPP * 24;
+    dailyPP.push(dayPP);
+    totalPP += dayPP;
+    if (d === 1) day1HourlyPP = hourlyPP;
+    if (d === days) steadyHourlyPP = hourlyPP;
+  }
+
+  return {
+    days,
+    totalPP,
+    totalCC: totalPP * ccPerPP,
+    day1HourlyPP,
+    day1DailyCC: day1HourlyPP * 24 * ccPerPP,
+    steadyHourlyPP,
+    steadyDailyCC: steadyHourlyPP * 24 * ccPerPP,
+    dailyPP,
+  };
+}
+
+/**
+ * Optimizes tool assignments from `availableTools` (inventory + optionally currently equipped)
+ * to `employees` across their companies to maximize total daily value (`cc` or `pp`).
+ */
+function optimizeToolAssignments({
+  employees = [],
+  companiesById = new Map(),
+  inventoryTools = [],
+  includeEquippedReassign = true,
+  metric = 'cc', // 'cc' | 'pp'
+  gameItems = {},
+  prices = {},
+  ownerManagementLvl = 0,
+}) {
+  // Build pool of candidate tools
+  const toolPool = [];
+  for (const t of inventoryTools) {
+    toolPool.push({ ...t, source: 'inventory', currentOwnerId: null, currentOwnerName: null });
+  }
+  if (includeEquippedReassign) {
+    for (const emp of employees) {
+      if (emp.tool) {
+        toolPool.push({
+          ...emp.tool,
+          source: 'equipped',
+          currentOwnerId: emp.id,
+          currentOwnerName: emp.name,
+        });
+      }
+    }
+  }
+
+  // Group coworkers per company
+  const countByCompany = new Map();
+  for (const emp of employees) {
+    countByCompany.set(emp.companyId, (countByCompany.get(emp.companyId) || 0) + 1);
+  }
+
+  // Precompute value/PP per company
+  const valueByCompany = new Map();
+  for (const [cid, comp] of companiesById.entries()) {
+    valueByCompany.set(cid, computeValuePerPP(comp.itemCode, gameItems, prices).ccPerPP);
+  }
+
+  // Compute baseline (no tool) and delta for each (tool, emp) pair
+  const empBase = new Map();
+  for (const emp of employees) {
+    const comp = companiesById.get(emp.companyId);
+    const coworkers = Math.max(0, (countByCompany.get(emp.companyId) || 1) - 1);
+    const ccPerPP = valueByCompany.get(emp.companyId) || 0;
+    const noToolPP = computeEmployeeHourlyPP({
+      emp,
+      company: comp,
+      coworkerCount: coworkers,
+      tool: null,
+      tenureDays: emp.tenureDays,
+      ownerManagementLvl,
+    });
+    const curToolPP = emp.tool
+      ? computeEmployeeHourlyPP({
+          emp,
+          company: comp,
+          coworkerCount: coworkers,
+          tool: emp.tool,
+          tenureDays: emp.tenureDays,
+          ownerManagementLvl,
+        })
+      : noToolPP;
+    empBase.set(emp.id, { comp, coworkers, ccPerPP, noToolPP, curToolPP });
+  }
+
+  // Score every compatible (toolIdx, empIdx) pair
+  const scorePair = (tool, emp) => {
+    const info = empBase.get(emp.id);
+    if (!info?.comp || !isToolCompatibleWithItem(tool, info.comp.itemCode)) return null;
+    const withToolPP = computeEmployeeHourlyPP({
+      emp,
+      company: info.comp,
+      coworkerCount: info.coworkers,
+      tool,
+      tenureDays: emp.tenureDays,
+      ownerManagementLvl,
+    });
+    const gainFromBarePP = Math.max(0, withToolPP - info.noToolPP);
+    const gainFromCurrentPP = withToolPP - info.curToolPP;
+    const gainFromBareCC = gainFromBarePP * 24 * info.ccPerPP;
+    const gainFromCurrentCC = gainFromCurrentPP * 24 * info.ccPerPP;
+    const score = metric === 'cc' && info.ccPerPP > 0 ? gainFromBareCC : gainFromBarePP;
+    return {
+      score,
+      withToolPP,
+      gainFromBarePP,
+      gainFromCurrentPP,
+      gainFromBareCC,
+      gainFromCurrentCC,
+    };
+  };
+
+  // Greedy max-marginal matching (when includeEquippedReassign=false, only assign to employees
+  // where new tool beats their current tool; when true, optimally redistribute all tools by family)
+  const assignments = [];
+  const usedTools = new Set();
+  const assignedEmps = new Set();
+
+  // Group tools by family (since tool families have disjoint item sets, solving per-family is exact & fast!)
+  const candidates = [];
+  toolPool.forEach((tool, ti) => {
+    employees.forEach((emp, ei) => {
+      const s = scorePair(tool, emp);
+      if (!s || s.score <= 1e-6) return;
+      if (!includeEquippedReassign && s.gainFromCurrentPP <= 1e-6) return;
+      candidates.push({ ti, ei, tool, emp, ...s });
+    });
+  });
+
+  // Sort by highest marginal score (tie-break: keeping current owner avoids needless swaps)
+  candidates.sort((a, b) => {
+    const diff = b.score - a.score;
+    if (Math.abs(diff) > 1e-6) return diff;
+    const aSame = a.tool.currentOwnerId === a.emp.id ? 1 : 0;
+    const bSame = b.tool.currentOwnerId === b.emp.id ? 1 : 0;
+    return bSame - aSame;
+  });
+
+  for (const c of candidates) {
+    if (usedTools.has(c.ti) || assignedEmps.has(c.ei)) continue;
+    usedTools.add(c.ti);
+    assignedEmps.add(c.ei);
+
+    // Skip no-op where employee already holds this exact tool
+    if (c.tool.currentOwnerId === c.emp.id) continue;
+
+    const info = empBase.get(c.emp.id);
+    assignments.push({
+      tool: c.tool,
+      employee: c.emp,
+      company: info.comp,
+      fromInventory: c.tool.source === 'inventory',
+      fromEmployeeName: c.tool.currentOwnerName,
+      replacesTool: c.emp.tool || null,
+      deltaHourlyPP: c.gainFromCurrentPP,
+      deltaDailyCC: c.gainFromCurrentCC,
+      withToolPP: c.withToolPP,
+    });
+  }
+
+  return {
+    totalToolsScanned: toolPool.length,
+    inventoryToolCount: inventoryTools.length,
+    recommendations: assignments,
+  };
+}
+
+/**
+ * Evaluates all valid single-employee moves (to open Break Room slots) and 2-way swaps
+ * between companies over `horizonDays`, returning net-positive recommendations sorted by gain.
+ *
+ * Explicitly computes:
+ * - Immediate (Day 1) delta (often negative due to -10 happiness for 7d + tenure reset)
+ * - Steady-state daily delta (after penalty expires & tenure ramps)
+ * - Break-even day (the day cumulative gain turns positive)
+ * - Total net gain over `horizonDays`
+ */
+function optimizeCompanyMoves({
+  employees = [],
+  companies = [],
+  horizonDays = 30,
+  metric = 'cc', // 'cc' | 'pp'
+  gameItems = {},
+  prices = {},
+  ownerManagementLvl = 0,
+}) {
+  const companiesById = new Map(companies.map((c) => [c.id, c]));
+  const rosterByCompany = new Map();
+  for (const c of companies) rosterByCompany.set(c.id, []);
+  for (const emp of employees) {
+    if (!rosterByCompany.has(emp.companyId)) rosterByCompany.set(emp.companyId, []);
+    rosterByCompany.get(emp.companyId).push(emp);
+  }
+
+  const ccPerPPByComp = new Map();
+  for (const c of companies) {
+    ccPerPPByComp.set(c.id, computeValuePerPP(c.itemCode, gameItems, prices).ccPerPP);
+  }
+
+  const evalCompanyDaySeries = (comp, roster, movedSet) => {
+    const ccPerPP = ccPerPPByComp.get(comp.id) || 0;
+    const coworkers = Math.max(0, roster.length - 1);
+    const dailyMetric = new Array(horizonDays).fill(0);
+    const dailyPP = new Array(horizonDays).fill(0);
+    let day1HourlyPP = 0;
+    let steadyHourlyPP = 0;
+
+    for (const emp of roster) {
+      const movedInfo = movedSet.get(emp.id) || null;
+      const effTool = emp.tool && isToolCompatibleWithItem(emp.tool, comp.itemCode) ? emp.tool : null;
+      const sim = simulateEmployeeHorizon({
+        emp,
+        company: comp,
+        coworkerCount: coworkers,
+        tool: effTool,
+        moved: Boolean(movedInfo),
+        changedItem: Boolean(movedInfo?.changedItem),
+        horizonDays,
+        ownerManagementLvl,
+        ccPerPP,
+      });
+      day1HourlyPP += sim.day1HourlyPP;
+      steadyHourlyPP += sim.steadyHourlyPP;
+      for (let i = 0; i < horizonDays; i++) {
+        dailyPP[i] += sim.dailyPP[i];
+        dailyMetric[i] += metric === 'cc' && ccPerPP > 0 ? sim.dailyPP[i] * ccPerPP : sim.dailyPP[i];
+      }
+    }
+    return { dailyMetric, dailyPP, day1HourlyPP, steadyHourlyPP };
+  };
+
+  // Precompute baseline per company
+  const baseByComp = new Map();
+  for (const c of companies) {
+    baseByComp.set(c.id, evalCompanyDaySeries(c, rosterByCompany.get(c.id) || [], new Map()));
+  }
+
+  const summarizeDelta = (beforeA, beforeB, afterA, afterB) => {
+    let cumMetric = 0;
+    let totalPP = 0;
+    let breakEvenDay = null;
+    for (let i = 0; i < horizonDays; i++) {
+      const dMetric = (afterA.dailyMetric[i] + afterB.dailyMetric[i]) - (beforeA.dailyMetric[i] + beforeB.dailyMetric[i]);
+      const dPP = (afterA.dailyPP[i] + afterB.dailyPP[i]) - (beforeA.dailyPP[i] + beforeB.dailyPP[i]);
+      cumMetric += dMetric;
+      totalPP += dPP;
+      if (breakEvenDay === null && cumMetric > 1e-6) {
+        breakEvenDay = i + 1;
+      }
+    }
+    const day1DeltaMetric = (afterA.dailyMetric[0] + afterB.dailyMetric[0]) - (beforeA.dailyMetric[0] + beforeB.dailyMetric[0]);
+    const steadyDeltaMetric =
+      (afterA.dailyMetric[horizonDays - 1] + afterB.dailyMetric[horizonDays - 1]) -
+      (beforeA.dailyMetric[horizonDays - 1] + beforeB.dailyMetric[horizonDays - 1]);
+    const day1DeltaHourlyPP = (afterA.day1HourlyPP + afterB.day1HourlyPP) - (beforeA.day1HourlyPP + beforeB.day1HourlyPP);
+    const steadyDeltaHourlyPP = (afterA.steadyHourlyPP + afterB.steadyHourlyPP) - (beforeA.steadyHourlyPP + beforeB.steadyHourlyPP);
+
+    return {
+      netHorizonMetric: cumMetric,
+      netHorizonPP: totalPP,
+      day1DeltaMetric,
+      steadyDeltaMetric,
+      day1DeltaHourlyPP,
+      steadyDeltaHourlyPP,
+      breakEvenDay,
+      worseInitially: day1DeltaMetric < -1e-4 && cumMetric > 1e-4,
+    };
+  };
+
+  const recommendations = [];
+
+  // 1. Single moves into companies with available Break Room slots
+  for (const emp of employees) {
+    const fromComp = companiesById.get(emp.companyId);
+    if (!fromComp) continue;
+    const fromRoster = rosterByCompany.get(fromComp.id) || [];
+
+    for (const toComp of companies) {
+      if (toComp.id === fromComp.id) continue;
+      const toRoster = rosterByCompany.get(toComp.id) || [];
+      if (toRoster.length >= toComp.maxSlots) continue;
+
+      const afterFromRoster = fromRoster.filter((e) => e.id !== emp.id);
+      const afterToRoster = [...toRoster, emp];
+      const movedSet = new Map([[emp.id, { changedItem: fromComp.itemCode !== toComp.itemCode }]]);
+
+      const afterA = evalCompanyDaySeries(fromComp, afterFromRoster, new Map());
+      const afterB = evalCompanyDaySeries(toComp, afterToRoster, movedSet);
+      const delta = summarizeDelta(baseByComp.get(fromComp.id), baseByComp.get(toComp.id), afterA, afterB);
+
+      if (delta.netHorizonMetric > 0.05) {
+        const reasons = [];
+        if (hasTrait(emp, 'loner') && afterToRoster.length === 1 && fromRoster.length > 1) {
+          reasons.push('Activates Loner (+100% solo)');
+        }
+        if (hasTrait(emp, 'sociable') && afterToRoster.length > fromRoster.length) {
+          reasons.push(`Sociable (+${(afterToRoster.length - 1) * 25}% with coworkers)`);
+        }
+        if (afterFromRoster.length === 1 && hasTrait(afterFromRoster[0], 'loner')) {
+          reasons.push(`Frees ${afterFromRoster[0].name} for Loner (+100%)`);
+        }
+        if (toComp.hasDeposit && !fromComp.hasDeposit) {
+          reasons.push('Gains +30% region deposit');
+        }
+        if ((ccPerPPByComp.get(toComp.id) || 0) > (ccPerPPByComp.get(fromComp.id) || 0) * 1.05) {
+          reasons.push(`Higher cc/PP (${toComp.itemCode})`);
+        }
+        if (reasons.length === 0) {
+          reasons.push('Better team/production synergy');
+        }
+
+        recommendations.push({
+          type: 'move',
+          employee: emp,
+          fromCompany: fromComp,
+          toCompany: toComp,
+          reasons,
+          ...delta,
+        });
+      }
+    }
+  }
+
+  // 2. Pairwise swaps between two employees in different companies
+  for (let i = 0; i < employees.length; i++) {
+    for (let j = i + 1; j < employees.length; j++) {
+      const empA = employees[i];
+      const empB = employees[j];
+      if (empA.companyId === empB.companyId) continue;
+
+      const compA = companiesById.get(empA.companyId);
+      const compB = companiesById.get(empB.companyId);
+      if (!compA || !compB) continue;
+
+      const rosterA = rosterByCompany.get(compA.id) || [];
+      const rosterB = rosterByCompany.get(compB.id) || [];
+
+      const afterRosterA = rosterA.map((e) => (e.id === empA.id ? empB : e));
+      const afterRosterB = rosterB.map((e) => (e.id === empB.id ? empA : e));
+      const changedItem = compA.itemCode !== compB.itemCode;
+
+      const afterA = evalCompanyDaySeries(compA, afterRosterA, new Map([[empB.id, { changedItem }]]));
+      const afterB = evalCompanyDaySeries(compB, afterRosterB, new Map([[empA.id, { changedItem }]]));
+      const delta = summarizeDelta(baseByComp.get(compA.id), baseByComp.get(compB.id), afterA, afterB);
+
+      if (delta.netHorizonMetric > 0.05) {
+        const reasons = [];
+        if (hasTrait(empA, 'loner') && afterRosterB.length === 1 && rosterA.length > 1) {
+          reasons.push(`${empA.name} gets solo Loner (+100%)`);
+        }
+        if (hasTrait(empB, 'loner') && afterRosterA.length === 1 && rosterB.length > 1) {
+          reasons.push(`${empB.name} gets solo Loner (+100%)`);
+        }
+        if (hasTrait(empA, 'sociable') && afterRosterB.length > rosterA.length) {
+          reasons.push(`${empA.name} gains Sociable coworkers`);
+        }
+        if (hasTrait(empB, 'sociable') && afterRosterA.length > rosterB.length) {
+          reasons.push(`${empB.name} gains Sociable coworkers`);
+        }
+        if (reasons.length === 0) {
+          reasons.push('Stronger production & trait fit');
+        }
+
+        recommendations.push({
+          type: 'swap',
+          employee: empA,
+          swapEmployee: empB,
+          fromCompany: compA,
+          toCompany: compB,
+          reasons,
+          ...delta,
+        });
+      }
+    }
+  }
+
+  recommendations.sort((a, b) => b.netHorizonMetric - a.netHorizonMetric);
+
+  return {
+    horizonDays,
+    metric,
+    recommendations: recommendations.slice(0, 20),
+  };
+}
+
 // === app.js ===
 /**
  * WarEra Tools — Edging Calculator UI Controller
  */
+
 
 
 
@@ -4090,10 +5183,33 @@ const els = {
   themeSwatches: Array.from(document.querySelectorAll('.theme-swatch')),
   tabEdging: document.getElementById('tab-edging'),
   tabGiveaways: document.getElementById('tab-giveaways'),
+  tabEmployees: document.getElementById('tab-employees'),
   viewHome: document.getElementById('tool-view-home'),
   viewEdging: document.getElementById('tool-view-edging'),
   viewGiveaways: document.getElementById('tool-view-giveaways'),
+  viewEmployees: document.getElementById('tool-view-employees'),
   homeToolCards: Array.from(document.querySelectorAll('[data-open-tool]')),
+
+  empHorizonSelect: document.getElementById('emp-horizon-select'),
+  empMetricSelect: document.getElementById('emp-metric-select'),
+  empChkReassignTools: document.getElementById('emp-chk-reassign-tools'),
+  empLoadBtn: document.getElementById('btn-load-employees'),
+  empStatusBanner: document.getElementById('emp-status-banner'),
+  empSummaryStrip: document.getElementById('emp-summary-strip'),
+  empStatCompanies: document.getElementById('emp-stat-companies'),
+  empStatEmployees: document.getElementById('emp-stat-employees'),
+  empStatTools: document.getElementById('emp-stat-tools'),
+  empStatMgmt: document.getElementById('emp-stat-mgmt'),
+  empToolsPanel: document.getElementById('emp-tools-panel'),
+  empToolsCount: document.getElementById('emp-tools-count'),
+  empToolRecs: document.getElementById('emp-tool-recs'),
+  empMovesPanel: document.getElementById('emp-moves-panel'),
+  empMovesCount: document.getElementById('emp-moves-count'),
+  empMoveRecs: document.getElementById('emp-move-recs'),
+  empRosterPanel: document.getElementById('emp-roster-panel'),
+  empRosterList: document.getElementById('emp-roster-list'),
+  empDebugBox: document.getElementById('emp-debug-box'),
+  empDebugPre: document.getElementById('emp-debug-pre'),
 
   gaAgeSelect: document.getElementById('ga-age-select'),
   gaCategorySelect: document.getElementById('ga-category-select'),
@@ -5490,18 +6606,29 @@ els.themeResetBtn.addEventListener('click', () => {
 
 // === Tool Tabs & Home Navigation ===
 function setActiveToolTab(tabKey) {
-  const view = tabKey === 'giveaways' ? 'giveaways' : tabKey === 'edging' ? 'edging' : 'home';
+  const view =
+    tabKey === 'giveaways'
+      ? 'giveaways'
+      : tabKey === 'edging'
+        ? 'edging'
+        : tabKey === 'employees'
+          ? 'employees'
+          : 'home';
   els.tabEdging.classList.toggle('is-active', view === 'edging');
   els.tabGiveaways.classList.toggle('is-active', view === 'giveaways');
+  els.tabEmployees.classList.toggle('is-active', view === 'employees');
   els.viewHome.hidden = view !== 'home';
   els.viewEdging.hidden = view !== 'edging';
   els.viewGiveaways.hidden = view !== 'giveaways';
+  els.viewEmployees.hidden = view !== 'employees';
   document.title =
     view === 'giveaways'
       ? 'Toolagen — Giveaway Finder'
       : view === 'edging'
         ? 'Toolagen — Edging Calculator'
-        : 'Toolagen';
+        : view === 'employees'
+          ? 'Toolagen — Employee Manager'
+          : 'Toolagen';
   try {
     localStorage.setItem(STORAGE_KEYS.activeTab, view);
   } catch (_) {}
@@ -5510,9 +6637,264 @@ function setActiveToolTab(tabKey) {
 els.goHomeBtn.addEventListener('click', () => setActiveToolTab('home'));
 els.tabEdging.addEventListener('click', () => setActiveToolTab('edging'));
 els.tabGiveaways.addEventListener('click', () => setActiveToolTab('giveaways'));
+els.tabEmployees.addEventListener('click', () => setActiveToolTab('employees'));
 els.homeToolCards.forEach((card) => {
   card.addEventListener('click', () => setActiveToolTab(card.dataset.openTool));
 });
+
+// === Employee Manager Controller ===
+const empState = {
+  data: null,
+  loading: false,
+};
+
+function showEmpStatus(message, type = 'info') {
+  els.empStatusBanner.textContent = message;
+  els.empStatusBanner.className = `status-banner is-${type}`;
+  els.empStatusBanner.hidden = false;
+}
+
+function fmtSigned(val, decimals = 2, suffix = '') {
+  const sign = val >= 0 ? '+' : '';
+  return `${sign}${fmtNum(val, decimals)}${suffix}`;
+}
+
+function fmtToolLabel(tool) {
+  if (!tool) return 'No tool';
+  const fam = TOOL_FAMILY_LABELS[tool.family] || tool.code || 'Tool';
+  const rar = tool.rarity ? tool.rarity.charAt(0).toUpperCase() + tool.rarity.slice(1) : '';
+  return `${rar ? rar + ' ' : ''}${fam} (+${fmtNum(tool.bonusPct, 0)}%)`;
+}
+
+function renderEmployeeAnalysis() {
+  const data = empState.data;
+  if (!data) return;
+
+  const horizonDays = Number(els.empHorizonSelect.value) || 30;
+  const metric = els.empMetricSelect.value === 'pp' ? 'pp' : 'cc';
+  const includeEquippedReassign = els.empChkReassignTools.checked;
+  const companiesById = new Map(data.companies.map((c) => [c.id, c]));
+
+  els.empSummaryStrip.hidden = false;
+  els.empStatCompanies.textContent = String(data.companies.length);
+  els.empStatEmployees.textContent = String(data.employees.length);
+  els.empStatTools.textContent = String(data.inventoryTools.length);
+  els.empStatMgmt.textContent = `Lvl ${data.ownerManagementLvl}`;
+
+  // 1. Tool assignment recommendations
+  const toolOpt = optimizeToolAssignments({
+    employees: data.employees,
+    companiesById,
+    inventoryTools: data.inventoryTools,
+    includeEquippedReassign,
+    metric,
+    gameItems: data.gameItems,
+    prices: data.prices,
+    ownerManagementLvl: data.ownerManagementLvl,
+  });
+
+  els.empToolsPanel.hidden = false;
+  els.empToolsCount.textContent = `${toolOpt.recommendations.length} ${toolOpt.recommendations.length === 1 ? 'change' : 'changes'}`;
+
+  if (toolOpt.recommendations.length === 0) {
+    els.empToolRecs.innerHTML = `<div class="ga-empty-state"><p>${
+      toolOpt.totalToolsScanned === 0
+        ? 'No compatible tools found in your inventory or equipped on employees.'
+        : 'Your current tool assignments are already optimal.'
+    }</p></div>`;
+  } else {
+    els.empToolRecs.innerHTML = toolOpt.recommendations
+      .map((rec) => {
+        const srcText = rec.fromInventory
+          ? 'From Inventory'
+          : `Move from ${escapeHtml(rec.fromEmployeeName || 'coworker')}`;
+        const replaceNote = rec.replacesTool ? ` · replaces ${escapeHtml(fmtToolLabel(rec.replacesTool))}` : '';
+        return `
+          <div class="emp-rec-card">
+            <div class="emp-rec-top">
+              <div>
+                <div class="emp-rec-title">${escapeHtml(fmtToolLabel(rec.tool))} → ${escapeHtml(rec.employee.name)}</div>
+                <div class="emp-rec-sub">${srcText} · ${escapeHtml(rec.company?.name || 'Company')} (${escapeHtml(rec.company?.itemCode || '—')})${replaceNote}</div>
+              </div>
+              <div class="ga-badges">
+                <span class="ga-badge is-embedded mono">${fmtSigned(rec.deltaHourlyPP, 2, ' PP/hr')}</span>
+                ${rec.deltaDailyCC > 0 ? `<span class="ga-badge mono">${fmtSigned(rec.deltaDailyCC, 2, ' cc/d')}</span>` : ''}
+              </div>
+            </div>
+          </div>
+        `;
+      })
+      .join('');
+  }
+
+  // 2. Company move & swap recommendations
+  const moveOpt = optimizeCompanyMoves({
+    employees: data.employees,
+    companies: data.companies,
+    horizonDays,
+    metric,
+    gameItems: data.gameItems,
+    prices: data.prices,
+    ownerManagementLvl: data.ownerManagementLvl,
+  });
+
+  els.empMovesPanel.hidden = false;
+  els.empMovesCount.textContent = `${moveOpt.recommendations.length} ${moveOpt.recommendations.length === 1 ? 'suggestion' : 'suggestions'}`;
+
+  if (moveOpt.recommendations.length === 0) {
+    els.empMoveRecs.innerHTML = `<div class="ga-empty-state"><p>No profitable company moves or swaps found over a ${horizonDays}-day horizon.</p></div>`;
+  } else {
+    const unitLabel = metric === 'cc' ? 'cc' : 'PP';
+    els.empMoveRecs.innerHTML = moveOpt.recommendations
+      .map((rec) => {
+        const title =
+          rec.type === 'swap'
+            ? `Swap ${escapeHtml(rec.employee.name)} (${escapeHtml(rec.fromCompany.name)}) ⇄ ${escapeHtml(rec.swapEmployee.name)} (${escapeHtml(rec.toCompany.name)})`
+            : `Move ${escapeHtml(rec.employee.name)}: ${escapeHtml(rec.fromCompany.name)} → ${escapeHtml(rec.toCompany.name)}`;
+        const traitPills = (rec.employee.traits || [])
+          .map((t) => `<span class="ga-badge">${escapeHtml(t)}</span>`)
+          .join('');
+        const breakEvenText =
+          rec.breakEvenDay === 1
+            ? 'Immediate (Day 1)'
+            : rec.breakEvenDay
+              ? `Day ${rec.breakEvenDay}`
+              : `>${horizonDays}d`;
+
+        return `
+          <div class="emp-rec-card">
+            <div class="emp-rec-top">
+              <div>
+                <div class="emp-rec-title">${title}</div>
+                <div class="emp-rec-sub">${escapeHtml(rec.reasons.join(' · '))}</div>
+              </div>
+              <div class="ga-badges">
+                <span class="ga-badge">${rec.type === 'swap' ? 'Swap' : 'Move'}</span>
+                ${rec.worseInitially ? '<span class="ga-badge is-keyword">Worse at first</span>' : '<span class="ga-badge is-embedded">Immediate gain</span>'}
+                ${traitPills}
+              </div>
+            </div>
+            <div class="emp-rec-metrics">
+              <div class="emp-metric-pill">
+                <span>Day 1 impact</span>
+                <strong class="mono ${rec.day1DeltaMetric < 0 ? 'text-warn' : 'text-safe'}">${fmtSigned(rec.day1DeltaMetric, 2, ` ${unitLabel}/d`)}</strong>
+              </div>
+              <div class="emp-metric-pill">
+                <span>Break-even</span>
+                <strong class="mono">${breakEvenText}</strong>
+              </div>
+              <div class="emp-metric-pill">
+                <span>Net over ${horizonDays}d</span>
+                <strong class="mono text-safe">${fmtSigned(rec.netHorizonMetric, 1, ` ${unitLabel}`)}</strong>
+              </div>
+            </div>
+          </div>
+        `;
+      })
+      .join('');
+  }
+
+  // 3. Companies & Roster overview
+  els.empRosterPanel.hidden = false;
+  const rosterByComp = new Map();
+  for (const c of data.companies) rosterByComp.set(c.id, []);
+  for (const emp of data.employees) {
+    if (!rosterByComp.has(emp.companyId)) rosterByComp.set(emp.companyId, []);
+    rosterByComp.get(emp.companyId).push(emp);
+  }
+
+  els.empRosterList.innerHTML = data.companies
+    .map((comp) => {
+      const workers = rosterByComp.get(comp.id) || [];
+      const coworkers = Math.max(0, workers.length - 1);
+      const rows =
+        workers.length === 0
+          ? '<div class="emp-worker-row" style="color:var(--text-dim);">No employees assigned</div>'
+          : workers
+              .map((emp) => {
+                const hrPP = computeEmployeeHourlyPP({
+                  emp,
+                  company: comp,
+                  coworkerCount: coworkers,
+                  tool: emp.tool,
+                  tenureDays: emp.tenureDays,
+                  ownerManagementLvl: data.ownerManagementLvl,
+                });
+                const traitsTxt = emp.traits.length ? emp.traits.join(', ') : 'No traits';
+                const toolTxt = emp.tool ? fmtToolLabel(emp.tool) : 'No tool';
+                return `
+                  <div class="emp-worker-row">
+                    <div>
+                      <strong>${escapeHtml(emp.name)}</strong>
+                      <span style="color:var(--text-dim);"> · Prod ${emp.production} · Hap ${emp.happiness} · ${emp.tenureDays}d</span>
+                      <div style="color:var(--text-muted); font-size:11.5px;">${escapeHtml(traitsTxt)} · ${escapeHtml(toolTxt)}</div>
+                    </div>
+                    <span class="mono">${fmtNum(hrPP, 2)} PP/hr</span>
+                  </div>
+                `;
+              })
+              .join('');
+
+      return `
+        <div class="emp-company-card">
+          <div class="emp-company-head">
+            <span class="emp-company-name">${escapeHtml(comp.name)}</span>
+            <div class="ga-badges">
+              <span class="ga-badge">${escapeHtml(comp.itemCode || '—')}</span>
+              <span class="ga-badge mono">${workers.length}/${comp.maxSlots}</span>
+              ${comp.hasDeposit ? '<span class="ga-badge is-embedded">+30% dep</span>' : ''}
+            </div>
+          </div>
+          ${rows}
+        </div>
+      `;
+    })
+    .join('');
+
+  if (data.rawSample) {
+    els.empDebugBox.hidden = false;
+    els.empDebugPre.textContent = JSON.stringify(data.rawSample, null, 2);
+  }
+}
+
+async function handleLoadEmployees() {
+  if (empState.loading) return;
+  const apiKey = getActiveApiKey();
+  if (!apiKey) {
+    showEmpStatus('Add your Player API key in the top-right API menu first (required to read your employees and tool inventory).', 'error');
+    setApiDropdownOpen(true);
+    return;
+  }
+
+  empState.loading = true;
+  els.empLoadBtn.disabled = true;
+  els.empLoadBtn.textContent = 'Loading…';
+  showEmpStatus('Loading your employees, inventory tools, and companies…', 'info');
+
+  try {
+    const data = await loadEmployeeManagerData(apiKey, {
+      fallbackUserId: state.player.userId || '',
+    });
+    empState.data = data;
+    els.sessionApiCounter.textContent = `Calls: ${getRateState().requestCountThisSession}`;
+    showEmpStatus(
+      `Loaded ${data.employees.length} employees across ${data.companies.length} companies and ${data.inventoryTools.length} unequipped inventory tools.`,
+      'ok'
+    );
+    renderEmployeeAnalysis();
+  } catch (err) {
+    showEmpStatus(err.message || 'Failed to load employee data.', 'error');
+  } finally {
+    empState.loading = false;
+    els.empLoadBtn.disabled = false;
+    els.empLoadBtn.textContent = 'Load Employees';
+  }
+}
+
+els.empLoadBtn.addEventListener('click', handleLoadEmployees);
+els.empHorizonSelect.addEventListener('change', renderEmployeeAnalysis);
+els.empMetricSelect.addEventListener('change', renderEmployeeAnalysis);
+els.empChkReassignTools.addEventListener('change', renderEmployeeAnalysis);
 
 // === Giveaway Finder Controller ===
 const giveawayState = {

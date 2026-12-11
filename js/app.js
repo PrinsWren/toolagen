@@ -6,12 +6,13 @@ import {
   loadPlayerProfile,
   verifyApiKey,
   scanArticlesForGiveaways,
+  loadEmployeeManagerData,
   getRateState,
   extractFoodConfigs,
   searchPlayerSuggestions,
   rankPlayerSuggestions,
   extractUserIdFromInput,
-} from './warera-api.js?v=1.0.0';
+} from './warera-api.js?v=1.1.0-dev';
 import {
   HOUR_MS,
   MIN_ATTACK_HP,
@@ -19,8 +20,14 @@ import {
   resolveClockTargetMs,
   calculateFullEdging,
   calculateFineTill,
-} from './edging.js?v=1.0.0';
-import { ReturnClock } from './clock.js?v=1.0.0';
+} from './edging.js?v=1.1.0-dev';
+import { ReturnClock } from './clock.js?v=1.1.0-dev';
+import {
+  TOOL_FAMILY_LABELS,
+  computeEmployeeHourlyPP,
+  optimizeToolAssignments,
+  optimizeCompanyMoves,
+} from './employees.js?v=1.1.0-dev';
 
 const STORAGE_KEYS = {
   token: 'warera_tools_api_key_v1',
@@ -112,10 +119,33 @@ const els = {
   themeSwatches: Array.from(document.querySelectorAll('.theme-swatch')),
   tabEdging: document.getElementById('tab-edging'),
   tabGiveaways: document.getElementById('tab-giveaways'),
+  tabEmployees: document.getElementById('tab-employees'),
   viewHome: document.getElementById('tool-view-home'),
   viewEdging: document.getElementById('tool-view-edging'),
   viewGiveaways: document.getElementById('tool-view-giveaways'),
+  viewEmployees: document.getElementById('tool-view-employees'),
   homeToolCards: Array.from(document.querySelectorAll('[data-open-tool]')),
+
+  empHorizonSelect: document.getElementById('emp-horizon-select'),
+  empMetricSelect: document.getElementById('emp-metric-select'),
+  empChkReassignTools: document.getElementById('emp-chk-reassign-tools'),
+  empLoadBtn: document.getElementById('btn-load-employees'),
+  empStatusBanner: document.getElementById('emp-status-banner'),
+  empSummaryStrip: document.getElementById('emp-summary-strip'),
+  empStatCompanies: document.getElementById('emp-stat-companies'),
+  empStatEmployees: document.getElementById('emp-stat-employees'),
+  empStatTools: document.getElementById('emp-stat-tools'),
+  empStatMgmt: document.getElementById('emp-stat-mgmt'),
+  empToolsPanel: document.getElementById('emp-tools-panel'),
+  empToolsCount: document.getElementById('emp-tools-count'),
+  empToolRecs: document.getElementById('emp-tool-recs'),
+  empMovesPanel: document.getElementById('emp-moves-panel'),
+  empMovesCount: document.getElementById('emp-moves-count'),
+  empMoveRecs: document.getElementById('emp-move-recs'),
+  empRosterPanel: document.getElementById('emp-roster-panel'),
+  empRosterList: document.getElementById('emp-roster-list'),
+  empDebugBox: document.getElementById('emp-debug-box'),
+  empDebugPre: document.getElementById('emp-debug-pre'),
 
   gaAgeSelect: document.getElementById('ga-age-select'),
   gaCategorySelect: document.getElementById('ga-category-select'),
@@ -1512,18 +1542,29 @@ els.themeResetBtn.addEventListener('click', () => {
 
 // === Tool Tabs & Home Navigation ===
 function setActiveToolTab(tabKey) {
-  const view = tabKey === 'giveaways' ? 'giveaways' : tabKey === 'edging' ? 'edging' : 'home';
+  const view =
+    tabKey === 'giveaways'
+      ? 'giveaways'
+      : tabKey === 'edging'
+        ? 'edging'
+        : tabKey === 'employees'
+          ? 'employees'
+          : 'home';
   els.tabEdging.classList.toggle('is-active', view === 'edging');
   els.tabGiveaways.classList.toggle('is-active', view === 'giveaways');
+  els.tabEmployees.classList.toggle('is-active', view === 'employees');
   els.viewHome.hidden = view !== 'home';
   els.viewEdging.hidden = view !== 'edging';
   els.viewGiveaways.hidden = view !== 'giveaways';
+  els.viewEmployees.hidden = view !== 'employees';
   document.title =
     view === 'giveaways'
       ? 'Toolagen — Giveaway Finder'
       : view === 'edging'
         ? 'Toolagen — Edging Calculator'
-        : 'Toolagen';
+        : view === 'employees'
+          ? 'Toolagen — Employee Manager'
+          : 'Toolagen';
   try {
     localStorage.setItem(STORAGE_KEYS.activeTab, view);
   } catch (_) {}
@@ -1532,9 +1573,264 @@ function setActiveToolTab(tabKey) {
 els.goHomeBtn.addEventListener('click', () => setActiveToolTab('home'));
 els.tabEdging.addEventListener('click', () => setActiveToolTab('edging'));
 els.tabGiveaways.addEventListener('click', () => setActiveToolTab('giveaways'));
+els.tabEmployees.addEventListener('click', () => setActiveToolTab('employees'));
 els.homeToolCards.forEach((card) => {
   card.addEventListener('click', () => setActiveToolTab(card.dataset.openTool));
 });
+
+// === Employee Manager Controller ===
+const empState = {
+  data: null,
+  loading: false,
+};
+
+function showEmpStatus(message, type = 'info') {
+  els.empStatusBanner.textContent = message;
+  els.empStatusBanner.className = `status-banner is-${type}`;
+  els.empStatusBanner.hidden = false;
+}
+
+function fmtSigned(val, decimals = 2, suffix = '') {
+  const sign = val >= 0 ? '+' : '';
+  return `${sign}${fmtNum(val, decimals)}${suffix}`;
+}
+
+function fmtToolLabel(tool) {
+  if (!tool) return 'No tool';
+  const fam = TOOL_FAMILY_LABELS[tool.family] || tool.code || 'Tool';
+  const rar = tool.rarity ? tool.rarity.charAt(0).toUpperCase() + tool.rarity.slice(1) : '';
+  return `${rar ? rar + ' ' : ''}${fam} (+${fmtNum(tool.bonusPct, 0)}%)`;
+}
+
+function renderEmployeeAnalysis() {
+  const data = empState.data;
+  if (!data) return;
+
+  const horizonDays = Number(els.empHorizonSelect.value) || 30;
+  const metric = els.empMetricSelect.value === 'pp' ? 'pp' : 'cc';
+  const includeEquippedReassign = els.empChkReassignTools.checked;
+  const companiesById = new Map(data.companies.map((c) => [c.id, c]));
+
+  els.empSummaryStrip.hidden = false;
+  els.empStatCompanies.textContent = String(data.companies.length);
+  els.empStatEmployees.textContent = String(data.employees.length);
+  els.empStatTools.textContent = String(data.inventoryTools.length);
+  els.empStatMgmt.textContent = `Lvl ${data.ownerManagementLvl}`;
+
+  // 1. Tool assignment recommendations
+  const toolOpt = optimizeToolAssignments({
+    employees: data.employees,
+    companiesById,
+    inventoryTools: data.inventoryTools,
+    includeEquippedReassign,
+    metric,
+    gameItems: data.gameItems,
+    prices: data.prices,
+    ownerManagementLvl: data.ownerManagementLvl,
+  });
+
+  els.empToolsPanel.hidden = false;
+  els.empToolsCount.textContent = `${toolOpt.recommendations.length} ${toolOpt.recommendations.length === 1 ? 'change' : 'changes'}`;
+
+  if (toolOpt.recommendations.length === 0) {
+    els.empToolRecs.innerHTML = `<div class="ga-empty-state"><p>${
+      toolOpt.totalToolsScanned === 0
+        ? 'No compatible tools found in your inventory or equipped on employees.'
+        : 'Your current tool assignments are already optimal.'
+    }</p></div>`;
+  } else {
+    els.empToolRecs.innerHTML = toolOpt.recommendations
+      .map((rec) => {
+        const srcText = rec.fromInventory
+          ? 'From Inventory'
+          : `Move from ${escapeHtml(rec.fromEmployeeName || 'coworker')}`;
+        const replaceNote = rec.replacesTool ? ` · replaces ${escapeHtml(fmtToolLabel(rec.replacesTool))}` : '';
+        return `
+          <div class="emp-rec-card">
+            <div class="emp-rec-top">
+              <div>
+                <div class="emp-rec-title">${escapeHtml(fmtToolLabel(rec.tool))} → ${escapeHtml(rec.employee.name)}</div>
+                <div class="emp-rec-sub">${srcText} · ${escapeHtml(rec.company?.name || 'Company')} (${escapeHtml(rec.company?.itemCode || '—')})${replaceNote}</div>
+              </div>
+              <div class="ga-badges">
+                <span class="ga-badge is-embedded mono">${fmtSigned(rec.deltaHourlyPP, 2, ' PP/hr')}</span>
+                ${rec.deltaDailyCC > 0 ? `<span class="ga-badge mono">${fmtSigned(rec.deltaDailyCC, 2, ' cc/d')}</span>` : ''}
+              </div>
+            </div>
+          </div>
+        `;
+      })
+      .join('');
+  }
+
+  // 2. Company move & swap recommendations
+  const moveOpt = optimizeCompanyMoves({
+    employees: data.employees,
+    companies: data.companies,
+    horizonDays,
+    metric,
+    gameItems: data.gameItems,
+    prices: data.prices,
+    ownerManagementLvl: data.ownerManagementLvl,
+  });
+
+  els.empMovesPanel.hidden = false;
+  els.empMovesCount.textContent = `${moveOpt.recommendations.length} ${moveOpt.recommendations.length === 1 ? 'suggestion' : 'suggestions'}`;
+
+  if (moveOpt.recommendations.length === 0) {
+    els.empMoveRecs.innerHTML = `<div class="ga-empty-state"><p>No profitable company moves or swaps found over a ${horizonDays}-day horizon.</p></div>`;
+  } else {
+    const unitLabel = metric === 'cc' ? 'cc' : 'PP';
+    els.empMoveRecs.innerHTML = moveOpt.recommendations
+      .map((rec) => {
+        const title =
+          rec.type === 'swap'
+            ? `Swap ${escapeHtml(rec.employee.name)} (${escapeHtml(rec.fromCompany.name)}) ⇄ ${escapeHtml(rec.swapEmployee.name)} (${escapeHtml(rec.toCompany.name)})`
+            : `Move ${escapeHtml(rec.employee.name)}: ${escapeHtml(rec.fromCompany.name)} → ${escapeHtml(rec.toCompany.name)}`;
+        const traitPills = (rec.employee.traits || [])
+          .map((t) => `<span class="ga-badge">${escapeHtml(t)}</span>`)
+          .join('');
+        const breakEvenText =
+          rec.breakEvenDay === 1
+            ? 'Immediate (Day 1)'
+            : rec.breakEvenDay
+              ? `Day ${rec.breakEvenDay}`
+              : `>${horizonDays}d`;
+
+        return `
+          <div class="emp-rec-card">
+            <div class="emp-rec-top">
+              <div>
+                <div class="emp-rec-title">${title}</div>
+                <div class="emp-rec-sub">${escapeHtml(rec.reasons.join(' · '))}</div>
+              </div>
+              <div class="ga-badges">
+                <span class="ga-badge">${rec.type === 'swap' ? 'Swap' : 'Move'}</span>
+                ${rec.worseInitially ? '<span class="ga-badge is-keyword">Worse at first</span>' : '<span class="ga-badge is-embedded">Immediate gain</span>'}
+                ${traitPills}
+              </div>
+            </div>
+            <div class="emp-rec-metrics">
+              <div class="emp-metric-pill">
+                <span>Day 1 impact</span>
+                <strong class="mono ${rec.day1DeltaMetric < 0 ? 'text-warn' : 'text-safe'}">${fmtSigned(rec.day1DeltaMetric, 2, ` ${unitLabel}/d`)}</strong>
+              </div>
+              <div class="emp-metric-pill">
+                <span>Break-even</span>
+                <strong class="mono">${breakEvenText}</strong>
+              </div>
+              <div class="emp-metric-pill">
+                <span>Net over ${horizonDays}d</span>
+                <strong class="mono text-safe">${fmtSigned(rec.netHorizonMetric, 1, ` ${unitLabel}`)}</strong>
+              </div>
+            </div>
+          </div>
+        `;
+      })
+      .join('');
+  }
+
+  // 3. Companies & Roster overview
+  els.empRosterPanel.hidden = false;
+  const rosterByComp = new Map();
+  for (const c of data.companies) rosterByComp.set(c.id, []);
+  for (const emp of data.employees) {
+    if (!rosterByComp.has(emp.companyId)) rosterByComp.set(emp.companyId, []);
+    rosterByComp.get(emp.companyId).push(emp);
+  }
+
+  els.empRosterList.innerHTML = data.companies
+    .map((comp) => {
+      const workers = rosterByComp.get(comp.id) || [];
+      const coworkers = Math.max(0, workers.length - 1);
+      const rows =
+        workers.length === 0
+          ? '<div class="emp-worker-row" style="color:var(--text-dim);">No employees assigned</div>'
+          : workers
+              .map((emp) => {
+                const hrPP = computeEmployeeHourlyPP({
+                  emp,
+                  company: comp,
+                  coworkerCount: coworkers,
+                  tool: emp.tool,
+                  tenureDays: emp.tenureDays,
+                  ownerManagementLvl: data.ownerManagementLvl,
+                });
+                const traitsTxt = emp.traits.length ? emp.traits.join(', ') : 'No traits';
+                const toolTxt = emp.tool ? fmtToolLabel(emp.tool) : 'No tool';
+                return `
+                  <div class="emp-worker-row">
+                    <div>
+                      <strong>${escapeHtml(emp.name)}</strong>
+                      <span style="color:var(--text-dim);"> · Prod ${emp.production} · Hap ${emp.happiness} · ${emp.tenureDays}d</span>
+                      <div style="color:var(--text-muted); font-size:11.5px;">${escapeHtml(traitsTxt)} · ${escapeHtml(toolTxt)}</div>
+                    </div>
+                    <span class="mono">${fmtNum(hrPP, 2)} PP/hr</span>
+                  </div>
+                `;
+              })
+              .join('');
+
+      return `
+        <div class="emp-company-card">
+          <div class="emp-company-head">
+            <span class="emp-company-name">${escapeHtml(comp.name)}</span>
+            <div class="ga-badges">
+              <span class="ga-badge">${escapeHtml(comp.itemCode || '—')}</span>
+              <span class="ga-badge mono">${workers.length}/${comp.maxSlots}</span>
+              ${comp.hasDeposit ? '<span class="ga-badge is-embedded">+30% dep</span>' : ''}
+            </div>
+          </div>
+          ${rows}
+        </div>
+      `;
+    })
+    .join('');
+
+  if (data.rawSample) {
+    els.empDebugBox.hidden = false;
+    els.empDebugPre.textContent = JSON.stringify(data.rawSample, null, 2);
+  }
+}
+
+async function handleLoadEmployees() {
+  if (empState.loading) return;
+  const apiKey = getActiveApiKey();
+  if (!apiKey) {
+    showEmpStatus('Add your Player API key in the top-right API menu first (required to read your employees and tool inventory).', 'error');
+    setApiDropdownOpen(true);
+    return;
+  }
+
+  empState.loading = true;
+  els.empLoadBtn.disabled = true;
+  els.empLoadBtn.textContent = 'Loading…';
+  showEmpStatus('Loading your employees, inventory tools, and companies…', 'info');
+
+  try {
+    const data = await loadEmployeeManagerData(apiKey, {
+      fallbackUserId: state.player.userId || '',
+    });
+    empState.data = data;
+    els.sessionApiCounter.textContent = `Calls: ${getRateState().requestCountThisSession}`;
+    showEmpStatus(
+      `Loaded ${data.employees.length} employees across ${data.companies.length} companies and ${data.inventoryTools.length} unequipped inventory tools.`,
+      'ok'
+    );
+    renderEmployeeAnalysis();
+  } catch (err) {
+    showEmpStatus(err.message || 'Failed to load employee data.', 'error');
+  } finally {
+    empState.loading = false;
+    els.empLoadBtn.disabled = false;
+    els.empLoadBtn.textContent = 'Load Employees';
+  }
+}
+
+els.empLoadBtn.addEventListener('click', handleLoadEmployees);
+els.empHorizonSelect.addEventListener('change', renderEmployeeAnalysis);
+els.empMetricSelect.addEventListener('change', renderEmployeeAnalysis);
+els.empChkReassignTools.addEventListener('change', renderEmployeeAnalysis);
 
 // === Giveaway Finder Controller ===
 const giveawayState = {

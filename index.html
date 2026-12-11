@@ -23,7 +23,7 @@
       }
     })();
   </script>
-  <link rel="stylesheet" href="./styles.css?v=1.0.0" />
+  <link rel="stylesheet" href="./styles.css?v=1.1.0-dev" />
 </head>
 <body>
   <header class="topbar">
@@ -43,6 +43,7 @@
         <nav class="tool-tabs" aria-label="Tools">
           <button type="button" class="tool-tab" id="tab-edging">Edging Calculator</button>
           <button type="button" class="tool-tab" id="tab-giveaways">Giveaway Finder</button>
+          <button type="button" class="tool-tab" id="tab-employees">Employee Manager</button>
         </nav>
       </div>
 
@@ -178,6 +179,15 @@
             <p class="home-tool-desc">Scan recent WarEra articles for embedded giveaways, filter by age or category, and track what you've joined.</p>
           </div>
           <span class="home-tool-cta">Open finder →</span>
+        </button>
+
+        <button type="button" class="home-tool-card" data-open-tool="employees">
+          <div>
+            <span class="home-tool-tag">Workforce Optimizer</span>
+            <h2 class="home-tool-name">Employee Manager</h2>
+            <p class="home-tool-desc">Optimize tool assignments from your inventory and find better company placements across multi-day horizons.</p>
+          </div>
+          <span class="home-tool-cta">Open manager →</span>
         </button>
       </div>
     </div>
@@ -578,6 +588,94 @@
       </section>
     </div>
 
+    <!-- Employee Manager Tool View -->
+    <div class="tool-view" id="tool-view-employees" hidden>
+      <section class="panel" aria-labelledby="emp-heading">
+        <div class="panel-header">
+          <div>
+            <h2 class="panel-title" id="emp-heading">Employee Manager</h2>
+          </div>
+          <div class="player-actions">
+            <button type="button" class="btn btn-primary" id="btn-load-employees">Load Employees</button>
+          </div>
+        </div>
+
+        <div class="emp-controls-grid">
+          <div class="field">
+            <label for="emp-horizon-select"><span>Move Horizon</span></label>
+            <select id="emp-horizon-select" class="ga-select">
+              <option value="7">7 days</option>
+              <option value="14">14 days</option>
+              <option value="30" selected>30 days</option>
+              <option value="60">60 days</option>
+              <option value="90">90 days</option>
+            </select>
+          </div>
+
+          <div class="field">
+            <label for="emp-metric-select"><span>Optimize For</span></label>
+            <select id="emp-metric-select" class="ga-select">
+              <option value="cc" selected>Profit (cc)</option>
+              <option value="pp">Production (PP)</option>
+            </select>
+          </div>
+
+          <div class="field emp-toggle-field">
+            <label class="checkbox-label">
+              <input type="checkbox" id="emp-chk-reassign-tools" checked />
+              <span>Include reassigning equipped tools</span>
+            </label>
+          </div>
+        </div>
+
+        <div class="status-banner" id="emp-status-banner" hidden role="status" aria-live="polite"></div>
+      </section>
+
+      <div class="emp-summary-strip" id="emp-summary-strip" hidden>
+        <span class="meta-chip">Companies <strong class="mono" id="emp-stat-companies">0</strong></span>
+        <span class="meta-chip">Employees <strong class="mono" id="emp-stat-employees">0</strong></span>
+        <span class="meta-chip">Inventory Tools <strong class="mono" id="emp-stat-tools">0</strong></span>
+        <span class="meta-chip">Management <strong class="mono" id="emp-stat-mgmt">Lvl 0</strong></span>
+      </div>
+
+      <!-- Tool Assignment Recommendations -->
+      <section class="panel" id="emp-tools-panel" hidden aria-labelledby="emp-tools-heading">
+        <div class="panel-header">
+          <div>
+            <h3 class="panel-title" id="emp-tools-heading">Tool Assignments</h3>
+          </div>
+          <span class="ga-badge" id="emp-tools-count">0 changes</span>
+        </div>
+        <div class="emp-rec-list" id="emp-tool-recs"></div>
+      </section>
+
+      <!-- Company Move & Swap Recommendations -->
+      <section class="panel" id="emp-moves-panel" hidden aria-labelledby="emp-moves-heading">
+        <div class="panel-header">
+          <div>
+            <h3 class="panel-title" id="emp-moves-heading">Company Moves &amp; Swaps</h3>
+          </div>
+          <span class="ga-badge" id="emp-moves-count">0 moves</span>
+        </div>
+        <div class="emp-rec-list" id="emp-move-recs"></div>
+      </section>
+
+      <!-- Current Companies & Roster Overview -->
+      <section class="panel" id="emp-roster-panel" hidden aria-labelledby="emp-roster-heading">
+        <div class="panel-header">
+          <div>
+            <h3 class="panel-title" id="emp-roster-heading">Companies &amp; Roster</h3>
+          </div>
+        </div>
+        <div class="emp-roster-grid" id="emp-roster-list"></div>
+      </section>
+
+      <details class="emp-debug-box" id="emp-debug-box" hidden>
+        <summary>Inspect raw API payload sample</summary>
+        <pre class="mono" id="emp-debug-pre"></pre>
+      </details>
+    </div>
+
     <p class="footer-note">
       <span>Toolagen <span class="mono">v1.0.0</span> · WarEra tools by Bornagen</span>
       <span class="footer-sep" aria-hidden="true">·</span>
@@ -585,6 +683,6 @@
     </p>
   </main>
 
-  <script type="module" src="./js/app.js?v=1.0.0"></script>
+  <script type="module" src="./js/app.js?v=1.1.0-dev"></script>
 </body>
 </html>

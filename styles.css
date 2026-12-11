@@ -1299,6 +1299,159 @@ select {
   color: var(--safe-text);
 }
 
+/* Employee Manager */
+.emp-controls-grid {
+  display: grid;
+  grid-template-columns: 180px 180px 1fr;
+  gap: 12px;
+  align-items: end;
+}
+
+@media (max-width: 720px) {
+  .emp-controls-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.emp-toggle-field {
+  padding-bottom: 6px;
+}
+
+.emp-summary-strip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.emp-summary-strip[hidden] {
+  display: none;
+}
+
+.emp-rec-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.emp-rec-card {
+  background: var(--surface-inset);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.emp-rec-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.emp-rec-title {
+  font-size: 13.5px;
+  font-weight: 650;
+  color: var(--text);
+}
+
+.emp-rec-sub {
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.emp-rec-metrics {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+@media (max-width: 600px) {
+  .emp-rec-metrics {
+    grid-template-columns: 1fr;
+  }
+}
+
+.emp-metric-pill {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 6px 9px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.emp-metric-pill span:first-child {
+  font-size: 11px;
+  color: var(--text-dim);
+}
+
+.emp-metric-pill strong {
+  font-size: 12.5px;
+}
+
+.emp-roster-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(290px, 1fr));
+  gap: 12px;
+}
+
+.emp-company-card {
+  background: var(--surface-inset);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.emp-company-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.emp-company-name {
+  font-size: 13.5px;
+  font-weight: 650;
+}
+
+.emp-worker-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding-top: 7px;
+  border-top: 1px solid var(--border);
+  font-size: 12px;
+}
+
+.emp-debug-box {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  padding: 10px 14px;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.emp-debug-box pre {
+  margin: 10px 0 0;
+  max-height: 240px;
+  overflow: auto;
+  font-size: 11px;
+  background: var(--surface-inset);
+  padding: 10px;
+  border-radius: var(--radius-sm);
+}
+
 .status-banner[hidden] {
   display: none;
 }

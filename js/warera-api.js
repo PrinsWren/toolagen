@@ -703,5 +703,235 @@ export async function scanArticlesForGiveaways(
   };
 }
 
+function normalizeToolObject(raw, gameItems = {}) {
+  if (!raw || typeof raw !== 'object') return null;
+  const code = String(raw.code || raw.itemCode || raw.item?.code || raw.templateCode || '').trim();
+  const famMatch = /^(sickle|pickaxe|skillet|hammer|flask|caliper)([1-6])?$/i.exec(code);
+  const itemCfg = gameItems?.[code] || {};
+  const isTool =
+    Boolean(famMatch) ||
+    raw.type === 'tool' ||
+    itemCfg.type === 'tool' ||
+    Boolean(raw.toolType);
+  if (!isTool) return null;
+
+  const family = (raw.family || raw.toolType || (famMatch ? famMatch[1] : '')).toLowerCase();
+  const tier = famMatch && famMatch[2] ? Number(famMatch[2]) : Number(raw.tier) || 1;
+  const rarity = String(raw.rarity || itemCfg.rarity || ['common', 'uncommon', 'rare', 'epic', 'legendary', 'mythic'][Math.max(0, tier - 1)] || 'common').toLowerCase();
+
+  // Extract rolled production bonus % from common WarEra tool shapes
+  const stats = raw.stats || raw.dynamicStats || raw.modifiers || {};
+  let bonusPct =
+    Number(stats.production) ||
+    Number(raw.production) ||
+    Number(raw.productionBonus) ||
+    Number(raw.bonusPct) ||
+    Number(raw.bonus) ||
+    0;
+  if (!bonusPct && Array.isArray(itemCfg.dynamicStats?.production)) {
+    const [lo, hi] = itemCfg.dynamicStats.production;
+    bonusPct = (Number(lo) + Number(hi)) / 2;
+  }
+
+  return {
+    id: String(raw._id || raw.id || `${code}_${bonusPct}_${Math.random().toString(36).slice(2, 7)}`),
+    code: code || `${family}${tier}`,
+    family,
+    rarity,
+    bonusPct: Math.max(0, Number(bonusPct) || 0),
+    durability: raw.durability ?? raw.currentDurability ?? null,
+    maxDurability: raw.maxDurability ?? null,
+    allowedItems: Array.isArray(raw.allowedItems) ? raw.allowedItems : null,
+  };
+}
+
+function normalizeEmployeeObject(raw, gameItems = {}) {
+  if (!raw || typeof raw !== 'object') return null;
+  const id = String(raw._id || raw.id || '');
+  const companyId = String(
+    (typeof raw.company === 'object' ? raw.company?._id || raw.company?.id : raw.company) ||
+    raw.companyId ||
+    ''
+  );
+  const ownerId = String(
+    (typeof raw.user === 'object' ? raw.user?._id || raw.user?.id : raw.user) ||
+    raw.owner ||
+    raw.ownerId ||
+    raw.userId ||
+    ''
+  );
+  const name = String(
+    raw.name ||
+    [raw.firstName, raw.lastName].filter(Boolean).join(' ') ||
+    raw.username ||
+    `Employee ${id.slice(-4)}`
+  ).trim();
+
+  const stats = raw.stats || raw.skills || {};
+  const production = Number(stats.production ?? raw.production ?? raw.productionStat ?? 0) || 0;
+  const luck = Number(stats.luck ?? raw.luck ?? 0) || 0;
+  const responsibility = Number(stats.responsibility ?? raw.responsibility ?? 0) || 0;
+  const happiness = Number(raw.happiness ?? raw.morale ?? 50);
+  const age = raw.age ?? null;
+
+  // Estimate same-good tenure days from explicit field or timestamps
+  let tenureDays = Number(raw.tenureDays ?? raw.sameGoodDays ?? raw.daysInCompany ?? raw.loyaltyDays ?? NaN);
+  if (!Number.isFinite(tenureDays)) {
+    const refTs = raw.sameGoodSince || raw.movedAt || raw.hiredAt || raw.joinedAt || raw.createdAt;
+    tenureDays = refTs ? Math.max(0, Math.floor((Date.now() - Date.parse(refTs)) / 86_400_000)) : 0;
+  }
+
+  const rawTraits = raw.traits || raw.personalities || (raw.trait ? [raw.trait] : []);
+  const traits = Array.isArray(rawTraits)
+    ? rawTraits.map((t) => (typeof t === 'string' ? t : t?.name || t?.code || t?.id || '')).filter(Boolean)
+    : [];
+
+  const rawTool = raw.tool || raw.equippedTool || raw.equipment?.tool || null;
+  const tool = normalizeToolObject(rawTool, gameItems);
+
+  return {
+    id: id || `${name}_${companyId}`,
+    name,
+    companyId,
+    ownerId,
+    production,
+    luck,
+    responsibility,
+    happiness: Number.isFinite(happiness) ? happiness : 50,
+    age,
+    tenureDays: Math.max(0, Math.min(20, tenureDays)),
+    traits,
+    tool,
+    wage: Number(raw.wage ?? raw.hourlyWage ?? raw.salary ?? 0) || 0,
+  };
+}
+
+/**
+ * Loads the authenticated player's employees, inventory tools, companies,
+ * region deposit bonuses, and live item prices for the Employee Manager.
+ */
+export async function loadEmployeeManagerData(apiKey, { fallbackUserId = '' } = {}) {
+  const clean = (apiKey || '').trim();
+  if (!clean) {
+    const err = new Error('Add your WarEra Player API key in the top-right API menu to load your employees and tool inventory.');
+    err.code = 'AUTH_ERROR';
+    throw err;
+  }
+
+  const getWithFallback = async (proc) => {
+    try {
+      return await trpcGet(proc, undefined, clean);
+    } catch (err) {
+      if (err.code === 'HTTP_ERROR' && /400/.test(err.message)) {
+        return await trpcGet(proc, {}, clean);
+      }
+      throw err;
+    }
+  };
+
+  const [rawEmpRes, rawInvRes, gameConfig, pricesRes, regionsRes] = await Promise.all([
+    getWithFallback('employee.getMyEmployees'),
+    getWithFallback('inventory.getMyInventory').catch(() => null),
+    fetchGameConfig(clean).catch(() => null),
+    trpcGet('itemTrading.getPrices', {}, clean).catch(() => ({})),
+    trpcGet('region.getRegionsObject', {}, clean).catch(() => ({})),
+  ]);
+
+  const gameItems = gameConfig?.items || {};
+  const prices = pricesRes && typeof pricesRes === 'object' ? pricesRes : {};
+  const regions = regionsRes && typeof regionsRes === 'object' ? regionsRes : {};
+
+  // Unwrap employees array
+  const rawEmpList = Array.isArray(rawEmpRes)
+    ? rawEmpRes
+    : rawEmpRes?.employees || rawEmpRes?.items || rawEmpRes?.data || [];
+  const employees = rawEmpList.map((e) => normalizeEmployeeObject(e, gameItems)).filter(Boolean);
+
+  // Unwrap unequipped tools from inventory
+  const rawInvList = Array.isArray(rawInvRes)
+    ? rawInvRes
+    : [
+        ...(Array.isArray(rawInvRes?.tools) ? rawInvRes.tools : []),
+        ...(Array.isArray(rawInvRes?.equipments) ? rawInvRes.equipments : []),
+        ...(Array.isArray(rawInvRes?.items) ? rawInvRes.items : []),
+        ...(Array.isArray(rawInvRes?.equipment) ? rawInvRes.equipment : []),
+      ];
+  const inventoryTools = rawInvList
+    .filter((item) => !item?.equipped && !item?.employee && !item?.employeeId)
+    .map((item) => normalizeToolObject(item, gameItems))
+    .filter(Boolean);
+
+  // Collect all company IDs from employees + owner's company list (to include empty companies!)
+  const ownerUserId = employees.find((e) => e.ownerId)?.ownerId || fallbackUserId || '';
+  const companyIdSet = new Set(employees.map((e) => e.companyId).filter(Boolean));
+
+  let ownerManagementLvl = 0;
+  if (ownerUserId) {
+    const [compListRes, ownerUser] = await Promise.all([
+      trpcGet('company.getCompanies', { userId: ownerUserId, perPage: 50 }, clean).catch(() => null),
+      trpcGet('user.getUserById', { userId: ownerUserId }, clean).catch(() => null),
+    ]);
+    const ids = Array.isArray(compListRes?.items) ? compListRes.items : Array.isArray(compListRes) ? compListRes : [];
+    for (const cid of ids) {
+      const idStr = typeof cid === 'string' ? cid : cid?._id || cid?.id;
+      if (idStr) companyIdSet.add(String(idStr));
+    }
+    ownerManagementLvl = Number(ownerUser?.skills?.management?.level ?? ownerUser?.skills?.management ?? 0) || 0;
+  }
+
+  // Hydrate companies in batches of 5
+  const companyIds = Array.from(companyIdSet);
+  const companies = [];
+  for (let i = 0; i < companyIds.length; i += 5) {
+    const batch = companyIds.slice(i, i + 5);
+    const hydrated = await Promise.all(
+      batch.map(async (cid) => {
+        try {
+          const c = await trpcGet('company.getById', { companyId: cid }, clean);
+          if (!c) return null;
+          const regionId = typeof c.region === 'object' ? c.region?._id || c.region?.id : c.region;
+          const reg = regionId ? regions[regionId] : null;
+          const depositType = reg?.deposit?.type || reg?.depositType || (typeof reg?.deposit === 'string' ? reg.deposit : '');
+          const breakRoom = Math.max(1, Number(c.activeUpgradeLevels?.breakRoom) || 1);
+          return {
+            id: String(c._id || cid),
+            name: String(c.name || `${c.itemCode || 'Company'} #${cid.slice(-4)}`),
+            itemCode: String(c.itemCode || ''),
+            regionId: String(regionId || ''),
+            regionName: String(reg?.name || ''),
+            hasDeposit: Boolean(depositType && c.itemCode && depositType === c.itemCode),
+            maxSlots: breakRoom,
+            breakRoomLvl: breakRoom,
+            autoEngineLvl: Number(c.activeUpgradeLevels?.automatedEngine) || 0,
+            storageLvl: Number(c.activeUpgradeLevels?.storage) || 0,
+          };
+        } catch (_) {
+          return null;
+        }
+      })
+    );
+    for (const comp of hydrated) {
+      if (comp) companies.push(comp);
+    }
+  }
+
+  return {
+    employees,
+    inventoryTools,
+    companies,
+    gameItems,
+    prices,
+    ownerManagementLvl,
+    ownerUserId,
+    rawSample: {
+      employeeSample: rawEmpList[0] || null,
+      inventoryCount: rawInvList.length,
+      inventorySample: rawInvList[0] || null,
+    },
+    fetchedAt: Date.now(),
+  };
+}
+
+
 
 
