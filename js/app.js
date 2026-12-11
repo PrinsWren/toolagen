@@ -11,7 +11,7 @@ import {
   searchPlayerSuggestions,
   rankPlayerSuggestions,
   extractUserIdFromInput,
-} from './warera-api.js?v=7';
+} from './warera-api.js?v=8';
 import {
   HOUR_MS,
   MIN_ATTACK_HP,
@@ -19,8 +19,8 @@ import {
   resolveClockTargetMs,
   calculateFullEdging,
   calculateFineTill,
-} from './edging.js?v=7';
-import { ReturnClock } from './clock.js?v=7';
+} from './edging.js?v=8';
+import { ReturnClock } from './clock.js?v=8';
 
 const STORAGE_KEYS = {
   token: 'warera_tools_api_key_v1',
@@ -34,8 +34,8 @@ const STORAGE_KEYS = {
 };
 
 const DEFAULT_THEME = {
-  base: '#141311',
-  accent: '#e07638',
+  base: '#111315',
+  accent: '#22c55e',
 };
 
 const MAX_PINNED_PLAYERS = 3;

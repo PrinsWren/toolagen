@@ -5,13 +5,13 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Toolagen</title>
   <meta name="description" content="Toolagen — compact WarEra companion tools for edging and giveaway discovery." />
-  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='5' fill='%23b84a1b'/%3E%3Ctext x='16' y='21' text-anchor='middle' font-family='monospace' font-weight='800' font-size='14' fill='%23ffffff'%3ETG%3C/text%3E%3C/svg%3E" />
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='5' fill='%2322c55e'/%3E%3Ctext x='16' y='21' text-anchor='middle' font-family='monospace' font-weight='800' font-size='14' fill='%230b140e'%3ETG%3C/text%3E%3C/svg%3E" />
   <script>
     (function () {
       try {
         var raw = localStorage.getItem('toolagen_custom_theme_v1');
         var cfg = raw ? JSON.parse(raw) : null;
-        var base = (cfg && /^#[0-9a-f]{6}$/i.test(cfg.base)) ? cfg.base : '#141311';
+        var base = (cfg && /^#[0-9a-f]{6}$/i.test(cfg.base)) ? cfg.base : '#111315';
         var r = parseInt(base.slice(1, 3), 16) / 255;
         var g = parseInt(base.slice(3, 5), 16) / 255;
         var b = parseInt(base.slice(5, 7), 16) / 255;
@@ -23,7 +23,7 @@
       }
     })();
   </script>
-  <link rel="stylesheet" href="./styles.css?v=7" />
+  <link rel="stylesheet" href="./styles.css?v=8" />
 </head>
 <body>
   <header class="topbar">
@@ -59,15 +59,15 @@
               <div class="theme-picker-row">
                 <label for="theme-base-input">Base</label>
                 <div class="theme-color-control">
-                  <span class="mono theme-hex" id="theme-base-hex">#141311</span>
-                  <input type="color" id="theme-base-input" class="theme-color-input" value="#141311" />
+                  <span class="mono theme-hex" id="theme-base-hex">#111315</span>
+                  <input type="color" id="theme-base-input" class="theme-color-input" value="#111315" />
                 </div>
               </div>
               <div class="theme-swatches" data-swatch-target="base">
-                <button type="button" class="theme-swatch" data-color="#141311" style="background:#141311;" title="Charcoal"></button>
+                <button type="button" class="theme-swatch" data-color="#111315" style="background:#111315;" title="Dark Slate"></button>
+                <button type="button" class="theme-swatch" data-color="#0f1714" style="background:#0f1714;" title="Deep Pine"></button>
                 <button type="button" class="theme-swatch" data-color="#0f131a" style="background:#0f131a;" title="Midnight"></button>
-                <button type="button" class="theme-swatch" data-color="#101815" style="background:#101815;" title="Pine"></button>
-                <button type="button" class="theme-swatch" data-color="#18131a" style="background:#18131a;" title="Plum"></button>
+                <button type="button" class="theme-swatch" data-color="#16141a" style="background:#16141a;" title="Plum"></button>
                 <button type="button" class="theme-swatch" data-color="#f4f1ea" style="background:#f4f1ea;" title="Warm Paper"></button>
                 <button type="button" class="theme-swatch" data-color="#eef2f6" style="background:#eef2f6;" title="Cool Light"></button>
               </div>
@@ -77,17 +77,17 @@
               <div class="theme-picker-row">
                 <label for="theme-accent-input">Accent</label>
                 <div class="theme-color-control">
-                  <span class="mono theme-hex" id="theme-accent-hex">#e07638</span>
-                  <input type="color" id="theme-accent-input" class="theme-color-input" value="#e07638" />
+                  <span class="mono theme-hex" id="theme-accent-hex">#22c55e</span>
+                  <input type="color" id="theme-accent-input" class="theme-color-input" value="#22c55e" />
                 </div>
               </div>
               <div class="theme-swatches" data-swatch-target="accent">
-                <button type="button" class="theme-swatch" data-color="#e07638" style="background:#e07638;" title="Copper"></button>
                 <button type="button" class="theme-swatch" data-color="#22c55e" style="background:#22c55e;" title="Emerald"></button>
-                <button type="button" class="theme-swatch" data-color="#eab308" style="background:#eab308;" title="Gold"></button>
-                <button type="button" class="theme-swatch" data-color="#e11d48" style="background:#e11d48;" title="Crimson"></button>
-                <button type="button" class="theme-swatch" data-color="#3b82f6" style="background:#3b82f6;" title="Cobalt"></button>
                 <button type="button" class="theme-swatch" data-color="#14b8a6" style="background:#14b8a6;" title="Teal"></button>
+                <button type="button" class="theme-swatch" data-color="#3b82f6" style="background:#3b82f6;" title="Cobalt"></button>
+                <button type="button" class="theme-swatch" data-color="#eab308" style="background:#eab308;" title="Gold"></button>
+                <button type="button" class="theme-swatch" data-color="#e07638" style="background:#e07638;" title="Copper"></button>
+                <button type="button" class="theme-swatch" data-color="#e11d48" style="background:#e11d48;" title="Crimson"></button>
               </div>
             </div>
           </div>
@@ -574,6 +574,6 @@
     <p class="footer-note">Toolagen · Read-only WarEra companion</p>
   </main>
 
-  <script type="module" src="./js/app.js?v=7"></script>
+  <script type="module" src="./js/app.js?v=8"></script>
 </body>
 </html>

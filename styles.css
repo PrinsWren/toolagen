@@ -75,26 +75,26 @@
 [data-theme='dark'] {
   color-scheme: dark;
 
-  --bg: #141311;
-  --topbar-bg: rgba(20, 19, 17, 0.94);
-  --surface: #1c1a17;
-  --surface-elevated: #24221e;
-  --surface-inset: #151412;
-  --hover-bg: rgba(255, 250, 240, 0.06);
-  --border: #2c2924;
-  --border-strong: #3e3a33;
+  --bg: #111315;
+  --topbar-bg: rgba(17, 19, 21, 0.94);
+  --surface: #181b1e;
+  --surface-elevated: #202428;
+  --surface-inset: #0e1012;
+  --hover-bg: rgba(255, 255, 255, 0.06);
+  --border: #272b30;
+  --border-strong: #373c43;
   --shadow: 0 14px 36px rgba(0, 0, 0, 0.55);
 
-  --text: #ece8df;
-  --text-muted: #9e988c;
-  --text-dim: #746f65;
+  --text: #ebeff3;
+  --text-muted: #949ea8;
+  --text-dim: #6c7580;
 
-  --accent: #e07638;
-  --accent-hover: #c96429;
-  --accent-dim: rgba(224, 118, 56, 0.14);
-  --accent-border: rgba(224, 118, 56, 0.36);
-  --accent-text: #f3a474;
-  --on-accent: #141311;
+  --accent: #22c55e;
+  --accent-hover: #16a34a;
+  --accent-dim: rgba(34, 197, 94, 0.14);
+  --accent-border: rgba(34, 197, 94, 0.36);
+  --accent-text: #6ee7b7;
+  --on-accent: #09130d;
 
   --health: #d9414e;
   --health-bright: #f87171;
@@ -120,20 +120,20 @@
 
   --danger: #f87171;
 
-  --callout-bg: #ece8df;
-  --callout-text: #141311;
-  --bar-track-bg: #151412;
-  --bar-target-line: #ece8df;
-  --bar-ghost-bg: rgba(255, 250, 240, 0.07);
-  --bar-ghost-border: rgba(255, 250, 240, 0.28);
+  --callout-bg: #ebeff3;
+  --callout-text: #111315;
+  --bar-track-bg: #0e1012;
+  --bar-target-line: #ebeff3;
+  --bar-ghost-bg: rgba(255, 255, 255, 0.06);
+  --bar-ghost-border: rgba(255, 255, 255, 0.26);
 
-  --clock-track: rgba(255, 250, 240, 0.08);
-  --clock-tick-major: rgba(255, 250, 240, 0.36);
-  --clock-tick-minor: rgba(255, 250, 240, 0.15);
-  --clock-arc-normal: rgba(224, 118, 56, 0.55);
+  --clock-track: rgba(255, 255, 255, 0.08);
+  --clock-tick-major: rgba(255, 255, 255, 0.36);
+  --clock-tick-minor: rgba(255, 255, 255, 0.15);
+  --clock-arc-normal: rgba(34, 197, 94, 0.52);
   --clock-arc-overflow: rgba(234, 179, 8, 0.65);
-  --clock-dot-fill: #ffedd5;
-  --clock-dot-stroke: #7c2d12;
+  --clock-dot-fill: #dcfce7;
+  --clock-dot-stroke: #14532d;
 }
 
 *,
