@@ -239,3 +239,38 @@ export function calculateFullEdging({
     combinedHits,
   };
 }
+
+/**
+ * Computes when Health and Food bars will reach full capacity from their current state,
+ * aligned to the discrete hourly regen tick schedule.
+ */
+export function calculateFineTill(player, nowMs, nextRegenAtMs = null) {
+  const nextTickMs = computeNextTick(nowMs, nextRegenAtMs);
+
+  const ticksToFull = (cur, max, regen) => {
+    const safeMax = Math.max(0.0001, Number(max) || 0);
+    const safeCur = Math.min(Math.max(0, Number(cur) || 0), safeMax);
+    const safeRegen = Math.max(0, Number(regen) || safeMax * 0.1);
+    const deficit = Math.max(0, safeMax - safeCur);
+    if (deficit <= 1e-6) return 0;
+    if (safeRegen <= 0) return Infinity;
+    return Math.ceil((deficit - 1e-9) / safeRegen);
+  };
+
+  const hpTicks = ticksToFull(player.hpCur, player.hpMax, player.hpRegen);
+  const foodTicks = ticksToFull(player.foodCur, player.foodMax, player.foodRegen);
+  const minTicks = Math.min(hpTicks, foodTicks);
+
+  const tickTime = (n) => (n === 0 ? nowMs : Number.isFinite(n) ? nextTickMs + (n - 1) * HOUR_MS : null);
+
+  return {
+    hpTicks,
+    foodTicks,
+    minTicks,
+    hpFullAtMs: tickTime(hpTicks),
+    foodFullAtMs: tickTime(foodTicks),
+    fineTillMs: tickTime(minTicks),
+    isAlreadyFull: minTicks === 0,
+    bothAlreadyFull: hpTicks === 0 && foodTicks === 0,
+  };
+}

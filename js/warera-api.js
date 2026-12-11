@@ -133,8 +133,18 @@ export async function trpcGet(procedure, inputObj = undefined, apiKey = '') {
   }
 
   if (res.status === 401 || res.status === 403) {
-    const err = new Error(`Authentication rejected (HTTP ${res.status}). Check that your WarEra API token is valid and not revoked.`);
+    let detail = '';
+    try {
+      const body = await res.json();
+      detail = body?.error?.json?.message || body?.error?.message || body?.message || '';
+    } catch (_) {
+      // ignore non-JSON error body
+    }
+    const err = new Error(
+      `Authentication rejected (HTTP ${res.status})${detail ? `: ${detail}` : '. Check that your WarEra API token is valid and not revoked.'}`
+    );
     err.code = 'AUTH_ERROR';
+    err.status = res.status;
     throw err;
   }
 
@@ -456,6 +466,22 @@ export async function searchPlayerSuggestions(query, apiKey = '', { limit = 5 } 
 }
 
 /**
+ * Verifies a personal WarEra API key against a public read-only endpoint (`gameConfig.getDates`).
+ */
+export async function verifyApiKey(apiKey) {
+  const clean = (apiKey || '').trim();
+  if (!clean) {
+    throw new Error('Enter a WarEra API key first.');
+  }
+  const dates = await fetchGameDates(clean, { force: true });
+  return {
+    valid: true,
+    dates,
+    fetchedAt: Date.now(),
+  };
+}
+
+/**
  * Uses the provided WarEra API token directly to pull the token owner's username and stats
  * via `user.getMe` (void input, falling back to `{}`), then hydrates full skills + server dates.
  */
@@ -465,13 +491,23 @@ export async function loadPlayerFromToken(apiKey) {
     throw new Error('Enter a WarEra API token first.');
   }
 
-  // Call user.getMe with void input first (tRPC z.void() rejects ?input={}), fallback to {} on 400
+  // Call user.getMe with void input first (tRPC z.void() rejects ?input={}), fallback to {} on 400.
+  // WarEra's public X-API-Key surface does not currently expose user.getMe (returns 403/404),
+  // so verify the key against a public read-only endpoint instead of reporting a false invalid-key error.
   let rawMe;
   try {
     rawMe = await trpcGet('user.getMe', undefined, clean);
   } catch (err) {
     if (err.code === 'HTTP_ERROR' && /400/.test(err.message)) {
       rawMe = await trpcGet('user.getMe', {}, clean);
+    } else if (err.code === 'AUTH_ERROR' || (err.code === 'HTTP_ERROR' && /404/.test(err.message))) {
+      const dates = await fetchGameDates(clean, { force: true });
+      return {
+        tokenValid: true,
+        selfLookupUnsupported: true,
+        dates,
+        fetchedAt: Date.now(),
+      };
     } else {
       throw err;
     }

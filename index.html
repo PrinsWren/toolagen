@@ -22,47 +22,66 @@
         </nav>
       </div>
 
-      <button type="button" class="compliance-btn" id="btn-compliance-toggle" aria-expanded="false" aria-controls="compliance-drawer">
-        <span class="status-dot" aria-hidden="true"></span>
-        <span>Official API · Read-Only</span>
-      </button>
+      <div class="api-menu-wrap" id="api-menu-wrap">
+        <button type="button" class="compliance-btn" id="btn-api-menu-toggle" aria-expanded="false" aria-haspopup="true" aria-controls="api-dropdown">
+          <span class="status-dot" aria-hidden="true"></span>
+          <span id="api-mode-btn-label">Public API</span>
+          <span class="api-caret" aria-hidden="true">▾</span>
+        </button>
+
+        <div class="api-dropdown" id="api-dropdown" hidden role="dialog" aria-label="WarEra API settings">
+          <div class="api-dropdown-header">
+            <div>
+              <div class="api-dropdown-title">WarEra Official API</div>
+              <div class="api-dropdown-sub" id="api-mode-desc">Site-wide · Public read-only mode</div>
+            </div>
+            <span class="api-mode-pill" id="api-mode-badge">Public API</span>
+          </div>
+
+          <div class="field">
+            <label for="api-token-input">
+              <span>Private API Key (<code>X-API-Key</code>)</span>
+              <span style="font-weight:400; color: var(--text-dim);">200 req/min</span>
+            </label>
+            <div class="input-wrap">
+              <input
+                id="api-token-input"
+                type="password"
+                placeholder="wae_••••••••••••••••"
+                spellcheck="false"
+                autocomplete="new-password"
+                data-lpignore="true"
+                data-1p-ignore="true"
+              />
+              <button type="button" class="input-icon-btn" id="btn-toggle-token-vis" aria-label="Show or hide API key">Show</button>
+              <button type="button" class="input-icon-btn" id="btn-clear-token" aria-label="Clear saved API key">Clear</button>
+            </div>
+          </div>
+
+          <label class="checkbox-label api-remember-row">
+            <input type="checkbox" id="chk-remember-token" />
+            <span>Remember API key locally in this browser</span>
+          </label>
+
+          <div class="status-banner api-key-status" id="api-key-status" hidden role="status" aria-live="polite"></div>
+
+          <div class="api-dropdown-footer">
+            <span>Read-only GET · Local-only key</span>
+            <span class="mono" id="session-api-counter">API calls: 0</span>
+          </div>
+        </div>
+      </div>
     </div>
   </header>
 
   <main class="page">
-    <!-- Collapsible WarEra Tool Rules Compliance Summary -->
-    <section class="compliance-drawer" id="compliance-drawer" hidden>
-      <div class="compliance-header">
-        <h2>WarEra Tool Rules Compliance</h2>
-        <span class="mono" id="session-api-counter" style="font-size:12px; color: var(--text-muted);">Session API calls: 0</span>
-      </div>
-      <div class="compliance-grid">
-        <div class="compliance-item">
-          <strong>Official Public API Only</strong>
-          Uses read-only GET queries on <code>api2.warera.io/trpc</code> only. No web scraping, no DOM injection, no session cookies.
-        </div>
-        <div class="compliance-item">
-          <strong>Zero Automation</strong>
-          Pure display &amp; calculation helper. Never clicks, fights, eats, trades, or sends mutating game actions on your behalf.
-        </div>
-        <div class="compliance-item">
-          <strong>Local-Only Token Handling</strong>
-          Your <code>X-API-Key</code> stays in your browser, is masked by default, and is only sent directly to <code>api2.warera.io</code>.
-        </div>
-        <div class="compliance-item">
-          <strong>Rate-Limit Safe</strong>
-          Manual fetch only (5s cooldown, zero background polling, cached game config, automatic HTTP 429 backoff).
-        </div>
-      </div>
-    </section>
-
     <!-- Player Connection Panel (minimizes once loaded; click summary bar to unfold) -->
     <section class="panel" id="connect-panel" aria-labelledby="connect-heading">
       <div class="connect-body" id="connect-body">
         <div class="panel-header">
           <div>
             <h2 class="panel-title" id="connect-heading">Player Connection</h2>
-            <p class="panel-subtitle">Insert your WarEra API token and username (or User ID / profile URL) to load live Health, Food, and server regen time.</p>
+            <p class="panel-subtitle">Enter a WarEra username, User ID, or profile URL to load live Health, Food, and server regen time.</p>
           </div>
           <div class="player-actions">
             <button type="button" class="btn btn-ghost" id="btn-toggle-manual">Edit Stats Manually</button>
@@ -71,24 +90,6 @@
         </div>
 
         <form id="connect-form" class="connect-grid" autocomplete="off">
-          <div class="field">
-            <label for="api-token-input">
-              <span>WarEra API Token (<code>X-API-Key</code>)</span>
-              <span style="font-weight:400; color: var(--text-dim);">Optional for public lookup, 200 req/min with key</span>
-            </label>
-            <div class="input-wrap">
-              <input
-                id="api-token-input"
-                type="password"
-                placeholder="wae_••••••••••••••••"
-                spellcheck="false"
-                autocomplete="off"
-              />
-              <button type="button" class="input-icon-btn" id="btn-toggle-token-vis" aria-label="Show or hide token">Show</button>
-              <button type="button" class="input-icon-btn" id="btn-clear-token" aria-label="Clear saved token">Clear</button>
-            </div>
-          </div>
-
           <div class="field autocomplete-field">
             <label for="player-identifier-input">
               <span>Player Username, ID, or Profile URL</span>
@@ -120,10 +121,6 @@
         </form>
 
         <div class="connect-footer">
-          <label class="checkbox-label">
-            <input type="checkbox" id="chk-remember-token" />
-            <span>Remember API token locally in this browser (off by default — never share screenshots showing your token)</span>
-          </label>
           <span class="mono" id="last-sync-label">Mode: Demo profile</span>
         </div>
 
@@ -239,8 +236,8 @@
             <span class="mono" id="next-tick-countdown">--:--</span>
           </div>
           <div class="tick-row">
-            <span>Tick schedule</span>
-            <span class="mono" id="tick-source-label" style="color: var(--text-muted);">Local :00</span>
+            <span>Fine till</span>
+            <span class="mono fine-till-val" id="fine-till-countdown">--:--</span>
           </div>
         </div>
       </div>

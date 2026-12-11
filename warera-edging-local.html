@@ -161,30 +161,147 @@ select {
   font-style: italic;
 }
 
+.api-menu-wrap {
+  position: relative;
+}
+
 .compliance-btn {
   display: inline-flex;
   align-items: center;
   gap: 7px;
-  background: var(--safe-dim);
-  color: #86efac;
-  border: 1px solid rgba(34, 197, 94, 0.25);
+  background: var(--surface-elevated);
+  color: var(--text);
+  border: 1px solid var(--border-strong);
   border-radius: 999px;
   padding: 5px 12px;
   font-size: 12px;
   font-weight: 550;
   cursor: pointer;
-  transition: background 140ms ease;
+  transition: background 140ms ease, border-color 140ms ease, color 140ms ease;
 }
 
 .compliance-btn:hover {
+  background: rgba(255, 255, 255, 0.08);
+  border-color: rgba(255, 255, 255, 0.22);
+}
+
+.compliance-btn.is-player-api {
+  background: var(--safe-dim);
+  color: #86efac;
+  border-color: rgba(34, 197, 94, 0.3);
+}
+
+.compliance-btn.is-player-api:hover {
   background: rgba(34, 197, 94, 0.22);
+}
+
+.api-caret {
+  font-size: 10px;
+  opacity: 0.75;
+  transition: transform 140ms ease;
+}
+
+.compliance-btn[aria-expanded="true"] .api-caret {
+  transform: rotate(180deg);
 }
 
 .status-dot {
   width: 7px;
   height: 7px;
   border-radius: 50%;
+  background: var(--accent);
+}
+
+.compliance-btn.is-player-api .status-dot {
   background: var(--safe);
+}
+
+/* Top-Right API Dropdown */
+.api-dropdown {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  width: 350px;
+  max-width: calc(100vw - 24px);
+  background: var(--surface);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-lg);
+  padding: 14px 16px;
+  box-shadow: 0 18px 42px rgba(0, 0, 0, 0.55);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  z-index: 40;
+}
+
+.api-dropdown[hidden] {
+  display: none;
+}
+
+.api-dropdown-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.api-dropdown-title {
+  font-size: 13.5px;
+  font-weight: 650;
+  color: var(--text);
+}
+
+.api-dropdown-sub {
+  font-size: 11.5px;
+  color: var(--text-muted);
+  margin-top: 2px;
+}
+
+.api-mode-pill {
+  flex-shrink: 0;
+  font-size: 11px;
+  font-weight: 600;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: var(--surface-elevated);
+  border: 1px solid var(--border-strong);
+  color: var(--accent);
+}
+
+.api-mode-pill.is-player-api {
+  background: var(--safe-dim);
+  border-color: rgba(34, 197, 94, 0.3);
+  color: #86efac;
+}
+
+.api-remember-row {
+  margin-top: -2px;
+}
+
+.api-key-status {
+  margin-top: 0;
+  font-size: 12px;
+  padding: 8px 10px;
+}
+
+.api-dropdown-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border);
+  font-size: 11px;
+  color: var(--text-dim);
+}
+
+.fine-till-val {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.fine-till-val.is-full {
+  color: var(--danger, #f87171);
 }
 
 /* Page Container */
@@ -278,7 +395,7 @@ select {
 /* Connection Form */
 .connect-grid {
   display: grid;
-  grid-template-columns: 1.2fr 1fr auto;
+  grid-template-columns: 1fr auto;
   gap: 12px;
   align-items: end;
 }
@@ -1358,47 +1475,66 @@ select {
         </nav>
       </div>
 
-      <button type="button" class="compliance-btn" id="btn-compliance-toggle" aria-expanded="false" aria-controls="compliance-drawer">
-        <span class="status-dot" aria-hidden="true"></span>
-        <span>Official API · Read-Only</span>
-      </button>
+      <div class="api-menu-wrap" id="api-menu-wrap">
+        <button type="button" class="compliance-btn" id="btn-api-menu-toggle" aria-expanded="false" aria-haspopup="true" aria-controls="api-dropdown">
+          <span class="status-dot" aria-hidden="true"></span>
+          <span id="api-mode-btn-label">Public API</span>
+          <span class="api-caret" aria-hidden="true">▾</span>
+        </button>
+
+        <div class="api-dropdown" id="api-dropdown" hidden role="dialog" aria-label="WarEra API settings">
+          <div class="api-dropdown-header">
+            <div>
+              <div class="api-dropdown-title">WarEra Official API</div>
+              <div class="api-dropdown-sub" id="api-mode-desc">Site-wide · Public read-only mode</div>
+            </div>
+            <span class="api-mode-pill" id="api-mode-badge">Public API</span>
+          </div>
+
+          <div class="field">
+            <label for="api-token-input">
+              <span>Private API Key (<code>X-API-Key</code>)</span>
+              <span style="font-weight:400; color: var(--text-dim);">200 req/min</span>
+            </label>
+            <div class="input-wrap">
+              <input
+                id="api-token-input"
+                type="password"
+                placeholder="wae_••••••••••••••••"
+                spellcheck="false"
+                autocomplete="new-password"
+                data-lpignore="true"
+                data-1p-ignore="true"
+              />
+              <button type="button" class="input-icon-btn" id="btn-toggle-token-vis" aria-label="Show or hide API key">Show</button>
+              <button type="button" class="input-icon-btn" id="btn-clear-token" aria-label="Clear saved API key">Clear</button>
+            </div>
+          </div>
+
+          <label class="checkbox-label api-remember-row">
+            <input type="checkbox" id="chk-remember-token" />
+            <span>Remember API key locally in this browser</span>
+          </label>
+
+          <div class="status-banner api-key-status" id="api-key-status" hidden role="status" aria-live="polite"></div>
+
+          <div class="api-dropdown-footer">
+            <span>Read-only GET · Local-only key</span>
+            <span class="mono" id="session-api-counter">API calls: 0</span>
+          </div>
+        </div>
+      </div>
     </div>
   </header>
 
   <main class="page">
-    <!-- Collapsible WarEra Tool Rules Compliance Summary -->
-    <section class="compliance-drawer" id="compliance-drawer" hidden>
-      <div class="compliance-header">
-        <h2>WarEra Tool Rules Compliance</h2>
-        <span class="mono" id="session-api-counter" style="font-size:12px; color: var(--text-muted);">Session API calls: 0</span>
-      </div>
-      <div class="compliance-grid">
-        <div class="compliance-item">
-          <strong>Official Public API Only</strong>
-          Uses read-only GET queries on <code>api2.warera.io/trpc</code> only. No web scraping, no DOM injection, no session cookies.
-        </div>
-        <div class="compliance-item">
-          <strong>Zero Automation</strong>
-          Pure display &amp; calculation helper. Never clicks, fights, eats, trades, or sends mutating game actions on your behalf.
-        </div>
-        <div class="compliance-item">
-          <strong>Local-Only Token Handling</strong>
-          Your <code>X-API-Key</code> stays in your browser, is masked by default, and is only sent directly to <code>api2.warera.io</code>.
-        </div>
-        <div class="compliance-item">
-          <strong>Rate-Limit Safe</strong>
-          Manual fetch only (5s cooldown, zero background polling, cached game config, automatic HTTP 429 backoff).
-        </div>
-      </div>
-    </section>
-
     <!-- Player Connection Panel (minimizes once loaded; click summary bar to unfold) -->
     <section class="panel" id="connect-panel" aria-labelledby="connect-heading">
       <div class="connect-body" id="connect-body">
         <div class="panel-header">
           <div>
             <h2 class="panel-title" id="connect-heading">Player Connection</h2>
-            <p class="panel-subtitle">Insert your WarEra API token and username (or User ID / profile URL) to load live Health, Food, and server regen time.</p>
+            <p class="panel-subtitle">Enter a WarEra username, User ID, or profile URL to load live Health, Food, and server regen time.</p>
           </div>
           <div class="player-actions">
             <button type="button" class="btn btn-ghost" id="btn-toggle-manual">Edit Stats Manually</button>
@@ -1407,24 +1543,6 @@ select {
         </div>
 
         <form id="connect-form" class="connect-grid" autocomplete="off">
-          <div class="field">
-            <label for="api-token-input">
-              <span>WarEra API Token (<code>X-API-Key</code>)</span>
-              <span style="font-weight:400; color: var(--text-dim);">Optional for public lookup, 200 req/min with key</span>
-            </label>
-            <div class="input-wrap">
-              <input
-                id="api-token-input"
-                type="password"
-                placeholder="wae_••••••••••••••••"
-                spellcheck="false"
-                autocomplete="off"
-              />
-              <button type="button" class="input-icon-btn" id="btn-toggle-token-vis" aria-label="Show or hide token">Show</button>
-              <button type="button" class="input-icon-btn" id="btn-clear-token" aria-label="Clear saved token">Clear</button>
-            </div>
-          </div>
-
           <div class="field autocomplete-field">
             <label for="player-identifier-input">
               <span>Player Username, ID, or Profile URL</span>
@@ -1456,10 +1574,6 @@ select {
         </form>
 
         <div class="connect-footer">
-          <label class="checkbox-label">
-            <input type="checkbox" id="chk-remember-token" />
-            <span>Remember API token locally in this browser (off by default — never share screenshots showing your token)</span>
-          </label>
           <span class="mono" id="last-sync-label">Mode: Demo profile</span>
         </div>
 
@@ -1575,8 +1689,8 @@ select {
             <span class="mono" id="next-tick-countdown">--:--</span>
           </div>
           <div class="tick-row">
-            <span>Tick schedule</span>
-            <span class="mono" id="tick-source-label" style="color: var(--text-muted);">Local :00</span>
+            <span>Fine till</span>
+            <span class="mono fine-till-val" id="fine-till-countdown">--:--</span>
           </div>
         </div>
       </div>
@@ -1852,8 +1966,18 @@ async function trpcGet(procedure, inputObj = undefined, apiKey = '') {
   }
 
   if (res.status === 401 || res.status === 403) {
-    const err = new Error(`Authentication rejected (HTTP ${res.status}). Check that your WarEra API token is valid and not revoked.`);
+    let detail = '';
+    try {
+      const body = await res.json();
+      detail = body?.error?.json?.message || body?.error?.message || body?.message || '';
+    } catch (_) {
+      // ignore non-JSON error body
+    }
+    const err = new Error(
+      `Authentication rejected (HTTP ${res.status})${detail ? `: ${detail}` : '. Check that your WarEra API token is valid and not revoked.'}`
+    );
     err.code = 'AUTH_ERROR';
+    err.status = res.status;
     throw err;
   }
 
@@ -2175,6 +2299,22 @@ async function searchPlayerSuggestions(query, apiKey = '', { limit = 5 } = {}) {
 }
 
 /**
+ * Verifies a personal WarEra API key against a public read-only endpoint (`gameConfig.getDates`).
+ */
+async function verifyApiKey(apiKey) {
+  const clean = (apiKey || '').trim();
+  if (!clean) {
+    throw new Error('Enter a WarEra API key first.');
+  }
+  const dates = await fetchGameDates(clean, { force: true });
+  return {
+    valid: true,
+    dates,
+    fetchedAt: Date.now(),
+  };
+}
+
+/**
  * Uses the provided WarEra API token directly to pull the token owner's username and stats
  * via `user.getMe` (void input, falling back to `{}`), then hydrates full skills + server dates.
  */
@@ -2184,13 +2324,23 @@ async function loadPlayerFromToken(apiKey) {
     throw new Error('Enter a WarEra API token first.');
   }
 
-  // Call user.getMe with void input first (tRPC z.void() rejects ?input={}), fallback to {} on 400
+  // Call user.getMe with void input first (tRPC z.void() rejects ?input={}), fallback to {} on 400.
+  // WarEra's public X-API-Key surface does not currently expose user.getMe (returns 403/404),
+  // so verify the key against a public read-only endpoint instead of reporting a false invalid-key error.
   let rawMe;
   try {
     rawMe = await trpcGet('user.getMe', undefined, clean);
   } catch (err) {
     if (err.code === 'HTTP_ERROR' && /400/.test(err.message)) {
       rawMe = await trpcGet('user.getMe', {}, clean);
+    } else if (err.code === 'AUTH_ERROR' || (err.code === 'HTTP_ERROR' && /404/.test(err.message))) {
+      const dates = await fetchGameDates(clean, { force: true });
+      return {
+        tokenValid: true,
+        selfLookupUnsupported: true,
+        dates,
+        fetchedAt: Date.now(),
+      };
     } else {
       throw err;
     }
@@ -2466,6 +2616,41 @@ function calculateFullEdging({
     combinedHpToBurn,
     directHits,
     combinedHits,
+  };
+}
+
+/**
+ * Computes when Health and Food bars will reach full capacity from their current state,
+ * aligned to the discrete hourly regen tick schedule.
+ */
+function calculateFineTill(player, nowMs, nextRegenAtMs = null) {
+  const nextTickMs = computeNextTick(nowMs, nextRegenAtMs);
+
+  const ticksToFull = (cur, max, regen) => {
+    const safeMax = Math.max(0.0001, Number(max) || 0);
+    const safeCur = Math.min(Math.max(0, Number(cur) || 0), safeMax);
+    const safeRegen = Math.max(0, Number(regen) || safeMax * 0.1);
+    const deficit = Math.max(0, safeMax - safeCur);
+    if (deficit <= 1e-6) return 0;
+    if (safeRegen <= 0) return Infinity;
+    return Math.ceil((deficit - 1e-9) / safeRegen);
+  };
+
+  const hpTicks = ticksToFull(player.hpCur, player.hpMax, player.hpRegen);
+  const foodTicks = ticksToFull(player.foodCur, player.foodMax, player.foodRegen);
+  const minTicks = Math.min(hpTicks, foodTicks);
+
+  const tickTime = (n) => (n === 0 ? nowMs : Number.isFinite(n) ? nextTickMs + (n - 1) * HOUR_MS : null);
+
+  return {
+    hpTicks,
+    foodTicks,
+    minTicks,
+    hpFullAtMs: tickTime(hpTicks),
+    foodFullAtMs: tickTime(foodTicks),
+    fineTillMs: tickTime(minTicks),
+    isAlreadyFull: minTicks === 0,
+    bothAlreadyFull: hpTicks === 0 && foodTicks === 0,
   };
 }
 
@@ -2833,8 +3018,13 @@ const autofill = {
 
 // DOM References
 const els = {
-  complianceToggle: document.getElementById('btn-compliance-toggle'),
-  complianceDrawer: document.getElementById('compliance-drawer'),
+  apiMenuWrap: document.getElementById('api-menu-wrap'),
+  apiMenuToggle: document.getElementById('btn-api-menu-toggle'),
+  apiDropdown: document.getElementById('api-dropdown'),
+  apiModeBtnLabel: document.getElementById('api-mode-btn-label'),
+  apiModeBadge: document.getElementById('api-mode-badge'),
+  apiModeDesc: document.getElementById('api-mode-desc'),
+  apiKeyStatus: document.getElementById('api-key-status'),
   sessionApiCounter: document.getElementById('session-api-counter'),
 
   connectPanel: document.getElementById('connect-panel'),
@@ -2885,7 +3075,7 @@ const els = {
   clockTimeInput: document.getElementById('clock-time-input'),
   tickCountPill: document.getElementById('tick-count-pill'),
   nextTickCountdown: document.getElementById('next-tick-countdown'),
-  tickSourceLabel: document.getElementById('tick-source-label'),
+  fineTillCountdown: document.getElementById('fine-till-countdown'),
 
   // Health bar elements
   hpRegenSub: document.getElementById('hp-regen-sub'),
@@ -2962,6 +3152,66 @@ function fmtCountdown(ms) {
   return `${String(m).padStart(2, '0')}m ${String(remS).padStart(2, '0')}s`;
 }
 
+function fmtCountdownLong(ms) {
+  const s = Math.max(0, Math.floor(ms / 1000));
+  const h = Math.floor(s / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  const remS = s % 60;
+  if (h > 0) {
+    return `${h}h ${String(m).padStart(2, '0')}m ${String(remS).padStart(2, '0')}s`;
+  }
+  return `${String(m).padStart(2, '0')}m ${String(remS).padStart(2, '0')}s`;
+}
+
+function getActiveApiKey() {
+  return (els.tokenInput.value || '').trim();
+}
+
+function showApiKeyStatus(message, type = 'info') {
+  els.apiKeyStatus.textContent = message;
+  els.apiKeyStatus.className = `status-banner api-key-status is-${type}`;
+  els.apiKeyStatus.hidden = false;
+}
+
+function hideApiKeyStatus() {
+  els.apiKeyStatus.hidden = true;
+}
+
+function updateApiModeUI() {
+  const hasKey = Boolean(getActiveApiKey());
+  els.apiMenuToggle.classList.toggle('is-player-api', hasKey);
+  els.apiModeBadge.classList.toggle('is-player-api', hasKey);
+  els.apiModeBtnLabel.textContent = hasKey ? 'Player API' : 'Public API';
+  els.apiModeBadge.textContent = hasKey ? 'Private API' : 'Public API';
+  els.apiModeDesc.textContent = hasKey
+    ? 'Site-wide · Using your personal key (200 req/min)'
+    : 'Site-wide · Public read-only mode';
+
+  if (state.mode === 'live' && state.lastFetchedAt) {
+    els.lastSyncLabel.textContent = `Synced ${fmtHHMM(state.lastFetchedAt)} · ${hasKey ? 'Player API' : 'Public API'}`;
+  }
+}
+
+function renderFineTill(nowMs) {
+  const ft = calculateFineTill(state.player, nowMs, state.nextRegenAtMs);
+  els.fineTillCountdown.classList.toggle('is-full', ft.isAlreadyFull);
+
+  const hpNote = ft.hpTicks === 0 ? 'HP full now' : ft.hpFullAtMs ? `HP full at ${fmtHHMM(ft.hpFullAtMs)}` : 'HP: —';
+  const foodNote = ft.foodTicks === 0 ? 'Food full now' : ft.foodFullAtMs ? `Food full at ${fmtHHMM(ft.foodFullAtMs)}` : 'Food: —';
+  els.fineTillCountdown.title = `${hpNote} · ${foodNote}`;
+
+  if (ft.bothAlreadyFull) {
+    els.fineTillCountdown.textContent = 'Full now';
+  } else if (ft.isAlreadyFull) {
+    const which = ft.hpTicks === 0 ? 'HP' : 'Food';
+    els.fineTillCountdown.textContent = `Full now (${which})`;
+  } else if (ft.fineTillMs) {
+    els.fineTillCountdown.textContent = `${fmtCountdownLong(ft.fineTillMs - nowMs)} (at ${fmtHHMM(ft.fineTillMs)})`;
+  } else {
+    els.fineTillCountdown.textContent = '—';
+  }
+}
+
 function showBanner(message, type = 'info') {
   els.statusBanner.textContent = message;
   els.statusBanner.className = `status-banner is-${type}`;
@@ -3034,7 +3284,7 @@ function renderAll() {
 
   // Update API session counter
   const rl = getRateState();
-  els.sessionApiCounter.textContent = `Session API calls: ${rl.requestCountThisSession}`;
+  els.sessionApiCounter.textContent = `API calls: ${rl.requestCountThisSession}`;
 
   // Player summary strip
   els.displayUsername.textContent = p.username;
@@ -3076,7 +3326,7 @@ function renderAll() {
   els.tickCountPill.textContent = `${timing.ticks} ${timing.ticks === 1 ? 'tick' : 'ticks'}`;
   els.tickCountPill.classList.toggle('is-overflow', calc.health.exceedsFullCycle);
   els.nextTickCountdown.textContent = `${fmtCountdown(timing.nextTickMs - nowMs)} (at ${fmtHHMM(timing.nextTickMs)})`;
-  els.tickSourceLabel.textContent = state.nextRegenAtMs ? 'WarEra server tick' : 'Local :00 estimate';
+  renderFineTill(nowMs);
 
   // === HEALTH BAR RENDERING ===
   const h = calc.health;
@@ -3310,11 +3560,28 @@ function renderAll() {
 
 // === Event Wiring ===
 
-// Compliance drawer toggle
-els.complianceToggle.addEventListener('click', () => {
-  const isOpen = !els.complianceDrawer.hidden;
-  els.complianceDrawer.hidden = isOpen;
-  els.complianceToggle.setAttribute('aria-expanded', String(!isOpen));
+// Top-right API dropdown toggle
+function setApiDropdownOpen(open) {
+  els.apiDropdown.hidden = !open;
+  els.apiMenuToggle.setAttribute('aria-expanded', String(open));
+}
+
+els.apiMenuToggle.addEventListener('click', (e) => {
+  e.stopPropagation();
+  setApiDropdownOpen(els.apiDropdown.hidden);
+});
+
+document.addEventListener('click', (e) => {
+  if (!els.apiDropdown.hidden && !els.apiMenuWrap.contains(e.target)) {
+    setApiDropdownOpen(false);
+  }
+});
+
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && !els.apiDropdown.hidden) {
+    setApiDropdownOpen(false);
+    els.apiMenuToggle.focus();
+  }
 });
 
 // Token show/hide & clear
@@ -3325,13 +3592,17 @@ els.toggleTokenVisBtn.addEventListener('click', () => {
 });
 
 els.clearTokenBtn.addEventListener('click', () => {
+  clearTimeout(keyDetectTimer);
+  tokenLoadSeq += 1;
+  lastVerifiedToken = '';
   els.tokenInput.value = '';
   els.rememberChk.checked = false;
   try {
     localStorage.removeItem(STORAGE_KEYS.token);
     localStorage.removeItem(STORAGE_KEYS.remember);
   } catch (_) {}
-  showBanner('API token cleared from memory and local browser storage.', 'info');
+  updateApiModeUI();
+  showApiKeyStatus('API key cleared. Switched to Public API.', 'info');
 });
 
 els.rememberChk.addEventListener('change', () => {
@@ -3549,9 +3820,15 @@ document.addEventListener('click', (e) => {
   }
 });
 
-// === Direct Token-to-User Auto-Load ===
+// === Site-Wide Private API Key Verification ===
 let keyDetectTimer = null;
-let lastAutoLoadedToken = '';
+let lastVerifiedToken = '';
+let tokenLoadSeq = 0;
+
+function looksLikeApiToken(val) {
+  const clean = (val || '').trim();
+  return /^wae_[a-zA-Z0-9_-]{8,}$/i.test(clean) || clean.length >= 16;
+}
 
 function applyLoadedPlayerResult(result, apiKey, statusPrefix = 'Loaded live stats for') {
   state.mode = 'live';
@@ -3568,7 +3845,7 @@ function applyLoadedPlayerResult(result, apiKey, statusPrefix = 'Loaded live sta
   } catch (_) {}
 
   syncManualInputsFromPlayer();
-  els.lastSyncLabel.textContent = `Synced ${fmtHHMM(result.fetchedAt)} · ${apiKey ? 'API Key active' : 'Public mode'}`;
+  els.lastSyncLabel.textContent = `Synced ${fmtHHMM(result.fetchedAt)} · ${apiKey ? 'Player API' : 'Public API'}`;
   els.refreshBtn.disabled = false;
 
   const multiNote =
@@ -3580,17 +3857,20 @@ function applyLoadedPlayerResult(result, apiKey, statusPrefix = 'Loaded live sta
   renderAll();
 }
 
-async function handleTokenAutoLoad(apiKey) {
+async function verifyAndApplyApiKey(apiKey, { isInitialRestore = false } = {}) {
   const clean = (apiKey || '').trim();
+  updateApiModeUI();
+
   if (!clean) {
-    lastAutoLoadedToken = '';
+    lastVerifiedToken = '';
+    hideApiKeyStatus();
     return;
   }
 
   // Wait until token looks complete (wae_... or 16+ chars)
-  const looksLikeToken = /^wae_[a-zA-Z0-9_-]{8,}$/i.test(clean) || clean.length >= 16;
-  if (!looksLikeToken || clean === lastAutoLoadedToken) return;
-  lastAutoLoadedToken = clean;
+  if (!looksLikeApiToken(clean) || clean === lastVerifiedToken) return;
+  lastVerifiedToken = clean;
+  const seq = ++tokenLoadSeq;
 
   if (els.rememberChk.checked) {
     try {
@@ -3599,45 +3879,61 @@ async function handleTokenAutoLoad(apiKey) {
     } catch (_) {}
   }
 
-  els.loadBtn.disabled = true;
-  els.refreshBtn.disabled = true;
-  els.loadBtn.textContent = 'Checking token…';
-  showBanner('Verifying API token and loading your WarEra profile…', 'info');
+  showApiKeyStatus('Verifying private API key…', 'info');
 
   try {
-    const result = await loadPlayerFromToken(clean);
-    applyLoadedPlayerResult(result, clean, 'Token verified — loaded');
+    const result = await verifyApiKey(clean);
+    if (seq !== tokenLoadSeq) return;
+
+    if (result.dates?.nextRegenAt) {
+      state.nextRegenAtMs = Date.parse(result.dates.nextRegenAt);
+    }
+    updateApiModeUI();
+    renderAll();
+    showApiKeyStatus('Private API key active (200 req/min site-wide).', 'ok');
+
+    if (isInitialRestore) {
+      const existingId = els.identifierInput.value.trim();
+      if (existingId) {
+        handleLoadPlayer(null, { forcedIdentifier: existingId });
+      }
+    }
   } catch (err) {
-    lastAutoLoadedToken = '';
-    setConnectionCollapsed(false);
-    showBanner(
-      err.message || 'Could not pull your profile from this token. You can still type your username below.',
+    if (seq !== tokenLoadSeq) return;
+    lastVerifiedToken = '';
+    showApiKeyStatus(
+      err.message || 'Could not verify API key.',
       err.code === 'AUTH_ERROR' ? 'error' : 'info'
     );
-    if (state.mode === 'live') els.refreshBtn.disabled = false;
-  } finally {
-    els.loadBtn.disabled = false;
-    els.loadBtn.textContent = 'Load Player';
   }
 }
 
-els.tokenInput.addEventListener('paste', () => {
+els.tokenInput.addEventListener('paste', (e) => {
   clearTimeout(keyDetectTimer);
-  keyDetectTimer = setTimeout(() => handleTokenAutoLoad(els.tokenInput.value), 60);
+  const rawPasted = e.clipboardData?.getData('text') ?? '';
+  const cleanPasted = rawPasted.replace(/[\r\n]+/g, '').trim();
+  if (cleanPasted && (els.tokenInput.type === 'password' || looksLikeApiToken(cleanPasted))) {
+    // Replace any existing or browser-autofilled value instead of appending onto it
+    e.preventDefault();
+    els.tokenInput.value = cleanPasted;
+    lastVerifiedToken = '';
+    updateApiModeUI();
+    keyDetectTimer = setTimeout(() => verifyAndApplyApiKey(cleanPasted), 30);
+    return;
+  }
+  keyDetectTimer = setTimeout(() => verifyAndApplyApiKey(els.tokenInput.value), 60);
 });
 
 els.tokenInput.addEventListener('input', () => {
   clearTimeout(keyDetectTimer);
   const val = els.tokenInput.value;
+  updateApiModeUI();
   if (!val.trim()) {
-    lastAutoLoadedToken = '';
+    lastVerifiedToken = '';
+    hideApiKeyStatus();
     return;
   }
-  keyDetectTimer = setTimeout(() => handleTokenAutoLoad(val), 450);
-});
-
-els.clearTokenBtn.addEventListener('click', () => {
-  lastAutoLoadedToken = '';
+  keyDetectTimer = setTimeout(() => verifyAndApplyApiKey(val), 450);
 });
 
 // Load player from WarEra API
@@ -3659,18 +3955,11 @@ async function handleLoadPlayer(e, opts = {}) {
 
   const rawInput = els.identifierInput.value.trim();
   const identifier = opts.forcedIdentifier || autofill.selectedUserId || rawInput;
-  const apiKey = els.tokenInput.value.trim();
-
-  // If player field is blank but a token is entered, pull the token owner's profile directly
-  if (!identifier && apiKey) {
-    lastAutoLoadedToken = '';
-    await handleTokenAutoLoad(apiKey);
-    return;
-  }
+  const apiKey = getActiveApiKey();
 
   if (!identifier) {
     setConnectionCollapsed(false);
-    showBanner('Paste your WarEra API token or enter a username, User ID, or profile URL.', 'error');
+    showBanner('Enter a username, User ID, or profile URL to load live stats.', 'error');
     return;
   }
 
@@ -3811,13 +4100,14 @@ async function init() {
   } catch (_) {}
 
   syncManualInputsFromPlayer();
+  updateApiModeUI();
   renderAll();
 
   if (savedToken) {
-    handleTokenAutoLoad(savedToken);
+    verifyAndApplyApiKey(savedToken, { isInitialRestore: true });
   }
 
-  // Purely client-side 1s tick for the countdown; full re-render only when minute changes (ZERO API calls)
+  // Purely client-side 1s tick for the countdowns; full re-render only when minute changes (ZERO API calls)
   let lastMinuteBucket = Math.floor(Date.now() / 60_000);
   setInterval(() => {
     const nowMs = Date.now();
@@ -3828,6 +4118,7 @@ async function init() {
     } else {
       const nextTickMs = countRegenTicks(nowMs, nowMs + HOUR_MS, state.nextRegenAtMs).nextTickMs;
       els.nextTickCountdown.textContent = `${fmtCountdown(nextTickMs - nowMs)} (at ${fmtHHMM(nextTickMs)})`;
+      renderFineTill(nowMs);
     }
   }, 1000);
 }

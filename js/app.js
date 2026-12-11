@@ -4,7 +4,7 @@
 
 import {
   loadPlayerProfile,
-  loadPlayerFromToken,
+  verifyApiKey,
   getRateState,
   extractFoodConfigs,
   searchPlayerSuggestions,
@@ -17,6 +17,7 @@ import {
   countRegenTicks,
   resolveClockTargetMs,
   calculateFullEdging,
+  calculateFineTill,
 } from './edging.js';
 import { ReturnClock } from './clock.js';
 
@@ -83,8 +84,13 @@ const autofill = {
 
 // DOM References
 const els = {
-  complianceToggle: document.getElementById('btn-compliance-toggle'),
-  complianceDrawer: document.getElementById('compliance-drawer'),
+  apiMenuWrap: document.getElementById('api-menu-wrap'),
+  apiMenuToggle: document.getElementById('btn-api-menu-toggle'),
+  apiDropdown: document.getElementById('api-dropdown'),
+  apiModeBtnLabel: document.getElementById('api-mode-btn-label'),
+  apiModeBadge: document.getElementById('api-mode-badge'),
+  apiModeDesc: document.getElementById('api-mode-desc'),
+  apiKeyStatus: document.getElementById('api-key-status'),
   sessionApiCounter: document.getElementById('session-api-counter'),
 
   connectPanel: document.getElementById('connect-panel'),
@@ -135,7 +141,7 @@ const els = {
   clockTimeInput: document.getElementById('clock-time-input'),
   tickCountPill: document.getElementById('tick-count-pill'),
   nextTickCountdown: document.getElementById('next-tick-countdown'),
-  tickSourceLabel: document.getElementById('tick-source-label'),
+  fineTillCountdown: document.getElementById('fine-till-countdown'),
 
   // Health bar elements
   hpRegenSub: document.getElementById('hp-regen-sub'),
@@ -212,6 +218,66 @@ function fmtCountdown(ms) {
   return `${String(m).padStart(2, '0')}m ${String(remS).padStart(2, '0')}s`;
 }
 
+function fmtCountdownLong(ms) {
+  const s = Math.max(0, Math.floor(ms / 1000));
+  const h = Math.floor(s / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  const remS = s % 60;
+  if (h > 0) {
+    return `${h}h ${String(m).padStart(2, '0')}m ${String(remS).padStart(2, '0')}s`;
+  }
+  return `${String(m).padStart(2, '0')}m ${String(remS).padStart(2, '0')}s`;
+}
+
+function getActiveApiKey() {
+  return (els.tokenInput.value || '').trim();
+}
+
+function showApiKeyStatus(message, type = 'info') {
+  els.apiKeyStatus.textContent = message;
+  els.apiKeyStatus.className = `status-banner api-key-status is-${type}`;
+  els.apiKeyStatus.hidden = false;
+}
+
+function hideApiKeyStatus() {
+  els.apiKeyStatus.hidden = true;
+}
+
+function updateApiModeUI() {
+  const hasKey = Boolean(getActiveApiKey());
+  els.apiMenuToggle.classList.toggle('is-player-api', hasKey);
+  els.apiModeBadge.classList.toggle('is-player-api', hasKey);
+  els.apiModeBtnLabel.textContent = hasKey ? 'Player API' : 'Public API';
+  els.apiModeBadge.textContent = hasKey ? 'Private API' : 'Public API';
+  els.apiModeDesc.textContent = hasKey
+    ? 'Site-wide · Using your personal key (200 req/min)'
+    : 'Site-wide · Public read-only mode';
+
+  if (state.mode === 'live' && state.lastFetchedAt) {
+    els.lastSyncLabel.textContent = `Synced ${fmtHHMM(state.lastFetchedAt)} · ${hasKey ? 'Player API' : 'Public API'}`;
+  }
+}
+
+function renderFineTill(nowMs) {
+  const ft = calculateFineTill(state.player, nowMs, state.nextRegenAtMs);
+  els.fineTillCountdown.classList.toggle('is-full', ft.isAlreadyFull);
+
+  const hpNote = ft.hpTicks === 0 ? 'HP full now' : ft.hpFullAtMs ? `HP full at ${fmtHHMM(ft.hpFullAtMs)}` : 'HP: —';
+  const foodNote = ft.foodTicks === 0 ? 'Food full now' : ft.foodFullAtMs ? `Food full at ${fmtHHMM(ft.foodFullAtMs)}` : 'Food: —';
+  els.fineTillCountdown.title = `${hpNote} · ${foodNote}`;
+
+  if (ft.bothAlreadyFull) {
+    els.fineTillCountdown.textContent = 'Full now';
+  } else if (ft.isAlreadyFull) {
+    const which = ft.hpTicks === 0 ? 'HP' : 'Food';
+    els.fineTillCountdown.textContent = `Full now (${which})`;
+  } else if (ft.fineTillMs) {
+    els.fineTillCountdown.textContent = `${fmtCountdownLong(ft.fineTillMs - nowMs)} (at ${fmtHHMM(ft.fineTillMs)})`;
+  } else {
+    els.fineTillCountdown.textContent = '—';
+  }
+}
+
 function showBanner(message, type = 'info') {
   els.statusBanner.textContent = message;
   els.statusBanner.className = `status-banner is-${type}`;
@@ -284,7 +350,7 @@ function renderAll() {
 
   // Update API session counter
   const rl = getRateState();
-  els.sessionApiCounter.textContent = `Session API calls: ${rl.requestCountThisSession}`;
+  els.sessionApiCounter.textContent = `API calls: ${rl.requestCountThisSession}`;
 
   // Player summary strip
   els.displayUsername.textContent = p.username;
@@ -326,7 +392,7 @@ function renderAll() {
   els.tickCountPill.textContent = `${timing.ticks} ${timing.ticks === 1 ? 'tick' : 'ticks'}`;
   els.tickCountPill.classList.toggle('is-overflow', calc.health.exceedsFullCycle);
   els.nextTickCountdown.textContent = `${fmtCountdown(timing.nextTickMs - nowMs)} (at ${fmtHHMM(timing.nextTickMs)})`;
-  els.tickSourceLabel.textContent = state.nextRegenAtMs ? 'WarEra server tick' : 'Local :00 estimate';
+  renderFineTill(nowMs);
 
   // === HEALTH BAR RENDERING ===
   const h = calc.health;
@@ -560,11 +626,28 @@ function renderAll() {
 
 // === Event Wiring ===
 
-// Compliance drawer toggle
-els.complianceToggle.addEventListener('click', () => {
-  const isOpen = !els.complianceDrawer.hidden;
-  els.complianceDrawer.hidden = isOpen;
-  els.complianceToggle.setAttribute('aria-expanded', String(!isOpen));
+// Top-right API dropdown toggle
+function setApiDropdownOpen(open) {
+  els.apiDropdown.hidden = !open;
+  els.apiMenuToggle.setAttribute('aria-expanded', String(open));
+}
+
+els.apiMenuToggle.addEventListener('click', (e) => {
+  e.stopPropagation();
+  setApiDropdownOpen(els.apiDropdown.hidden);
+});
+
+document.addEventListener('click', (e) => {
+  if (!els.apiDropdown.hidden && !els.apiMenuWrap.contains(e.target)) {
+    setApiDropdownOpen(false);
+  }
+});
+
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && !els.apiDropdown.hidden) {
+    setApiDropdownOpen(false);
+    els.apiMenuToggle.focus();
+  }
 });
 
 // Token show/hide & clear
@@ -575,13 +658,17 @@ els.toggleTokenVisBtn.addEventListener('click', () => {
 });
 
 els.clearTokenBtn.addEventListener('click', () => {
+  clearTimeout(keyDetectTimer);
+  tokenLoadSeq += 1;
+  lastVerifiedToken = '';
   els.tokenInput.value = '';
   els.rememberChk.checked = false;
   try {
     localStorage.removeItem(STORAGE_KEYS.token);
     localStorage.removeItem(STORAGE_KEYS.remember);
   } catch (_) {}
-  showBanner('API token cleared from memory and local browser storage.', 'info');
+  updateApiModeUI();
+  showApiKeyStatus('API key cleared. Switched to Public API.', 'info');
 });
 
 els.rememberChk.addEventListener('change', () => {
@@ -799,9 +886,15 @@ document.addEventListener('click', (e) => {
   }
 });
 
-// === Direct Token-to-User Auto-Load ===
+// === Site-Wide Private API Key Verification ===
 let keyDetectTimer = null;
-let lastAutoLoadedToken = '';
+let lastVerifiedToken = '';
+let tokenLoadSeq = 0;
+
+function looksLikeApiToken(val) {
+  const clean = (val || '').trim();
+  return /^wae_[a-zA-Z0-9_-]{8,}$/i.test(clean) || clean.length >= 16;
+}
 
 function applyLoadedPlayerResult(result, apiKey, statusPrefix = 'Loaded live stats for') {
   state.mode = 'live';
@@ -818,7 +911,7 @@ function applyLoadedPlayerResult(result, apiKey, statusPrefix = 'Loaded live sta
   } catch (_) {}
 
   syncManualInputsFromPlayer();
-  els.lastSyncLabel.textContent = `Synced ${fmtHHMM(result.fetchedAt)} · ${apiKey ? 'API Key active' : 'Public mode'}`;
+  els.lastSyncLabel.textContent = `Synced ${fmtHHMM(result.fetchedAt)} · ${apiKey ? 'Player API' : 'Public API'}`;
   els.refreshBtn.disabled = false;
 
   const multiNote =
@@ -830,17 +923,20 @@ function applyLoadedPlayerResult(result, apiKey, statusPrefix = 'Loaded live sta
   renderAll();
 }
 
-async function handleTokenAutoLoad(apiKey) {
+async function verifyAndApplyApiKey(apiKey, { isInitialRestore = false } = {}) {
   const clean = (apiKey || '').trim();
+  updateApiModeUI();
+
   if (!clean) {
-    lastAutoLoadedToken = '';
+    lastVerifiedToken = '';
+    hideApiKeyStatus();
     return;
   }
 
   // Wait until token looks complete (wae_... or 16+ chars)
-  const looksLikeToken = /^wae_[a-zA-Z0-9_-]{8,}$/i.test(clean) || clean.length >= 16;
-  if (!looksLikeToken || clean === lastAutoLoadedToken) return;
-  lastAutoLoadedToken = clean;
+  if (!looksLikeApiToken(clean) || clean === lastVerifiedToken) return;
+  lastVerifiedToken = clean;
+  const seq = ++tokenLoadSeq;
 
   if (els.rememberChk.checked) {
     try {
@@ -849,45 +945,61 @@ async function handleTokenAutoLoad(apiKey) {
     } catch (_) {}
   }
 
-  els.loadBtn.disabled = true;
-  els.refreshBtn.disabled = true;
-  els.loadBtn.textContent = 'Checking token…';
-  showBanner('Verifying API token and loading your WarEra profile…', 'info');
+  showApiKeyStatus('Verifying private API key…', 'info');
 
   try {
-    const result = await loadPlayerFromToken(clean);
-    applyLoadedPlayerResult(result, clean, 'Token verified — loaded');
+    const result = await verifyApiKey(clean);
+    if (seq !== tokenLoadSeq) return;
+
+    if (result.dates?.nextRegenAt) {
+      state.nextRegenAtMs = Date.parse(result.dates.nextRegenAt);
+    }
+    updateApiModeUI();
+    renderAll();
+    showApiKeyStatus('Private API key active (200 req/min site-wide).', 'ok');
+
+    if (isInitialRestore) {
+      const existingId = els.identifierInput.value.trim();
+      if (existingId) {
+        handleLoadPlayer(null, { forcedIdentifier: existingId });
+      }
+    }
   } catch (err) {
-    lastAutoLoadedToken = '';
-    setConnectionCollapsed(false);
-    showBanner(
-      err.message || 'Could not pull your profile from this token. You can still type your username below.',
+    if (seq !== tokenLoadSeq) return;
+    lastVerifiedToken = '';
+    showApiKeyStatus(
+      err.message || 'Could not verify API key.',
       err.code === 'AUTH_ERROR' ? 'error' : 'info'
     );
-    if (state.mode === 'live') els.refreshBtn.disabled = false;
-  } finally {
-    els.loadBtn.disabled = false;
-    els.loadBtn.textContent = 'Load Player';
   }
 }
 
-els.tokenInput.addEventListener('paste', () => {
+els.tokenInput.addEventListener('paste', (e) => {
   clearTimeout(keyDetectTimer);
-  keyDetectTimer = setTimeout(() => handleTokenAutoLoad(els.tokenInput.value), 60);
+  const rawPasted = e.clipboardData?.getData('text') ?? '';
+  const cleanPasted = rawPasted.replace(/[\r\n]+/g, '').trim();
+  if (cleanPasted && (els.tokenInput.type === 'password' || looksLikeApiToken(cleanPasted))) {
+    // Replace any existing or browser-autofilled value instead of appending onto it
+    e.preventDefault();
+    els.tokenInput.value = cleanPasted;
+    lastVerifiedToken = '';
+    updateApiModeUI();
+    keyDetectTimer = setTimeout(() => verifyAndApplyApiKey(cleanPasted), 30);
+    return;
+  }
+  keyDetectTimer = setTimeout(() => verifyAndApplyApiKey(els.tokenInput.value), 60);
 });
 
 els.tokenInput.addEventListener('input', () => {
   clearTimeout(keyDetectTimer);
   const val = els.tokenInput.value;
+  updateApiModeUI();
   if (!val.trim()) {
-    lastAutoLoadedToken = '';
+    lastVerifiedToken = '';
+    hideApiKeyStatus();
     return;
   }
-  keyDetectTimer = setTimeout(() => handleTokenAutoLoad(val), 450);
-});
-
-els.clearTokenBtn.addEventListener('click', () => {
-  lastAutoLoadedToken = '';
+  keyDetectTimer = setTimeout(() => verifyAndApplyApiKey(val), 450);
 });
 
 // Load player from WarEra API
@@ -909,18 +1021,11 @@ async function handleLoadPlayer(e, opts = {}) {
 
   const rawInput = els.identifierInput.value.trim();
   const identifier = opts.forcedIdentifier || autofill.selectedUserId || rawInput;
-  const apiKey = els.tokenInput.value.trim();
-
-  // If player field is blank but a token is entered, pull the token owner's profile directly
-  if (!identifier && apiKey) {
-    lastAutoLoadedToken = '';
-    await handleTokenAutoLoad(apiKey);
-    return;
-  }
+  const apiKey = getActiveApiKey();
 
   if (!identifier) {
     setConnectionCollapsed(false);
-    showBanner('Paste your WarEra API token or enter a username, User ID, or profile URL.', 'error');
+    showBanner('Enter a username, User ID, or profile URL to load live stats.', 'error');
     return;
   }
 
@@ -1061,13 +1166,14 @@ async function init() {
   } catch (_) {}
 
   syncManualInputsFromPlayer();
+  updateApiModeUI();
   renderAll();
 
   if (savedToken) {
-    handleTokenAutoLoad(savedToken);
+    verifyAndApplyApiKey(savedToken, { isInitialRestore: true });
   }
 
-  // Purely client-side 1s tick for the countdown; full re-render only when minute changes (ZERO API calls)
+  // Purely client-side 1s tick for the countdowns; full re-render only when minute changes (ZERO API calls)
   let lastMinuteBucket = Math.floor(Date.now() / 60_000);
   setInterval(() => {
     const nowMs = Date.now();
@@ -1078,6 +1184,7 @@ async function init() {
     } else {
       const nextTickMs = countRegenTicks(nowMs, nowMs + HOUR_MS, state.nextRegenAtMs).nextTickMs;
       els.nextTickCountdown.textContent = `${fmtCountdown(nextTickMs - nowMs)} (at ${fmtHHMM(nextTickMs)})`;
+      renderFineTill(nowMs);
     }
   }, 1000);
 }
