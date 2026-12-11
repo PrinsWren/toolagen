@@ -3,71 +3,86 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Bornagen's Warera tools — Edging Calculator</title>
-  <meta name="description" content="Bornagen's Warera tools — rules-compliant companion webpage for WarEra. Calculate target Health and Food (Hunger) bars so you never waste hourly regeneration while inactive." />
-  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23181c22'/%3E%3Ctext x='16' y='21' text-anchor='middle' font-family='sans-serif' font-weight='700' font-size='13' fill='%2338bdf8'%3EBW%3C/text%3E%3C/svg%3E" />
-  <link rel="stylesheet" href="./styles.css?v=5" />
+  <title>Toolagen</title>
+  <meta name="description" content="Toolagen — compact WarEra companion tools for edging and giveaway discovery." />
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='5' fill='%23b84a1b'/%3E%3Ctext x='16' y='21' text-anchor='middle' font-family='monospace' font-weight='800' font-size='14' fill='%23ffffff'%3ETG%3C/text%3E%3C/svg%3E" />
+  <script>
+    (function () {
+      try {
+        var saved = localStorage.getItem('toolagen_theme_v1');
+        var theme = saved === 'light' || saved === 'dark'
+          ? saved
+          : (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+        document.documentElement.setAttribute('data-theme', theme);
+      } catch (_) {}
+    })();
+  </script>
+  <link rel="stylesheet" href="./styles.css?v=6" />
 </head>
 <body>
   <header class="topbar">
     <div class="topbar-inner">
       <div class="brand-group">
-        <div class="brand">
-          <div class="brand-mark" aria-hidden="true">BW</div>
-          <h1 class="brand-title">Bornagen's Warera tools</h1>
-        </div>
+        <button type="button" class="brand-btn" id="btn-go-home" title="Toolagen Home">
+          <span class="brand-mark" aria-hidden="true">TG</span>
+          <span class="brand-title">Toolagen</span>
+        </button>
         <nav class="tool-tabs" aria-label="Tools">
-          <button type="button" class="tool-tab is-active" id="tab-edging">Edging Calculator</button>
+          <button type="button" class="tool-tab" id="tab-edging">Edging Calculator</button>
           <button type="button" class="tool-tab" id="tab-giveaways">Giveaway Finder</button>
         </nav>
       </div>
 
-      <div class="api-menu-wrap" id="api-menu-wrap">
-        <button type="button" class="compliance-btn" id="btn-api-menu-toggle" aria-expanded="false" aria-haspopup="true" aria-controls="api-dropdown">
-          <span class="status-dot" aria-hidden="true"></span>
-          <span id="api-mode-btn-label">Public API</span>
-          <span class="api-caret" aria-hidden="true">▾</span>
-        </button>
+      <div class="topbar-controls">
+        <button type="button" class="theme-toggle-btn" id="btn-theme-toggle" aria-label="Toggle color theme" title="Switch light / dark theme"></button>
 
-        <div class="api-dropdown" id="api-dropdown" hidden role="dialog" aria-label="WarEra API settings">
-          <div class="api-dropdown-header">
-            <div>
-              <div class="api-dropdown-title">WarEra Official API</div>
-              <div class="api-dropdown-sub" id="api-mode-desc">Site-wide · Public read-only mode</div>
+        <div class="api-menu-wrap" id="api-menu-wrap">
+          <button type="button" class="compliance-btn" id="btn-api-menu-toggle" aria-expanded="false" aria-haspopup="true" aria-controls="api-dropdown">
+            <span class="status-dot" aria-hidden="true"></span>
+            <span id="api-mode-btn-label">Public API</span>
+            <span class="api-caret" aria-hidden="true">▾</span>
+          </button>
+
+          <div class="api-dropdown" id="api-dropdown" hidden role="dialog" aria-label="WarEra API settings">
+            <div class="api-dropdown-header">
+              <div>
+                <div class="api-dropdown-title">WarEra API</div>
+                <div class="api-dropdown-sub" id="api-mode-desc">Public mode · Read-only</div>
+              </div>
+              <span class="api-mode-pill" id="api-mode-badge">Public API</span>
             </div>
-            <span class="api-mode-pill" id="api-mode-badge">Public API</span>
-          </div>
 
-          <div class="field">
-            <label for="api-token-input">
-              <span>Private API Key (<code>X-API-Key</code>)</span>
-              <span style="font-weight:400; color: var(--text-dim);">200 req/min</span>
+            <div class="field">
+              <label for="api-token-input">
+                <span>Private API Key</span>
+                <span style="font-weight:400; color: var(--text-dim);">200 req/min</span>
+              </label>
+              <div class="input-wrap">
+                <input
+                  id="api-token-input"
+                  type="password"
+                  placeholder="wae_••••••••••••••••"
+                  spellcheck="false"
+                  autocomplete="new-password"
+                  data-lpignore="true"
+                  data-1p-ignore="true"
+                />
+                <button type="button" class="input-icon-btn" id="btn-toggle-token-vis" aria-label="Show or hide API key">Show</button>
+                <button type="button" class="input-icon-btn" id="btn-clear-token" aria-label="Clear saved API key">Clear</button>
+              </div>
+            </div>
+
+            <label class="checkbox-label api-remember-row">
+              <input type="checkbox" id="chk-remember-token" />
+              <span>Remember key in this browser</span>
             </label>
-            <div class="input-wrap">
-              <input
-                id="api-token-input"
-                type="password"
-                placeholder="wae_••••••••••••••••"
-                spellcheck="false"
-                autocomplete="new-password"
-                data-lpignore="true"
-                data-1p-ignore="true"
-              />
-              <button type="button" class="input-icon-btn" id="btn-toggle-token-vis" aria-label="Show or hide API key">Show</button>
-              <button type="button" class="input-icon-btn" id="btn-clear-token" aria-label="Clear saved API key">Clear</button>
+
+            <div class="status-banner api-key-status" id="api-key-status" hidden role="status" aria-live="polite"></div>
+
+            <div class="api-dropdown-footer">
+              <span>Read-only · Stays local</span>
+              <span class="mono" id="session-api-counter">Calls: 0</span>
             </div>
-          </div>
-
-          <label class="checkbox-label api-remember-row">
-            <input type="checkbox" id="chk-remember-token" />
-            <span>Remember API key locally in this browser</span>
-          </label>
-
-          <div class="status-banner api-key-status" id="api-key-status" hidden role="status" aria-live="polite"></div>
-
-          <div class="api-dropdown-footer">
-            <span>Read-only GET · Local-only key</span>
-            <span class="mono" id="session-api-counter">API calls: 0</span>
           </div>
         </div>
       </div>
@@ -75,32 +90,58 @@
   </header>
 
   <main class="page">
+    <!-- Home Overview -->
+    <div class="tool-view" id="tool-view-home" hidden>
+      <div class="home-header">
+        <h1 class="home-title">Toolagen</h1>
+        <p class="home-subtitle">Read-only companion tools for WarEra.</p>
+      </div>
+
+      <div class="home-tools-grid">
+        <button type="button" class="home-tool-card" data-open-tool="edging">
+          <div>
+            <span class="home-tool-tag">Regen Planner</span>
+            <h2 class="home-tool-name">Edging Calculator</h2>
+            <p class="home-tool-desc">Plan Health and Food spend before going AFK so hourly ticks don't overflow your bars.</p>
+          </div>
+          <span class="home-tool-cta">Open calculator →</span>
+        </button>
+
+        <button type="button" class="home-tool-card" data-open-tool="giveaways">
+          <div>
+            <span class="home-tool-tag">Article Scanner</span>
+            <h2 class="home-tool-name">Giveaway Finder</h2>
+            <p class="home-tool-desc">Scan recent WarEra articles for embedded giveaways, filter by age or category, and track what you've joined.</p>
+          </div>
+          <span class="home-tool-cta">Open finder →</span>
+        </button>
+      </div>
+    </div>
+
     <div class="tool-view" id="tool-view-edging">
-    <!-- Player Connection Panel (minimizes once loaded; click summary bar to unfold) -->
+    <!-- Player Panel -->
     <section class="panel" id="connect-panel" aria-labelledby="connect-heading">
       <div class="connect-body" id="connect-body">
         <div class="panel-header">
           <div>
-            <h2 class="panel-title" id="connect-heading">Player Connection</h2>
-            <p class="panel-subtitle">Enter a WarEra username, User ID, or profile URL to load live Health, Food, and server regen time.</p>
+            <h2 class="panel-title" id="connect-heading">Player</h2>
           </div>
           <div class="player-actions">
-            <button type="button" class="btn btn-ghost" id="btn-toggle-manual">Edit Stats Manually</button>
-            <button type="button" class="btn btn-ghost" id="btn-minimize-connect" title="Minimize player connection">Minimize ▴</button>
+            <button type="button" class="btn btn-ghost" id="btn-toggle-manual">Manual</button>
+            <button type="button" class="btn btn-ghost" id="btn-minimize-connect" title="Hide player selector">Hide ▴</button>
           </div>
         </div>
 
         <form id="connect-form" class="connect-grid" autocomplete="off">
           <div class="field autocomplete-field">
             <label for="player-identifier-input">
-              <span>Player Username, ID, or Profile URL</span>
-              <span style="font-weight:400; color: var(--text-dim);">Type 2+ chars for top 5</span>
+              <span>Username, ID, or Profile URL</span>
             </label>
             <div class="input-wrap">
               <input
                 id="player-identifier-input"
                 type="text"
-                placeholder="e.g. CommanderName or 66f..."
+                placeholder="Username, 24-char ID, or profile link"
                 spellcheck="false"
                 autocomplete="off"
                 role="combobox"
@@ -111,20 +152,20 @@
             </div>
             <div class="autofill-menu" id="autofill-menu" hidden>
               <div class="autofill-header">
-                <span id="autofill-source-label">Top 5 closest players</span>
-                <span>Click or press Enter</span>
+                <span id="autofill-source-label">Matches</span>
+                <span>Enter to load</span>
               </div>
               <ul class="autofill-list" id="autofill-list" role="listbox"></ul>
             </div>
           </div>
 
-          <button type="submit" class="btn btn-primary" id="btn-load-player">Load Player</button>
+          <button type="submit" class="btn btn-primary" id="btn-load-player">Load</button>
         </form>
 
         <div class="player-history-bar" id="player-history-bar" hidden aria-label="Pinned and recent players"></div>
 
         <div class="connect-footer">
-          <span class="mono" id="last-sync-label">Mode: Demo profile</span>
+          <span class="mono" id="last-sync-label">Demo stats</span>
         </div>
 
         <!-- Optional Manual Override / Offline Test Panel -->
@@ -176,8 +217,8 @@
           <span class="meta-chip">Armor <strong class="mono" id="display-armor">20%</strong> · Dodge <strong class="mono" id="display-dodge">8%</strong></span>
         </div>
         <div class="player-actions">
-          <button type="button" class="btn btn-ghost" id="btn-refresh-player" disabled>Refresh Live</button>
-          <span class="fold-hint" id="fold-hint-label">Minimize ▴</span>
+          <button type="button" class="btn btn-ghost" id="btn-refresh-player" disabled>Refresh</button>
+          <span class="fold-hint" id="fold-hint-label">Hide ▴</span>
         </div>
       </div>
     </section>
@@ -189,8 +230,7 @@
       <!-- Left Column: Hours Counter + Interactive Clock -->
       <div class="panel time-controls">
         <div>
-          <h2 class="panel-title">Inactive Until</h2>
-          <p class="panel-subtitle">Set hours away or drag the 24-hour clock hand to your return time.</p>
+          <h2 class="panel-title">Away Time</h2>
         </div>
 
         <!-- Hours Counter -->
@@ -231,15 +271,15 @@
         <!-- Regen Tick Breakdown -->
         <div class="tick-summary">
           <div class="tick-row">
-            <span>Regen ticks before return</span>
+            <span>Regen ticks</span>
             <span class="tick-pill mono" id="tick-count-pill">6 ticks</span>
           </div>
           <div class="tick-row">
-            <span>Next hourly tick</span>
+            <span>Next tick</span>
             <span class="mono" id="next-tick-countdown">--:--</span>
           </div>
           <div class="tick-row">
-            <span>Fine till</span>
+            <span>Full in</span>
             <span class="mono fine-till-val" id="fine-till-countdown">--:--</span>
           </div>
         </div>
@@ -253,8 +293,8 @@
             <div class="bar-title-group">
               <div class="bar-icon is-health" aria-hidden="true">♥</div>
               <div>
-                <h2 class="bar-name" id="health-bar-heading">Target Health Bar</h2>
-                <div class="bar-regen-sub mono" id="hp-regen-sub">+10 / tick · +60 total regen</div>
+                <h2 class="bar-name" id="health-bar-heading">Health</h2>
+                <div class="bar-regen-sub mono" id="hp-regen-sub">+10 / tick · +60 total</div>
               </div>
             </div>
             <div class="action-badge is-spend-health" id="hp-action-badge">Use up 52 HP</div>
@@ -282,19 +322,19 @@
 
           <div class="metrics-row">
             <div class="metric-box">
-              <div class="metric-label">Target Health</div>
+              <div class="metric-label">Target</div>
               <div class="metric-value" id="hp-metric-target">40.0 / 100</div>
               <div class="metric-note" id="hp-metric-target-pct">40% of max</div>
             </div>
             <div class="metric-box">
-              <div class="metric-label">If You Edge Now</div>
+              <div class="metric-label">After Edging</div>
               <div class="metric-value text-safe" id="hp-metric-edged">100 / 100</div>
               <div class="metric-note" id="hp-metric-edged-note">0 HP wasted</div>
             </div>
             <div class="metric-box">
-              <div class="metric-label">If Untouched</div>
+              <div class="metric-label">Without Edging</div>
               <div class="metric-value text-danger" id="hp-metric-untouched">52 HP wasted</div>
-              <div class="metric-note" id="hp-metric-hits">~7 battle hits</div>
+              <div class="metric-note" id="hp-metric-hits">~7 hits</div>
             </div>
           </div>
 
@@ -307,8 +347,8 @@
             <div class="bar-title-group">
               <div class="bar-icon is-food" aria-hidden="true">🍖</div>
               <div>
-                <h2 class="bar-name" id="food-bar-heading">Target Food (Hunger) Bar</h2>
-                <div class="bar-regen-sub mono" id="food-regen-sub">+0.8 / tick · +4.8 total regen</div>
+                <h2 class="bar-name" id="food-bar-heading">Food</h2>
+                <div class="bar-regen-sub mono" id="food-regen-sub">+0.8 / tick · +4.8 total</div>
               </div>
             </div>
             <div class="action-badge is-spend-food" id="food-action-badge">Eat 5 food</div>
@@ -332,22 +372,22 @@
           <div class="bar-legend">
             <span class="legend-item"><span class="legend-swatch keep-f"></span> Keep</span>
             <span class="legend-item"><span class="legend-swatch spend-f"></span> Eat now</span>
-            <span class="legend-item"><span class="legend-swatch target-line"></span> Target line (whole food ticks shown)</span>
+            <span class="legend-item"><span class="legend-swatch target-line"></span> Target</span>
           </div>
 
           <div class="metrics-row">
             <div class="metric-box">
-              <div class="metric-label">Target Food Bar</div>
+              <div class="metric-label">Target</div>
               <div class="metric-value" id="food-metric-target">3.2 / 8.0</div>
-              <div class="metric-note" id="food-metric-exact">Exact excess: 4.2</div>
+              <div class="metric-note" id="food-metric-exact">Excess: 4.2</div>
             </div>
             <div class="metric-box">
-              <div class="metric-label">Zero-Waste Eat</div>
+              <div class="metric-label">Recommended Eat</div>
               <div class="metric-value text-safe" id="food-metric-zero-waste">Eat 5 → 2.4</div>
               <div class="metric-note" id="food-metric-zero-note">Returns at 7.2 / 8.0</div>
             </div>
             <div class="metric-box">
-              <div class="metric-label">If Untouched</div>
+              <div class="metric-label">Without Edging</div>
               <div class="metric-value text-warn" id="food-metric-untouched">4.2 wasted</div>
               <div class="metric-note" id="food-metric-alt">Or eat 4 (0.2 wasted)</div>
             </div>
@@ -360,8 +400,7 @@
         <article class="plan-card" aria-labelledby="plan-heading">
           <div class="plan-header">
             <div>
-              <h2 class="panel-title" id="plan-heading">Combined Edging Sequence</h2>
-              <p class="panel-subtitle">Eating food restores Health — here is your total Health to burn if you edge both bars together.</p>
+              <h2 class="panel-title" id="plan-heading">Combined Plan</h2>
             </div>
             <div class="food-selector" id="food-type-selector" role="group" aria-label="Food type for healing calculation">
               <button type="button" class="food-opt-btn" data-food="bread">Bread</button>
@@ -381,11 +420,10 @@
         <div class="panel-header">
           <div>
             <h2 class="panel-title" id="ga-heading">Giveaway Finder</h2>
-            <p class="panel-subtitle">Scans recent WarEra articles for embedded giveaways (<code>data-giveaway-id</code>) and optional keyword mentions.</p>
           </div>
           <div class="player-actions">
             <button type="button" class="btn btn-ghost" id="btn-ga-clear-joined" hidden>Clear Joined (<span id="ga-joined-count">0</span>)</button>
-            <button type="button" class="btn btn-primary" id="btn-scan-giveaways">Scan Articles</button>
+            <button type="button" class="btn btn-primary" id="btn-scan-giveaways">Scan</button>
           </div>
         </div>
 
@@ -465,22 +503,20 @@
 
       <section class="ga-results-section" aria-label="Giveaway scan results">
         <div class="ga-results-meta" id="ga-results-meta" hidden>
-          <span id="ga-results-summary">0 giveaways shown</span>
-          <span class="ga-api-hint">WarEra’s public API doesn’t expose live join status — joined marks are saved locally in this browser.</span>
+          <span id="ga-results-summary">0 giveaways</span>
+          <span class="ga-api-hint">Joined marks are saved locally</span>
         </div>
         <div class="ga-results-list" id="ga-results-list">
           <div class="ga-empty-state">
-            <p>Click <strong>Scan Articles</strong> above to find active giveaways in recent WarEra articles.</p>
+            <p>Click <strong>Scan</strong> to check recent articles for giveaways.</p>
           </div>
         </div>
       </section>
     </div>
 
-    <p class="footer-note">
-      Bornagen's Warera tools — read-only WarEra companion. Uses only official <code>api2.warera.io/trpc</code> endpoints and performs zero automated game actions.
-    </p>
+    <p class="footer-note">Toolagen · Read-only WarEra companion</p>
   </main>
 
-  <script type="module" src="./js/app.js?v=5"></script>
+  <script type="module" src="./js/app.js?v=6"></script>
 </body>
 </html>

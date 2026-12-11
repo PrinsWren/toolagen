@@ -11,7 +11,7 @@ import {
   searchPlayerSuggestions,
   rankPlayerSuggestions,
   extractUserIdFromInput,
-} from './warera-api.js?v=5';
+} from './warera-api.js?v=6';
 import {
   HOUR_MS,
   MIN_ATTACK_HP,
@@ -19,8 +19,8 @@ import {
   resolveClockTargetMs,
   calculateFullEdging,
   calculateFineTill,
-} from './edging.js?v=5';
-import { ReturnClock } from './clock.js?v=5';
+} from './edging.js?v=6';
+import { ReturnClock } from './clock.js?v=6';
 
 const STORAGE_KEYS = {
   token: 'warera_tools_api_key_v1',
@@ -30,6 +30,7 @@ const STORAGE_KEYS = {
   recentPlayers: 'warera_tools_recent_players_v1',
   activeTab: 'warera_tools_active_tab_v1',
   joinedGiveaways: 'warera_tools_joined_giveaways_v1',
+  theme: 'toolagen_theme_v1',
 };
 
 const MAX_PINNED_PLAYERS = 3;
@@ -92,10 +93,14 @@ const autofill = {
 
 // DOM References
 const els = {
+  goHomeBtn: document.getElementById('btn-go-home'),
+  themeToggleBtn: document.getElementById('btn-theme-toggle'),
   tabEdging: document.getElementById('tab-edging'),
   tabGiveaways: document.getElementById('tab-giveaways'),
+  viewHome: document.getElementById('tool-view-home'),
   viewEdging: document.getElementById('tool-view-edging'),
   viewGiveaways: document.getElementById('tool-view-giveaways'),
+  homeToolCards: Array.from(document.querySelectorAll('[data-open-tool]')),
 
   gaAgeSelect: document.getElementById('ga-age-select'),
   gaCategorySelect: document.getElementById('ga-category-select'),
@@ -296,12 +301,12 @@ function renderFineTill(nowMs) {
   els.fineTillCountdown.title = `${hpNote} · ${foodNote}`;
 
   if (ft.bothAlreadyFull) {
-    els.fineTillCountdown.textContent = 'Full now';
+    els.fineTillCountdown.textContent = 'Full';
   } else if (ft.isAlreadyFull) {
     const which = ft.hpTicks === 0 ? 'HP' : 'Food';
-    els.fineTillCountdown.textContent = `Full now (${which})`;
+    els.fineTillCountdown.textContent = `Full (${which})`;
   } else if (ft.fineTillMs) {
-    els.fineTillCountdown.textContent = `${fmtCountdownLong(ft.fineTillMs - nowMs)} (at ${fmtHHMM(ft.fineTillMs)})`;
+    els.fineTillCountdown.textContent = `${fmtCountdownLong(ft.fineTillMs - nowMs)} (${fmtHHMM(ft.fineTillMs)})`;
   } else {
     els.fineTillCountdown.textContent = '—';
   }
@@ -379,7 +384,7 @@ function renderAll() {
 
   // Update API session counter
   const rl = getRateState();
-  els.sessionApiCounter.textContent = `API calls: ${rl.requestCountThisSession}`;
+  els.sessionApiCounter.textContent = `Calls: ${rl.requestCountThisSession}`;
 
   // Player summary strip
   els.displayUsername.textContent = p.username;
@@ -420,7 +425,7 @@ function renderAll() {
   // Regen tick summary
   els.tickCountPill.textContent = `${timing.ticks} ${timing.ticks === 1 ? 'tick' : 'ticks'}`;
   els.tickCountPill.classList.toggle('is-overflow', calc.health.exceedsFullCycle);
-  els.nextTickCountdown.textContent = `${fmtCountdown(timing.nextTickMs - nowMs)} (at ${fmtHHMM(timing.nextTickMs)})`;
+  els.nextTickCountdown.textContent = `${fmtCountdown(timing.nextTickMs - nowMs)} (${fmtHHMM(timing.nextTickMs)})`;
   renderFineTill(nowMs);
 
   // === HEALTH BAR RENDERING ===
@@ -459,11 +464,11 @@ function renderAll() {
     els.hpTargetLine.className = 'bar-target-line is-safe';
     els.hpTargetCallout.style.left = `${clampCalloutPct(h.currentPct)}%`;
     els.hpTargetCallout.className = 'target-callout is-safe';
-    els.hpTargetCallout.textContent = "You're fine ✓";
-    els.hpBarRight.textContent = "You're fine";
+    els.hpTargetCallout.textContent = 'No waste ✓';
+    els.hpBarRight.textContent = 'No waste';
     els.hpActionBadge.className = 'action-badge is-safe';
-    els.hpActionBadge.textContent = "You're fine · 0 HP to spend";
-    els.hpMetricTarget.textContent = "You're fine";
+    els.hpActionBadge.textContent = 'No spend needed';
+    els.hpMetricTarget.textContent = 'Safe';
     els.hpMetricTargetPct.textContent = `Current (${fmtNum(h.current, 1)}) is below ${fmtNum(h.target, 1)} cap threshold`;
   } else {
     els.hpTargetLine.style.left = `${h.targetPct}%`;
@@ -552,11 +557,11 @@ function renderAll() {
     els.foodTargetLine.className = 'bar-target-line is-safe';
     els.foodTargetCallout.style.left = `${clampCalloutPct(f.currentPct)}%`;
     els.foodTargetCallout.className = 'target-callout is-safe';
-    els.foodTargetCallout.textContent = "You're fine ✓";
-    els.foodBarRight.textContent = "You're fine";
+    els.foodTargetCallout.textContent = 'No waste ✓';
+    els.foodBarRight.textContent = 'No waste';
     els.foodActionBadge.className = 'action-badge is-safe';
-    els.foodActionBadge.textContent = "You're fine · 0 food to eat";
-    els.foodMetricTarget.textContent = "You're fine";
+    els.foodActionBadge.textContent = 'No food needed';
+    els.foodMetricTarget.textContent = 'Safe';
     els.foodMetricExact.textContent = `Current (${fmtNum(f.current, 1)}) is below ${fmtNum(f.target, 1)} cap threshold`;
   } else {
     els.foodTargetLine.style.left = `${f.targetPct}%`;
@@ -567,7 +572,7 @@ function renderAll() {
     els.foodBarRight.textContent = `Eat ${fd.unitsZeroWaste} food`;
     if (fd.unitsZeroWaste === 0) {
       els.foodActionBadge.className = 'action-badge is-safe';
-      els.foodActionBadge.textContent = "You're fine · 0 food to eat";
+      els.foodActionBadge.textContent = 'No food needed';
     } else {
       els.foodActionBadge.className = 'action-badge is-spend-food';
       els.foodActionBadge.textContent = `Eat ${fd.unitsZeroWaste} food`;
@@ -630,7 +635,7 @@ function renderAll() {
   const stepsHtml = [];
   if (h.isAlreadySafe && (f.isAlreadySafe || fd.unitsZeroWaste === 0)) {
     stepsHtml.push(
-      `<li><strong>You're fine for ${hhmm}!</strong> Both Health and Food are already below the cap threshold for all <strong>${timing.ticks} regen ticks</strong> — nothing to spend and 0 wasted.</li>`
+      `<li><strong>No spend needed until ${hhmm}.</strong> Both Health and Food stay below cap across all <strong>${timing.ticks} regen ticks</strong> (0 wasted).</li>`
     );
   } else {
     if (calc.foodToEat > 0) {
@@ -718,7 +723,7 @@ function setConnectionCollapsed(collapsed) {
   els.connectBody.hidden = collapsed;
   els.connectPanel.classList.toggle('is-collapsed', collapsed);
   els.playerStrip.setAttribute('aria-expanded', String(!collapsed));
-  els.foldHintLabel.textContent = collapsed ? 'Change player ▾' : 'Minimize ▴';
+  els.foldHintLabel.textContent = collapsed ? 'Switch ▾' : 'Hide ▴';
 }
 
 els.playerStrip.addEventListener('click', (e) => {
@@ -1234,7 +1239,7 @@ async function handleLoadPlayer(e, opts = {}) {
     if (state.mode === 'live') els.refreshBtn.disabled = false;
   } finally {
     els.loadBtn.disabled = false;
-    els.loadBtn.textContent = 'Load Player';
+    els.loadBtn.textContent = 'Load';
   }
 }
 
@@ -1248,7 +1253,7 @@ els.refreshBtn.addEventListener('click', (e) => {
 els.toggleManualBtn.addEventListener('click', () => {
   const willShow = els.manualEditor.hidden;
   els.manualEditor.hidden = !willShow;
-  els.toggleManualBtn.textContent = willShow ? 'Hide Manual Editor' : 'Edit Stats Manually';
+  els.toggleManualBtn.textContent = willShow ? 'Close Manual' : 'Manual';
 });
 
 function readManualInputs() {
@@ -1330,23 +1335,77 @@ els.foodTypeBtns.forEach((btn) => {
   });
 });
 
-// === Tool Tabs Switching ===
+// === Theme Toggle (defaults to system prefers-color-scheme) ===
+const SUN_ICON_SVG =
+  '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>';
+const MOON_ICON_SVG =
+  '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>';
+
+const systemDarkMq = window.matchMedia ? window.matchMedia('(prefers-color-scheme: dark)') : null;
+
+function getEffectiveTheme() {
+  const attr = document.documentElement.getAttribute('data-theme');
+  if (attr === 'light' || attr === 'dark') return attr;
+  return systemDarkMq && systemDarkMq.matches ? 'dark' : 'light';
+}
+
+function applyTheme(theme, { persist = false } = {}) {
+  const next = theme === 'dark' ? 'dark' : 'light';
+  document.documentElement.setAttribute('data-theme', next);
+  if (els.themeToggleBtn) {
+    els.themeToggleBtn.innerHTML = next === 'dark' ? SUN_ICON_SVG : MOON_ICON_SVG;
+    els.themeToggleBtn.title = next === 'dark' ? 'Switch to light mode' : 'Switch to dark mode';
+    els.themeToggleBtn.setAttribute('aria-label', els.themeToggleBtn.title);
+  }
+  if (persist) {
+    try {
+      localStorage.setItem(STORAGE_KEYS.theme, next);
+    } catch (_) {}
+  }
+}
+
+if (els.themeToggleBtn) {
+  els.themeToggleBtn.addEventListener('click', () => {
+    const next = getEffectiveTheme() === 'dark' ? 'light' : 'dark';
+    applyTheme(next, { persist: true });
+  });
+}
+
+if (systemDarkMq && typeof systemDarkMq.addEventListener === 'function') {
+  systemDarkMq.addEventListener('change', (e) => {
+    try {
+      const saved = localStorage.getItem(STORAGE_KEYS.theme);
+      if (saved === 'light' || saved === 'dark') return;
+    } catch (_) {}
+    applyTheme(e.matches ? 'dark' : 'light');
+  });
+}
+
+// === Tool Tabs & Home Navigation ===
 function setActiveToolTab(tabKey) {
-  const isGiveaways = tabKey === 'giveaways';
-  els.tabEdging.classList.toggle('is-active', !isGiveaways);
-  els.tabGiveaways.classList.toggle('is-active', isGiveaways);
-  els.viewEdging.hidden = isGiveaways;
-  els.viewGiveaways.hidden = !isGiveaways;
-  document.title = isGiveaways
-    ? "Bornagen's Warera tools — Giveaway Finder"
-    : "Bornagen's Warera tools — Edging Calculator";
+  const view = tabKey === 'giveaways' ? 'giveaways' : tabKey === 'edging' ? 'edging' : 'home';
+  els.tabEdging.classList.toggle('is-active', view === 'edging');
+  els.tabGiveaways.classList.toggle('is-active', view === 'giveaways');
+  els.viewHome.hidden = view !== 'home';
+  els.viewEdging.hidden = view !== 'edging';
+  els.viewGiveaways.hidden = view !== 'giveaways';
+  document.title =
+    view === 'giveaways'
+      ? 'Toolagen — Giveaway Finder'
+      : view === 'edging'
+        ? 'Toolagen — Edging Calculator'
+        : 'Toolagen';
   try {
-    localStorage.setItem(STORAGE_KEYS.activeTab, isGiveaways ? 'giveaways' : 'edging');
+    localStorage.setItem(STORAGE_KEYS.activeTab, view);
   } catch (_) {}
 }
 
+els.goHomeBtn.addEventListener('click', () => setActiveToolTab('home'));
 els.tabEdging.addEventListener('click', () => setActiveToolTab('edging'));
 els.tabGiveaways.addEventListener('click', () => setActiveToolTab('giveaways'));
+els.homeToolCards.forEach((card) => {
+  card.addEventListener('click', () => setActiveToolTab(card.dataset.openTool));
+});
 
 // === Giveaway Finder Controller ===
 const giveawayState = {
@@ -1507,7 +1566,7 @@ async function handleScanGiveaways() {
         maxPages: maxAgeHours >= 72 ? 12 : 8,
         onProgress({ page, scanned, found }) {
           showGaStatus(`Scanning page ${page}… ${scanned} articles checked, ${found} matches so far.`, 'info');
-          els.sessionApiCounter.textContent = `API calls: ${getRateState().requestCountThisSession}`;
+          els.sessionApiCounter.textContent = `Calls: ${getRateState().requestCountThisSession}`;
         },
       },
       getActiveApiKey()
@@ -1530,7 +1589,7 @@ async function handleScanGiveaways() {
   } finally {
     giveawayState.scanning = false;
     els.gaScanBtn.disabled = false;
-    els.gaScanBtn.textContent = 'Scan Articles';
+    els.gaScanBtn.textContent = 'Scan';
   }
 }
 
@@ -1562,9 +1621,9 @@ els.gaResultsList.addEventListener('click', (e) => {
 // Restore optional saved preferences
 async function init() {
   let savedToken = '';
-  let savedTab = 'edging';
+  let savedTab = 'home';
   try {
-    savedTab = localStorage.getItem(STORAGE_KEYS.activeTab) || 'edging';
+    savedTab = localStorage.getItem(STORAGE_KEYS.activeTab) || 'home';
     const savedId = localStorage.getItem(STORAGE_KEYS.identifier);
     if (savedId) els.identifierInput.value = savedId;
 
@@ -1578,6 +1637,7 @@ async function init() {
     }
   } catch (_) {}
 
+  applyTheme(getEffectiveTheme());
   loadPlayerHistory();
   loadJoinedGiveaways();
   setActiveToolTab(savedTab);
@@ -1601,7 +1661,7 @@ async function init() {
       renderAll();
     } else {
       const nextTickMs = countRegenTicks(nowMs, nowMs + HOUR_MS, state.nextRegenAtMs).nextTickMs;
-      els.nextTickCountdown.textContent = `${fmtCountdown(nextTickMs - nowMs)} (at ${fmtHHMM(nextTickMs)})`;
+      els.nextTickCountdown.textContent = `${fmtCountdown(nextTickMs - nowMs)} (${fmtHHMM(nextTickMs)})`;
       renderFineTill(nowMs);
     }
   }, 1000);

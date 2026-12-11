@@ -3,47 +3,157 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Bornagen's Warera tools — Edging Calculator</title>
-  <meta name="description" content="Bornagen's Warera tools — rules-compliant companion webpage for WarEra. Calculate target Health and Food (Hunger) bars so you never waste hourly regeneration while inactive." />
-  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23181c22'/%3E%3Ctext x='16' y='21' text-anchor='middle' font-family='sans-serif' font-weight='700' font-size='13' fill='%2338bdf8'%3EBW%3C/text%3E%3C/svg%3E" />
+  <title>Toolagen</title>
+  <meta name="description" content="Toolagen — compact WarEra companion tools for edging and giveaway discovery." />
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='5' fill='%23b84a1b'/%3E%3Ctext x='16' y='21' text-anchor='middle' font-family='monospace' font-weight='800' font-size='14' fill='%23ffffff'%3ETG%3C/text%3E%3C/svg%3E" />
+  <script>
+    (function () {
+      try {
+        var saved = localStorage.getItem('toolagen_theme_v1');
+        var theme = saved === 'light' || saved === 'dark'
+          ? saved
+          : (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+        document.documentElement.setAttribute('data-theme', theme);
+      } catch (_) {}
+    })();
+  </script>
   <style>
-/* WarEra Companion — Clean Tactical Utility Design System */
+/* Toolagen — Field-Manual Utilitarian Design System (Light + Dark) */
 
-:root {
-  --bg: #111418;
-  --surface: #181c22;
-  --surface-elevated: #20262f;
-  --surface-inset: #13171c;
-  --border: rgba(255, 255, 255, 0.085);
-  --border-strong: rgba(255, 255, 255, 0.16);
+:root,
+[data-theme='light'] {
+  color-scheme: light;
 
-  --text: #eef2f6;
-  --text-muted: #93a0ae;
-  --text-dim: #6b7785;
+  --bg: #f4f1ea;
+  --topbar-bg: rgba(244, 241, 234, 0.94);
+  --surface: #ffffff;
+  --surface-elevated: #f9f7f2;
+  --surface-inset: #efeae0;
+  --hover-bg: rgba(28, 26, 23, 0.05);
+  --border: #e1dbd0;
+  --border-strong: #cbc3b4;
+  --shadow: 0 10px 28px rgba(28, 26, 23, 0.12);
 
-  --accent: #38bdf8;
-  --accent-dim: rgba(56, 189, 248, 0.14);
+  --text: #1c1a17;
+  --text-muted: #5f5b52;
+  --text-dim: #847e72;
 
-  --health: #dc3545;
-  --health-bright: #f87171;
-  --health-dim: rgba(220, 53, 69, 0.16);
+  --accent: #b84a1b;
+  --accent-hover: #9a3c14;
+  --accent-dim: rgba(184, 74, 27, 0.11);
+  --accent-border: rgba(184, 74, 27, 0.32);
+  --accent-text: #9a3c14;
+  --on-accent: #ffffff;
 
-  --food: #d97706;
-  --food-bright: #fbbf24;
-  --food-dim: rgba(217, 119, 6, 0.16);
+  --health: #be1e2d;
+  --health-bright: #dc2626;
+  --health-dim: rgba(190, 30, 45, 0.1);
+  --health-border: rgba(190, 30, 45, 0.28);
+  --health-text: #9f1239;
 
-  --safe: #22c55e;
-  --safe-dim: rgba(34, 197, 94, 0.14);
+  --food: #b45309;
+  --food-bright: #d97706;
+  --food-dim: rgba(180, 83, 9, 0.11);
+  --food-border: rgba(180, 83, 9, 0.3);
+  --food-text: #92400e;
 
-  --warn: #f59e0b;
-  --warn-dim: rgba(245, 158, 11, 0.14);
+  --safe: #15803d;
+  --safe-dim: rgba(21, 128, 61, 0.1);
+  --safe-border: rgba(21, 128, 61, 0.28);
+  --safe-text: #166534;
 
-  --radius-sm: 6px;
-  --radius-md: 10px;
-  --radius-lg: 14px;
+  --warn: #b45309;
+  --warn-dim: rgba(180, 83, 9, 0.11);
+  --warn-border: rgba(180, 83, 9, 0.3);
+  --warn-text: #92400e;
+
+  --danger: #be1e2d;
+
+  --callout-bg: #1c1a17;
+  --callout-text: #f9f7f2;
+  --bar-track-bg: #e8e2d6;
+  --bar-target-line: #1c1a17;
+  --bar-ghost-bg: rgba(28, 26, 23, 0.08);
+  --bar-ghost-border: rgba(28, 26, 23, 0.3);
+
+  --clock-track: rgba(28, 26, 23, 0.1);
+  --clock-tick-major: rgba(28, 26, 23, 0.42);
+  --clock-tick-minor: rgba(28, 26, 23, 0.18);
+  --clock-arc-normal: rgba(184, 74, 27, 0.55);
+  --clock-arc-overflow: rgba(180, 83, 9, 0.65);
+  --clock-dot-fill: #fff7ed;
+  --clock-dot-stroke: #9a3412;
+
+  --radius-sm: 4px;
+  --radius-md: 6px;
+  --radius-lg: 8px;
 
   --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
   --font-mono: 'JetBrains Mono', 'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace;
+}
+
+[data-theme='dark'] {
+  color-scheme: dark;
+
+  --bg: #141311;
+  --topbar-bg: rgba(20, 19, 17, 0.94);
+  --surface: #1c1a17;
+  --surface-elevated: #24221e;
+  --surface-inset: #151412;
+  --hover-bg: rgba(255, 250, 240, 0.06);
+  --border: #2c2924;
+  --border-strong: #3e3a33;
+  --shadow: 0 14px 36px rgba(0, 0, 0, 0.55);
+
+  --text: #ece8df;
+  --text-muted: #9e988c;
+  --text-dim: #746f65;
+
+  --accent: #e07638;
+  --accent-hover: #c96429;
+  --accent-dim: rgba(224, 118, 56, 0.14);
+  --accent-border: rgba(224, 118, 56, 0.36);
+  --accent-text: #f3a474;
+  --on-accent: #141311;
+
+  --health: #d9414e;
+  --health-bright: #f87171;
+  --health-dim: rgba(217, 65, 78, 0.16);
+  --health-border: rgba(217, 65, 78, 0.34);
+  --health-text: #fca5a5;
+
+  --food: #d98218;
+  --food-bright: #fbbf24;
+  --food-dim: rgba(217, 130, 24, 0.16);
+  --food-border: rgba(217, 130, 24, 0.34);
+  --food-text: #fde68a;
+
+  --safe: #22c55e;
+  --safe-dim: rgba(34, 197, 94, 0.13);
+  --safe-border: rgba(34, 197, 94, 0.32);
+  --safe-text: #86efac;
+
+  --warn: #eab308;
+  --warn-dim: rgba(234, 179, 8, 0.14);
+  --warn-border: rgba(234, 179, 8, 0.32);
+  --warn-text: #fde047;
+
+  --danger: #f87171;
+
+  --callout-bg: #ece8df;
+  --callout-text: #141311;
+  --bar-track-bg: #151412;
+  --bar-target-line: #ece8df;
+  --bar-ghost-bg: rgba(255, 250, 240, 0.07);
+  --bar-ghost-border: rgba(255, 250, 240, 0.28);
+
+  --clock-track: rgba(255, 250, 240, 0.08);
+  --clock-tick-major: rgba(255, 250, 240, 0.36);
+  --clock-tick-minor: rgba(255, 250, 240, 0.15);
+  --clock-arc-normal: rgba(224, 118, 56, 0.55);
+  --clock-arc-overflow: rgba(234, 179, 8, 0.65);
+  --clock-dot-fill: #ffedd5;
+  --clock-dot-stroke: #7c2d12;
 }
 
 *,
@@ -82,15 +192,15 @@ select {
   position: sticky;
   top: 0;
   z-index: 20;
-  background: rgba(17, 20, 24, 0.92);
-  backdrop-filter: blur(10px);
+  background: var(--topbar-bg);
+  backdrop-filter: blur(8px);
   border-bottom: 1px solid var(--border);
 }
 
 .topbar-inner {
-  max-width: 1060px;
+  max-width: 1040px;
   margin: 0 auto;
-  padding: 12px 20px;
+  padding: 10px 20px;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -101,64 +211,98 @@ select {
 .brand-group {
   display: flex;
   align-items: center;
-  gap: 18px;
+  gap: 20px;
 }
 
-.brand {
-  display: flex;
+.brand-btn {
+  display: inline-flex;
   align-items: center;
-  gap: 10px;
+  gap: 9px;
+  background: transparent;
+  border: 0;
+  padding: 2px 4px 2px 0;
+  cursor: pointer;
+  color: var(--text);
+  text-align: left;
+  border-radius: var(--radius-sm);
+}
+
+.brand-btn:hover .brand-title {
+  color: var(--accent);
 }
 
 .brand-mark {
-  width: 28px;
-  height: 28px;
-  border-radius: 7px;
-  background: var(--surface-elevated);
-  border: 1px solid var(--border-strong);
+  width: 26px;
+  height: 26px;
+  border-radius: var(--radius-sm);
+  background: var(--accent);
+  color: var(--on-accent);
   display: grid;
   place-items: center;
-  font-weight: 700;
-  font-size: 13px;
-  color: var(--accent);
-  letter-spacing: -0.02em;
+  font-family: var(--font-mono);
+  font-weight: 800;
+  font-size: 12px;
+  letter-spacing: -0.03em;
 }
 
 .brand-title {
   margin: 0;
-  font-size: 15px;
-  font-weight: 650;
-  letter-spacing: -0.015em;
+  font-size: 15.5px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  transition: color 140ms ease;
 }
 
 .tool-tabs {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 4px;
 }
 
 .tool-tab {
   background: transparent;
-  border: 1px solid transparent;
+  border: 0;
+  border-bottom: 2px solid transparent;
   color: var(--text-muted);
-  padding: 5px 11px;
-  border-radius: var(--radius-sm);
+  padding: 6px 10px;
   font-size: 13px;
-  font-weight: 500;
+  font-weight: 550;
+  cursor: pointer;
+  transition: color 140ms ease, border-color 140ms ease;
+}
+
+.tool-tab:hover {
+  color: var(--text);
+}
+
+.tool-tab.is-active {
+  color: var(--text);
+  border-bottom-color: var(--accent);
+}
+
+.topbar-controls {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.theme-toggle-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  border: 1px solid var(--border-strong);
+  color: var(--text-muted);
   cursor: pointer;
   transition: background 140ms ease, color 140ms ease, border-color 140ms ease;
 }
 
-.tool-tab.is-active {
-  background: var(--surface-elevated);
-  border-color: var(--border-strong);
+.theme-toggle-btn:hover {
+  background: var(--hover-bg);
   color: var(--text);
-}
-
-.tool-tab.is-placeholder {
-  color: var(--text-dim);
-  cursor: default;
-  font-style: italic;
 }
 
 .api-menu-wrap {
@@ -169,35 +313,34 @@ select {
   display: inline-flex;
   align-items: center;
   gap: 7px;
-  background: var(--surface-elevated);
+  background: var(--surface);
   color: var(--text);
   border: 1px solid var(--border-strong);
-  border-radius: 999px;
-  padding: 5px 12px;
+  border-radius: var(--radius-sm);
+  padding: 5px 10px;
   font-size: 12px;
-  font-weight: 550;
+  font-weight: 600;
   cursor: pointer;
   transition: background 140ms ease, border-color 140ms ease, color 140ms ease;
 }
 
 .compliance-btn:hover {
-  background: rgba(255, 255, 255, 0.08);
-  border-color: rgba(255, 255, 255, 0.22);
+  background: var(--hover-bg);
 }
 
 .compliance-btn.is-player-api {
   background: var(--safe-dim);
-  color: #86efac;
-  border-color: rgba(34, 197, 94, 0.3);
+  color: var(--safe-text);
+  border-color: var(--safe-border);
 }
 
 .compliance-btn.is-player-api:hover {
-  background: rgba(34, 197, 94, 0.22);
+  background: var(--safe-dim);
 }
 
 .api-caret {
   font-size: 10px;
-  opacity: 0.75;
+  opacity: 0.7;
   transition: transform 140ms ease;
 }
 
@@ -206,8 +349,8 @@ select {
 }
 
 .status-dot {
-  width: 7px;
-  height: 7px;
+  width: 6px;
+  height: 6px;
   border-radius: 50%;
   background: var(--accent);
 }
@@ -221,13 +364,13 @@ select {
   position: absolute;
   top: calc(100% + 8px);
   right: 0;
-  width: 350px;
+  width: 340px;
   max-width: calc(100vw - 24px);
   background: var(--surface);
   border: 1px solid var(--border-strong);
   border-radius: var(--radius-lg);
   padding: 14px 16px;
-  box-shadow: 0 18px 42px rgba(0, 0, 0, 0.55);
+  box-shadow: var(--shadow);
   display: flex;
   flex-direction: column;
   gap: 12px;
@@ -261,17 +404,17 @@ select {
   flex-shrink: 0;
   font-size: 11px;
   font-weight: 600;
-  padding: 3px 9px;
-  border-radius: 999px;
-  background: var(--surface-elevated);
-  border: 1px solid var(--border-strong);
-  color: var(--accent);
+  padding: 2px 8px;
+  border-radius: var(--radius-sm);
+  background: var(--accent-dim);
+  border: 1px solid var(--accent-border);
+  color: var(--accent-text);
 }
 
 .api-mode-pill.is-player-api {
   background: var(--safe-dim);
-  border-color: rgba(34, 197, 94, 0.3);
-  color: #86efac;
+  border-color: var(--safe-border);
+  color: var(--safe-text);
 }
 
 .api-remember-row {
@@ -301,7 +444,81 @@ select {
 }
 
 .fine-till-val.is-full {
-  color: var(--danger, #f87171);
+  color: var(--danger);
+}
+
+/* Home Overview */
+.home-header {
+  padding: 4px 0 2px;
+}
+
+.home-title {
+  margin: 0;
+  font-size: 22px;
+  font-weight: 750;
+  letter-spacing: -0.025em;
+}
+
+.home-subtitle {
+  margin: 4px 0 0;
+  font-size: 13.5px;
+  color: var(--text-muted);
+}
+
+.home-tools-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(290px, 1fr));
+  gap: 14px;
+}
+
+.home-tool-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  padding: 18px 20px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 14px;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 140ms ease, transform 140ms ease;
+}
+
+.home-tool-card:hover {
+  border-color: var(--accent);
+  transform: translateY(-1px);
+}
+
+.home-tool-tag {
+  display: inline-block;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--accent-text);
+  margin-bottom: 6px;
+}
+
+.home-tool-name {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.home-tool-desc {
+  margin: 6px 0 0;
+  font-size: 13px;
+  color: var(--text-muted);
+  line-height: 1.45;
+}
+
+.home-tool-cta {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--accent-text);
 }
 
 /* Page Container */
@@ -495,22 +712,22 @@ select {
   align-items: center;
   background: var(--surface-inset);
   border: 1px solid var(--border-strong);
-  border-radius: 999px;
+  border-radius: var(--radius-sm);
   overflow: hidden;
   transition: border-color 140ms ease, background 140ms ease;
 }
 
 .player-chip:hover {
-  border-color: rgba(255, 255, 255, 0.28);
+  border-color: var(--accent-border);
 }
 
 .player-chip.is-pinned {
-  background: rgba(56, 189, 248, 0.09);
-  border-color: rgba(56, 189, 248, 0.35);
+  background: var(--accent-dim);
+  border-color: var(--accent-border);
 }
 
 .player-chip.is-current {
-  border-color: rgba(34, 197, 94, 0.5);
+  border-color: var(--safe-border);
 }
 
 .player-chip-load {
@@ -525,7 +742,7 @@ select {
 }
 
 .player-chip-load:hover {
-  background: rgba(255, 255, 255, 0.05);
+  background: var(--hover-bg);
 }
 
 .player-chip-pin {
@@ -542,7 +759,7 @@ select {
 
 .player-chip-pin:hover:not(:disabled) {
   color: var(--accent);
-  background: rgba(255, 255, 255, 0.05);
+  background: var(--hover-bg);
 }
 
 .player-chip.is-pinned .player-chip-pin {
@@ -637,8 +854,8 @@ select {
   font-size: 10.5px;
   padding: 1px 6px;
   border-radius: 4px;
-  background: rgba(56, 189, 248, 0.18);
-  color: #7dd3fc;
+  background: var(--accent-dim);
+  color: var(--accent-text);
   font-weight: 600;
 }
 
@@ -653,10 +870,10 @@ select {
   align-items: center;
   gap: 5px;
   font-size: 11.5px;
-  color: #7dd3fc;
+  color: var(--accent-text);
   background: var(--accent-dim);
-  border: 1px solid rgba(56, 189, 248, 0.25);
-  border-radius: 999px;
+  border: 1px solid var(--accent-border);
+  border-radius: var(--radius-sm);
   padding: 2px 8px;
 }
 
@@ -678,22 +895,23 @@ select {
 }
 
 .btn:hover:not(:disabled) {
-  background: #28303b;
+  background: var(--hover-bg);
 }
 
 .btn:disabled {
-  opacity: 0.5;
+  opacity: 0.48;
   cursor: not-allowed;
 }
 
 .btn-primary {
-  background: #0284c7;
-  border-color: #0ea5e9;
-  color: #ffffff;
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--on-accent);
 }
 
 .btn-primary:hover:not(:disabled) {
-  background: #0369a1;
+  background: var(--accent-hover);
+  border-color: var(--accent-hover);
 }
 
 .btn-ghost {
@@ -707,7 +925,7 @@ select {
 
 .btn-ghost:hover:not(:disabled) {
   color: var(--text);
-  background: rgba(255, 255, 255, 0.04);
+  background: var(--hover-bg);
 }
 
 .connect-footer {
@@ -894,14 +1112,14 @@ select {
 
 .ga-badge.is-embedded {
   background: var(--safe-dim);
-  border-color: rgba(34, 197, 94, 0.35);
-  color: #86efac;
+  border-color: var(--safe-border);
+  color: var(--safe-text);
 }
 
 .ga-badge.is-keyword {
-  background: rgba(245, 158, 11, 0.12);
-  border-color: rgba(245, 158, 11, 0.32);
-  color: #fcd34d;
+  background: var(--warn-dim);
+  border-color: var(--warn-border);
+  color: var(--warn-text);
 }
 
 .ga-time {
@@ -968,8 +1186,8 @@ select {
 
 .ga-join-btn.is-joined {
   background: var(--safe-dim);
-  border-color: rgba(34, 197, 94, 0.35);
-  color: #86efac;
+  border-color: var(--safe-border);
+  color: var(--safe-text);
 }
 
 .status-banner[hidden] {
@@ -978,20 +1196,20 @@ select {
 
 .status-banner.is-error {
   background: var(--health-dim);
-  border: 1px solid rgba(220, 53, 69, 0.35);
-  color: #fca5a5;
+  border: 1px solid var(--health-border);
+  color: var(--health-text);
 }
 
 .status-banner.is-info {
   background: var(--accent-dim);
-  border: 1px solid rgba(56, 189, 248, 0.3);
-  color: #bae6fd;
+  border: 1px solid var(--accent-border);
+  color: var(--accent-text);
 }
 
 .status-banner.is-ok {
   background: var(--safe-dim);
-  border: 1px solid rgba(34, 197, 94, 0.3);
-  color: #bbf7d0;
+  border: 1px solid var(--safe-border);
+  color: var(--safe-text);
 }
 
 /* Player Strip (also serves as clickable minimized header) */
@@ -1145,7 +1363,7 @@ select {
 }
 
 .step-btn:hover {
-  background: #2a323e;
+  background: var(--hover-bg);
 }
 
 .hours-input-box {
@@ -1203,8 +1421,8 @@ select {
 .preset-btn:hover,
 .preset-btn.is-active {
   background: var(--accent-dim);
-  border-color: rgba(56, 189, 248, 0.45);
-  color: var(--text);
+  border-color: var(--accent-border);
+  color: var(--accent-text);
 }
 
 /* Interactive Clock */
@@ -1248,17 +1466,17 @@ select {
 
 .clock-track {
   fill: none;
-  stroke: rgba(255, 255, 255, 0.08);
+  stroke: var(--clock-track);
   stroke-width: 10;
 }
 
 .clock-tick-major {
-  stroke: rgba(255, 255, 255, 0.35);
+  stroke: var(--clock-tick-major);
   stroke-width: 1.5;
 }
 
 .clock-tick-minor {
-  stroke: rgba(255, 255, 255, 0.14);
+  stroke: var(--clock-tick-minor);
   stroke-width: 1;
 }
 
@@ -1270,20 +1488,20 @@ select {
 }
 
 .clock-arc-normal {
-  stroke: rgba(56, 189, 248, 0.55);
+  stroke: var(--clock-arc-normal);
   stroke-width: 10;
   stroke-linecap: butt;
 }
 
 .clock-arc-overflow {
-  stroke: rgba(245, 158, 11, 0.65);
+  stroke: var(--clock-arc-overflow);
   stroke-width: 10;
   stroke-linecap: butt;
 }
 
 .clock-regen-dot {
-  fill: #e0f2fe;
-  stroke: #0c4a6e;
+  fill: var(--clock-dot-fill);
+  stroke: var(--clock-dot-stroke);
   stroke-width: 1.2;
 }
 
@@ -1344,7 +1562,6 @@ select {
   padding: 6px 10px;
   font-family: var(--font-mono);
   font-size: 13.5px;
-  color-scheme: dark;
 }
 
 .tick-summary {
@@ -1371,16 +1588,16 @@ select {
 
 .tick-pill {
   background: var(--accent-dim);
-  color: #7dd3fc;
-  border-radius: 999px;
-  padding: 2px 9px;
+  color: var(--accent-text);
+  border-radius: var(--radius-sm);
+  padding: 2px 8px;
   font-weight: 650;
   font-size: 12px;
 }
 
 .tick-pill.is-overflow {
   background: var(--warn-dim);
-  color: #fcd34d;
+  color: var(--warn-text);
 }
 
 /* Target Bars Column */
@@ -1455,20 +1672,20 @@ select {
 
 .action-badge.is-spend-health {
   background: var(--health-dim);
-  color: #fca5a5;
-  border: 1px solid rgba(220, 53, 69, 0.35);
+  color: var(--health-text);
+  border: 1px solid var(--health-border);
 }
 
 .action-badge.is-spend-food {
   background: var(--food-dim);
-  color: #fde68a;
-  border: 1px solid rgba(217, 119, 6, 0.35);
+  color: var(--food-text);
+  border: 1px solid var(--food-border);
 }
 
 .action-badge.is-safe {
   background: var(--safe-dim);
-  color: #86efac;
-  border: 1px solid rgba(34, 197, 94, 0.3);
+  color: var(--safe-text);
+  border: 1px solid var(--safe-border);
 }
 
 /* Visual Shown Target Bar */
@@ -1481,8 +1698,8 @@ select {
   position: absolute;
   top: 0;
   transform: translateX(-50%);
-  background: #f8fafc;
-  color: #0f172a;
+  background: var(--callout-bg);
+  color: var(--callout-text);
   font-family: var(--font-mono);
   font-size: 11px;
   font-weight: 700;
@@ -1501,7 +1718,7 @@ select {
   transform: translateX(-50%);
   border-left: 4px solid transparent;
   border-right: 4px solid transparent;
-  border-top: 4px solid #f8fafc;
+  border-top: 4px solid var(--callout-bg);
 }
 
 .target-callout.is-safe {
@@ -1585,8 +1802,8 @@ select {
   position: absolute;
   top: 0;
   bottom: 0;
-  background: rgba(255, 255, 255, 0.06);
-  border-right: 1px dashed rgba(255, 255, 255, 0.28);
+  background: var(--bar-ghost-bg);
+  border-right: 1px dashed var(--bar-ghost-border);
   pointer-events: none;
   transition: left 160ms ease, width 160ms ease;
 }
@@ -1610,8 +1827,8 @@ select {
   top: 0;
   bottom: 0;
   width: 2.5px;
-  background: #ffffff;
-  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.5);
+  background: var(--bar-target-line);
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.25);
   z-index: 4;
   transition: left 160ms ease;
 }
@@ -1659,7 +1876,7 @@ select {
 .legend-swatch.spend-f {
   background: repeating-linear-gradient(-45deg, #fbbf24, #fbbf24 3px, #78350f 3px, #78350f 6px);
 }
-.legend-swatch.target-line { background: #ffffff; width: 3px; }
+.legend-swatch.target-line { background: var(--bar-target-line); width: 3px; }
 
 /* Metrics Row inside Bar Card */
 .metrics-row {
@@ -1699,9 +1916,9 @@ select {
   color: var(--text-dim);
 }
 
-.text-safe { color: #86efac; }
-.text-warn { color: #fcd34d; }
-.text-danger { color: #fca5a5; }
+.text-safe { color: var(--safe-text); }
+.text-warn { color: var(--warn-text); }
+.text-danger { color: var(--health-text); }
 
 /* Combined Edging Plan Box */
 .plan-card {
@@ -1764,8 +1981,8 @@ select {
   padding: 8px 11px;
   border-radius: var(--radius-sm);
   background: var(--warn-dim);
-  border: 1px solid rgba(245, 158, 11, 0.3);
-  color: #fde68a;
+  border: 1px solid var(--warn-border);
+  color: var(--warn-text);
   font-size: 12px;
 }
 
@@ -1780,68 +1997,72 @@ select {
   margin-top: 6px;
 }
 
-</style>
+  </style>
 </head>
 <body>
   <header class="topbar">
     <div class="topbar-inner">
       <div class="brand-group">
-        <div class="brand">
-          <div class="brand-mark" aria-hidden="true">BW</div>
-          <h1 class="brand-title">Bornagen's Warera tools</h1>
-        </div>
+        <button type="button" class="brand-btn" id="btn-go-home" title="Toolagen Home">
+          <span class="brand-mark" aria-hidden="true">TG</span>
+          <span class="brand-title">Toolagen</span>
+        </button>
         <nav class="tool-tabs" aria-label="Tools">
-          <button type="button" class="tool-tab is-active" id="tab-edging">Edging Calculator</button>
+          <button type="button" class="tool-tab" id="tab-edging">Edging Calculator</button>
           <button type="button" class="tool-tab" id="tab-giveaways">Giveaway Finder</button>
         </nav>
       </div>
 
-      <div class="api-menu-wrap" id="api-menu-wrap">
-        <button type="button" class="compliance-btn" id="btn-api-menu-toggle" aria-expanded="false" aria-haspopup="true" aria-controls="api-dropdown">
-          <span class="status-dot" aria-hidden="true"></span>
-          <span id="api-mode-btn-label">Public API</span>
-          <span class="api-caret" aria-hidden="true">▾</span>
-        </button>
+      <div class="topbar-controls">
+        <button type="button" class="theme-toggle-btn" id="btn-theme-toggle" aria-label="Toggle color theme" title="Switch light / dark theme"></button>
 
-        <div class="api-dropdown" id="api-dropdown" hidden role="dialog" aria-label="WarEra API settings">
-          <div class="api-dropdown-header">
-            <div>
-              <div class="api-dropdown-title">WarEra Official API</div>
-              <div class="api-dropdown-sub" id="api-mode-desc">Site-wide · Public read-only mode</div>
+        <div class="api-menu-wrap" id="api-menu-wrap">
+          <button type="button" class="compliance-btn" id="btn-api-menu-toggle" aria-expanded="false" aria-haspopup="true" aria-controls="api-dropdown">
+            <span class="status-dot" aria-hidden="true"></span>
+            <span id="api-mode-btn-label">Public API</span>
+            <span class="api-caret" aria-hidden="true">▾</span>
+          </button>
+
+          <div class="api-dropdown" id="api-dropdown" hidden role="dialog" aria-label="WarEra API settings">
+            <div class="api-dropdown-header">
+              <div>
+                <div class="api-dropdown-title">WarEra API</div>
+                <div class="api-dropdown-sub" id="api-mode-desc">Public mode · Read-only</div>
+              </div>
+              <span class="api-mode-pill" id="api-mode-badge">Public API</span>
             </div>
-            <span class="api-mode-pill" id="api-mode-badge">Public API</span>
-          </div>
 
-          <div class="field">
-            <label for="api-token-input">
-              <span>Private API Key (<code>X-API-Key</code>)</span>
-              <span style="font-weight:400; color: var(--text-dim);">200 req/min</span>
+            <div class="field">
+              <label for="api-token-input">
+                <span>Private API Key</span>
+                <span style="font-weight:400; color: var(--text-dim);">200 req/min</span>
+              </label>
+              <div class="input-wrap">
+                <input
+                  id="api-token-input"
+                  type="password"
+                  placeholder="wae_••••••••••••••••"
+                  spellcheck="false"
+                  autocomplete="new-password"
+                  data-lpignore="true"
+                  data-1p-ignore="true"
+                />
+                <button type="button" class="input-icon-btn" id="btn-toggle-token-vis" aria-label="Show or hide API key">Show</button>
+                <button type="button" class="input-icon-btn" id="btn-clear-token" aria-label="Clear saved API key">Clear</button>
+              </div>
+            </div>
+
+            <label class="checkbox-label api-remember-row">
+              <input type="checkbox" id="chk-remember-token" />
+              <span>Remember key in this browser</span>
             </label>
-            <div class="input-wrap">
-              <input
-                id="api-token-input"
-                type="password"
-                placeholder="wae_••••••••••••••••"
-                spellcheck="false"
-                autocomplete="new-password"
-                data-lpignore="true"
-                data-1p-ignore="true"
-              />
-              <button type="button" class="input-icon-btn" id="btn-toggle-token-vis" aria-label="Show or hide API key">Show</button>
-              <button type="button" class="input-icon-btn" id="btn-clear-token" aria-label="Clear saved API key">Clear</button>
+
+            <div class="status-banner api-key-status" id="api-key-status" hidden role="status" aria-live="polite"></div>
+
+            <div class="api-dropdown-footer">
+              <span>Read-only · Stays local</span>
+              <span class="mono" id="session-api-counter">Calls: 0</span>
             </div>
-          </div>
-
-          <label class="checkbox-label api-remember-row">
-            <input type="checkbox" id="chk-remember-token" />
-            <span>Remember API key locally in this browser</span>
-          </label>
-
-          <div class="status-banner api-key-status" id="api-key-status" hidden role="status" aria-live="polite"></div>
-
-          <div class="api-dropdown-footer">
-            <span>Read-only GET · Local-only key</span>
-            <span class="mono" id="session-api-counter">API calls: 0</span>
           </div>
         </div>
       </div>
@@ -1849,32 +2070,58 @@ select {
   </header>
 
   <main class="page">
+    <!-- Home Overview -->
+    <div class="tool-view" id="tool-view-home" hidden>
+      <div class="home-header">
+        <h1 class="home-title">Toolagen</h1>
+        <p class="home-subtitle">Read-only companion tools for WarEra.</p>
+      </div>
+
+      <div class="home-tools-grid">
+        <button type="button" class="home-tool-card" data-open-tool="edging">
+          <div>
+            <span class="home-tool-tag">Regen Planner</span>
+            <h2 class="home-tool-name">Edging Calculator</h2>
+            <p class="home-tool-desc">Plan Health and Food spend before going AFK so hourly ticks don't overflow your bars.</p>
+          </div>
+          <span class="home-tool-cta">Open calculator →</span>
+        </button>
+
+        <button type="button" class="home-tool-card" data-open-tool="giveaways">
+          <div>
+            <span class="home-tool-tag">Article Scanner</span>
+            <h2 class="home-tool-name">Giveaway Finder</h2>
+            <p class="home-tool-desc">Scan recent WarEra articles for embedded giveaways, filter by age or category, and track what you've joined.</p>
+          </div>
+          <span class="home-tool-cta">Open finder →</span>
+        </button>
+      </div>
+    </div>
+
     <div class="tool-view" id="tool-view-edging">
-    <!-- Player Connection Panel (minimizes once loaded; click summary bar to unfold) -->
+    <!-- Player Panel -->
     <section class="panel" id="connect-panel" aria-labelledby="connect-heading">
       <div class="connect-body" id="connect-body">
         <div class="panel-header">
           <div>
-            <h2 class="panel-title" id="connect-heading">Player Connection</h2>
-            <p class="panel-subtitle">Enter a WarEra username, User ID, or profile URL to load live Health, Food, and server regen time.</p>
+            <h2 class="panel-title" id="connect-heading">Player</h2>
           </div>
           <div class="player-actions">
-            <button type="button" class="btn btn-ghost" id="btn-toggle-manual">Edit Stats Manually</button>
-            <button type="button" class="btn btn-ghost" id="btn-minimize-connect" title="Minimize player connection">Minimize ▴</button>
+            <button type="button" class="btn btn-ghost" id="btn-toggle-manual">Manual</button>
+            <button type="button" class="btn btn-ghost" id="btn-minimize-connect" title="Hide player selector">Hide ▴</button>
           </div>
         </div>
 
         <form id="connect-form" class="connect-grid" autocomplete="off">
           <div class="field autocomplete-field">
             <label for="player-identifier-input">
-              <span>Player Username, ID, or Profile URL</span>
-              <span style="font-weight:400; color: var(--text-dim);">Type 2+ chars for top 5</span>
+              <span>Username, ID, or Profile URL</span>
             </label>
             <div class="input-wrap">
               <input
                 id="player-identifier-input"
                 type="text"
-                placeholder="e.g. CommanderName or 66f..."
+                placeholder="Username, 24-char ID, or profile link"
                 spellcheck="false"
                 autocomplete="off"
                 role="combobox"
@@ -1885,20 +2132,20 @@ select {
             </div>
             <div class="autofill-menu" id="autofill-menu" hidden>
               <div class="autofill-header">
-                <span id="autofill-source-label">Top 5 closest players</span>
-                <span>Click or press Enter</span>
+                <span id="autofill-source-label">Matches</span>
+                <span>Enter to load</span>
               </div>
               <ul class="autofill-list" id="autofill-list" role="listbox"></ul>
             </div>
           </div>
 
-          <button type="submit" class="btn btn-primary" id="btn-load-player">Load Player</button>
+          <button type="submit" class="btn btn-primary" id="btn-load-player">Load</button>
         </form>
 
         <div class="player-history-bar" id="player-history-bar" hidden aria-label="Pinned and recent players"></div>
 
         <div class="connect-footer">
-          <span class="mono" id="last-sync-label">Mode: Demo profile</span>
+          <span class="mono" id="last-sync-label">Demo stats</span>
         </div>
 
         <!-- Optional Manual Override / Offline Test Panel -->
@@ -1950,8 +2197,8 @@ select {
           <span class="meta-chip">Armor <strong class="mono" id="display-armor">20%</strong> · Dodge <strong class="mono" id="display-dodge">8%</strong></span>
         </div>
         <div class="player-actions">
-          <button type="button" class="btn btn-ghost" id="btn-refresh-player" disabled>Refresh Live</button>
-          <span class="fold-hint" id="fold-hint-label">Minimize ▴</span>
+          <button type="button" class="btn btn-ghost" id="btn-refresh-player" disabled>Refresh</button>
+          <span class="fold-hint" id="fold-hint-label">Hide ▴</span>
         </div>
       </div>
     </section>
@@ -1963,8 +2210,7 @@ select {
       <!-- Left Column: Hours Counter + Interactive Clock -->
       <div class="panel time-controls">
         <div>
-          <h2 class="panel-title">Inactive Until</h2>
-          <p class="panel-subtitle">Set hours away or drag the 24-hour clock hand to your return time.</p>
+          <h2 class="panel-title">Away Time</h2>
         </div>
 
         <!-- Hours Counter -->
@@ -2005,15 +2251,15 @@ select {
         <!-- Regen Tick Breakdown -->
         <div class="tick-summary">
           <div class="tick-row">
-            <span>Regen ticks before return</span>
+            <span>Regen ticks</span>
             <span class="tick-pill mono" id="tick-count-pill">6 ticks</span>
           </div>
           <div class="tick-row">
-            <span>Next hourly tick</span>
+            <span>Next tick</span>
             <span class="mono" id="next-tick-countdown">--:--</span>
           </div>
           <div class="tick-row">
-            <span>Fine till</span>
+            <span>Full in</span>
             <span class="mono fine-till-val" id="fine-till-countdown">--:--</span>
           </div>
         </div>
@@ -2027,8 +2273,8 @@ select {
             <div class="bar-title-group">
               <div class="bar-icon is-health" aria-hidden="true">♥</div>
               <div>
-                <h2 class="bar-name" id="health-bar-heading">Target Health Bar</h2>
-                <div class="bar-regen-sub mono" id="hp-regen-sub">+10 / tick · +60 total regen</div>
+                <h2 class="bar-name" id="health-bar-heading">Health</h2>
+                <div class="bar-regen-sub mono" id="hp-regen-sub">+10 / tick · +60 total</div>
               </div>
             </div>
             <div class="action-badge is-spend-health" id="hp-action-badge">Use up 52 HP</div>
@@ -2056,19 +2302,19 @@ select {
 
           <div class="metrics-row">
             <div class="metric-box">
-              <div class="metric-label">Target Health</div>
+              <div class="metric-label">Target</div>
               <div class="metric-value" id="hp-metric-target">40.0 / 100</div>
               <div class="metric-note" id="hp-metric-target-pct">40% of max</div>
             </div>
             <div class="metric-box">
-              <div class="metric-label">If You Edge Now</div>
+              <div class="metric-label">After Edging</div>
               <div class="metric-value text-safe" id="hp-metric-edged">100 / 100</div>
               <div class="metric-note" id="hp-metric-edged-note">0 HP wasted</div>
             </div>
             <div class="metric-box">
-              <div class="metric-label">If Untouched</div>
+              <div class="metric-label">Without Edging</div>
               <div class="metric-value text-danger" id="hp-metric-untouched">52 HP wasted</div>
-              <div class="metric-note" id="hp-metric-hits">~7 battle hits</div>
+              <div class="metric-note" id="hp-metric-hits">~7 hits</div>
             </div>
           </div>
 
@@ -2081,8 +2327,8 @@ select {
             <div class="bar-title-group">
               <div class="bar-icon is-food" aria-hidden="true">🍖</div>
               <div>
-                <h2 class="bar-name" id="food-bar-heading">Target Food (Hunger) Bar</h2>
-                <div class="bar-regen-sub mono" id="food-regen-sub">+0.8 / tick · +4.8 total regen</div>
+                <h2 class="bar-name" id="food-bar-heading">Food</h2>
+                <div class="bar-regen-sub mono" id="food-regen-sub">+0.8 / tick · +4.8 total</div>
               </div>
             </div>
             <div class="action-badge is-spend-food" id="food-action-badge">Eat 5 food</div>
@@ -2106,22 +2352,22 @@ select {
           <div class="bar-legend">
             <span class="legend-item"><span class="legend-swatch keep-f"></span> Keep</span>
             <span class="legend-item"><span class="legend-swatch spend-f"></span> Eat now</span>
-            <span class="legend-item"><span class="legend-swatch target-line"></span> Target line (whole food ticks shown)</span>
+            <span class="legend-item"><span class="legend-swatch target-line"></span> Target</span>
           </div>
 
           <div class="metrics-row">
             <div class="metric-box">
-              <div class="metric-label">Target Food Bar</div>
+              <div class="metric-label">Target</div>
               <div class="metric-value" id="food-metric-target">3.2 / 8.0</div>
-              <div class="metric-note" id="food-metric-exact">Exact excess: 4.2</div>
+              <div class="metric-note" id="food-metric-exact">Excess: 4.2</div>
             </div>
             <div class="metric-box">
-              <div class="metric-label">Zero-Waste Eat</div>
+              <div class="metric-label">Recommended Eat</div>
               <div class="metric-value text-safe" id="food-metric-zero-waste">Eat 5 → 2.4</div>
               <div class="metric-note" id="food-metric-zero-note">Returns at 7.2 / 8.0</div>
             </div>
             <div class="metric-box">
-              <div class="metric-label">If Untouched</div>
+              <div class="metric-label">Without Edging</div>
               <div class="metric-value text-warn" id="food-metric-untouched">4.2 wasted</div>
               <div class="metric-note" id="food-metric-alt">Or eat 4 (0.2 wasted)</div>
             </div>
@@ -2134,8 +2380,7 @@ select {
         <article class="plan-card" aria-labelledby="plan-heading">
           <div class="plan-header">
             <div>
-              <h2 class="panel-title" id="plan-heading">Combined Edging Sequence</h2>
-              <p class="panel-subtitle">Eating food restores Health — here is your total Health to burn if you edge both bars together.</p>
+              <h2 class="panel-title" id="plan-heading">Combined Plan</h2>
             </div>
             <div class="food-selector" id="food-type-selector" role="group" aria-label="Food type for healing calculation">
               <button type="button" class="food-opt-btn" data-food="bread">Bread</button>
@@ -2155,11 +2400,10 @@ select {
         <div class="panel-header">
           <div>
             <h2 class="panel-title" id="ga-heading">Giveaway Finder</h2>
-            <p class="panel-subtitle">Scans recent WarEra articles for embedded giveaways (<code>data-giveaway-id</code>) and optional keyword mentions.</p>
           </div>
           <div class="player-actions">
             <button type="button" class="btn btn-ghost" id="btn-ga-clear-joined" hidden>Clear Joined (<span id="ga-joined-count">0</span>)</button>
-            <button type="button" class="btn btn-primary" id="btn-scan-giveaways">Scan Articles</button>
+            <button type="button" class="btn btn-primary" id="btn-scan-giveaways">Scan</button>
           </div>
         </div>
 
@@ -2239,24 +2483,23 @@ select {
 
       <section class="ga-results-section" aria-label="Giveaway scan results">
         <div class="ga-results-meta" id="ga-results-meta" hidden>
-          <span id="ga-results-summary">0 giveaways shown</span>
-          <span class="ga-api-hint">WarEra’s public API doesn’t expose live join status — joined marks are saved locally in this browser.</span>
+          <span id="ga-results-summary">0 giveaways</span>
+          <span class="ga-api-hint">Joined marks are saved locally</span>
         </div>
         <div class="ga-results-list" id="ga-results-list">
           <div class="ga-empty-state">
-            <p>Click <strong>Scan Articles</strong> above to find active giveaways in recent WarEra articles.</p>
+            <p>Click <strong>Scan</strong> to check recent articles for giveaways.</p>
           </div>
         </div>
       </section>
     </div>
 
-    <p class="footer-note">
-      Bornagen's Warera tools — read-only WarEra companion. Uses only official <code>api2.warera.io/trpc</code> endpoints and performs zero automated game actions.
-    </p>
+    <p class="footer-note">Toolagen · Read-only WarEra companion</p>
   </main>
 
   <script>
-(function(){
+(function () {
+// === warera-api.js ===
 /**
  * WarEra Official Public API Client (Read-Only, Rules-Compliant)
  *
@@ -2832,6 +3075,10 @@ function stripHtmlToText(html) {
     .trim();
 }
 
+/**
+ * Scans recent WarEra articles via `article.getArticlesPaginated` (`type: "last"`)
+ * for embedded giveaway widgets (`data-giveaway-id`) and optional keyword mentions.
+ */
 async function scanArticlesForGiveaways(
   {
     maxAgeHours = 24,
@@ -2915,6 +3162,7 @@ async function scanArticlesForGiveaways(
     if (reachedCutoff || !cursor) break;
   }
 
+  // Hydrate author usernames for matched giveaways using userLiteCache (polite batches of 5, capped at 25)
   const missingAuthors = Array.from(
     new Set(matches.filter((m) => m.authorId && !m.authorName).map((m) => m.authorId))
   ).slice(0, 25);
@@ -2933,7 +3181,9 @@ async function scanArticlesForGiveaways(
               level: u.leveling?.level ?? null,
             });
           }
-        } catch (_) {}
+        } catch (_) {
+          // Ignore individual author lookup failures
+        }
       })
     );
   }
@@ -2955,9 +3205,7 @@ async function scanArticlesForGiveaways(
   };
 }
 
-
-
-
+// === edging.js ===
 /**
  * WarEra Edging Calculator — Pure Calculation Engine
  *
@@ -3235,7 +3483,7 @@ function calculateFineTill(player, nowMs, nextRegenAtMs = null) {
   };
 }
 
-
+// === clock.js ===
 /**
  * Interactive 24-Hour Analog Clock Dial (SVG)
  *
@@ -3527,11 +3775,10 @@ class ReturnClock {
   }
 }
 
-
+// === app.js ===
 /**
  * WarEra Tools — Edging Calculator UI Controller
  */
-
 
 
 
@@ -3544,6 +3791,7 @@ const STORAGE_KEYS = {
   recentPlayers: 'warera_tools_recent_players_v1',
   activeTab: 'warera_tools_active_tab_v1',
   joinedGiveaways: 'warera_tools_joined_giveaways_v1',
+  theme: 'toolagen_theme_v1',
 };
 
 const MAX_PINNED_PLAYERS = 3;
@@ -3606,10 +3854,14 @@ const autofill = {
 
 // DOM References
 const els = {
+  goHomeBtn: document.getElementById('btn-go-home'),
+  themeToggleBtn: document.getElementById('btn-theme-toggle'),
   tabEdging: document.getElementById('tab-edging'),
   tabGiveaways: document.getElementById('tab-giveaways'),
+  viewHome: document.getElementById('tool-view-home'),
   viewEdging: document.getElementById('tool-view-edging'),
   viewGiveaways: document.getElementById('tool-view-giveaways'),
+  homeToolCards: Array.from(document.querySelectorAll('[data-open-tool]')),
 
   gaAgeSelect: document.getElementById('ga-age-select'),
   gaCategorySelect: document.getElementById('ga-category-select'),
@@ -3810,12 +4062,12 @@ function renderFineTill(nowMs) {
   els.fineTillCountdown.title = `${hpNote} · ${foodNote}`;
 
   if (ft.bothAlreadyFull) {
-    els.fineTillCountdown.textContent = 'Full now';
+    els.fineTillCountdown.textContent = 'Full';
   } else if (ft.isAlreadyFull) {
     const which = ft.hpTicks === 0 ? 'HP' : 'Food';
-    els.fineTillCountdown.textContent = `Full now (${which})`;
+    els.fineTillCountdown.textContent = `Full (${which})`;
   } else if (ft.fineTillMs) {
-    els.fineTillCountdown.textContent = `${fmtCountdownLong(ft.fineTillMs - nowMs)} (at ${fmtHHMM(ft.fineTillMs)})`;
+    els.fineTillCountdown.textContent = `${fmtCountdownLong(ft.fineTillMs - nowMs)} (${fmtHHMM(ft.fineTillMs)})`;
   } else {
     els.fineTillCountdown.textContent = '—';
   }
@@ -3893,7 +4145,7 @@ function renderAll() {
 
   // Update API session counter
   const rl = getRateState();
-  els.sessionApiCounter.textContent = `API calls: ${rl.requestCountThisSession}`;
+  els.sessionApiCounter.textContent = `Calls: ${rl.requestCountThisSession}`;
 
   // Player summary strip
   els.displayUsername.textContent = p.username;
@@ -3934,7 +4186,7 @@ function renderAll() {
   // Regen tick summary
   els.tickCountPill.textContent = `${timing.ticks} ${timing.ticks === 1 ? 'tick' : 'ticks'}`;
   els.tickCountPill.classList.toggle('is-overflow', calc.health.exceedsFullCycle);
-  els.nextTickCountdown.textContent = `${fmtCountdown(timing.nextTickMs - nowMs)} (at ${fmtHHMM(timing.nextTickMs)})`;
+  els.nextTickCountdown.textContent = `${fmtCountdown(timing.nextTickMs - nowMs)} (${fmtHHMM(timing.nextTickMs)})`;
   renderFineTill(nowMs);
 
   // === HEALTH BAR RENDERING ===
@@ -3973,11 +4225,11 @@ function renderAll() {
     els.hpTargetLine.className = 'bar-target-line is-safe';
     els.hpTargetCallout.style.left = `${clampCalloutPct(h.currentPct)}%`;
     els.hpTargetCallout.className = 'target-callout is-safe';
-    els.hpTargetCallout.textContent = "You're fine ✓";
-    els.hpBarRight.textContent = "You're fine";
+    els.hpTargetCallout.textContent = 'No waste ✓';
+    els.hpBarRight.textContent = 'No waste';
     els.hpActionBadge.className = 'action-badge is-safe';
-    els.hpActionBadge.textContent = "You're fine · 0 HP to spend";
-    els.hpMetricTarget.textContent = "You're fine";
+    els.hpActionBadge.textContent = 'No spend needed';
+    els.hpMetricTarget.textContent = 'Safe';
     els.hpMetricTargetPct.textContent = `Current (${fmtNum(h.current, 1)}) is below ${fmtNum(h.target, 1)} cap threshold`;
   } else {
     els.hpTargetLine.style.left = `${h.targetPct}%`;
@@ -4066,11 +4318,11 @@ function renderAll() {
     els.foodTargetLine.className = 'bar-target-line is-safe';
     els.foodTargetCallout.style.left = `${clampCalloutPct(f.currentPct)}%`;
     els.foodTargetCallout.className = 'target-callout is-safe';
-    els.foodTargetCallout.textContent = "You're fine ✓";
-    els.foodBarRight.textContent = "You're fine";
+    els.foodTargetCallout.textContent = 'No waste ✓';
+    els.foodBarRight.textContent = 'No waste';
     els.foodActionBadge.className = 'action-badge is-safe';
-    els.foodActionBadge.textContent = "You're fine · 0 food to eat";
-    els.foodMetricTarget.textContent = "You're fine";
+    els.foodActionBadge.textContent = 'No food needed';
+    els.foodMetricTarget.textContent = 'Safe';
     els.foodMetricExact.textContent = `Current (${fmtNum(f.current, 1)}) is below ${fmtNum(f.target, 1)} cap threshold`;
   } else {
     els.foodTargetLine.style.left = `${f.targetPct}%`;
@@ -4081,7 +4333,7 @@ function renderAll() {
     els.foodBarRight.textContent = `Eat ${fd.unitsZeroWaste} food`;
     if (fd.unitsZeroWaste === 0) {
       els.foodActionBadge.className = 'action-badge is-safe';
-      els.foodActionBadge.textContent = "You're fine · 0 food to eat";
+      els.foodActionBadge.textContent = 'No food needed';
     } else {
       els.foodActionBadge.className = 'action-badge is-spend-food';
       els.foodActionBadge.textContent = `Eat ${fd.unitsZeroWaste} food`;
@@ -4144,7 +4396,7 @@ function renderAll() {
   const stepsHtml = [];
   if (h.isAlreadySafe && (f.isAlreadySafe || fd.unitsZeroWaste === 0)) {
     stepsHtml.push(
-      `<li><strong>You're fine for ${hhmm}!</strong> Both Health and Food are already below the cap threshold for all <strong>${timing.ticks} regen ticks</strong> — nothing to spend and 0 wasted.</li>`
+      `<li><strong>No spend needed until ${hhmm}.</strong> Both Health and Food stay below cap across all <strong>${timing.ticks} regen ticks</strong> (0 wasted).</li>`
     );
   } else {
     if (calc.foodToEat > 0) {
@@ -4232,7 +4484,7 @@ function setConnectionCollapsed(collapsed) {
   els.connectBody.hidden = collapsed;
   els.connectPanel.classList.toggle('is-collapsed', collapsed);
   els.playerStrip.setAttribute('aria-expanded', String(!collapsed));
-  els.foldHintLabel.textContent = collapsed ? 'Change player ▾' : 'Minimize ▴';
+  els.foldHintLabel.textContent = collapsed ? 'Switch ▾' : 'Hide ▴';
 }
 
 els.playerStrip.addEventListener('click', (e) => {
@@ -4748,7 +5000,7 @@ async function handleLoadPlayer(e, opts = {}) {
     if (state.mode === 'live') els.refreshBtn.disabled = false;
   } finally {
     els.loadBtn.disabled = false;
-    els.loadBtn.textContent = 'Load Player';
+    els.loadBtn.textContent = 'Load';
   }
 }
 
@@ -4762,7 +5014,7 @@ els.refreshBtn.addEventListener('click', (e) => {
 els.toggleManualBtn.addEventListener('click', () => {
   const willShow = els.manualEditor.hidden;
   els.manualEditor.hidden = !willShow;
-  els.toggleManualBtn.textContent = willShow ? 'Hide Manual Editor' : 'Edit Stats Manually';
+  els.toggleManualBtn.textContent = willShow ? 'Close Manual' : 'Manual';
 });
 
 function readManualInputs() {
@@ -4844,23 +5096,77 @@ els.foodTypeBtns.forEach((btn) => {
   });
 });
 
-// === Tool Tabs Switching ===
+// === Theme Toggle (defaults to system prefers-color-scheme) ===
+const SUN_ICON_SVG =
+  '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>';
+const MOON_ICON_SVG =
+  '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>';
+
+const systemDarkMq = window.matchMedia ? window.matchMedia('(prefers-color-scheme: dark)') : null;
+
+function getEffectiveTheme() {
+  const attr = document.documentElement.getAttribute('data-theme');
+  if (attr === 'light' || attr === 'dark') return attr;
+  return systemDarkMq && systemDarkMq.matches ? 'dark' : 'light';
+}
+
+function applyTheme(theme, { persist = false } = {}) {
+  const next = theme === 'dark' ? 'dark' : 'light';
+  document.documentElement.setAttribute('data-theme', next);
+  if (els.themeToggleBtn) {
+    els.themeToggleBtn.innerHTML = next === 'dark' ? SUN_ICON_SVG : MOON_ICON_SVG;
+    els.themeToggleBtn.title = next === 'dark' ? 'Switch to light mode' : 'Switch to dark mode';
+    els.themeToggleBtn.setAttribute('aria-label', els.themeToggleBtn.title);
+  }
+  if (persist) {
+    try {
+      localStorage.setItem(STORAGE_KEYS.theme, next);
+    } catch (_) {}
+  }
+}
+
+if (els.themeToggleBtn) {
+  els.themeToggleBtn.addEventListener('click', () => {
+    const next = getEffectiveTheme() === 'dark' ? 'light' : 'dark';
+    applyTheme(next, { persist: true });
+  });
+}
+
+if (systemDarkMq && typeof systemDarkMq.addEventListener === 'function') {
+  systemDarkMq.addEventListener('change', (e) => {
+    try {
+      const saved = localStorage.getItem(STORAGE_KEYS.theme);
+      if (saved === 'light' || saved === 'dark') return;
+    } catch (_) {}
+    applyTheme(e.matches ? 'dark' : 'light');
+  });
+}
+
+// === Tool Tabs & Home Navigation ===
 function setActiveToolTab(tabKey) {
-  const isGiveaways = tabKey === 'giveaways';
-  els.tabEdging.classList.toggle('is-active', !isGiveaways);
-  els.tabGiveaways.classList.toggle('is-active', isGiveaways);
-  els.viewEdging.hidden = isGiveaways;
-  els.viewGiveaways.hidden = !isGiveaways;
-  document.title = isGiveaways
-    ? "Bornagen's Warera tools — Giveaway Finder"
-    : "Bornagen's Warera tools — Edging Calculator";
+  const view = tabKey === 'giveaways' ? 'giveaways' : tabKey === 'edging' ? 'edging' : 'home';
+  els.tabEdging.classList.toggle('is-active', view === 'edging');
+  els.tabGiveaways.classList.toggle('is-active', view === 'giveaways');
+  els.viewHome.hidden = view !== 'home';
+  els.viewEdging.hidden = view !== 'edging';
+  els.viewGiveaways.hidden = view !== 'giveaways';
+  document.title =
+    view === 'giveaways'
+      ? 'Toolagen — Giveaway Finder'
+      : view === 'edging'
+        ? 'Toolagen — Edging Calculator'
+        : 'Toolagen';
   try {
-    localStorage.setItem(STORAGE_KEYS.activeTab, isGiveaways ? 'giveaways' : 'edging');
+    localStorage.setItem(STORAGE_KEYS.activeTab, view);
   } catch (_) {}
 }
 
+els.goHomeBtn.addEventListener('click', () => setActiveToolTab('home'));
 els.tabEdging.addEventListener('click', () => setActiveToolTab('edging'));
 els.tabGiveaways.addEventListener('click', () => setActiveToolTab('giveaways'));
+els.homeToolCards.forEach((card) => {
+  card.addEventListener('click', () => setActiveToolTab(card.dataset.openTool));
+});
 
 // === Giveaway Finder Controller ===
 const giveawayState = {
@@ -5021,7 +5327,7 @@ async function handleScanGiveaways() {
         maxPages: maxAgeHours >= 72 ? 12 : 8,
         onProgress({ page, scanned, found }) {
           showGaStatus(`Scanning page ${page}… ${scanned} articles checked, ${found} matches so far.`, 'info');
-          els.sessionApiCounter.textContent = `API calls: ${getRateState().requestCountThisSession}`;
+          els.sessionApiCounter.textContent = `Calls: ${getRateState().requestCountThisSession}`;
         },
       },
       getActiveApiKey()
@@ -5044,7 +5350,7 @@ async function handleScanGiveaways() {
   } finally {
     giveawayState.scanning = false;
     els.gaScanBtn.disabled = false;
-    els.gaScanBtn.textContent = 'Scan Articles';
+    els.gaScanBtn.textContent = 'Scan';
   }
 }
 
@@ -5076,9 +5382,9 @@ els.gaResultsList.addEventListener('click', (e) => {
 // Restore optional saved preferences
 async function init() {
   let savedToken = '';
-  let savedTab = 'edging';
+  let savedTab = 'home';
   try {
-    savedTab = localStorage.getItem(STORAGE_KEYS.activeTab) || 'edging';
+    savedTab = localStorage.getItem(STORAGE_KEYS.activeTab) || 'home';
     const savedId = localStorage.getItem(STORAGE_KEYS.identifier);
     if (savedId) els.identifierInput.value = savedId;
 
@@ -5092,6 +5398,7 @@ async function init() {
     }
   } catch (_) {}
 
+  applyTheme(getEffectiveTheme());
   loadPlayerHistory();
   loadJoinedGiveaways();
   setActiveToolTab(savedTab);
@@ -5115,15 +5422,14 @@ async function init() {
       renderAll();
     } else {
       const nextTickMs = countRegenTicks(nowMs, nowMs + HOUR_MS, state.nextRegenAtMs).nextTickMs;
-      els.nextTickCountdown.textContent = `${fmtCountdown(nextTickMs - nowMs)} (at ${fmtHHMM(nextTickMs)})`;
+      els.nextTickCountdown.textContent = `${fmtCountdown(nextTickMs - nowMs)} (${fmtHHMM(nextTickMs)})`;
       renderFineTill(nowMs);
     }
   }, 1000);
 }
 
 init();
-
 })();
-</script>
+  </script>
 </body>
 </html>
