@@ -1,0 +1,3934 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Bornagen's Warera tools — Edging Calculator</title>
+  <meta name="description" content="Bornagen's Warera tools — rules-compliant companion webpage for WarEra. Calculate target Health and Food (Hunger) bars so you never waste hourly regeneration while inactive." />
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23181c22'/%3E%3Ctext x='16' y='21' text-anchor='middle' font-family='sans-serif' font-weight='700' font-size='13' fill='%2338bdf8'%3EBW%3C/text%3E%3C/svg%3E" />
+  <style>
+/* WarEra Companion — Clean Tactical Utility Design System */
+
+:root {
+  --bg: #111418;
+  --surface: #181c22;
+  --surface-elevated: #20262f;
+  --surface-inset: #13171c;
+  --border: rgba(255, 255, 255, 0.085);
+  --border-strong: rgba(255, 255, 255, 0.16);
+
+  --text: #eef2f6;
+  --text-muted: #93a0ae;
+  --text-dim: #6b7785;
+
+  --accent: #38bdf8;
+  --accent-dim: rgba(56, 189, 248, 0.14);
+
+  --health: #dc3545;
+  --health-bright: #f87171;
+  --health-dim: rgba(220, 53, 69, 0.16);
+
+  --food: #d97706;
+  --food-bright: #fbbf24;
+  --food-dim: rgba(217, 119, 6, 0.16);
+
+  --safe: #22c55e;
+  --safe-dim: rgba(34, 197, 94, 0.14);
+
+  --warn: #f59e0b;
+  --warn-dim: rgba(245, 158, 11, 0.14);
+
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-lg: 14px;
+
+  --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  --font-mono: 'JetBrains Mono', 'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-sans);
+  font-size: 14px;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+}
+
+button,
+input,
+select {
+  font-family: inherit;
+  font-size: inherit;
+  color: inherit;
+}
+
+.mono {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Top Navigation Shell */
+.topbar {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  background: rgba(17, 20, 24, 0.92);
+  backdrop-filter: blur(10px);
+  border-bottom: 1px solid var(--border);
+}
+
+.topbar-inner {
+  max-width: 1060px;
+  margin: 0 auto;
+  padding: 12px 20px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.brand-group {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.brand-mark {
+  width: 28px;
+  height: 28px;
+  border-radius: 7px;
+  background: var(--surface-elevated);
+  border: 1px solid var(--border-strong);
+  display: grid;
+  place-items: center;
+  font-weight: 700;
+  font-size: 13px;
+  color: var(--accent);
+  letter-spacing: -0.02em;
+}
+
+.brand-title {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 650;
+  letter-spacing: -0.015em;
+}
+
+.tool-tabs {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.tool-tab {
+  background: transparent;
+  border: 1px solid transparent;
+  color: var(--text-muted);
+  padding: 5px 11px;
+  border-radius: var(--radius-sm);
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background 140ms ease, color 140ms ease, border-color 140ms ease;
+}
+
+.tool-tab.is-active {
+  background: var(--surface-elevated);
+  border-color: var(--border-strong);
+  color: var(--text);
+}
+
+.tool-tab.is-placeholder {
+  color: var(--text-dim);
+  cursor: default;
+  font-style: italic;
+}
+
+.compliance-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  background: var(--safe-dim);
+  color: #86efac;
+  border: 1px solid rgba(34, 197, 94, 0.25);
+  border-radius: 999px;
+  padding: 5px 12px;
+  font-size: 12px;
+  font-weight: 550;
+  cursor: pointer;
+  transition: background 140ms ease;
+}
+
+.compliance-btn:hover {
+  background: rgba(34, 197, 94, 0.22);
+}
+
+.status-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--safe);
+}
+
+/* Page Container */
+.page {
+  max-width: 1060px;
+  margin: 0 auto;
+  padding: 22px 20px 56px;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+/* Compliance Drawer */
+.compliance-drawer {
+  background: var(--surface);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-lg);
+  padding: 16px 18px;
+}
+
+.compliance-drawer[hidden] {
+  display: none;
+}
+
+.compliance-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 10px;
+}
+
+.compliance-header h2 {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.compliance-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 10px;
+}
+
+.compliance-item {
+  background: var(--surface-inset);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  padding: 10px 12px;
+  font-size: 12.5px;
+  color: var(--text-muted);
+}
+
+.compliance-item strong {
+  display: block;
+  color: var(--text);
+  font-size: 12.5px;
+  margin-bottom: 3px;
+}
+
+/* Panels */
+.panel {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  padding: 18px 20px;
+}
+
+.panel-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 14px;
+}
+
+.panel-title {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+}
+
+.panel-subtitle {
+  margin: 2px 0 0;
+  font-size: 12.5px;
+  color: var(--text-muted);
+}
+
+/* Connection Form */
+.connect-grid {
+  display: grid;
+  grid-template-columns: 1.2fr 1fr auto;
+  gap: 12px;
+  align-items: end;
+}
+
+@media (max-width: 780px) {
+  .connect-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+}
+
+.field label {
+  font-size: 12px;
+  font-weight: 550;
+  color: var(--text-muted);
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.input-wrap {
+  display: flex;
+  align-items: stretch;
+  background: var(--surface-inset);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  overflow: hidden;
+  transition: border-color 140ms ease;
+}
+
+.input-wrap:focus-within {
+  border-color: var(--accent);
+}
+
+.input-wrap input {
+  flex: 1;
+  min-width: 0;
+  background: transparent;
+  border: 0;
+  outline: none;
+  padding: 8px 11px;
+  font-size: 13.5px;
+}
+
+.input-icon-btn {
+  background: transparent;
+  border: 0;
+  border-left: 1px solid var(--border);
+  color: var(--text-muted);
+  padding: 0 10px;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.input-icon-btn:hover {
+  color: var(--text);
+  background: rgba(255, 255, 255, 0.04);
+}
+
+/* Player Selector Top-5 Autofill Dropdown */
+.autocomplete-field {
+  position: relative;
+}
+
+.autofill-menu {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: calc(100% + 4px);
+  z-index: 40;
+  background: var(--surface-elevated);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-md);
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.45);
+  overflow: hidden;
+}
+
+.autofill-menu[hidden] {
+  display: none;
+}
+
+.autofill-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 6px 10px;
+  font-size: 11px;
+  color: var(--text-dim);
+  border-bottom: 1px solid var(--border);
+  background: var(--surface);
+}
+
+.autofill-list {
+  list-style: none;
+  margin: 0;
+  padding: 4px;
+}
+
+.autofill-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 9px;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  font-size: 13px;
+  transition: background 100ms ease;
+}
+
+.autofill-item:hover,
+.autofill-item.is-active {
+  background: var(--accent-dim);
+}
+
+.autofill-item-name {
+  font-weight: 550;
+  color: var(--text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.autofill-item-name mark {
+  background: transparent;
+  color: var(--accent);
+  font-weight: 700;
+}
+
+.autofill-item-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+  font-size: 11.5px;
+  color: var(--text-muted);
+}
+
+.autofill-enter-hint {
+  font-size: 10.5px;
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: rgba(56, 189, 248, 0.18);
+  color: #7dd3fc;
+  font-weight: 600;
+}
+
+.autofill-empty {
+  padding: 9px 11px;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.key-owner-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11.5px;
+  color: #7dd3fc;
+  background: var(--accent-dim);
+  border: 1px solid rgba(56, 189, 248, 0.25);
+  border-radius: 999px;
+  padding: 2px 8px;
+}
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  border-radius: var(--radius-sm);
+  padding: 8px 14px;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  border: 1px solid var(--border-strong);
+  background: var(--surface-elevated);
+  color: var(--text);
+  transition: background 140ms ease, border-color 140ms ease, opacity 140ms ease;
+  white-space: nowrap;
+}
+
+.btn:hover:not(:disabled) {
+  background: #28303b;
+}
+
+.btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.btn-primary {
+  background: #0284c7;
+  border-color: #0ea5e9;
+  color: #ffffff;
+}
+
+.btn-primary:hover:not(:disabled) {
+  background: #0369a1;
+}
+
+.btn-ghost {
+  background: transparent;
+  border-color: var(--border);
+  color: var(--text-muted);
+  padding: 6px 10px;
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.btn-ghost:hover:not(:disabled) {
+  color: var(--text);
+  background: rgba(255, 255, 255, 0.04);
+}
+
+.connect-footer {
+  margin-top: 10px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.checkbox-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+  user-select: none;
+}
+
+.checkbox-label input {
+  accent-color: var(--accent);
+}
+
+.status-banner {
+  margin-top: 12px;
+  padding: 9px 12px;
+  border-radius: var(--radius-sm);
+  font-size: 12.5px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.status-banner[hidden] {
+  display: none;
+}
+
+.status-banner.is-error {
+  background: var(--health-dim);
+  border: 1px solid rgba(220, 53, 69, 0.35);
+  color: #fca5a5;
+}
+
+.status-banner.is-info {
+  background: var(--accent-dim);
+  border: 1px solid rgba(56, 189, 248, 0.3);
+  color: #bae6fd;
+}
+
+.status-banner.is-ok {
+  background: var(--safe-dim);
+  border: 1px solid rgba(34, 197, 94, 0.3);
+  color: #bbf7d0;
+}
+
+/* Player Strip (also serves as clickable minimized header) */
+.player-strip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  cursor: pointer;
+  user-select: none;
+  border-radius: var(--radius-md);
+  transition: background 140ms ease;
+}
+
+.panel.is-collapsed {
+  padding: 12px 16px;
+}
+
+.panel.is-collapsed .player-strip {
+  margin-top: 0;
+  padding-top: 0;
+  border-top: 0;
+}
+
+.panel:not(.is-collapsed) .player-strip {
+  margin-top: 14px;
+  padding-top: 14px;
+  border-top: 1px solid var(--border);
+}
+
+.panel.is-collapsed:hover {
+  border-color: var(--border-strong);
+  background: var(--surface-elevated);
+}
+
+.connect-body[hidden] {
+  display: none;
+}
+
+.player-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.fold-hint {
+  font-size: 12px;
+  color: var(--text-muted);
+  padding: 4px 8px;
+  border-radius: var(--radius-sm);
+  background: var(--surface-inset);
+  border: 1px solid var(--border);
+}
+
+.player-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.player-name {
+  font-weight: 650;
+  font-size: 14.5px;
+}
+
+.meta-chip {
+  font-size: 12px;
+  color: var(--text-muted);
+  background: var(--surface-inset);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 3px 8px;
+}
+
+.meta-chip strong {
+  color: var(--text);
+  font-weight: 600;
+}
+
+/* Manual Stats Editor */
+.manual-editor {
+  margin-top: 14px;
+  padding-top: 14px;
+  border-top: 1px solid var(--border);
+}
+
+.manual-editor[hidden] {
+  display: none;
+}
+
+.manual-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(135px, 1fr));
+  gap: 10px;
+}
+
+.manual-grid input {
+  width: 100%;
+  background: var(--surface-inset);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  padding: 6px 9px;
+  font-family: var(--font-mono);
+  font-size: 13px;
+}
+
+.manual-grid input:focus {
+  outline: none;
+  border-color: var(--accent);
+}
+
+/* Main Workspace Grid: Time Controls + Target Bars */
+.workspace-grid {
+  display: grid;
+  grid-template-columns: 330px 1fr;
+  gap: 18px;
+  align-items: start;
+}
+
+@media (max-width: 860px) {
+  .workspace-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* Time Planner Panel */
+.time-controls {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.hours-stepper {
+  display: grid;
+  grid-template-columns: 40px 1fr 40px;
+  gap: 8px;
+  align-items: center;
+}
+
+.step-btn {
+  height: 38px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-strong);
+  background: var(--surface-elevated);
+  color: var(--text);
+  font-size: 17px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.step-btn:hover {
+  background: #2a323e;
+}
+
+.hours-input-box {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  background: var(--surface-inset);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  height: 38px;
+  padding: 0 10px;
+}
+
+.hours-input-box input {
+  width: 62px;
+  background: transparent;
+  border: 0;
+  outline: none;
+  text-align: center;
+  font-family: var(--font-mono);
+  font-size: 16px;
+  font-weight: 650;
+}
+
+.hours-unit {
+  color: var(--text-muted);
+  font-size: 12.5px;
+}
+
+.hours-slider {
+  width: 100%;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+
+.preset-row {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 6px;
+}
+
+.preset-btn {
+  background: var(--surface-inset);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 5px 0;
+  font-size: 12px;
+  font-family: var(--font-mono);
+  color: var(--text-muted);
+  cursor: pointer;
+  transition: background 120ms ease, color 120ms ease, border-color 120ms ease;
+}
+
+.preset-btn:hover,
+.preset-btn.is-active {
+  background: var(--accent-dim);
+  border-color: rgba(56, 189, 248, 0.45);
+  color: var(--text);
+}
+
+/* Interactive Clock */
+.clock-section {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border);
+}
+
+.clock-mount {
+  width: 224px;
+  height: 224px;
+  user-select: none;
+  touch-action: none;
+}
+
+.clock-svg {
+  width: 100%;
+  height: 100%;
+  cursor: grab;
+  outline: none;
+}
+
+.clock-svg.is-dragging {
+  cursor: grabbing;
+}
+
+.clock-svg:focus-visible .clock-face {
+  stroke: var(--accent);
+  stroke-width: 2;
+}
+
+.clock-face {
+  fill: var(--surface-inset);
+  stroke: var(--border-strong);
+  stroke-width: 1.5;
+}
+
+.clock-track {
+  fill: none;
+  stroke: rgba(255, 255, 255, 0.08);
+  stroke-width: 10;
+}
+
+.clock-tick-major {
+  stroke: rgba(255, 255, 255, 0.35);
+  stroke-width: 1.5;
+}
+
+.clock-tick-minor {
+  stroke: rgba(255, 255, 255, 0.14);
+  stroke-width: 1;
+}
+
+.clock-label {
+  fill: var(--text-muted);
+  font-size: 10.5px;
+  font-family: var(--font-mono);
+  font-weight: 600;
+}
+
+.clock-arc-normal {
+  stroke: rgba(56, 189, 248, 0.55);
+  stroke-width: 10;
+  stroke-linecap: butt;
+}
+
+.clock-arc-overflow {
+  stroke: rgba(245, 158, 11, 0.65);
+  stroke-width: 10;
+  stroke-linecap: butt;
+}
+
+.clock-regen-dot {
+  fill: #e0f2fe;
+  stroke: #0c4a6e;
+  stroke-width: 1.2;
+}
+
+.clock-regen-dot.is-overflow {
+  fill: #fef3c7;
+  stroke: #78350f;
+}
+
+.clock-hand-now {
+  stroke: var(--text-muted);
+  stroke-width: 2;
+  stroke-linecap: round;
+}
+
+.clock-hand-target {
+  stroke: var(--accent);
+  stroke-width: 2.5;
+  stroke-linecap: round;
+}
+
+.clock-knob {
+  fill: var(--accent);
+  stroke: var(--bg);
+  stroke-width: 2.5;
+}
+
+.clock-hub {
+  fill: var(--text);
+}
+
+.clock-center-time {
+  fill: var(--text);
+  font-family: var(--font-mono);
+  font-size: 19px;
+  font-weight: 700;
+}
+
+.clock-center-sub {
+  fill: var(--text-muted);
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+}
+
+.clock-time-row {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.clock-time-row input[type='time'] {
+  background: var(--surface-inset);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  padding: 6px 10px;
+  font-family: var(--font-mono);
+  font-size: 13.5px;
+  color-scheme: dark;
+}
+
+.tick-summary {
+  background: var(--surface-inset);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  padding: 11px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 12.5px;
+}
+
+.tick-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+
+.tick-row span:first-child {
+  color: var(--text-muted);
+}
+
+.tick-pill {
+  background: var(--accent-dim);
+  color: #7dd3fc;
+  border-radius: 999px;
+  padding: 2px 9px;
+  font-weight: 650;
+  font-size: 12px;
+}
+
+.tick-pill.is-overflow {
+  background: var(--warn-dim);
+  color: #fcd34d;
+}
+
+/* Target Bars Column */
+.bars-column {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.bar-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  padding: 18px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.bar-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.bar-title-group {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.bar-icon {
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+  display: grid;
+  place-items: center;
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.bar-icon.is-health {
+  background: var(--health-dim);
+  color: var(--health-bright);
+}
+
+.bar-icon.is-food {
+  background: var(--food-dim);
+  color: var(--food-bright);
+}
+
+.bar-name {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 650;
+}
+
+.bar-regen-sub {
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.action-badge {
+  border-radius: var(--radius-sm);
+  padding: 5px 11px;
+  font-size: 12.5px;
+  font-weight: 650;
+  font-family: var(--font-mono);
+}
+
+.action-badge.is-spend-health {
+  background: var(--health-dim);
+  color: #fca5a5;
+  border: 1px solid rgba(220, 53, 69, 0.35);
+}
+
+.action-badge.is-spend-food {
+  background: var(--food-dim);
+  color: #fde68a;
+  border: 1px solid rgba(217, 119, 6, 0.35);
+}
+
+.action-badge.is-safe {
+  background: var(--safe-dim);
+  color: #86efac;
+  border: 1px solid rgba(34, 197, 94, 0.3);
+}
+
+/* Visual Shown Target Bar */
+.visual-bar-wrap {
+  padding-top: 26px;
+  position: relative;
+}
+
+.target-callout {
+  position: absolute;
+  top: 0;
+  transform: translateX(-50%);
+  background: #f8fafc;
+  color: #0f172a;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 700;
+  padding: 2px 7px;
+  border-radius: 4px;
+  white-space: nowrap;
+  pointer-events: none;
+  transition: left 160ms ease;
+}
+
+.target-callout::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  bottom: -4px;
+  transform: translateX(-50%);
+  border-left: 4px solid transparent;
+  border-right: 4px solid transparent;
+  border-top: 4px solid #f8fafc;
+}
+
+.target-callout.is-safe {
+  background: #22c55e;
+  color: #052e16;
+}
+
+.target-callout.is-safe::after {
+  border-top-color: #22c55e;
+}
+
+.target-callout.is-overflow {
+  background: #f59e0b;
+  color: #1c1917;
+}
+
+.target-callout.is-overflow::after {
+  border-top-color: #f59e0b;
+}
+
+.bar-target-line.is-safe {
+  background: rgba(134, 239, 172, 0.75);
+  width: 2px;
+}
+
+.bar-track {
+  position: relative;
+  height: 36px;
+  border-radius: 8px;
+  background: var(--surface-inset);
+  border: 1px solid var(--border-strong);
+  overflow: hidden;
+}
+
+.bar-seg-keep {
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  transition: width 160ms ease;
+}
+
+.bar-seg-keep.is-health {
+  background: linear-gradient(180deg, #e04252 0%, #b91c2c 100%);
+}
+
+.bar-seg-keep.is-food {
+  background: linear-gradient(180deg, #e58e1c 0%, #b45309 100%);
+}
+
+.bar-seg-spend {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  transition: left 160ms ease, width 160ms ease;
+}
+
+.bar-seg-spend.is-health {
+  background: repeating-linear-gradient(
+    -45deg,
+    rgba(248, 113, 113, 0.72),
+    rgba(248, 113, 113, 0.72) 7px,
+    rgba(185, 28, 44, 0.35) 7px,
+    rgba(185, 28, 44, 0.35) 14px
+  );
+  border-left: 1px solid rgba(255, 255, 255, 0.45);
+}
+
+.bar-seg-spend.is-food {
+  background: repeating-linear-gradient(
+    -45deg,
+    rgba(251, 191, 36, 0.76),
+    rgba(251, 191, 36, 0.76) 7px,
+    rgba(180, 83, 9, 0.35) 7px,
+    rgba(180, 83, 9, 0.35) 14px
+  );
+  border-left: 1px solid rgba(255, 255, 255, 0.45);
+}
+
+.bar-seg-regen-ghost {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  background: rgba(255, 255, 255, 0.06);
+  border-right: 1px dashed rgba(255, 255, 255, 0.28);
+  pointer-events: none;
+  transition: left 160ms ease, width 160ms ease;
+}
+
+.bar-ticks-overlay {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.bar-unit-tick {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 1px;
+  background: rgba(0, 0, 0, 0.32);
+}
+
+.bar-target-line {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 2.5px;
+  background: #ffffff;
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.5);
+  z-index: 4;
+  transition: left 160ms ease;
+}
+
+.bar-overlay-text {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 12px;
+  font-family: var(--font-mono);
+  font-size: 12.5px;
+  font-weight: 650;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.85);
+  z-index: 3;
+  pointer-events: none;
+}
+
+.bar-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+  font-size: 11.5px;
+  color: var(--text-muted);
+}
+
+.legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.legend-swatch {
+  width: 11px;
+  height: 11px;
+  border-radius: 3px;
+}
+
+.legend-swatch.keep-h { background: #dc3545; }
+.legend-swatch.spend-h {
+  background: repeating-linear-gradient(-45deg, #f87171, #f87171 3px, #7f1d1d 3px, #7f1d1d 6px);
+}
+.legend-swatch.keep-f { background: #d97706; }
+.legend-swatch.spend-f {
+  background: repeating-linear-gradient(-45deg, #fbbf24, #fbbf24 3px, #78350f 3px, #78350f 6px);
+}
+.legend-swatch.target-line { background: #ffffff; width: 3px; }
+
+/* Metrics Row inside Bar Card */
+.metrics-row {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 10px;
+}
+
+@media (max-width: 540px) {
+  .metrics-row {
+    grid-template-columns: 1fr;
+  }
+}
+
+.metric-box {
+  background: var(--surface-inset);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  padding: 9px 11px;
+}
+
+.metric-label {
+  font-size: 11.5px;
+  color: var(--text-muted);
+}
+
+.metric-value {
+  margin-top: 2px;
+  font-family: var(--font-mono);
+  font-size: 14px;
+  font-weight: 650;
+}
+
+.metric-note {
+  margin-top: 2px;
+  font-size: 11.5px;
+  color: var(--text-dim);
+}
+
+.text-safe { color: #86efac; }
+.text-warn { color: #fcd34d; }
+.text-danger { color: #fca5a5; }
+
+/* Combined Edging Plan Box */
+.plan-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  padding: 16px 20px;
+}
+
+.plan-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+
+.food-selector {
+  display: inline-flex;
+  background: var(--surface-inset);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  padding: 2px;
+  gap: 2px;
+}
+
+.food-opt-btn {
+  border: 0;
+  background: transparent;
+  color: var(--text-muted);
+  padding: 4px 9px;
+  border-radius: 4px;
+  font-size: 12px;
+  font-weight: 550;
+  cursor: pointer;
+}
+
+.food-opt-btn.is-active {
+  background: var(--surface-elevated);
+  color: var(--text);
+}
+
+.plan-steps {
+  margin: 0;
+  padding-left: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 13px;
+  color: var(--text-muted);
+}
+
+.plan-steps strong {
+  color: var(--text);
+}
+
+.note-callout {
+  margin-top: 10px;
+  padding: 8px 11px;
+  border-radius: var(--radius-sm);
+  background: var(--warn-dim);
+  border: 1px solid rgba(245, 158, 11, 0.3);
+  color: #fde68a;
+  font-size: 12px;
+}
+
+.note-callout[hidden] {
+  display: none;
+}
+
+.footer-note {
+  text-align: center;
+  font-size: 12px;
+  color: var(--text-dim);
+  margin-top: 6px;
+}
+
+</style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand-group">
+        <div class="brand">
+          <div class="brand-mark" aria-hidden="true">BW</div>
+          <h1 class="brand-title">Bornagen's Warera tools</h1>
+        </div>
+        <nav class="tool-tabs" aria-label="Tools">
+          <button type="button" class="tool-tab is-active" id="tab-edging">Edging Calculator</button>
+          <span class="tool-tab is-placeholder" title="More tools can be added as tabs here">+ Next tool</span>
+        </nav>
+      </div>
+
+      <button type="button" class="compliance-btn" id="btn-compliance-toggle" aria-expanded="false" aria-controls="compliance-drawer">
+        <span class="status-dot" aria-hidden="true"></span>
+        <span>Official API · Read-Only</span>
+      </button>
+    </div>
+  </header>
+
+  <main class="page">
+    <!-- Collapsible WarEra Tool Rules Compliance Summary -->
+    <section class="compliance-drawer" id="compliance-drawer" hidden>
+      <div class="compliance-header">
+        <h2>WarEra Tool Rules Compliance</h2>
+        <span class="mono" id="session-api-counter" style="font-size:12px; color: var(--text-muted);">Session API calls: 0</span>
+      </div>
+      <div class="compliance-grid">
+        <div class="compliance-item">
+          <strong>Official Public API Only</strong>
+          Uses read-only GET queries on <code>api2.warera.io/trpc</code> only. No web scraping, no DOM injection, no session cookies.
+        </div>
+        <div class="compliance-item">
+          <strong>Zero Automation</strong>
+          Pure display &amp; calculation helper. Never clicks, fights, eats, trades, or sends mutating game actions on your behalf.
+        </div>
+        <div class="compliance-item">
+          <strong>Local-Only Token Handling</strong>
+          Your <code>X-API-Key</code> stays in your browser, is masked by default, and is only sent directly to <code>api2.warera.io</code>.
+        </div>
+        <div class="compliance-item">
+          <strong>Rate-Limit Safe</strong>
+          Manual fetch only (5s cooldown, zero background polling, cached game config, automatic HTTP 429 backoff).
+        </div>
+      </div>
+    </section>
+
+    <!-- Player Connection Panel (minimizes once loaded; click summary bar to unfold) -->
+    <section class="panel" id="connect-panel" aria-labelledby="connect-heading">
+      <div class="connect-body" id="connect-body">
+        <div class="panel-header">
+          <div>
+            <h2 class="panel-title" id="connect-heading">Player Connection</h2>
+            <p class="panel-subtitle">Insert your WarEra API token and username (or User ID / profile URL) to load live Health, Food, and server regen time.</p>
+          </div>
+          <div class="player-actions">
+            <button type="button" class="btn btn-ghost" id="btn-toggle-manual">Edit Stats Manually</button>
+            <button type="button" class="btn btn-ghost" id="btn-minimize-connect" title="Minimize player connection">Minimize ▴</button>
+          </div>
+        </div>
+
+        <form id="connect-form" class="connect-grid" autocomplete="off">
+          <div class="field">
+            <label for="api-token-input">
+              <span>WarEra API Token (<code>X-API-Key</code>)</span>
+              <span style="font-weight:400; color: var(--text-dim);">Optional for public lookup, 200 req/min with key</span>
+            </label>
+            <div class="input-wrap">
+              <input
+                id="api-token-input"
+                type="password"
+                placeholder="wae_••••••••••••••••"
+                spellcheck="false"
+                autocomplete="off"
+              />
+              <button type="button" class="input-icon-btn" id="btn-toggle-token-vis" aria-label="Show or hide token">Show</button>
+              <button type="button" class="input-icon-btn" id="btn-clear-token" aria-label="Clear saved token">Clear</button>
+            </div>
+          </div>
+
+          <div class="field autocomplete-field">
+            <label for="player-identifier-input">
+              <span>Player Username, ID, or Profile URL</span>
+              <span id="key-owner-status" style="font-weight:400; color: var(--text-dim);">Type 2+ chars for top 5</span>
+            </label>
+            <div class="input-wrap">
+              <input
+                id="player-identifier-input"
+                type="text"
+                placeholder="e.g. CommanderName or 66f..."
+                spellcheck="false"
+                autocomplete="off"
+                role="combobox"
+                aria-autocomplete="list"
+                aria-expanded="false"
+                aria-controls="autofill-list"
+              />
+            </div>
+            <div class="autofill-menu" id="autofill-menu" hidden>
+              <div class="autofill-header">
+                <span id="autofill-source-label">Top 5 closest players</span>
+                <span>Click or press Enter</span>
+              </div>
+              <ul class="autofill-list" id="autofill-list" role="listbox"></ul>
+            </div>
+          </div>
+
+          <button type="submit" class="btn btn-primary" id="btn-load-player">Load Player</button>
+        </form>
+
+        <div class="connect-footer">
+          <label class="checkbox-label">
+            <input type="checkbox" id="chk-remember-token" />
+            <span>Remember API token locally in this browser (off by default — never share screenshots showing your token)</span>
+          </label>
+          <div class="player-actions">
+            <button type="button" class="btn btn-ghost" id="btn-bind-self" hidden title="Bind the currently loaded player to this API key">Set as my account</button>
+            <span class="mono" id="last-sync-label">Mode: Demo profile</span>
+          </div>
+        </div>
+
+        <div class="status-banner" id="api-status-banner" hidden role="status" aria-live="polite"></div>
+
+        <!-- Optional Manual Override / Offline Test Panel -->
+        <div class="manual-editor" id="manual-editor" hidden>
+          <div class="manual-grid">
+            <div class="field">
+              <label for="m-hp-cur">Current Health</label>
+              <input id="m-hp-cur" type="number" min="0" step="1" value="92" />
+            </div>
+            <div class="field">
+              <label for="m-hp-max">Max Health</label>
+              <input id="m-hp-max" type="number" min="10" step="10" value="100" />
+            </div>
+            <div class="field">
+              <label for="m-hp-regen">HP Regen / hr</label>
+              <input id="m-hp-regen" type="number" min="0.1" step="0.5" value="10" />
+            </div>
+            <div class="field">
+              <label for="m-food-cur">Current Food</label>
+              <input id="m-food-cur" type="number" min="0" step="0.1" value="7.4" />
+            </div>
+            <div class="field">
+              <label for="m-food-max">Max Food</label>
+              <input id="m-food-max" type="number" min="1" step="1" value="8" />
+            </div>
+            <div class="field">
+              <label for="m-food-regen">Food Regen / hr</label>
+              <input id="m-food-regen" type="number" min="0.05" step="0.1" value="0.8" />
+            </div>
+            <div class="field">
+              <label for="m-armor">Armor %</label>
+              <input id="m-armor" type="number" min="0" max="90" step="1" value="20" />
+            </div>
+            <div class="field">
+              <label for="m-dodge">Dodge %</label>
+              <input id="m-dodge" type="number" min="0" max="90" step="1" value="8" />
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Loaded Player Summary Strip (click to unfold/fold connection panel) -->
+      <div class="player-strip" id="player-strip" role="button" tabindex="0" aria-expanded="true" aria-controls="connect-body" title="Click to change player or edit stats">
+        <div class="player-meta">
+          <span class="player-name" id="display-username">Demo Commander</span>
+          <span class="meta-chip">Lvl <strong class="mono" id="display-level">18</strong></span>
+          <span class="meta-chip">Health <strong class="mono" id="display-hp-summary">92 / 100</strong></span>
+          <span class="meta-chip">Food <strong class="mono" id="display-food-summary">7.4 / 8.0</strong></span>
+          <span class="meta-chip">Armor <strong class="mono" id="display-armor">20%</strong> · Dodge <strong class="mono" id="display-dodge">8%</strong></span>
+        </div>
+        <div class="player-actions">
+          <button type="button" class="btn btn-ghost" id="btn-refresh-player" disabled>Refresh Live</button>
+          <span class="fold-hint" id="fold-hint-label">Minimize ▴</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- Edging Calculator Workspace -->
+    <section class="workspace-grid" aria-label="Edging Calculator">
+      <!-- Left Column: Hours Counter + Interactive Clock -->
+      <div class="panel time-controls">
+        <div>
+          <h2 class="panel-title">Inactive Until</h2>
+          <p class="panel-subtitle">Set hours away or drag the 24-hour clock hand to your return time.</p>
+        </div>
+
+        <!-- Hours Counter -->
+        <div class="field">
+          <label for="hours-input">
+            <span>Hours Away</span>
+            <span class="mono" id="exact-duration-label">6h 00m</span>
+          </label>
+          <div class="hours-stepper">
+            <button type="button" class="step-btn" id="btn-hours-minus" aria-label="Decrease hours by 1">−</button>
+            <div class="hours-input-box">
+              <input id="hours-input" type="number" min="0" max="24" step="0.5" value="6" />
+              <span class="hours-unit">hrs</span>
+            </div>
+            <button type="button" class="step-btn" id="btn-hours-plus" aria-label="Increase hours by 1">+</button>
+          </div>
+        </div>
+
+        <input id="hours-slider" class="hours-slider" type="range" min="0" max="16" step="0.5" value="6" aria-label="Hours away slider" />
+
+        <div class="preset-row" role="group" aria-label="Quick hour presets">
+          <button type="button" class="preset-btn" data-hours="2">2h</button>
+          <button type="button" class="preset-btn" data-hours="4">4h</button>
+          <button type="button" class="preset-btn is-active" data-hours="6">6h</button>
+          <button type="button" class="preset-btn" data-hours="8">8h</button>
+          <button type="button" class="preset-btn" data-hours="10">10h</button>
+        </div>
+
+        <!-- Interactive 24h Clock Dial -->
+        <div class="clock-section">
+          <div class="clock-mount" id="return-clock-mount"></div>
+          <div class="clock-time-row">
+            <label for="clock-time-input" style="font-size:12px; color: var(--text-muted);">Return time</label>
+            <input id="clock-time-input" type="time" step="60" />
+          </div>
+        </div>
+
+        <!-- Regen Tick Breakdown -->
+        <div class="tick-summary">
+          <div class="tick-row">
+            <span>Regen ticks before return</span>
+            <span class="tick-pill mono" id="tick-count-pill">6 ticks</span>
+          </div>
+          <div class="tick-row">
+            <span>Next hourly tick</span>
+            <span class="mono" id="next-tick-countdown">--:--</span>
+          </div>
+          <div class="tick-row">
+            <span>Tick schedule</span>
+            <span class="mono" id="tick-source-label" style="color: var(--text-muted);">Local :00</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Right Column: Shown Target Health & Food Bars + Edging Plan -->
+      <div class="bars-column">
+        <!-- Health Target Bar Card -->
+        <article class="bar-card" aria-labelledby="health-bar-heading">
+          <div class="bar-header">
+            <div class="bar-title-group">
+              <div class="bar-icon is-health" aria-hidden="true">♥</div>
+              <div>
+                <h2 class="bar-name" id="health-bar-heading">Target Health Bar</h2>
+                <div class="bar-regen-sub mono" id="hp-regen-sub">+10 / tick · +60 total regen</div>
+              </div>
+            </div>
+            <div class="action-badge is-spend-health" id="hp-action-badge">Use up 52 HP</div>
+          </div>
+
+          <div class="visual-bar-wrap">
+            <div class="target-callout" id="hp-target-callout" style="left: 40%;">Target ≤ 40</div>
+            <div class="bar-track" role="img" id="hp-bar-aria" aria-label="Health edging target bar">
+              <div class="bar-seg-keep is-health" id="hp-seg-keep" style="width: 40%;"></div>
+              <div class="bar-seg-spend is-health" id="hp-seg-spend" style="left: 40%; width: 52%;"></div>
+              <div class="bar-seg-regen-ghost" id="hp-seg-ghost" style="left: 40%; width: 60%;"></div>
+              <div class="bar-target-line" id="hp-target-line" style="left: 40%;"></div>
+              <div class="bar-overlay-text">
+                <span id="hp-bar-left-label">Now: 92 / 100</span>
+                <span id="hp-bar-right-label">Edge to ≤ 40</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="bar-legend">
+            <span class="legend-item"><span class="legend-swatch keep-h"></span> Keep</span>
+            <span class="legend-item"><span class="legend-swatch spend-h"></span> Use up now</span>
+            <span class="legend-item"><span class="legend-swatch target-line"></span> Target line</span>
+          </div>
+
+          <div class="metrics-row">
+            <div class="metric-box">
+              <div class="metric-label">Target Health</div>
+              <div class="metric-value" id="hp-metric-target">40.0 / 100</div>
+              <div class="metric-note" id="hp-metric-target-pct">40% of max</div>
+            </div>
+            <div class="metric-box">
+              <div class="metric-label">If You Edge Now</div>
+              <div class="metric-value text-safe" id="hp-metric-edged">100 / 100</div>
+              <div class="metric-note" id="hp-metric-edged-note">0 HP wasted</div>
+            </div>
+            <div class="metric-box">
+              <div class="metric-label">If Untouched</div>
+              <div class="metric-value text-danger" id="hp-metric-untouched">52 HP wasted</div>
+              <div class="metric-note" id="hp-metric-hits">~7 battle hits</div>
+            </div>
+          </div>
+
+          <div class="note-callout" id="hp-floor-warning" hidden></div>
+        </article>
+
+        <!-- Food (Hunger) Target Bar Card -->
+        <article class="bar-card" aria-labelledby="food-bar-heading">
+          <div class="bar-header">
+            <div class="bar-title-group">
+              <div class="bar-icon is-food" aria-hidden="true">🍖</div>
+              <div>
+                <h2 class="bar-name" id="food-bar-heading">Target Food (Hunger) Bar</h2>
+                <div class="bar-regen-sub mono" id="food-regen-sub">+0.8 / tick · +4.8 total regen</div>
+              </div>
+            </div>
+            <div class="action-badge is-spend-food" id="food-action-badge">Eat 5 food</div>
+          </div>
+
+          <div class="visual-bar-wrap">
+            <div class="target-callout" id="food-target-callout" style="left: 40%;">Target ≤ 3.2</div>
+            <div class="bar-track" role="img" id="food-bar-aria" aria-label="Food edging target bar">
+              <div class="bar-seg-keep is-food" id="food-seg-keep" style="width: 40%;"></div>
+              <div class="bar-seg-spend is-food" id="food-seg-spend" style="left: 40%; width: 52.5%;"></div>
+              <div class="bar-seg-regen-ghost" id="food-seg-ghost" style="left: 40%; width: 60%;"></div>
+              <div class="bar-ticks-overlay" id="food-unit-ticks"></div>
+              <div class="bar-target-line" id="food-target-line" style="left: 40%;"></div>
+              <div class="bar-overlay-text">
+                <span id="food-bar-left-label">Now: 7.4 / 8.0</span>
+                <span id="food-bar-right-label">Edge to ≤ 3.2</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="bar-legend">
+            <span class="legend-item"><span class="legend-swatch keep-f"></span> Keep</span>
+            <span class="legend-item"><span class="legend-swatch spend-f"></span> Eat now</span>
+            <span class="legend-item"><span class="legend-swatch target-line"></span> Target line (whole food ticks shown)</span>
+          </div>
+
+          <div class="metrics-row">
+            <div class="metric-box">
+              <div class="metric-label">Target Food Bar</div>
+              <div class="metric-value" id="food-metric-target">3.2 / 8.0</div>
+              <div class="metric-note" id="food-metric-exact">Exact excess: 4.2</div>
+            </div>
+            <div class="metric-box">
+              <div class="metric-label">Zero-Waste Eat</div>
+              <div class="metric-value text-safe" id="food-metric-zero-waste">Eat 5 → 2.4</div>
+              <div class="metric-note" id="food-metric-zero-note">Returns at 7.2 / 8.0</div>
+            </div>
+            <div class="metric-box">
+              <div class="metric-label">If Untouched</div>
+              <div class="metric-value text-warn" id="food-metric-untouched">4.2 wasted</div>
+              <div class="metric-note" id="food-metric-alt">Or eat 4 (0.2 wasted)</div>
+            </div>
+          </div>
+
+          <div class="note-callout" id="food-overflow-warning" hidden></div>
+        </article>
+
+        <!-- Combined Food + Combat Edging Helper -->
+        <article class="plan-card" aria-labelledby="plan-heading">
+          <div class="plan-header">
+            <div>
+              <h2 class="panel-title" id="plan-heading">Combined Edging Sequence</h2>
+              <p class="panel-subtitle">Eating food restores Health — here is your total Health to burn if you edge both bars together.</p>
+            </div>
+            <div class="food-selector" id="food-type-selector" role="group" aria-label="Food type for healing calculation">
+              <button type="button" class="food-opt-btn" data-food="bread">Bread</button>
+              <button type="button" class="food-opt-btn is-active" data-food="steak">Steak</button>
+              <button type="button" class="food-opt-btn" data-food="cookedFish">Cooked Fish</button>
+            </div>
+          </div>
+          <ol class="plan-steps" id="plan-steps-list"></ol>
+        </article>
+      </div>
+    </section>
+
+    <p class="footer-note">
+      Bornagen's Warera tools — read-only WarEra companion. Uses only official <code>api2.warera.io/trpc</code> endpoints and performs zero automated game actions.
+    </p>
+  </main>
+
+  <script>
+(function(){
+/**
+ * WarEra Official Public API Client (Read-Only, Rules-Compliant)
+ *
+ * Compliance guarantees:
+ * - Official public tRPC API only: https://api2.warera.io/trpc
+ * - Read-only GET queries only (no game actions, no automation, no scraping)
+ * - Personal API key sent ONLY in the `X-API-Key` request header to api2.warera.io
+ * - Built-in rate-limit cooldown + 429 Retry-After backoff guard
+ * - Zero background polling (requests only fire on explicit user action)
+ */
+
+const WARERA_API_BASE = 'https://api2.warera.io/trpc';
+const MIN_REFRESH_COOLDOWN_MS = 5000;
+
+const sessionCache = {
+  gameConfig: null,
+  gameDates: null,
+  gameDatesFetchedAt: 0,
+};
+
+const rateState = {
+  lastManualFetchAt: 0,
+  blockedUntil: 0,
+  requestCountThisSession: 0,
+  lastRateLimitRemaining: null,
+  lastRateLimitLimit: null,
+};
+
+function getRateState() {
+  return {
+    ...rateState,
+    cooldownRemainingMs: Math.max(0, MIN_REFRESH_COOLDOWN_MS - (Date.now() - rateState.lastManualFetchAt)),
+    blockedRemainingMs: Math.max(0, rateState.blockedUntil - Date.now()),
+  };
+}
+
+/**
+ * Extracts a 24-hex WarEra userId if the user pasted a raw ID or profile URL,
+ * otherwise returns null so the caller searches by username.
+ */
+function extractUserIdFromInput(rawInput) {
+  const trimmed = (rawInput || '').trim();
+  if (!trimmed) return null;
+  // Direct 24-char MongoDB ObjectId
+  if (/^[a-f0-9]{24}$/i.test(trimmed)) return trimmed;
+  // Profile URL like https://app.warera.io/user/66f... or warera.io/en/user/...
+  const urlMatch = trimmed.match(/\/user\/([a-f0-9]{24})\b/i);
+  if (urlMatch) return urlMatch[1];
+  return null;
+}
+
+function buildTrpcUrl(procedure, inputObj) {
+  const encodedProc = encodeURIComponent(procedure);
+  const encodedInput = encodeURIComponent(JSON.stringify(inputObj === undefined ? {} : inputObj));
+  return `${WARERA_API_BASE}/${encodedProc}?input=${encodedInput}`;
+}
+
+function unwrapTrpcResponse(json) {
+  const entry = Array.isArray(json) ? json[0] : json;
+  if (entry?.error) {
+    const msg = entry.error.json?.message || entry.error.message || 'WarEra API returned an error';
+    const err = new Error(msg);
+    err.code = entry.error.json?.data?.code || entry.error.data?.code || 'TRPC_ERROR';
+    throw err;
+  }
+  const data = entry?.result?.data;
+  if (data !== undefined && data !== null) {
+    return (typeof data === 'object' && 'json' in data) ? data.json : data;
+  }
+  if (entry?.result !== undefined && entry?.result !== null) {
+    return entry.result;
+  }
+  return json;
+}
+
+/**
+ * Performs a single read-only GET call against WarEra's official tRPC API.
+ */
+async function trpcGet(procedure, inputObj = {}, apiKey = '') {
+  const now = Date.now();
+  if (now < rateState.blockedUntil) {
+    const waitSec = Math.ceil((rateState.blockedUntil - now) / 1000);
+    const err = new Error(`Rate-limit backoff active. Please wait ${waitSec}s before making another request.`);
+    err.code = 'RATE_LIMITED';
+    throw err;
+  }
+
+  const headers = {
+    Accept: 'application/json',
+  };
+  const cleanKey = (apiKey || '').trim();
+  if (cleanKey) {
+    headers['X-API-Key'] = cleanKey;
+  }
+
+  const url = buildTrpcUrl(procedure, inputObj);
+  let res;
+  try {
+    res = await fetch(url, {
+      method: 'GET',
+      headers,
+      mode: 'cors',
+      credentials: 'omit', // Strictly session-less: never send cookies
+    });
+  } catch (networkErr) {
+    const isFileProtocol = typeof window !== 'undefined' && window.location?.protocol === 'file:';
+    const hint = isFileProtocol
+      ? 'Opening via file:// can trigger browser CORS restrictions. Serve this folder locally (e.g., `python3 -m http.server 8000`) or use Manual Mode below.'
+      : 'Network or CORS error contacting api2.warera.io. Check your connection or use Manual Mode below.';
+    const err = new Error(`Could not reach WarEra API (${networkErr.message}). ${hint}`);
+    err.code = 'NETWORK_ERROR';
+    throw err;
+  }
+
+  rateState.requestCountThisSession += 1;
+
+  // Read standard rate-limit headers if exposed by CORS
+  const rlRemaining = res.headers.get('ratelimit-remaining') || res.headers.get('x-ratelimit-remaining');
+  const rlLimit = res.headers.get('ratelimit-limit') || res.headers.get('x-ratelimit-limit');
+  if (rlRemaining !== null) rateState.lastRateLimitRemaining = Number(rlRemaining);
+  if (rlLimit !== null) rateState.lastRateLimitLimit = Number(rlLimit);
+
+  if (res.status === 429) {
+    const retryAfter = Number(res.headers.get('retry-after') || res.headers.get('ratelimit-reset') || 30);
+    const waitMs = Math.max(5000, Math.min(120000, (Number.isFinite(retryAfter) ? retryAfter : 30) * 1000));
+    rateState.blockedUntil = Date.now() + waitMs;
+    const err = new Error(`WarEra API rate limit reached (HTTP 429). Cooling down for ${Math.ceil(waitMs / 1000)}s.`);
+    err.code = 'RATE_LIMITED';
+    throw err;
+  }
+
+  if (res.status === 401 || res.status === 403) {
+    const err = new Error(`Authentication rejected (HTTP ${res.status}). Check that your WarEra API token is valid and not revoked.`);
+    err.code = 'AUTH_ERROR';
+    throw err;
+  }
+
+  if (!res.ok) {
+    let detail = '';
+    try {
+      const body = await res.json();
+      detail = body?.error?.json?.message || body?.error?.message || '';
+    } catch (_) {
+      // ignore non-JSON error body
+    }
+    const err = new Error(`WarEra API HTTP ${res.status}${detail ? `: ${detail}` : ''}`);
+    err.code = 'HTTP_ERROR';
+    throw err;
+  }
+
+  const json = await res.json();
+  return unwrapTrpcResponse(json);
+}
+
+/**
+ * Fetches server dates (including `nextRegenAt`) with a 60s in-memory cache.
+ */
+async function fetchGameDates(apiKey = '', { force = false } = {}) {
+  const now = Date.now();
+  if (!force && sessionCache.gameDates && now - sessionCache.gameDatesFetchedAt < 60_000) {
+    return sessionCache.gameDates;
+  }
+  const dates = await trpcGet('gameConfig.getDates', {}, apiKey);
+  sessionCache.gameDates = dates;
+  sessionCache.gameDatesFetchedAt = now;
+  return dates;
+}
+
+/**
+ * Fetches static game configuration (food healing stats, etc.) once per session.
+ */
+async function fetchGameConfig(apiKey = '') {
+  if (sessionCache.gameConfig) return sessionCache.gameConfig;
+  const cfg = await trpcGet('gameConfig.getGameConfig', {}, apiKey);
+  sessionCache.gameConfig = cfg;
+  return cfg;
+}
+
+/**
+ * Extracts food healing definitions from gameConfig, with verified wiki fallbacks.
+ */
+function extractFoodConfigs(gameConfig) {
+  const defaults = [
+    { key: 'bread', label: 'Bread', healPercent: 10, healFlat: 10 },
+    { key: 'steak', label: 'Steak', healPercent: 15, healFlat: 20 },
+    { key: 'cookedFish', label: 'Cooked Fish', healPercent: 20, healFlat: 30 },
+  ];
+
+  const items = gameConfig?.items;
+  if (!items || typeof items !== 'object') return defaults;
+
+  return defaults.map((def) => {
+    const item = items[def.key];
+    const fs = item?.flatStats;
+    if (!fs) return def;
+    const pct = typeof fs.healthRegenPercent === 'number' ? fs.healthRegenPercent : null;
+    const flat = typeof fs.healthRegen === 'number' ? fs.healthRegen : null;
+    return {
+      ...def,
+      healPercent: pct !== null ? (pct <= 1 ? pct * 100 : pct) : def.healPercent,
+      healFlat: flat !== null ? flat : def.healFlat,
+      source: 'api',
+    };
+  });
+}
+
+/**
+ * Resolves a player by User ID, profile URL, or Username, then fetches full stats + server dates.
+ */
+async function loadPlayerProfile(identifier, apiKey = '') {
+  const now = Date.now();
+  const sinceLast = now - rateState.lastManualFetchAt;
+  if (sinceLast < MIN_REFRESH_COOLDOWN_MS) {
+    const waitSec = Math.ceil((MIN_REFRESH_COOLDOWN_MS - sinceLast) / 1000);
+    const err = new Error(`Please wait ${waitSec}s between refreshes to stay respectful of WarEra API rate limits.`);
+    err.code = 'COOLDOWN';
+    throw err;
+  }
+
+  const trimmed = (identifier || '').trim();
+  if (!trimmed) {
+    throw new Error('Enter your WarEra username, User ID, or profile URL.');
+  }
+
+  rateState.lastManualFetchAt = now;
+
+  let userId = extractUserIdFromInput(trimmed);
+  let matchedCandidates = [];
+
+  if (!userId) {
+    const searchRes = await trpcGet('search.searchAnything', { searchText: trimmed }, apiKey);
+    const ids = Array.isArray(searchRes?.userIds) ? searchRes.userIds : [];
+    if (ids.length === 0) {
+      throw new Error(`No WarEra player found matching "${trimmed}". Check the spelling or paste your User ID / profile URL.`);
+    }
+
+    // Check up to 5 candidates to find an exact case-insensitive username match
+    const checkIds = ids.slice(0, 5);
+    const lowerTarget = trimmed.toLowerCase();
+    let bestUser = null;
+
+    for (const candidateId of checkIds) {
+      const profile = await trpcGet('user.getUserById', { userId: candidateId }, apiKey);
+      matchedCandidates.push({ id: profile._id, username: profile.username, level: profile.leveling?.level });
+      if (profile.username?.toLowerCase() === lowerTarget) {
+        bestUser = profile;
+        break;
+      }
+      if (!bestUser) bestUser = profile;
+    }
+
+    const [dates, gameConfig] = await Promise.all([
+      fetchGameDates(apiKey, { force: true }).catch(() => null),
+      fetchGameConfig(apiKey).catch(() => null),
+    ]);
+
+    return {
+      player: normalizePlayer(bestUser),
+      rawUser: bestUser,
+      dates,
+      foods: extractFoodConfigs(gameConfig),
+      candidates: matchedCandidates,
+      fetchedAt: Date.now(),
+    };
+  }
+
+  // Direct ID lookup: fetch user + dates + cached config in parallel (only 2-3 GET calls)
+  const [user, dates, gameConfig] = await Promise.all([
+    trpcGet('user.getUserById', { userId }, apiKey),
+    fetchGameDates(apiKey, { force: true }).catch(() => null),
+    fetchGameConfig(apiKey).catch(() => null),
+  ]);
+
+  return {
+    player: normalizePlayer(user),
+    rawUser: user,
+    dates,
+    foods: extractFoodConfigs(gameConfig),
+    candidates: [{ id: user._id, username: user.username, level: user.leveling?.level }],
+    fetchedAt: Date.now(),
+  };
+}
+
+/**
+ * Normalizes WarEra `user.getUserById` payload into clean edging calculator inputs.
+ */
+function normalizePlayer(user) {
+  const skills = user?.skills || {};
+  const health = skills.health || {};
+  const hunger = skills.hunger || {};
+  const armor = skills.armor || {};
+  const dodge = skills.dodge || {};
+
+  const hpMax = Number(health.total ?? health.value ?? 50);
+  const hpCur = Number(health.currentBarValue ?? hpMax);
+  const hpRegen = Number(health.hourlyBarRegen ?? hpMax * 0.1);
+
+  const foodMax = Number(hunger.total ?? hunger.value ?? 4);
+  const foodCur = Number(hunger.currentBarValue ?? foodMax);
+  const foodRegen = Number(hunger.hourlyBarRegen ?? foodMax * 0.1);
+
+  const armorPct = Number(armor.totalAfterSoftCap ?? armor.total ?? armor.value ?? 0);
+  const dodgePct = Number(dodge.totalAfterSoftCap ?? dodge.total ?? dodge.value ?? 0);
+
+  return {
+    userId: user?._id || '',
+    username: user?.username || 'Unknown Player',
+    level: Number(user?.leveling?.level ?? 1),
+    hpCur: clamp(hpCur, 0, hpMax),
+    hpMax: Math.max(1, hpMax),
+    hpRegen: Math.max(0.01, hpRegen),
+    hpLevel: Number(health.level ?? 0),
+    foodCur: clamp(foodCur, 0, foodMax),
+    foodMax: Math.max(1, foodMax),
+    foodRegen: Math.max(0.01, foodRegen),
+    foodLevel: Number(hunger.level ?? 0),
+    armorPct: clamp(armorPct, 0, 90),
+    dodgePct: clamp(dodgePct, 0, 90),
+    hasBuff: Number(skills.attack?.buffsPercent ?? 0) > 0,
+    hasDebuff: Number(skills.attack?.debuffsPercent ?? 0) > 0,
+  };
+}
+
+function clamp(val, min, max) {
+  return Math.min(Math.max(val, min), max);
+}
+
+// In-memory caches to keep autofill fast and respectful of WarEra API rate limits
+const userLiteCache = new Map(); // userId -> { id, username, level }
+const searchCache = new Map(); // lowerQuery -> { ts, items }
+const SEARCH_CACHE_TTL_MS = 60_000;
+const selfProbeCache = new Map(); // keyHash -> user | null
+
+/**
+ * Ranks candidate players by closeness to `query` and returns the top `limit` (default 5).
+ * Order: exact match > prefix match (shorter first) > substring match (earlier index, shorter first) > alpha.
+ */
+function rankPlayerSuggestions(candidates, query, limit = 5) {
+  const q = (query || '').trim().toLowerCase();
+  if (!q || !Array.isArray(candidates)) return [];
+
+  const dedup = new Map();
+  for (const item of candidates) {
+    if (!item || !item.username) continue;
+    const key = item.id || item.username.toLowerCase();
+    if (!dedup.has(key)) dedup.set(key, item);
+  }
+
+  const scored = Array.from(dedup.values()).map((item) => {
+    const name = item.username.toLowerCase();
+    let tier = 4;
+    let pos = 999;
+
+    if (name === q) {
+      tier = 0;
+      pos = 0;
+    } else if (name.startsWith(q)) {
+      tier = 1;
+      pos = 0;
+    } else {
+      const idx = name.indexOf(q);
+      if (idx !== -1) {
+        tier = 2;
+        pos = idx;
+      } else {
+        // Fuzzy subsequence check (e.g. "cmd" matching "Commander")
+        let qi = 0;
+        for (let i = 0; i < name.length && qi < q.length; i++) {
+          if (name[i] === q[qi]) qi++;
+        }
+        if (qi === q.length) {
+          tier = 3;
+          pos = name.indexOf(q[0]);
+        }
+      }
+    }
+
+    return { item, tier, pos, len: name.length, name };
+  });
+
+  scored.sort((a, b) => {
+    if (a.tier !== b.tier) return a.tier - b.tier;
+    if (a.pos !== b.pos) return a.pos - b.pos;
+    if (a.len !== b.len) return a.len - b.len;
+    return a.name.localeCompare(b.name);
+  });
+
+  return scored.slice(0, limit).map((s) => s.item);
+}
+
+/**
+ * Searches WarEra players via `search.searchUsers` (falling back to `search.searchAnything`),
+ * resolves lightweight profiles via `user.getUserLite` (with caching), and returns top 5 closest matches.
+ */
+async function searchPlayerSuggestions(query, apiKey = '', { limit = 5 } = {}) {
+  const trimmed = (query || '').trim();
+  if (trimmed.length < 2) return [];
+  if (extractUserIdFromInput(trimmed)) return [];
+
+  const cacheKey = trimmed.toLowerCase();
+  const cached = searchCache.get(cacheKey);
+  if (cached && Date.now() - cached.ts < SEARCH_CACHE_TTL_MS) {
+    return cached.items.slice(0, limit);
+  }
+
+  let ids = [];
+  try {
+    const res = await trpcGet('search.searchUsers', { searchText: trimmed }, apiKey);
+    if (Array.isArray(res)) {
+      ids = res;
+    } else if (Array.isArray(res?.userIds)) {
+      ids = res.userIds;
+    }
+  } catch (err) {
+    if (err.code === 'NETWORK_ERROR' || err.code === 'RATE_LIMITED' || err.code === 'AUTH_ERROR') {
+      throw err;
+    }
+    // Fallback to official search.searchAnything
+    const fallback = await trpcGet('search.searchAnything', { searchText: trimmed }, apiKey);
+    ids = Array.isArray(fallback?.userIds) ? fallback.userIds : [];
+  }
+
+  const uniqueIds = Array.from(new Set(ids)).slice(0, 8);
+  if (uniqueIds.length === 0) {
+    searchCache.set(cacheKey, { ts: Date.now(), items: [] });
+    return [];
+  }
+
+  // Fetch lightweight profiles only for IDs not yet cached (in small parallel batches)
+  const resolved = await Promise.all(
+    uniqueIds.map(async (id) => {
+      if (userLiteCache.has(id)) return userLiteCache.get(id);
+      try {
+        const u = await trpcGet('user.getUserLite', { userId: id }, apiKey);
+        if (u && u.username) {
+          const summary = {
+            id: u._id || id,
+            username: u.username,
+            level: Number(u.leveling?.level ?? 1),
+          };
+          userLiteCache.set(id, summary);
+          return summary;
+        }
+      } catch (_) {
+        // Skip individual failed lookups
+      }
+      return null;
+    })
+  );
+
+  const ranked = rankPlayerSuggestions(resolved.filter(Boolean), trimmed, limit);
+  searchCache.set(cacheKey, { ts: Date.now(), items: ranked });
+  return ranked;
+}
+
+/**
+ * Produces a non-reversible fingerprint for a WarEra API key so we can locally remember
+ * which player belongs to that key without ever storing the raw key unless opted in.
+ */
+async function hashApiKey(apiKey) {
+  const clean = (apiKey || '').trim();
+  if (!clean) return '';
+  try {
+    if (typeof crypto !== 'undefined' && crypto.subtle) {
+      const data = new TextEncoder().encode(`warera-key:${clean}`);
+      const buf = await crypto.subtle.digest('SHA-256', data);
+      return Array.from(new Uint8Array(buf))
+        .slice(0, 12)
+        .map((b) => b.toString(16).padStart(2, '0'))
+        .join('');
+    }
+  } catch (_) {
+    // Fallback hash for non-secure contexts (e.g. file://)
+  }
+  let h = 2166136261;
+  for (let i = 0; i < clean.length; i++) {
+    h ^= clean.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return `fnv_${(h >>> 0).toString(16)}_${clean.length}`;
+}
+
+/**
+ * Attempts to resolve the API key owner directly from WarEra's API if a self endpoint exists.
+ * Returns normalized player payload if supported, or `null` when the public API does not expose one.
+ */
+async function tryResolveApiKeyOwner(apiKey) {
+  const clean = (apiKey || '').trim();
+  if (!clean) return null;
+
+  const keyHash = await hashApiKey(clean);
+  if (selfProbeCache.has(keyHash)) {
+    return selfProbeCache.get(keyHash);
+  }
+
+  try {
+    const me = await trpcGet('user.getMe', {}, clean);
+    if (me && (me._id || me.username)) {
+      const result = {
+        userId: me._id || '',
+        username: me.username || '',
+        hasSkills: Boolean(me.skills?.health),
+        rawUser: me,
+      };
+      selfProbeCache.set(keyHash, result);
+      return result;
+    }
+  } catch (err) {
+    // Expected on current WarEra public API (no user.getMe endpoint); rethrow only auth/rate errors
+    if (err.code === 'AUTH_ERROR' || err.code === 'RATE_LIMITED' || err.code === 'NETWORK_ERROR') {
+      throw err;
+    }
+  }
+
+  selfProbeCache.set(keyHash, null);
+  return null;
+}
+
+
+
+/**
+ * WarEra Edging Calculator — Pure Calculation Engine
+ *
+ * Calculates exact target Health and Food (Hunger) levels so a player does not
+ * waste hourly regeneration while inactive until a chosen return hour/clock time.
+ */
+
+const HOUR_MS = 3_600_000;
+const MIN_ATTACK_HP = 10; // WarEra rule: cannot attack if Health < 10
+
+/**
+ * Counts discrete hourly regeneration ticks between `nowMs` (exclusive)
+ * and `targetMs` (inclusive), anchored to server `nextRegenAtMs` (or top of next hour).
+ */
+function countRegenTicks(nowMs, targetMs, nextRegenAtMs = null) {
+  if (!Number.isFinite(nowMs) || !Number.isFinite(targetMs) || targetMs <= nowMs) {
+    const fallbackFirst = computeNextTick(nowMs, nextRegenAtMs);
+    return { ticks: 0, tickTimes: [], nextTickMs: fallbackFirst };
+  }
+
+  const firstTick = computeNextTick(nowMs, nextRegenAtMs);
+  if (firstTick > targetMs) {
+    return { ticks: 0, tickTimes: [], nextTickMs: firstTick };
+  }
+
+  const ticks = Math.floor((targetMs - firstTick) / HOUR_MS) + 1;
+  const tickTimes = [];
+  const cap = Math.min(ticks, 48);
+  for (let i = 0; i < cap; i++) {
+    tickTimes.push(firstTick + i * HOUR_MS);
+  }
+
+  return { ticks, tickTimes, nextTickMs: firstTick };
+}
+
+/**
+ * Computes the timestamp of the next hourly tick strictly after `nowMs`.
+ */
+function computeNextTick(nowMs, nextRegenAtMs = null) {
+  if (!Number.isFinite(nextRegenAtMs)) {
+    return Math.floor(nowMs / HOUR_MS) * HOUR_MS + HOUR_MS;
+  }
+  let t = nextRegenAtMs;
+  while (t <= nowMs) t += HOUR_MS;
+  while (t - HOUR_MS > nowMs) t -= HOUR_MS;
+  return t;
+}
+
+/**
+ * Resolves a clock time (hours 0-23, minutes 0-59) relative to `nowDate` into the
+ * next upcoming timestamp (today if still in the future, otherwise tomorrow).
+ */
+function resolveClockTargetMs(nowMs, targetHour, targetMinute) {
+  const d = new Date(nowMs);
+  const candidate = new Date(
+    d.getFullYear(),
+    d.getMonth(),
+    d.getDate(),
+    targetHour,
+    targetMinute,
+    0,
+    0
+  ).getTime();
+
+  if (candidate <= nowMs) {
+    return candidate + 24 * HOUR_MS;
+  }
+  return candidate;
+}
+
+/**
+ * Computes edging targets and projections for a single regenerating bar.
+ */
+function calculateBarEdging({ current, max, hourlyRegen, ticks, discreteUnit = false }) {
+  const safeMax = Math.max(0.0001, Number(max) || 0);
+  const safeCur = Math.min(Math.max(0, Number(current) || 0), safeMax);
+  const safeRegen = Math.max(0, Number(hourlyRegen) || safeMax * 0.1);
+  const safeTicks = Math.max(0, Math.floor(Number(ticks) || 0));
+
+  const totalRegen = safeTicks * safeRegen;
+
+  // Target level so that `target + totalRegen === max` (clamped at 0 if away >= full refill)
+  const rawTarget = safeMax - totalRegen;
+  const target = Math.max(0, rawTarget);
+  const isBelowZero = rawTarget < -1e-9;
+  const unavoidableOverflow = Math.max(0, totalRegen - safeMax);
+  const ticksToFullFromZero = safeRegen > 0 ? Math.ceil((safeMax - 1e-9) / safeRegen) : 10;
+  const maxZeroWasteTicks = safeRegen > 0 ? Math.floor((safeMax + 1e-9) / safeRegen) : 10;
+  const extraTicksOverCap = Math.max(0, safeTicks - maxZeroWasteTicks);
+
+  // How much to spend right now to reach `target`
+  const exactToSpend = Math.max(0, safeCur - target);
+  const isAlreadySafe = exactToSpend <= 1e-6;
+
+  // What happens if the player leaves WITHOUT edging
+  const projectedIfUntouchedRaw = safeCur + totalRegen;
+  const projectedIfUntouched = Math.min(safeMax, projectedIfUntouchedRaw);
+  const wastedIfUntouched = Math.max(0, projectedIfUntouchedRaw - safeMax);
+
+  // What happens if the player edges down to `target`
+  const afterExactEdge = Math.max(0, safeCur - exactToSpend);
+  const projectedIfEdgedRaw = afterExactEdge + totalRegen;
+  const projectedIfEdged = Math.min(safeMax, projectedIfEdgedRaw);
+  const wastedIfEdged = Math.max(0, projectedIfEdgedRaw - safeMax);
+
+  // For discrete-unit bars (Food/Hunger is spent in whole integer units of 1)
+  let discrete = null;
+  if (discreteUnit) {
+    const unitsZeroWaste = Math.min(Math.floor(safeCur + 1e-9), Math.ceil(exactToSpend - 1e-9));
+    const afterZeroWaste = Math.max(0, safeCur - unitsZeroWaste);
+    const projectedZeroWaste = Math.min(safeMax, afterZeroWaste + totalRegen);
+    const wasteZeroWaste = Math.max(0, afterZeroWaste + totalRegen - safeMax);
+
+    const unitsConservative = Math.min(Math.floor(safeCur + 1e-9), Math.floor(exactToSpend + 1e-9));
+    const afterConservative = Math.max(0, safeCur - unitsConservative);
+    const projectedConservative = Math.min(safeMax, afterConservative + totalRegen);
+    const wasteConservative = Math.max(0, afterConservative + totalRegen - safeMax);
+
+    discrete = {
+      unitsZeroWaste,
+      afterZeroWaste,
+      projectedZeroWaste,
+      wasteZeroWaste,
+      unitsConservative,
+      afterConservative,
+      projectedConservative,
+      wasteConservative,
+      canSpendWholeUnit: safeCur >= 1,
+    };
+  }
+
+  return {
+    current: safeCur,
+    max: safeMax,
+    hourlyRegen: safeRegen,
+    ticks: safeTicks,
+    totalRegen,
+    rawTarget,
+    target,
+    isBelowZero,
+    targetPct: (target / safeMax) * 100,
+    currentPct: (safeCur / safeMax) * 100,
+    exactToSpend,
+    isAlreadySafe,
+    exceedsFullCycle: totalRegen >= safeMax - 1e-9,
+    ticksToFullFromZero,
+    maxZeroWasteTicks,
+    extraTicksOverCap,
+    unavoidableOverflow,
+    projectedIfUntouched,
+    wastedIfUntouched,
+    projectedIfEdged,
+    wastedIfEdged,
+    discrete,
+  };
+}
+
+/**
+ * Estimates combat hits needed to burn `hpToBurn` Health given player Armor & Dodge %.
+ * WarEra mechanics:
+ * - Base attack costs 10 Health, reduced by Armor % down to a minimum of 1 Health.
+ * - Dodge gives a chance to take 0 Health loss on a hit.
+ * - Cannot attack if Health < 10.
+ */
+function estimateCombatHits(hpToBurn, armorPct = 0, dodgePct = 0) {
+  const burn = Math.max(0, Number(hpToBurn) || 0);
+  const armor = Math.min(Math.max(0, Number(armorPct) || 0), 90);
+  const dodge = Math.min(Math.max(0, Number(dodgePct) || 0), 90);
+
+  const hpPerNonDodgedHit = Math.max(1, 10 * (1 - armor / 100));
+  const avgHpPerClick = hpPerNonDodgedHit * (1 - dodge / 100);
+
+  const hitsNoDodge = burn > 0 ? Math.ceil((burn - 1e-9) / hpPerNonDodgedHit) : 0;
+  const expectedClicks = burn > 0 && avgHpPerClick > 0 ? Math.ceil((burn - 1e-9) / avgHpPerClick) : 0;
+
+  return {
+    hpPerNonDodgedHit,
+    avgHpPerClick,
+    hitsNoDodge,
+    expectedClicks,
+  };
+}
+
+/**
+ * Full edging calculation combining Health, Food (Hunger), and the food→health interaction.
+ */
+function calculateFullEdging({
+  player,
+  ticks,
+  foodHealPercent = 15, // Steak default (15% of max HP, or overridden from API config)
+  foodHealMode = 'percent', // 'percent' or 'flat'
+  foodHealFlat = 20,
+}) {
+  const health = calculateBarEdging({
+    current: player.hpCur,
+    max: player.hpMax,
+    hourlyRegen: player.hpRegen,
+    ticks,
+    discreteUnit: false,
+  });
+
+  const food = calculateBarEdging({
+    current: player.foodCur,
+    max: player.foodMax,
+    hourlyRegen: player.foodRegen,
+    ticks,
+    discreteUnit: true,
+  });
+
+  // Note: cannot attack once HP < 10, so practical lowest reachable HP by fighting is < 10
+  const practicalHpFloor = health.target < MIN_ATTACK_HP ? MIN_ATTACK_HP : health.target;
+  const belowAttackFloorWarning = health.target < MIN_ATTACK_HP && health.current >= MIN_ATTACK_HP;
+
+  // Combined sequence: eating `unitsZeroWaste` food restores HP, which you also burn in battle
+  const foodToEat = food.discrete.unitsZeroWaste;
+  const hpPerFood =
+    foodHealMode === 'flat'
+      ? Math.max(0, Number(foodHealFlat) || 0)
+      : (player.hpMax * (Math.max(0, Number(foodHealPercent) || 0) / 100));
+
+  const hpRestoredByFood = foodToEat * hpPerFood;
+  // Total HP that must be burned in battle so you finish at `health.target` AND `food.discrete.afterZeroWaste`
+  const combinedHpToBurn = Math.max(0, player.hpCur + hpRestoredByFood - health.target);
+
+  const directHits = estimateCombatHits(health.exactToSpend, player.armorPct, player.dodgePct);
+  const combinedHits = estimateCombatHits(combinedHpToBurn, player.armorPct, player.dodgePct);
+
+  return {
+    ticks,
+    health,
+    food,
+    practicalHpFloor,
+    belowAttackFloorWarning,
+    foodToEat,
+    hpPerFood,
+    hpRestoredByFood,
+    combinedHpToBurn,
+    directHits,
+    combinedHits,
+  };
+}
+
+
+/**
+ * Interactive 24-Hour Analog Clock Dial (SVG)
+ *
+ * Allows clicking or dragging a return-time handle around a 24h dial.
+ * Visually shows:
+ * - Current time hand
+ * - Selected return time handle
+ * - Shaded AFK arc (highlighting <=10h normal regen vs >10h cap-overflow arc)
+ * - Discrete hourly regen tick markers along the AFK arc
+ */
+
+const SVG_NS = 'http://www.w3.org/2000/svg';
+
+function el(tag, attrs = {}) {
+  const node = document.createElementNS(SVG_NS, tag);
+  for (const [k, v] of Object.entries(attrs)) {
+    node.setAttribute(k, String(v));
+  }
+  return node;
+}
+
+function polarToCartesian(cx, cy, r, angleDeg) {
+  const rad = ((angleDeg - 90) * Math.PI) / 180;
+  return {
+    x: cx + r * Math.cos(rad),
+    y: cy + r * Math.sin(rad),
+  };
+}
+
+function describeArc(cx, cy, r, startAngle, endAngle) {
+  let sweep = endAngle - startAngle;
+  if (sweep < 0) sweep += 360;
+  if (sweep >= 359.99) sweep = 359.99;
+  if (sweep <= 0.01) return '';
+  const start = polarToCartesian(cx, cy, r, startAngle);
+  const end = polarToCartesian(cx, cy, r, startAngle + sweep);
+  const largeArc = sweep > 180 ? 1 : 0;
+  return `M ${start.x.toFixed(2)} ${start.y.toFixed(2)} A ${r} ${r} 0 ${largeArc} 1 ${end.x.toFixed(2)} ${end.y.toFixed(2)}`;
+}
+
+function timeToAngle24(dateObj) {
+  const mins = dateObj.getHours() * 60 + dateObj.getMinutes() + dateObj.getSeconds() / 60;
+  return (mins / (24 * 60)) * 360;
+}
+
+class ReturnClock {
+  constructor(container, { onChange }) {
+    this.container = container;
+    this.onChange = onChange;
+    this.dragging = false;
+    this.cx = 120;
+    this.cy = 120;
+    this.rTrack = 88;
+    this.rNumbers = 105;
+
+    this._buildSvg();
+    this._bindEvents();
+  }
+
+  _buildSvg() {
+    this.container.innerHTML = '';
+    const svg = el('svg', {
+      viewBox: '0 0 240 240',
+      class: 'clock-svg',
+      role: 'slider',
+      'aria-label': 'Return time 24-hour clock dial',
+      tabindex: '0',
+    });
+
+    // Outer face & inner ring
+    svg.appendChild(el('circle', { cx: this.cx, cy: this.cy, r: 116, class: 'clock-face' }));
+    svg.appendChild(el('circle', { cx: this.cx, cy: this.cy, r: this.rTrack, class: 'clock-track' }));
+
+    // 24 hour tick marks & labels (00, 03, 06, 09, 12, 15, 18, 21)
+    for (let h = 0; h < 24; h++) {
+      const angle = (h / 24) * 360;
+      const isMajor = h % 3 === 0;
+      const p1 = polarToCartesian(this.cx, this.cy, this.rTrack - (isMajor ? 7 : 4), angle);
+      const p2 = polarToCartesian(this.cx, this.cy, this.rTrack + (isMajor ? 4 : 2), angle);
+      svg.appendChild(
+        el('line', {
+          x1: p1.x.toFixed(1),
+          y1: p1.y.toFixed(1),
+          x2: p2.x.toFixed(1),
+          y2: p2.y.toFixed(1),
+          class: isMajor ? 'clock-tick-major' : 'clock-tick-minor',
+        })
+      );
+
+      if (isMajor) {
+        const lp = polarToCartesian(this.cx, this.cy, this.rNumbers, angle);
+        const label = el('text', {
+          x: lp.x.toFixed(1),
+          y: lp.y.toFixed(1),
+          class: 'clock-label',
+          'text-anchor': 'middle',
+          'dominant-baseline': 'central',
+        });
+        label.textContent = String(h).padStart(2, '0');
+        svg.appendChild(label);
+      }
+    }
+
+    // Dynamic arc layers
+    this.arcNormal = el('path', { class: 'clock-arc-normal', fill: 'none' });
+    this.arcOverflow = el('path', { class: 'clock-arc-overflow', fill: 'none' });
+    svg.appendChild(this.arcNormal);
+    svg.appendChild(this.arcOverflow);
+
+    // Regen tick dots group
+    this.tickDotsGroup = el('g', { class: 'clock-regen-dots' });
+    svg.appendChild(this.tickDotsGroup);
+
+    // Current time hand
+    this.nowHand = el('line', {
+      x1: this.cx,
+      y1: this.cy,
+      x2: this.cx,
+      y2: this.cy - 68,
+      class: 'clock-hand-now',
+    });
+    svg.appendChild(this.nowHand);
+
+    // Target return time hand + draggable knob
+    this.targetHand = el('line', {
+      x1: this.cx,
+      y1: this.cy,
+      x2: this.cx,
+      y2: this.cy - this.rTrack,
+      class: 'clock-hand-target',
+    });
+    svg.appendChild(this.targetHand);
+
+    this.targetKnob = el('circle', {
+      cx: this.cx,
+      cy: this.cy - this.rTrack,
+      r: 9,
+      class: 'clock-knob',
+    });
+    svg.appendChild(this.targetKnob);
+
+    // Center hub + readout text
+    svg.appendChild(el('circle', { cx: this.cx, cy: this.cy, r: 4, class: 'clock-hub' }));
+
+    this.centerTimeText = el('text', {
+      x: this.cx,
+      y: this.cy - 14,
+      class: 'clock-center-time',
+      'text-anchor': 'middle',
+    });
+    this.centerSubText = el('text', {
+      x: this.cx,
+      y: this.cy + 26,
+      class: 'clock-center-sub',
+      'text-anchor': 'middle',
+    });
+    svg.appendChild(this.centerTimeText);
+    svg.appendChild(this.centerSubText);
+
+    this.svg = svg;
+    this.container.appendChild(svg);
+  }
+
+  _bindEvents() {
+    const updateFromPointer = (clientX, clientY) => {
+      const rect = this.svg.getBoundingClientRect();
+      const x = ((clientX - rect.left) / rect.width) * 240 - this.cx;
+      const y = ((clientY - rect.top) / rect.height) * 240 - this.cy;
+      let angle = (Math.atan2(y, x) * 180) / Math.PI + 90;
+      if (angle < 0) angle += 360;
+
+      // Snap to 15-minute increments for effortless dragging
+      const totalMinsRaw = (angle / 360) * 24 * 60;
+      const snappedMins = (Math.round(totalMinsRaw / 15) * 15) % (24 * 60);
+      const hour = Math.floor(snappedMins / 60);
+      const minute = snappedMins % 60;
+      this.onChange(hour, minute);
+    };
+
+    const onDown = (e) => {
+      this.dragging = true;
+      this.svg.classList.add('is-dragging');
+      this.svg.setPointerCapture?.(e.pointerId);
+      updateFromPointer(e.clientX, e.clientY);
+    };
+
+    const onMove = (e) => {
+      if (!this.dragging) return;
+      updateFromPointer(e.clientX, e.clientY);
+    };
+
+    const onUp = (e) => {
+      if (!this.dragging) return;
+      this.dragging = false;
+      this.svg.classList.remove('is-dragging');
+      this.svg.releasePointerCapture?.(e.pointerId);
+    };
+
+    this.svg.addEventListener('pointerdown', onDown);
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp);
+
+    // Keyboard arrow support (±30m per press)
+    this.svg.addEventListener('keydown', (e) => {
+      if (!this._lastTargetDate) return;
+      let delta = 0;
+      if (e.key === 'ArrowRight' || e.key === 'ArrowUp') delta = 30;
+      if (e.key === 'ArrowLeft' || e.key === 'ArrowDown') delta = -30;
+      if (!delta) return;
+      e.preventDefault();
+      const curMins = this._lastTargetDate.getHours() * 60 + this._lastTargetDate.getMinutes();
+      const nextMins = (curMins + delta + 1440) % 1440;
+      this.onChange(Math.floor(nextMins / 60), nextMins % 60);
+    });
+  }
+
+  render({ nowMs, targetMs, tickTimes = [], hoursAway = 0, fullCycleHours = 10 }) {
+    const nowDate = new Date(nowMs);
+    const targetDate = new Date(targetMs);
+    this._lastTargetDate = targetDate;
+
+    const nowAngle = timeToAngle24(nowDate);
+    const targetAngle = timeToAngle24(targetDate);
+
+    // Current hand
+    const nowPt = polarToCartesian(this.cx, this.cy, 62, nowAngle);
+    this.nowHand.setAttribute('x2', nowPt.x.toFixed(1));
+    this.nowHand.setAttribute('y2', nowPt.y.toFixed(1));
+
+    // Target hand + knob
+    const targetPt = polarToCartesian(this.cx, this.cy, this.rTrack, targetAngle);
+    this.targetHand.setAttribute('x2', targetPt.x.toFixed(1));
+    this.targetHand.setAttribute('y2', targetPt.y.toFixed(1));
+    this.targetKnob.setAttribute('cx', targetPt.x.toFixed(1));
+    this.targetKnob.setAttribute('cy', targetPt.y.toFixed(1));
+
+    // AFK sweep arcs: normal up to fullCycleHours (10h), overflow beyond 10h
+    const clampedHours = Math.max(0, Math.min(24, hoursAway));
+    const normalHours = Math.min(clampedHours, fullCycleHours);
+    const overflowHours = Math.max(0, clampedHours - fullCycleHours);
+
+    const normalSweepDeg = (normalHours / 24) * 360;
+    const overflowSweepDeg = (overflowHours / 24) * 360;
+
+    this.arcNormal.setAttribute(
+      'd',
+      normalSweepDeg > 0.2 ? describeArc(this.cx, this.cy, this.rTrack, nowAngle, nowAngle + normalSweepDeg) : ''
+    );
+    this.arcOverflow.setAttribute(
+      'd',
+      overflowSweepDeg > 0.2
+        ? describeArc(
+            this.cx,
+            this.cy,
+            this.rTrack,
+            (nowAngle + normalSweepDeg) % 360,
+            (nowAngle + normalSweepDeg + overflowSweepDeg) % 360
+          )
+        : ''
+    );
+
+    // Render regen tick dots along the dial (cap at 24 dots to stay crisp)
+    this.tickDotsGroup.innerHTML = '';
+    const visibleTicks = tickTimes.slice(0, 24);
+    visibleTicks.forEach((tMs, idx) => {
+      const a = timeToAngle24(new Date(tMs));
+      const p = polarToCartesian(this.cx, this.cy, this.rTrack, a);
+      const isOverflowTick = idx >= fullCycleHours;
+      this.tickDotsGroup.appendChild(
+        el('circle', {
+          cx: p.x.toFixed(1),
+          cy: p.y.toFixed(1),
+          r: 3.2,
+          class: isOverflowTick ? 'clock-regen-dot is-overflow' : 'clock-regen-dot',
+        })
+      );
+    });
+
+    // Center digital readout
+    const hh = String(targetDate.getHours()).padStart(2, '0');
+    const mm = String(targetDate.getMinutes()).padStart(2, '0');
+    this.centerTimeText.textContent = `${hh}:${mm}`;
+
+    const sameDay =
+      nowDate.getFullYear() === targetDate.getFullYear() &&
+      nowDate.getMonth() === targetDate.getMonth() &&
+      nowDate.getDate() === targetDate.getDate();
+    this.centerSubText.textContent = sameDay ? 'TODAY' : 'TOMORROW';
+  }
+}
+
+
+/**
+ * WarEra Tools — Edging Calculator UI Controller
+ */
+
+
+
+
+
+const STORAGE_KEYS = {
+  token: 'warera_tools_api_key_v1',
+  identifier: 'warera_tools_player_id_v1',
+  remember: 'warera_tools_remember_token_v1',
+  keyOwners: 'warera_tools_key_owners_v1', // maps non-reversible keyHash -> { userId, username }
+};
+
+// Offline fallback roster (only used when api2.warera.io is unreachable / offline)
+const OFFLINE_DEMO_ROSTER = [
+  { id: 'demo_1', username: 'CommanderVex', level: 18, hpCur: 92, hpMax: 100, hpRegen: 10, foodCur: 7.4, foodMax: 8, foodRegen: 0.8, armorPct: 20, dodgePct: 8 },
+  { id: 'demo_2', username: 'CommanderNova', level: 24, hpCur: 118, hpMax: 130, hpRegen: 13, foodCur: 9.2, foodMax: 10, foodRegen: 1.0, armorPct: 28, dodgePct: 12 },
+  { id: 'demo_3', username: 'CommanderKael', level: 14, hpCur: 65, hpMax: 80, hpRegen: 8, foodCur: 5.5, foodMax: 7, foodRegen: 0.7, armorPct: 12, dodgePct: 4 },
+  { id: 'demo_4', username: 'IronValkyrie', level: 31, hpCur: 140, hpMax: 150, hpRegen: 15, foodCur: 11.4, foodMax: 12, foodRegen: 1.2, armorPct: 36, dodgePct: 20 },
+  { id: 'demo_5', username: 'AtlasPrime', level: 22, hpCur: 45, hpMax: 110, hpRegen: 11, foodCur: 3.1, foodMax: 9, foodRegen: 0.9, armorPct: 24, dodgePct: 16 },
+  { id: 'demo_6', username: 'AtlasGuard', level: 16, hpCur: 84, hpMax: 90, hpRegen: 9, foodCur: 6.8, foodMax: 8, foodRegen: 0.8, armorPct: 16, dodgePct: 8 },
+  { id: 'demo_7', username: 'ShadowWolf', level: 27, hpCur: 122, hpMax: 140, hpRegen: 14, foodCur: 10.6, foodMax: 11, foodRegen: 1.1, armorPct: 32, dodgePct: 24 },
+  { id: 'demo_8', username: 'ShadowBlade', level: 19, hpCur: 30, hpMax: 100, hpRegen: 10, foodCur: 2.2, foodMax: 8, foodRegen: 0.8, armorPct: 20, dodgePct: 12 },
+  { id: 'demo_9', username: 'RedBaron', level: 29, hpCur: 135, hpMax: 150, hpRegen: 15, foodCur: 12.1, foodMax: 14, foodRegen: 1.4, armorPct: 40, dodgePct: 16 },
+  { id: 'demo_10', username: 'RedFox', level: 15, hpCur: 76, hpMax: 90, hpRegen: 9, foodCur: 6.0, foodMax: 7, foodRegen: 0.7, armorPct: 12, dodgePct: 8 },
+  { id: 'demo_11', username: 'KiwamiHero', level: 21, hpCur: 104, hpMax: 120, hpRegen: 12, foodCur: 8.5, foodMax: 10, foodRegen: 1.0, armorPct: 24, dodgePct: 12 },
+  { id: 'demo_12', username: 'WarlordRex', level: 35, hpCur: 148, hpMax: 150, hpRegen: 15, foodCur: 13.5, foodMax: 14, foodRegen: 1.4, armorPct: 40, dodgePct: 32 },
+];
+
+const state = {
+  mode: 'demo', // 'demo' | 'live' | 'manual'
+  player: {
+    userId: '',
+    username: 'Demo Commander',
+    level: 18,
+    hpCur: 92,
+    hpMax: 100,
+    hpRegen: 10,
+    hpLevel: 5,
+    foodCur: 7.4,
+    foodMax: 8,
+    foodRegen: 0.8,
+    foodLevel: 4,
+    armorPct: 20,
+    dodgePct: 8,
+  },
+  foods: extractFoodConfigs(null),
+  selectedFoodKey: 'steak',
+  nextRegenAtMs: null, // from gameConfig.getDates.nextRegenAt
+  lastFetchedAt: null,
+  // Time selection mode: 'hours' tracks relative hoursAway, 'clock' tracks explicit clock target
+  timeInputMode: 'hours',
+  hoursAway: 6,
+  clockHour: null,
+  clockMinute: null,
+  activeKeyHash: '',
+};
+
+const autofill = {
+  items: [],
+  activeIndex: 0,
+  open: false,
+  query: '',
+  reqSeq: 0,
+  timer: null,
+  selectedUserId: null,
+  selectedDemoPlayer: null,
+};
+
+// DOM References
+const els = {
+  complianceToggle: document.getElementById('btn-compliance-toggle'),
+  complianceDrawer: document.getElementById('compliance-drawer'),
+  sessionApiCounter: document.getElementById('session-api-counter'),
+
+  connectPanel: document.getElementById('connect-panel'),
+  connectBody: document.getElementById('connect-body'),
+  playerStrip: document.getElementById('player-strip'),
+  foldHintLabel: document.getElementById('fold-hint-label'),
+  minimizeConnectBtn: document.getElementById('btn-minimize-connect'),
+
+  connectForm: document.getElementById('connect-form'),
+  tokenInput: document.getElementById('api-token-input'),
+  toggleTokenVisBtn: document.getElementById('btn-toggle-token-vis'),
+  clearTokenBtn: document.getElementById('btn-clear-token'),
+  identifierInput: document.getElementById('player-identifier-input'),
+  keyOwnerStatus: document.getElementById('key-owner-status'),
+  autofillMenu: document.getElementById('autofill-menu'),
+  autofillList: document.getElementById('autofill-list'),
+  autofillSourceLabel: document.getElementById('autofill-source-label'),
+  bindSelfBtn: document.getElementById('btn-bind-self'),
+  loadBtn: document.getElementById('btn-load-player'),
+  refreshBtn: document.getElementById('btn-refresh-player'),
+  rememberChk: document.getElementById('chk-remember-token'),
+  lastSyncLabel: document.getElementById('last-sync-label'),
+  statusBanner: document.getElementById('api-status-banner'),
+
+  toggleManualBtn: document.getElementById('btn-toggle-manual'),
+  manualEditor: document.getElementById('manual-editor'),
+  mHpCur: document.getElementById('m-hp-cur'),
+  mHpMax: document.getElementById('m-hp-max'),
+  mHpRegen: document.getElementById('m-hp-regen'),
+  mFoodCur: document.getElementById('m-food-cur'),
+  mFoodMax: document.getElementById('m-food-max'),
+  mFoodRegen: document.getElementById('m-food-regen'),
+  mArmor: document.getElementById('m-armor'),
+  mDodge: document.getElementById('m-dodge'),
+
+  displayUsername: document.getElementById('display-username'),
+  displayLevel: document.getElementById('display-level'),
+  displayHpSummary: document.getElementById('display-hp-summary'),
+  displayFoodSummary: document.getElementById('display-food-summary'),
+  displayArmor: document.getElementById('display-armor'),
+  displayDodge: document.getElementById('display-dodge'),
+
+  hoursInput: document.getElementById('hours-input'),
+  hoursSlider: document.getElementById('hours-slider'),
+  hoursMinusBtn: document.getElementById('btn-hours-minus'),
+  hoursPlusBtn: document.getElementById('btn-hours-plus'),
+  exactDurationLabel: document.getElementById('exact-duration-label'),
+  presetBtns: Array.from(document.querySelectorAll('.preset-btn')),
+  clockMount: document.getElementById('return-clock-mount'),
+  clockTimeInput: document.getElementById('clock-time-input'),
+  tickCountPill: document.getElementById('tick-count-pill'),
+  nextTickCountdown: document.getElementById('next-tick-countdown'),
+  tickSourceLabel: document.getElementById('tick-source-label'),
+
+  // Health bar elements
+  hpRegenSub: document.getElementById('hp-regen-sub'),
+  hpActionBadge: document.getElementById('hp-action-badge'),
+  hpTargetCallout: document.getElementById('hp-target-callout'),
+  hpSegKeep: document.getElementById('hp-seg-keep'),
+  hpSegSpend: document.getElementById('hp-seg-spend'),
+  hpSegGhost: document.getElementById('hp-seg-ghost'),
+  hpTargetLine: document.getElementById('hp-target-line'),
+  hpBarLeft: document.getElementById('hp-bar-left-label'),
+  hpBarRight: document.getElementById('hp-bar-right-label'),
+  hpMetricTarget: document.getElementById('hp-metric-target'),
+  hpMetricTargetPct: document.getElementById('hp-metric-target-pct'),
+  hpMetricEdged: document.getElementById('hp-metric-edged'),
+  hpMetricEdgedNote: document.getElementById('hp-metric-edged-note'),
+  hpMetricUntouched: document.getElementById('hp-metric-untouched'),
+  hpMetricHits: document.getElementById('hp-metric-hits'),
+  hpFloorWarning: document.getElementById('hp-floor-warning'),
+
+  // Food bar elements
+  foodRegenSub: document.getElementById('food-regen-sub'),
+  foodActionBadge: document.getElementById('food-action-badge'),
+  foodTargetCallout: document.getElementById('food-target-callout'),
+  foodSegKeep: document.getElementById('food-seg-keep'),
+  foodSegSpend: document.getElementById('food-seg-spend'),
+  foodSegGhost: document.getElementById('food-seg-ghost'),
+  foodUnitTicks: document.getElementById('food-unit-ticks'),
+  foodTargetLine: document.getElementById('food-target-line'),
+  foodBarLeft: document.getElementById('food-bar-left-label'),
+  foodBarRight: document.getElementById('food-bar-right-label'),
+  foodMetricTarget: document.getElementById('food-metric-target'),
+  foodMetricExact: document.getElementById('food-metric-exact'),
+  foodMetricZeroWaste: document.getElementById('food-metric-zero-waste'),
+  foodMetricZeroNote: document.getElementById('food-metric-zero-note'),
+  foodMetricUntouched: document.getElementById('food-metric-untouched'),
+  foodMetricAlt: document.getElementById('food-metric-alt'),
+  foodOverflowWarning: document.getElementById('food-overflow-warning'),
+
+  foodTypeBtns: Array.from(document.querySelectorAll('.food-opt-btn')),
+  planStepsList: document.getElementById('plan-steps-list'),
+};
+
+const clock = new ReturnClock(els.clockMount, {
+  onChange(hour, minute) {
+    state.timeInputMode = 'clock';
+    state.clockHour = hour;
+    state.clockMinute = minute;
+    renderAll();
+  },
+});
+
+function fmtNum(val, decimals = 1) {
+  if (!Number.isFinite(val)) return '0';
+  const rounded = Math.round(val * Math.pow(10, decimals)) / Math.pow(10, decimals);
+  return Number.isInteger(rounded) ? String(rounded) : rounded.toFixed(decimals);
+}
+
+function fmtHHMM(ms) {
+  const d = new Date(ms);
+  return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+}
+
+function fmtDuration(ms) {
+  const totalMins = Math.max(0, Math.round(ms / 60_000));
+  const h = Math.floor(totalMins / 60);
+  const m = totalMins % 60;
+  return `${h}h ${String(m).padStart(2, '0')}m`;
+}
+
+function fmtCountdown(ms) {
+  const s = Math.max(0, Math.floor(ms / 1000));
+  const m = Math.floor(s / 60);
+  const remS = s % 60;
+  return `${String(m).padStart(2, '0')}m ${String(remS).padStart(2, '0')}s`;
+}
+
+function showBanner(message, type = 'info') {
+  els.statusBanner.textContent = message;
+  els.statusBanner.className = `status-banner is-${type}`;
+  els.statusBanner.hidden = false;
+}
+
+function hideBanner() {
+  els.statusBanner.hidden = true;
+}
+
+function syncManualInputsFromPlayer() {
+  const p = state.player;
+  els.mHpCur.value = fmtNum(p.hpCur, 1);
+  els.mHpMax.value = fmtNum(p.hpMax, 1);
+  els.mHpRegen.value = fmtNum(p.hpRegen, 2);
+  els.mFoodCur.value = fmtNum(p.foodCur, 2);
+  els.mFoodMax.value = fmtNum(p.foodMax, 1);
+  els.mFoodRegen.value = fmtNum(p.foodRegen, 2);
+  els.mArmor.value = fmtNum(p.armorPct, 1);
+  els.mDodge.value = fmtNum(p.dodgePct, 1);
+}
+
+function clampCalloutPct(pct) {
+  // Keep floating callout pill inside bar bounds
+  return Math.min(Math.max(pct, 9), 91);
+}
+
+function computeCurrentTiming(nowMs) {
+  let targetMs;
+  if (state.timeInputMode === 'clock' && state.clockHour !== null && state.clockMinute !== null) {
+    targetMs = resolveClockTargetMs(nowMs, state.clockHour, state.clockMinute);
+    state.hoursAway = Math.max(0, (targetMs - nowMs) / HOUR_MS);
+  } else {
+    const hrs = Math.max(0, Math.min(24, Number(state.hoursAway) || 0));
+    targetMs = nowMs + hrs * HOUR_MS;
+    const td = new Date(targetMs);
+    state.clockHour = td.getHours();
+    state.clockMinute = td.getMinutes();
+  }
+
+  const tickInfo = countRegenTicks(nowMs, targetMs, state.nextRegenAtMs);
+  return { nowMs, targetMs, ...tickInfo };
+}
+
+function renderFoodTicks(maxFood) {
+  els.foodUnitTicks.innerHTML = '';
+  const wholeMax = Math.floor(maxFood);
+  if (wholeMax <= 1 || wholeMax > 30) return;
+  for (let i = 1; i < wholeMax; i++) {
+    const tick = document.createElement('div');
+    tick.className = 'bar-unit-tick';
+    tick.style.left = `${(i / maxFood) * 100}%`;
+    els.foodUnitTicks.appendChild(tick);
+  }
+}
+
+function renderAll() {
+  const nowMs = Date.now();
+  const timing = computeCurrentTiming(nowMs);
+  const p = state.player;
+  const foodObj = state.foods.find((f) => f.key === state.selectedFoodKey) || state.foods[1];
+
+  const calc = calculateFullEdging({
+    player: p,
+    ticks: timing.ticks,
+    foodHealPercent: foodObj.healPercent,
+    foodHealMode: 'percent',
+    foodHealFlat: foodObj.healFlat,
+  });
+
+  // Update API session counter
+  const rl = getRateState();
+  els.sessionApiCounter.textContent = `Session API calls: ${rl.requestCountThisSession}`;
+
+  // Player summary strip
+  els.displayUsername.textContent = p.username;
+  els.displayLevel.textContent = String(p.level);
+  els.displayHpSummary.textContent = `${fmtNum(p.hpCur, 1)} / ${fmtNum(p.hpMax, 0)}`;
+  els.displayFoodSummary.textContent = `${fmtNum(p.foodCur, 1)} / ${fmtNum(p.foodMax, 0)}`;
+  els.displayArmor.textContent = `${fmtNum(p.armorPct, 0)}%`;
+  els.displayDodge.textContent = `${fmtNum(p.dodgePct, 0)}%`;
+
+  // Sync time inputs without fighting active typing
+  const roundedHours = Math.round(state.hoursAway * 10) / 10;
+  if (document.activeElement !== els.hoursInput) {
+    els.hoursInput.value = fmtNum(roundedHours, 1);
+  }
+  els.hoursSlider.value = String(Math.min(16, Math.max(0, Math.round(state.hoursAway * 2) / 2)));
+  els.exactDurationLabel.textContent = fmtDuration(timing.targetMs - nowMs);
+
+  const hhmm = fmtHHMM(timing.targetMs);
+  if (document.activeElement !== els.clockTimeInput) {
+    els.clockTimeInput.value = hhmm;
+  }
+
+  // Highlight matching preset button
+  els.presetBtns.forEach((btn) => {
+    const presetVal = Number(btn.dataset.hours);
+    btn.classList.toggle('is-active', Math.abs(state.hoursAway - presetVal) < 0.15);
+  });
+
+  // Render interactive 24h clock
+  clock.render({
+    nowMs,
+    targetMs: timing.targetMs,
+    tickTimes: timing.tickTimes,
+    hoursAway: state.hoursAway,
+    fullCycleHours: calc.health.ticksToFullFromZero,
+  });
+
+  // Regen tick summary
+  els.tickCountPill.textContent = `${timing.ticks} ${timing.ticks === 1 ? 'tick' : 'ticks'}`;
+  els.tickCountPill.classList.toggle('is-overflow', calc.health.exceedsFullCycle);
+  els.nextTickCountdown.textContent = `${fmtCountdown(timing.nextTickMs - nowMs)} (at ${fmtHHMM(timing.nextTickMs)})`;
+  els.tickSourceLabel.textContent = state.nextRegenAtMs ? 'WarEra server tick' : 'Local :00 estimate';
+
+  // === HEALTH BAR RENDERING ===
+  const h = calc.health;
+  const hpMaxAwayClock = fmtHHMM(timing.nextTickMs + Math.max(0, h.maxZeroWasteTicks - 1) * HOUR_MS);
+  els.hpRegenSub.textContent = `+${fmtNum(h.hourlyRegen, 1)} / tick · +${fmtNum(h.totalRegen, 1)} over ${timing.ticks} ticks`;
+
+  const hpKeepPct = Math.min(h.currentPct, h.targetPct);
+  const hpSpendPct = Math.max(0, h.currentPct - h.targetPct);
+
+  els.hpSegKeep.style.width = `${hpKeepPct}%`;
+  els.hpSegSpend.style.left = `${hpKeepPct}%`;
+  els.hpSegSpend.style.width = `${hpSpendPct}%`;
+
+  const hpGhostStart = h.isAlreadySafe ? h.currentPct : h.targetPct;
+  const hpGhostWidth = Math.min(100 - hpGhostStart, (h.totalRegen / h.max) * 100);
+  els.hpSegGhost.style.left = `${hpGhostStart}%`;
+  els.hpSegGhost.style.width = `${hpGhostWidth}%`;
+
+  if (h.isBelowZero) {
+    els.hpTargetLine.style.left = '0%';
+    els.hpTargetLine.className = 'bar-target-line';
+    els.hpTargetCallout.style.left = `${clampCalloutPct(0)}%`;
+    els.hpTargetCallout.className = 'target-callout is-overflow';
+    els.hpTargetCallout.textContent = `Max away: ${h.maxZeroWasteTicks}h (below 0)`;
+    els.hpBarRight.textContent = h.exactToSpend > 0 ? `Drain all (${fmtNum(h.exactToSpend, 1)} HP)` : 'Already at 0 (still caps)';
+    els.hpActionBadge.className = 'action-badge is-spend-health';
+    els.hpActionBadge.textContent =
+      h.exactToSpend > 0
+        ? `Drain all · +${fmtNum(h.unavoidableOverflow, 1)} HP wasted`
+        : `Max away ${h.maxZeroWasteTicks}h · ${fmtNum(h.unavoidableOverflow, 1)} HP wasted`;
+    els.hpMetricTarget.textContent = `0 / ${fmtNum(h.max, 0)} (raw ${fmtNum(h.rawTarget, 1)})`;
+    els.hpMetricTargetPct.textContent = `Max zero-waste away: ${h.maxZeroWasteTicks} ticks (~${h.maxZeroWasteTicks}h)`;
+  } else if (h.isAlreadySafe) {
+    els.hpTargetLine.style.left = `${h.currentPct}%`;
+    els.hpTargetLine.className = 'bar-target-line is-safe';
+    els.hpTargetCallout.style.left = `${clampCalloutPct(h.currentPct)}%`;
+    els.hpTargetCallout.className = 'target-callout is-safe';
+    els.hpTargetCallout.textContent = "You're fine ✓";
+    els.hpBarRight.textContent = "You're fine";
+    els.hpActionBadge.className = 'action-badge is-safe';
+    els.hpActionBadge.textContent = "You're fine · 0 HP to spend";
+    els.hpMetricTarget.textContent = "You're fine";
+    els.hpMetricTargetPct.textContent = `Current (${fmtNum(h.current, 1)}) is below ${fmtNum(h.target, 1)} cap threshold`;
+  } else {
+    els.hpTargetLine.style.left = `${h.targetPct}%`;
+    els.hpTargetLine.className = 'bar-target-line';
+    els.hpTargetCallout.style.left = `${clampCalloutPct(h.targetPct)}%`;
+    els.hpTargetCallout.className = 'target-callout';
+    els.hpTargetCallout.textContent = h.target <= 0 ? 'Drain to min (0)' : `Target ≤ ${fmtNum(h.target, 1)}`;
+    els.hpBarRight.textContent = `Use up ${fmtNum(h.exactToSpend, 1)} HP`;
+    els.hpActionBadge.className = 'action-badge is-spend-health';
+    els.hpActionBadge.textContent = `Use up ${fmtNum(h.exactToSpend, 1)} HP`;
+    els.hpMetricTarget.textContent = `${fmtNum(h.target, 1)} / ${fmtNum(h.max, 0)}`;
+    els.hpMetricTargetPct.textContent = `${fmtNum(h.targetPct, 0)}% of max`;
+  }
+
+  els.hpBarLeft.textContent = `Now: ${fmtNum(h.current, 1)} / ${fmtNum(h.max, 0)}`;
+
+  els.hpMetricEdged.textContent = `${fmtNum(h.projectedIfEdged, 1)} / ${fmtNum(h.max, 0)}`;
+  els.hpMetricEdgedNote.textContent = h.isBelowZero
+    ? `At least ${fmtNum(h.unavoidableOverflow, 1)} HP wasted past ${h.maxZeroWasteTicks} ticks`
+    : h.isAlreadySafe
+      ? `${fmtNum(h.max - h.projectedIfUntouched, 1)} HP headroom left at return`
+      : '0 HP wasted at return';
+
+  if (h.wastedIfUntouched > 0.05) {
+    els.hpMetricUntouched.className = 'metric-value text-danger';
+    els.hpMetricUntouched.textContent = `${fmtNum(h.wastedIfUntouched, 1)} HP wasted`;
+  } else {
+    els.hpMetricUntouched.className = 'metric-value text-safe';
+    els.hpMetricUntouched.textContent = '0 HP wasted';
+  }
+  els.hpMetricHits.textContent =
+    h.isAlreadySafe
+      ? 'No hits needed'
+      : `~${calc.directHits.expectedClicks} hits (${fmtNum(calc.directHits.hpPerNonDodgedHit, 1)} HP/hit)`;
+
+  if (h.isBelowZero) {
+    els.hpFloorWarning.hidden = false;
+    els.hpFloorWarning.innerHTML =
+      `<strong>Target is below 0 (${fmtNum(h.rawTarget, 1)} HP):</strong> Max time you can be away without wasting Health regen is <strong>${h.maxZeroWasteTicks} ticks (~${h.maxZeroWasteTicks}h, until ${hpMaxAwayClock})</strong> from empty. ` +
+      `At <strong>${timing.ticks} ticks</strong>, you will waste at least <strong>${fmtNum(h.unavoidableOverflow, 1)} HP</strong> even if fully drained (<strong>${fmtNum(h.wastedIfUntouched, 1)} HP</strong> if untouched).` +
+      (calc.belowAttackFloorWarning ? ` Note: WarEra also stops attacks once Health drops below ${MIN_ATTACK_HP} HP.` : '');
+  } else if (calc.belowAttackFloorWarning) {
+    els.hpFloorWarning.hidden = false;
+    els.hpFloorWarning.textContent =
+      `Note: WarEra stops attacks once Health drops below ${MIN_ATTACK_HP} HP. Drain as close to < ${MIN_ATTACK_HP} HP as possible.`;
+  } else {
+    els.hpFloorWarning.hidden = true;
+  }
+
+  // === FOOD (HUNGER) BAR RENDERING ===
+  const f = calc.food;
+  const fd = f.discrete;
+  const foodMaxAwayClock = fmtHHMM(timing.nextTickMs + Math.max(0, f.maxZeroWasteTicks - 1) * HOUR_MS);
+  els.foodRegenSub.textContent = `+${fmtNum(f.hourlyRegen, 2)} / tick · +${fmtNum(f.totalRegen, 2)} over ${timing.ticks} ticks`;
+
+  renderFoodTicks(f.max);
+
+  const foodKeepPct = Math.min(f.currentPct, f.targetPct);
+  const foodSpendPct = Math.max(0, f.currentPct - f.targetPct);
+
+  els.foodSegKeep.style.width = `${foodKeepPct}%`;
+  els.foodSegSpend.style.left = `${foodKeepPct}%`;
+  els.foodSegSpend.style.width = `${foodSpendPct}%`;
+
+  const foodGhostStart = f.isAlreadySafe ? f.currentPct : f.targetPct;
+  const foodGhostWidth = Math.min(100 - foodGhostStart, (f.totalRegen / f.max) * 100);
+  els.foodSegGhost.style.left = `${foodGhostStart}%`;
+  els.foodSegGhost.style.width = `${foodGhostWidth}%`;
+
+  if (f.isBelowZero) {
+    els.foodTargetLine.style.left = '0%';
+    els.foodTargetLine.className = 'bar-target-line';
+    els.foodTargetCallout.style.left = `${clampCalloutPct(0)}%`;
+    els.foodTargetCallout.className = 'target-callout is-overflow';
+    els.foodTargetCallout.textContent = `Max away: ${f.maxZeroWasteTicks}h (below 0)`;
+    els.foodBarRight.textContent = fd.unitsZeroWaste > 0 ? `Eat all ${fd.unitsZeroWaste} food` : 'Already at 0 (still caps)';
+    els.foodActionBadge.className = 'action-badge is-spend-food';
+    els.foodActionBadge.textContent =
+      fd.unitsZeroWaste > 0
+        ? `Eat ${fd.unitsZeroWaste} · +${fmtNum(fd.wasteZeroWaste, 2)} wasted`
+        : `Max away ${f.maxZeroWasteTicks}h · ${fmtNum(f.unavoidableOverflow, 2)} wasted`;
+    els.foodMetricTarget.textContent = `0 / ${fmtNum(f.max, 0)} (raw ${fmtNum(f.rawTarget, 2)})`;
+    els.foodMetricExact.textContent = `Max zero-waste away: ${f.maxZeroWasteTicks} ticks (~${f.maxZeroWasteTicks}h)`;
+  } else if (f.isAlreadySafe) {
+    els.foodTargetLine.style.left = `${f.currentPct}%`;
+    els.foodTargetLine.className = 'bar-target-line is-safe';
+    els.foodTargetCallout.style.left = `${clampCalloutPct(f.currentPct)}%`;
+    els.foodTargetCallout.className = 'target-callout is-safe';
+    els.foodTargetCallout.textContent = "You're fine ✓";
+    els.foodBarRight.textContent = "You're fine";
+    els.foodActionBadge.className = 'action-badge is-safe';
+    els.foodActionBadge.textContent = "You're fine · 0 food to eat";
+    els.foodMetricTarget.textContent = "You're fine";
+    els.foodMetricExact.textContent = `Current (${fmtNum(f.current, 1)}) is below ${fmtNum(f.target, 1)} cap threshold`;
+  } else {
+    els.foodTargetLine.style.left = `${f.targetPct}%`;
+    els.foodTargetLine.className = 'bar-target-line';
+    els.foodTargetCallout.style.left = `${clampCalloutPct(f.targetPct)}%`;
+    els.foodTargetCallout.className = 'target-callout';
+    els.foodTargetCallout.textContent = f.target <= 0 ? 'Drain to min (0)' : `Target ≤ ${fmtNum(f.target, 1)}`;
+    els.foodBarRight.textContent = `Eat ${fd.unitsZeroWaste} food`;
+    if (fd.unitsZeroWaste === 0) {
+      els.foodActionBadge.className = 'action-badge is-safe';
+      els.foodActionBadge.textContent = "You're fine · 0 food to eat";
+    } else {
+      els.foodActionBadge.className = 'action-badge is-spend-food';
+      els.foodActionBadge.textContent = `Eat ${fd.unitsZeroWaste} food`;
+    }
+    els.foodMetricTarget.textContent = `${fmtNum(f.target, 1)} / ${fmtNum(f.max, 0)}`;
+    els.foodMetricExact.textContent = `Exact excess: ${fmtNum(f.exactToSpend, 2)}`;
+  }
+
+  els.foodBarLeft.textContent = `Now: ${fmtNum(f.current, 1)} / ${fmtNum(f.max, 0)}`;
+
+  els.foodMetricZeroWaste.textContent =
+    fd.unitsZeroWaste > 0
+      ? `Eat ${fd.unitsZeroWaste} → ${fmtNum(fd.afterZeroWaste, 1)}`
+      : `Keep ${fmtNum(f.current, 1)}`;
+  els.foodMetricZeroNote.textContent =
+    fd.wasteZeroWaste > 0.05
+      ? `Returns full (+${fmtNum(fd.wasteZeroWaste, 2)} wasted)`
+      : `Returns at ${fmtNum(fd.projectedZeroWaste, 1)} / ${fmtNum(f.max, 0)} (0 waste)`;
+
+  if (f.wastedIfUntouched > 0.05) {
+    els.foodMetricUntouched.className = 'metric-value text-warn';
+    els.foodMetricUntouched.textContent = `${fmtNum(f.wastedIfUntouched, 2)} wasted`;
+  } else {
+    els.foodMetricUntouched.className = 'metric-value text-safe';
+    els.foodMetricUntouched.textContent = '0 wasted';
+  }
+
+  if (fd.unitsConservative !== fd.unitsZeroWaste && fd.wasteConservative > 0.01) {
+    els.foodMetricAlt.textContent = `Or eat ${fd.unitsConservative} (${fmtNum(fd.wasteConservative, 2)} wasted)`;
+  } else {
+    els.foodMetricAlt.textContent = f.isBelowZero
+      ? `Full regen in ${f.maxZeroWasteTicks} ticks`
+      : f.isAlreadySafe
+        ? 'No food needed'
+        : 'Clean whole-unit match';
+  }
+
+  if (f.isBelowZero) {
+    els.foodOverflowWarning.hidden = false;
+    const afterAllWasteNote =
+      fd.wasteZeroWaste > f.unavoidableOverflow + 0.01
+        ? ` (<strong>${fmtNum(fd.wasteZeroWaste, 2)} Food</strong> after eating all ${fd.unitsZeroWaste} whole food, or <strong>${fmtNum(f.wastedIfUntouched, 2)} Food</strong> if untouched)`
+        : ` (<strong>${fmtNum(f.wastedIfUntouched, 2)} Food</strong> if untouched)`;
+    els.foodOverflowWarning.innerHTML =
+      `<strong>Target is below 0 (${fmtNum(f.rawTarget, 2)} Food):</strong> Max time you can be away without wasting Food regen is <strong>${f.maxZeroWasteTicks} ticks (~${f.maxZeroWasteTicks}h, until ${foodMaxAwayClock})</strong> from empty. ` +
+      `At <strong>${timing.ticks} ticks</strong>, you will waste at least <strong>${fmtNum(f.unavoidableOverflow, 2)} Food</strong> even from empty${afterAllWasteNote}.`;
+  } else {
+    els.foodOverflowWarning.hidden = true;
+  }
+
+  // === COMBINED EDGING SEQUENCE ===
+  els.foodTypeBtns.forEach((btn) => {
+    const fDef = state.foods.find((x) => x.key === btn.dataset.food);
+    if (fDef) {
+      btn.textContent = `${fDef.label} (+${fmtNum(fDef.healPercent, 0)}%)`;
+    }
+    btn.classList.toggle('is-active', btn.dataset.food === state.selectedFoodKey);
+  });
+
+  const stepsHtml = [];
+  if (h.isAlreadySafe && (f.isAlreadySafe || fd.unitsZeroWaste === 0)) {
+    stepsHtml.push(
+      `<li><strong>You're fine for ${hhmm}!</strong> Both Health and Food are already below the cap threshold for all <strong>${timing.ticks} regen ticks</strong> — nothing to spend and 0 wasted.</li>`
+    );
+  } else {
+    if (calc.foodToEat > 0) {
+      stepsHtml.push(
+        `<li>Eat <strong>${calc.foodToEat} × ${foodObj.label}</strong> (drops Food bar from <strong>${fmtNum(f.current, 1)}</strong> to <strong>${fmtNum(fd.afterZeroWaste, 1)}</strong>, restoring <strong>+${fmtNum(calc.hpRestoredByFood, 1)} HP</strong> total across fights).</li>`
+      );
+      stepsHtml.push(
+        `<li>Burn a total of <strong>${fmtNum(calc.combinedHpToBurn, 1)} HP</strong> in battle (~<strong>${calc.combinedHits.expectedClicks} hits</strong> with ${fmtNum(p.armorPct, 0)}% armor &amp; ${fmtNum(p.dodgePct, 0)}% dodge) until your Health sits at <strong>≤ ${fmtNum(h.target, 1)} / ${fmtNum(h.max, 0)}</strong>.</li>`
+      );
+    } else if (!h.isAlreadySafe) {
+      stepsHtml.push(
+        `<li>Food bar is fine — no need to eat. Burn <strong>${fmtNum(h.exactToSpend, 1)} HP</strong> in battle (~<strong>${calc.directHits.expectedClicks} hits</strong>) down to <strong>≤ ${fmtNum(h.target, 1)} / ${fmtNum(h.max, 0)}</strong>.</li>`
+      );
+    }
+    stepsHtml.push(
+      `<li>When you return at <strong>${hhmm}</strong> (${timing.ticks} ticks later), you will wake up at <strong>${fmtNum(h.projectedIfEdged, 1)} / ${fmtNum(h.max, 0)} HP</strong> and <strong>${fmtNum(fd.projectedZeroWaste, 1)} / ${fmtNum(f.max, 0)} Food</strong>.</li>`
+    );
+  }
+
+  els.planStepsList.innerHTML = stepsHtml.join('');
+}
+
+// === Event Wiring ===
+
+// Compliance drawer toggle
+els.complianceToggle.addEventListener('click', () => {
+  const isOpen = !els.complianceDrawer.hidden;
+  els.complianceDrawer.hidden = isOpen;
+  els.complianceToggle.setAttribute('aria-expanded', String(!isOpen));
+});
+
+// Token show/hide & clear
+els.toggleTokenVisBtn.addEventListener('click', () => {
+  const hidden = els.tokenInput.type === 'password';
+  els.tokenInput.type = hidden ? 'text' : 'password';
+  els.toggleTokenVisBtn.textContent = hidden ? 'Hide' : 'Show';
+});
+
+els.clearTokenBtn.addEventListener('click', () => {
+  els.tokenInput.value = '';
+  els.rememberChk.checked = false;
+  try {
+    localStorage.removeItem(STORAGE_KEYS.token);
+    localStorage.removeItem(STORAGE_KEYS.remember);
+  } catch (_) {}
+  showBanner('API token cleared from memory and local browser storage.', 'info');
+});
+
+els.rememberChk.addEventListener('change', () => {
+  try {
+    if (els.rememberChk.checked) {
+      localStorage.setItem(STORAGE_KEYS.remember, '1');
+      if (els.tokenInput.value.trim()) {
+        localStorage.setItem(STORAGE_KEYS.token, els.tokenInput.value.trim());
+      }
+    } else {
+      localStorage.removeItem(STORAGE_KEYS.token);
+      localStorage.removeItem(STORAGE_KEYS.remember);
+    }
+  } catch (_) {}
+});
+
+function setConnectionCollapsed(collapsed) {
+  els.connectBody.hidden = collapsed;
+  els.connectPanel.classList.toggle('is-collapsed', collapsed);
+  els.playerStrip.setAttribute('aria-expanded', String(!collapsed));
+  els.foldHintLabel.textContent = collapsed ? 'Change player ▾' : 'Minimize ▴';
+}
+
+els.playerStrip.addEventListener('click', (e) => {
+  if (e.target.closest('#btn-refresh-player')) return;
+  setConnectionCollapsed(!els.connectBody.hidden);
+});
+
+els.playerStrip.addEventListener('keydown', (e) => {
+  if (e.key === 'Enter' || e.key === ' ') {
+    e.preventDefault();
+    setConnectionCollapsed(!els.connectBody.hidden);
+  }
+});
+
+els.minimizeConnectBtn.addEventListener('click', () => setConnectionCollapsed(true));
+
+// === Key-Owner Binding Storage (stores non-reversible keyHash -> { userId, username }) ===
+function readKeyOwnersMap() {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEYS.keyOwners);
+    return raw ? JSON.parse(raw) : {};
+  } catch (_) {
+    return {};
+  }
+}
+
+function saveKeyOwner(keyHash, owner) {
+  if (!keyHash || !owner?.username) return;
+  try {
+    const map = readKeyOwnersMap();
+    map[keyHash] = { userId: owner.userId || '', username: owner.username };
+    localStorage.setItem(STORAGE_KEYS.keyOwners, JSON.stringify(map));
+  } catch (_) {}
+}
+
+function getSavedKeyOwner(keyHash) {
+  if (!keyHash) return null;
+  const map = readKeyOwnersMap();
+  return map[keyHash] || null;
+}
+
+async function updateKeyOwnerUi() {
+  const apiKey = els.tokenInput.value.trim();
+  if (!apiKey) {
+    state.activeKeyHash = '';
+    els.keyOwnerStatus.textContent = 'Type 2+ chars for top 5';
+    els.bindSelfBtn.hidden = true;
+    return;
+  }
+  const keyHash = await hashApiKey(apiKey);
+  state.activeKeyHash = keyHash;
+  const bound = getSavedKeyOwner(keyHash);
+  if (bound) {
+    els.keyOwnerStatus.textContent = `Key owner: ${bound.username}`;
+    const isDifferentPlayer =
+      state.player.username &&
+      state.player.username.toLowerCase() !== bound.username.toLowerCase() &&
+      state.mode === 'live';
+    els.bindSelfBtn.hidden = !isDifferentPlayer;
+  } else {
+    els.keyOwnerStatus.textContent = 'Pick your name once to link this key';
+    els.bindSelfBtn.hidden = state.mode !== 'live';
+  }
+}
+
+// === Top-5 Autofill Dropdown Controller ===
+function escapeHtml(str) {
+  return String(str).replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
+}
+
+function highlightMatch(username, query) {
+  const safeName = escapeHtml(username);
+  const q = (query || '').trim();
+  if (!q) return safeName;
+  const idx = username.toLowerCase().indexOf(q.toLowerCase());
+  if (idx === -1) return safeName;
+  const before = escapeHtml(username.slice(0, idx));
+  const match = escapeHtml(username.slice(idx, idx + q.length));
+  const after = escapeHtml(username.slice(idx + q.length));
+  return `${before}<mark>${match}</mark>${after}`;
+}
+
+function closeAutofill() {
+  autofill.open = false;
+  els.autofillMenu.hidden = true;
+  els.identifierInput.setAttribute('aria-expanded', 'false');
+}
+
+function renderAutofillMenu(sourceLabel = 'Top 5 closest players') {
+  els.autofillSourceLabel.textContent = sourceLabel;
+  if (!autofill.items.length) {
+    els.autofillList.innerHTML = `<li class="autofill-empty">No matching players found.</li>`;
+    autofill.open = true;
+    els.autofillMenu.hidden = false;
+    els.identifierInput.setAttribute('aria-expanded', 'true');
+    return;
+  }
+
+  autofill.activeIndex = Math.min(Math.max(0, autofill.activeIndex), autofill.items.length - 1);
+  els.autofillList.innerHTML = autofill.items
+    .map((item, idx) => {
+      const isAct = idx === autofill.activeIndex;
+      const hint = isAct ? `<span class="autofill-enter-hint">Enter</span>` : '';
+      const lvl = item.level ? `Lvl ${item.level}` : '';
+      return `<li class="autofill-item${isAct ? ' is-active' : ''}" role="option" aria-selected="${isAct}" data-idx="${idx}">
+        <span class="autofill-item-name">${highlightMatch(item.username, autofill.query)}</span>
+        <span class="autofill-item-meta mono">${lvl}${hint}</span>
+      </li>`;
+    })
+    .join('');
+
+  autofill.open = true;
+  els.autofillMenu.hidden = false;
+  els.identifierInput.setAttribute('aria-expanded', 'true');
+}
+
+function applyAutofillSelection(item, { autoLoad = true } = {}) {
+  if (!item) return;
+  els.identifierInput.value = item.username;
+  autofill.selectedUserId = item.isDemo ? null : item.id;
+  autofill.selectedDemoPlayer = item.isDemo ? item : null;
+  autofill.items = [];
+  closeAutofill();
+  if (autoLoad) {
+    if (item.isDemo) {
+      loadDemoPlayer(item);
+    } else {
+      handleLoadPlayer(null, { forcedIdentifier: item.id, displayHint: item.username });
+    }
+  }
+}
+
+function loadDemoPlayer(demo) {
+  state.mode = 'demo';
+  state.player = {
+    userId: demo.id,
+    username: demo.username,
+    level: demo.level,
+    hpCur: demo.hpCur,
+    hpMax: demo.hpMax,
+    hpRegen: demo.hpRegen,
+    hpLevel: 5,
+    foodCur: demo.foodCur,
+    foodMax: demo.foodMax,
+    foodRegen: demo.foodRegen,
+    foodLevel: 4,
+    armorPct: demo.armorPct,
+    dodgePct: demo.dodgePct,
+  };
+  syncManualInputsFromPlayer();
+  els.lastSyncLabel.textContent = `Demo profile: ${demo.username}`;
+  showBanner(`Loaded offline demo stats for ${demo.username}.`, 'info');
+  setConnectionCollapsed(true);
+  renderAll();
+}
+
+async function triggerAutofillSearch(rawQuery) {
+  const q = (rawQuery || '').trim();
+  autofill.query = q;
+  autofill.selectedUserId = null;
+  autofill.selectedDemoPlayer = null;
+
+  if (q.length < 2 || extractUserIdFromInput(q)) {
+    autofill.items = [];
+    closeAutofill();
+    return;
+  }
+
+  const seq = ++autofill.reqSeq;
+  const apiKey = els.tokenInput.value.trim();
+
+  // Show lightweight searching indicator
+  els.autofillSourceLabel.textContent = 'Searching WarEra…';
+  els.autofillList.innerHTML = `<li class="autofill-empty">Looking up top 5 closest players…</li>`;
+  els.autofillMenu.hidden = false;
+  autofill.open = true;
+
+  try {
+    const matches = await searchPlayerSuggestions(q, apiKey, { limit: 5 });
+    if (seq !== autofill.reqSeq) return;
+    autofill.items = matches;
+    autofill.activeIndex = 0;
+    renderAutofillMenu('Top 5 closest players (WarEra live)');
+  } catch (err) {
+    if (seq !== autofill.reqSeq) return;
+    // Offline/CORS fallback so autofill stays testable without network access
+    if (err.code === 'NETWORK_ERROR') {
+      const demoMatches = rankPlayerSuggestions(OFFLINE_DEMO_ROSTER, q, 5).map((d) => ({ ...d, isDemo: true }));
+      autofill.items = demoMatches;
+      autofill.activeIndex = 0;
+      renderAutofillMenu('Top 5 closest (offline demo roster)');
+    } else {
+      autofill.items = [];
+      closeAutofill();
+    }
+  }
+}
+
+els.identifierInput.addEventListener('input', () => {
+  clearTimeout(autofill.timer);
+  const val = els.identifierInput.value;
+  if (val.trim().length < 2 || extractUserIdFromInput(val)) {
+    autofill.items = [];
+    closeAutofill();
+    return;
+  }
+  autofill.timer = setTimeout(() => triggerAutofillSearch(val), 320);
+});
+
+els.identifierInput.addEventListener('keydown', (e) => {
+  if (!autofill.open || !autofill.items.length) return;
+  if (e.key === 'ArrowDown') {
+    e.preventDefault();
+    autofill.activeIndex = (autofill.activeIndex + 1) % autofill.items.length;
+    renderAutofillMenu(els.autofillSourceLabel.textContent);
+  } else if (e.key === 'ArrowUp') {
+    e.preventDefault();
+    autofill.activeIndex = (autofill.activeIndex - 1 + autofill.items.length) % autofill.items.length;
+    renderAutofillMenu(els.autofillSourceLabel.textContent);
+  } else if (e.key === 'Escape') {
+    e.preventDefault();
+    closeAutofill();
+  } else if (e.key === 'Enter') {
+    // Fill in the current top suggested (or arrow-highlighted) player and load it
+    e.preventDefault();
+    const picked = autofill.items[autofill.activeIndex] || autofill.items[0];
+    applyAutofillSelection(picked, { autoLoad: true });
+  }
+});
+
+els.autofillList.addEventListener('mousedown', (e) => {
+  const li = e.target.closest('.autofill-item');
+  if (!li) return;
+  e.preventDefault(); // Prevent blur from closing before click resolves
+  const idx = Number(li.dataset.idx);
+  const picked = autofill.items[idx];
+  applyAutofillSelection(picked, { autoLoad: true });
+});
+
+document.addEventListener('click', (e) => {
+  if (!e.target.closest('.autocomplete-field')) {
+    closeAutofill();
+  }
+});
+
+// === API Key Auto-Select Own Player ===
+let keyDetectTimer = null;
+let lastAutoResolvedKeyHash = '';
+
+async function handleApiKeyAutoSelect(apiKey) {
+  const clean = (apiKey || '').trim();
+  if (!clean) {
+    lastAutoResolvedKeyHash = '';
+    await updateKeyOwnerUi();
+    return;
+  }
+
+  // Wait until key looks complete (wae_... or 16+ chars)
+  const looksLikeKey = /^wae_[a-zA-Z0-9_-]{8,}$/i.test(clean) || clean.length >= 16;
+  if (!looksLikeKey) {
+    await updateKeyOwnerUi();
+    return;
+  }
+
+  const keyHash = await hashApiKey(clean);
+  state.activeKeyHash = keyHash;
+  if (keyHash === lastAutoResolvedKeyHash) {
+    await updateKeyOwnerUi();
+    return;
+  }
+  lastAutoResolvedKeyHash = keyHash;
+
+  if (els.rememberChk.checked) {
+    try {
+      localStorage.setItem(STORAGE_KEYS.token, clean);
+      localStorage.setItem(STORAGE_KEYS.remember, '1');
+    } catch (_) {}
+  }
+
+  // 1. Check if this API key is already locally linked to the player's own account
+  const savedOwner = getSavedKeyOwner(keyHash);
+  if (savedOwner) {
+    els.identifierInput.value = savedOwner.username;
+    autofill.selectedUserId = savedOwner.userId || null;
+    await updateKeyOwnerUi();
+    await handleLoadPlayer(null, {
+      forcedIdentifier: savedOwner.userId || savedOwner.username,
+      displayHint: savedOwner.username,
+      skipCooldownHint: true,
+    });
+    return;
+  }
+
+  // 2. Probe WarEra API in case a self/getMe endpoint is available
+  try {
+    const me = await tryResolveApiKeyOwner(clean);
+    if (me && (me.userId || me.username)) {
+      saveKeyOwner(keyHash, { userId: me.userId, username: me.username });
+      els.identifierInput.value = me.username || me.userId;
+      autofill.selectedUserId = me.userId || null;
+      await updateKeyOwnerUi();
+      await handleLoadPlayer(null, { forcedIdentifier: me.userId || me.username, displayHint: me.username });
+      return;
+    }
+  } catch (err) {
+    if (err.code === 'AUTH_ERROR') {
+      showBanner(err.message, 'error');
+      return;
+    }
+  }
+
+  // 3. Current WarEra public API has no /me endpoint: guide user to pick their name once to bind it
+  await updateKeyOwnerUi();
+  showBanner(
+    'API key detected. WarEra’s public API doesn’t return your username from a key alone — select your username once below and we’ll auto-select you whenever you enter this key.',
+    'info'
+  );
+  els.identifierInput.focus();
+}
+
+els.tokenInput.addEventListener('input', () => {
+  clearTimeout(keyDetectTimer);
+  const val = els.tokenInput.value;
+  keyDetectTimer = setTimeout(() => handleApiKeyAutoSelect(val), 420);
+});
+
+els.bindSelfBtn.addEventListener('click', async () => {
+  const apiKey = els.tokenInput.value.trim();
+  if (!apiKey || !state.player.username) return;
+  const keyHash = await hashApiKey(apiKey);
+  saveKeyOwner(keyHash, { userId: state.player.userId, username: state.player.username });
+  await updateKeyOwnerUi();
+  showBanner(`Bound ${state.player.username} as your default player for this API key.`, 'ok');
+});
+
+// Load player from WarEra API
+async function handleLoadPlayer(e, opts = {}) {
+  e?.preventDefault();
+  e?.stopPropagation?.();
+
+  // If user clicked Load / pressed Enter while autofill has a top match and no exact ID selected, use top match
+  if (!opts.forcedIdentifier && autofill.open && autofill.items.length > 0 && !autofill.selectedUserId) {
+    const top = autofill.items[autofill.activeIndex] || autofill.items[0];
+    applyAutofillSelection(top, { autoLoad: true });
+    return;
+  }
+
+  if (autofill.selectedDemoPlayer && !opts.forcedIdentifier) {
+    loadDemoPlayer(autofill.selectedDemoPlayer);
+    return;
+  }
+
+  const rawInput = els.identifierInput.value.trim();
+  const identifier = opts.forcedIdentifier || autofill.selectedUserId || rawInput;
+  const apiKey = els.tokenInput.value.trim();
+
+  if (!identifier) {
+    setConnectionCollapsed(false);
+    showBanner('Enter your WarEra username, User ID, or profile URL to load your stats.', 'error');
+    return;
+  }
+
+  closeAutofill();
+
+  if (els.rememberChk.checked && apiKey) {
+    try {
+      localStorage.setItem(STORAGE_KEYS.token, apiKey);
+      localStorage.setItem(STORAGE_KEYS.remember, '1');
+    } catch (_) {}
+  }
+
+  els.loadBtn.disabled = true;
+  els.refreshBtn.disabled = true;
+  els.loadBtn.textContent = 'Loading…';
+  hideBanner();
+
+  try {
+    const result = await loadPlayerProfile(identifier, apiKey);
+    state.mode = 'live';
+    state.player = result.player;
+    state.foods = result.foods;
+    state.lastFetchedAt = result.fetchedAt;
+    state.nextRegenAtMs = result.dates?.nextRegenAt ? Date.parse(result.dates.nextRegenAt) : null;
+
+    els.identifierInput.value = result.player.username;
+    autofill.selectedUserId = result.player.userId;
+
+    try {
+      localStorage.setItem(STORAGE_KEYS.identifier, result.player.username);
+    } catch (_) {}
+
+    // If an API key is entered and doesn't have an owner bound yet, bind this first loaded player automatically
+    if (apiKey) {
+      const keyHash = await hashApiKey(apiKey);
+      state.activeKeyHash = keyHash;
+      if (!getSavedKeyOwner(keyHash)) {
+        saveKeyOwner(keyHash, { userId: result.player.userId, username: result.player.username });
+      }
+    }
+    await updateKeyOwnerUi();
+
+    syncManualInputsFromPlayer();
+    els.lastSyncLabel.textContent = `Synced ${fmtHHMM(result.fetchedAt)} · ${apiKey ? 'API Key active' : 'Public mode'}`;
+    els.refreshBtn.disabled = false;
+
+    const multiNote =
+      result.candidates.length > 1
+        ? ` (matched "${result.player.username}" out of ${result.candidates.length} search results)`
+        : '';
+    showBanner(`Loaded live stats for ${result.player.username}${multiNote}.`, 'ok');
+    setConnectionCollapsed(true);
+    renderAll();
+  } catch (err) {
+    setConnectionCollapsed(false);
+    showBanner(err.message || 'Failed to load player data.', 'error');
+    if (state.mode === 'live') els.refreshBtn.disabled = false;
+  } finally {
+    els.loadBtn.disabled = false;
+    els.loadBtn.textContent = 'Load Player';
+  }
+}
+
+els.connectForm.addEventListener('submit', handleLoadPlayer);
+els.refreshBtn.addEventListener('click', (e) => {
+  e.stopPropagation();
+  handleLoadPlayer(e, { forcedIdentifier: state.player.userId || els.identifierInput.value.trim() });
+});
+
+// Manual Stats Editor
+els.toggleManualBtn.addEventListener('click', () => {
+  const willShow = els.manualEditor.hidden;
+  els.manualEditor.hidden = !willShow;
+  els.toggleManualBtn.textContent = willShow ? 'Hide Manual Editor' : 'Edit Stats Manually';
+});
+
+function readManualInputs() {
+  const hpMax = Math.max(10, Number(els.mHpMax.value) || 100);
+  const foodMax = Math.max(1, Number(els.mFoodMax.value) || 8);
+  state.player.hpMax = hpMax;
+  state.player.hpCur = Math.min(hpMax, Math.max(0, Number(els.mHpCur.value) || 0));
+  state.player.hpRegen = Math.max(0.1, Number(els.mHpRegen.value) || hpMax * 0.1);
+  state.player.foodMax = foodMax;
+  state.player.foodCur = Math.min(foodMax, Math.max(0, Number(els.mFoodCur.value) || 0));
+  state.player.foodRegen = Math.max(0.05, Number(els.mFoodRegen.value) || foodMax * 0.1);
+  state.player.armorPct = Math.min(90, Math.max(0, Number(els.mArmor.value) || 0));
+  state.player.dodgePct = Math.min(90, Math.max(0, Number(els.mDodge.value) || 0));
+  if (state.mode === 'demo') {
+    els.lastSyncLabel.textContent = 'Mode: Manual stats';
+  }
+  renderAll();
+}
+
+[
+  els.mHpCur,
+  els.mHpMax,
+  els.mHpRegen,
+  els.mFoodCur,
+  els.mFoodMax,
+  els.mFoodRegen,
+  els.mArmor,
+  els.mDodge,
+].forEach((inp) => inp.addEventListener('input', readManualInputs));
+
+// Auto-update default 10% regen when user edits Max Health or Max Food manually
+els.mHpMax.addEventListener('change', () => {
+  const max = Math.max(10, Number(els.mHpMax.value) || 100);
+  els.mHpRegen.value = fmtNum(max * 0.1, 2);
+  readManualInputs();
+});
+els.mFoodMax.addEventListener('change', () => {
+  const max = Math.max(1, Number(els.mFoodMax.value) || 8);
+  els.mFoodRegen.value = fmtNum(max * 0.1, 2);
+  readManualInputs();
+});
+
+// Hours Counter Controls
+function setHoursAway(hrs) {
+  state.timeInputMode = 'hours';
+  state.hoursAway = Math.min(24, Math.max(0, Number(hrs) || 0));
+  renderAll();
+}
+
+els.hoursInput.addEventListener('input', () => setHoursAway(els.hoursInput.value));
+els.hoursSlider.addEventListener('input', () => setHoursAway(els.hoursSlider.value));
+els.hoursMinusBtn.addEventListener('click', () => setHoursAway(Math.floor(state.hoursAway - 0.001)));
+els.hoursPlusBtn.addEventListener('click', () => setHoursAway(Math.ceil(state.hoursAway + 0.001)));
+
+els.presetBtns.forEach((btn) => {
+  btn.addEventListener('click', () => setHoursAway(Number(btn.dataset.hours)));
+});
+
+// Clock <input type="time">
+els.clockTimeInput.addEventListener('input', () => {
+  const val = els.clockTimeInput.value;
+  if (!val || !val.includes(':')) return;
+  const [hStr, mStr] = val.split(':');
+  const h = Number(hStr);
+  const m = Number(mStr);
+  if (Number.isFinite(h) && Number.isFinite(m)) {
+    state.timeInputMode = 'clock';
+    state.clockHour = h;
+    state.clockMinute = m;
+    renderAll();
+  }
+});
+
+// Food selector for combined edging plan
+els.foodTypeBtns.forEach((btn) => {
+  btn.addEventListener('click', () => {
+    state.selectedFoodKey = btn.dataset.food;
+    renderAll();
+  });
+});
+
+// Restore optional saved preferences
+async function init() {
+  try {
+    const savedId = localStorage.getItem(STORAGE_KEYS.identifier);
+    if (savedId) els.identifierInput.value = savedId;
+
+    const remember = localStorage.getItem(STORAGE_KEYS.remember) === '1';
+    els.rememberChk.checked = remember;
+    if (remember) {
+      const savedToken = localStorage.getItem(STORAGE_KEYS.token);
+      if (savedToken) {
+        els.tokenInput.value = savedToken;
+        // Auto-select own player bound to saved API key if present
+        const keyHash = await hashApiKey(savedToken);
+        const bound = getSavedKeyOwner(keyHash);
+        if (bound) {
+          els.identifierInput.value = bound.username;
+          autofill.selectedUserId = bound.userId || null;
+        }
+      }
+    }
+  } catch (_) {}
+
+  await updateKeyOwnerUi();
+  syncManualInputsFromPlayer();
+  renderAll();
+
+  // Purely client-side 1s tick for the countdown; full re-render only when minute changes (ZERO API calls)
+  let lastMinuteBucket = Math.floor(Date.now() / 60_000);
+  setInterval(() => {
+    const nowMs = Date.now();
+    const minuteBucket = Math.floor(nowMs / 60_000);
+    if (minuteBucket !== lastMinuteBucket) {
+      lastMinuteBucket = minuteBucket;
+      renderAll();
+    } else {
+      const nextTickMs = countRegenTicks(nowMs, nowMs + HOUR_MS, state.nextRegenAtMs).nextTickMs;
+      els.nextTickCountdown.textContent = `${fmtCountdown(nextTickMs - nowMs)} (at ${fmtHHMM(nextTickMs)})`;
+    }
+  }, 1000);
+}
+
+init();
+
+})();
+</script>
+</body>
+</html>
