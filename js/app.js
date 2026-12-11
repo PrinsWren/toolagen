@@ -11,7 +11,7 @@ import {
   searchPlayerSuggestions,
   rankPlayerSuggestions,
   extractUserIdFromInput,
-} from './warera-api.js?v=8';
+} from './warera-api.js?v=1.0.0';
 import {
   HOUR_MS,
   MIN_ATTACK_HP,
@@ -19,8 +19,8 @@ import {
   resolveClockTargetMs,
   calculateFullEdging,
   calculateFineTill,
-} from './edging.js?v=8';
-import { ReturnClock } from './clock.js?v=8';
+} from './edging.js?v=1.0.0';
+import { ReturnClock } from './clock.js?v=1.0.0';
 
 const STORAGE_KEYS = {
   token: 'warera_tools_api_key_v1',
@@ -99,6 +99,8 @@ const autofill = {
 // DOM References
 const els = {
   goHomeBtn: document.getElementById('btn-go-home'),
+  devBranchPill: document.getElementById('dev-branch-pill'),
+  branchSwitchLink: document.getElementById('branch-switch-link'),
   themeMenuWrap: document.getElementById('theme-menu-wrap'),
   themeToggleBtn: document.getElementById('btn-theme-toggle'),
   themeDropdown: document.getElementById('theme-dropdown'),
@@ -1763,6 +1765,15 @@ async function init() {
       }
     }
   } catch (_) {}
+
+  const isDevBuild = typeof window !== 'undefined' && /\/dev(\/|$)/.test(window.location.pathname || '');
+  if (isDevBuild) {
+    if (els.devBranchPill) els.devBranchPill.hidden = false;
+    if (els.branchSwitchLink) {
+      els.branchSwitchLink.href = '../';
+      els.branchSwitchLink.textContent = 'Stable (main)';
+    }
+  }
 
   const savedTheme = loadSavedTheme();
   applyCustomTheme(savedTheme.base, savedTheme.accent);

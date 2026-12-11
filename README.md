@@ -1,35 +1,48 @@
-# Bornagen's Warera tools (`toolagen`)
+# Toolagen
 
-A modular, rules-compliant companion web app for **WarEra** (`warera.io`), built one tool at a time.
+WarEra companion tools by Bornagen — lightweight, zero-build, read-only web utilities for [WarEra](https://warera.io).
 
-## Included Tools
+- **Live (Stable `main`):** https://prinswren.github.io/toolagen/
+- **Dev Preview (`dev`):** https://prinswren.github.io/toolagen/dev/
+- **Current Release:** `v1.0.0`
 
-### 1. Edging Calculator
-Calculates exact **Target Health** and **Target Food (Hunger)** bars before you go inactive so you don't waste hourly regeneration while away.
+## Tools
 
-- **Top-5 Player Autofill:** Type a username to get the top 5 closest WarEra players (click to fill, press **Enter** to pick the current top suggestion, or use `↑`/`↓`).
-- **Direct API Token Auto-Load:** Paste your WarEra API token and once verified (`user.getMe`), it automatically fills your username, loads your Health/Food/Armor/Dodge stats, and minimizes the connection panel (you can still unfold it to check any other player).
-- **Collapsible Player Connection:** Auto-minimizes into a compact stats bar once loaded; click the bar anytime to unfold and switch players or edit stats manually.
-- **Two-Way Time Controls:** Use the **Hours Away** stepper/slider/presets **or** click & drag the **24-hour interactive SVG clock dial** (or pick an exact `HH:MM` return time).
-- **Visual Target Health & Food Bars:**
-  - Highlights the exact striped portion to **use up / eat now** and the target level.
-  - Shows **"You're fine ✓"** whenever your current bar is already below the cap threshold.
-  - Shows a **Below-0 Warning** with your **max zero-waste away time** and **exact waste** whenever your inactivity exceeds a full regen cycle (>10 ticks).
-- **Combined Food + Combat Sequence:** Accounts for Health restored by Bread, Steak, or Cooked Fish and estimates hits using your Armor & Dodge stats.
+### Edging Calculator
+Plan Health and Food spend before going AFK so hourly regeneration ticks don't overflow your bars.
 
-## Running Locally or on GitHub Pages
+- **Player lookup & history:** Search by username, 24-char User ID, or profile URL, with top-5 autofill and a horizontal **Pinned (max 3) / Recent (max 3)** quick-switch bar.
+- **Time & tick controls:** Stepper, slider, presets, or interactive 24-hour SVG clock dial, plus live **Next tick** and **Full in** countdown timers.
+- **Visual target bars & combined plan:** Shows exact Health and Food spend targets, overflow warnings, and combined food-to-combat hit estimates using your Armor and Dodge stats.
+- **Manual mode:** Override any stat locally without making API calls.
 
-- **GitHub Pages:** Enable GitHub Pages on the `main` branch (`/ (root)`) — zero build step required (`index.html` runs directly).
-- **Local static server (recommended for modular files):**
-  ```bash
-  python3 -m http.server 8000
-  ```
-  Then open `http://localhost:8000`.
-- **Single-file double-click bundle:** Open `warera-edging-local.html` directly in your browser with no server needed.
+### Giveaway Finder
+Scan recent WarEra articles for embedded giveaways (`data-giveaway-id`) and optional text mentions.
 
-## WarEra Tool Rules Compliance
+- **Filters:** Article age (`6h` to `7d`), category, language, positive score, and instant client-side search.
+- **Local tracking:** Mark giveaways as joined in `localStorage` and hide already-joined entries.
 
-- **Official Public API Only:** Read-only `GET` queries to `https://api2.warera.io/trpc/` (`search.searchUsers`, `search.searchAnything`, `user.getUserLite`, `user.getUserById`, `gameConfig.getDates`, `gameConfig.getGameConfig`). No scraping, no DOM injection, no session cookies (`credentials: 'omit'`).
-- **Zero Automation:** Pure display & calculation tool — never performs gameplay actions.
-- **Token Privacy:** Your `X-API-Key` stays in your browser, is masked by default, and is sent only directly to `api2.warera.io`. Saving the raw token to `localStorage` is opt-in and clearable in one click.
-- **Rate-Limit Safe:** Zero background API polling, 5-second manual refresh cooldown, debounced & cached player search, session-cached game config, and automatic HTTP 429 backoff.
+## Site-Wide Features
+
+- **Public & Player API:** Runs out of the box on WarEra's public API; optionally add a personal `X-API-Key` in the top-right API menu for 200 req/min site-wide. Keys stay in your browser and are sent only to `api2.warera.io`.
+- **Custom Theme:** Click the paintbrush icon in the top bar to pick any Base and Accent color (or preset swatches), saved locally in your browser.
+- **Rules-Compliant:** Read-only `GET` queries to `https://api2.warera.io/trpc/` only (`credentials: 'omit'`). No automation, no scraping, no background polling.
+
+## Running Locally
+
+No build step or dependencies required:
+
+```bash
+python3 -m http.server 8000
+```
+
+Open http://localhost:8000 (or open `warera-edging-local.html` directly as a standalone single-file bundle).
+
+## Versioning & Branching
+
+Toolagen follows semantic versioning (`vMAJOR.MINOR.PATCH`):
+
+- **`main`** — Production release branch, deployed to https://prinswren.github.io/toolagen/ and tagged per release (starting at `v1.0.0`).
+- **`dev`** — Integration & testing branch, automatically deployed to https://prinswren.github.io/toolagen/dev/ via GitHub Actions so changes can be tested live before merging into `main`.
+
+> **GitHub Pages setup:** In repository **Settings → Pages**, set **Source** to **GitHub Actions** so `.github/workflows/pages.yml` publishes both `main` (`/`) and `dev` (`/dev/`).

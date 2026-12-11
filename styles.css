@@ -235,6 +235,22 @@ select {
   transition: color 140ms ease;
 }
 
+.dev-pill {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  padding: 2px 6px;
+  border-radius: var(--radius-sm);
+  background: var(--warn-dim);
+  border: 1px solid var(--warn-border);
+  color: var(--warn-text);
+}
+
+.dev-pill[hidden] {
+  display: none;
+}
+
 .tool-tabs {
   display: flex;
   align-items: center;
@@ -2084,8 +2100,28 @@ select {
 }
 
 .footer-note {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
   text-align: center;
   font-size: 12px;
   color: var(--text-dim);
   margin-top: 6px;
+}
+
+.footer-sep {
+  opacity: 0.5;
+}
+
+.footer-link {
+  color: var(--text-muted);
+  text-decoration: none;
+  border-bottom: 1px dotted var(--border-strong);
+}
+
+.footer-link:hover {
+  color: var(--accent-text);
+  border-bottom-color: var(--accent-border);
 }

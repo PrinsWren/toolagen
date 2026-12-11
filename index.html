@@ -23,7 +23,7 @@
       }
     })();
   </script>
-  <link rel="stylesheet" href="./styles.css?v=10" />
+  <link rel="stylesheet" href="./styles.css?v=1.0.0" />
 </head>
 <body>
   <header class="topbar">
@@ -38,6 +38,7 @@
             </svg>
           </span>
           <span class="brand-title">Toolagen</span>
+          <span class="dev-pill" id="dev-branch-pill" hidden>DEV</span>
         </button>
         <nav class="tool-tabs" aria-label="Tools">
           <button type="button" class="tool-tab" id="tab-edging">Edging Calculator</button>
@@ -157,7 +158,7 @@
     <div class="tool-view" id="tool-view-home" hidden>
       <div class="home-header">
         <h1 class="home-title">Toolagen</h1>
-        <p class="home-subtitle">Read-only companion tools for WarEra.</p>
+        <p class="home-subtitle">WarEra tools by Bornagen</p>
       </div>
 
       <div class="home-tools-grid">
@@ -577,9 +578,13 @@
       </section>
     </div>
 
-    <p class="footer-note">Toolagen · Read-only WarEra companion</p>
+    <p class="footer-note">
+      <span>Toolagen <span class="mono">v1.0.0</span> · WarEra tools by Bornagen</span>
+      <span class="footer-sep" aria-hidden="true">·</span>
+      <a href="./dev/" class="footer-link" id="branch-switch-link">Dev branch</a>
+    </p>
   </main>
 
-  <script type="module" src="./js/app.js?v=10"></script>
+  <script type="module" src="./js/app.js?v=1.0.0"></script>
 </body>
 </html>

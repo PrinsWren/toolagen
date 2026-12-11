@@ -261,6 +261,22 @@ select {
   transition: color 140ms ease;
 }
 
+.dev-pill {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  padding: 2px 6px;
+  border-radius: var(--radius-sm);
+  background: var(--warn-dim);
+  border: 1px solid var(--warn-border);
+  color: var(--warn-text);
+}
+
+.dev-pill[hidden] {
+  display: none;
+}
+
 .tool-tabs {
   display: flex;
   align-items: center;
@@ -2110,10 +2126,30 @@ select {
 }
 
 .footer-note {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
   text-align: center;
   font-size: 12px;
   color: var(--text-dim);
   margin-top: 6px;
+}
+
+.footer-sep {
+  opacity: 0.5;
+}
+
+.footer-link {
+  color: var(--text-muted);
+  text-decoration: none;
+  border-bottom: 1px dotted var(--border-strong);
+}
+
+.footer-link:hover {
+  color: var(--accent-text);
+  border-bottom-color: var(--accent-border);
 }
 
   </style>
@@ -2131,6 +2167,7 @@ select {
             </svg>
           </span>
           <span class="brand-title">Toolagen</span>
+          <span class="dev-pill" id="dev-branch-pill" hidden>DEV</span>
         </button>
         <nav class="tool-tabs" aria-label="Tools">
           <button type="button" class="tool-tab" id="tab-edging">Edging Calculator</button>
@@ -2250,7 +2287,7 @@ select {
     <div class="tool-view" id="tool-view-home" hidden>
       <div class="home-header">
         <h1 class="home-title">Toolagen</h1>
-        <p class="home-subtitle">Read-only companion tools for WarEra.</p>
+        <p class="home-subtitle">WarEra tools by Bornagen</p>
       </div>
 
       <div class="home-tools-grid">
@@ -2670,7 +2707,11 @@ select {
       </section>
     </div>
 
-    <p class="footer-note">Toolagen · Read-only WarEra companion</p>
+    <p class="footer-note">
+      <span>Toolagen <span class="mono">v1.0.0</span> · WarEra tools by Bornagen</span>
+      <span class="footer-sep" aria-hidden="true">·</span>
+      <a href="./dev/" class="footer-link" id="branch-switch-link">Dev branch</a>
+    </p>
   </main>
 
   <script>
@@ -4036,6 +4077,8 @@ const autofill = {
 // DOM References
 const els = {
   goHomeBtn: document.getElementById('btn-go-home'),
+  devBranchPill: document.getElementById('dev-branch-pill'),
+  branchSwitchLink: document.getElementById('branch-switch-link'),
   themeMenuWrap: document.getElementById('theme-menu-wrap'),
   themeToggleBtn: document.getElementById('btn-theme-toggle'),
   themeDropdown: document.getElementById('theme-dropdown'),
@@ -5700,6 +5743,15 @@ async function init() {
       }
     }
   } catch (_) {}
+
+  const isDevBuild = typeof window !== 'undefined' && /\/dev(\/|$)/.test(window.location.pathname || '');
+  if (isDevBuild) {
+    if (els.devBranchPill) els.devBranchPill.hidden = false;
+    if (els.branchSwitchLink) {
+      els.branchSwitchLink.href = '../';
+      els.branchSwitchLink.textContent = 'Stable (main)';
+    }
+  }
 
   const savedTheme = loadSavedTheme();
   applyCustomTheme(savedTheme.base, savedTheme.accent);
