@@ -1527,6 +1527,74 @@ select {
   min-width: 145px;
 }
 
+.emp-settings-selects .field > span:first-child {
+  font-size: 12px;
+  font-weight: 550;
+  color: var(--text-muted);
+}
+
+.emp-metric-toggle {
+  display: inline-grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 3px;
+  padding: 3px;
+  background: var(--surface-inset);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+}
+
+.emp-metric-btn {
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: calc(var(--radius-sm) - 2px);
+  color: var(--text-muted);
+  font-size: 12px;
+  font-weight: 600;
+  padding: 5px 10px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 120ms ease, color 120ms ease, border-color 120ms ease;
+}
+
+.emp-metric-btn:hover {
+  color: var(--text);
+}
+
+.emp-metric-btn.is-active {
+  background: var(--surface-elevated);
+  color: var(--accent-text);
+  border-color: var(--accent-border);
+}
+
+.emp-worker-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.emp-lock-btn {
+  background: transparent;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  color: var(--text-dim);
+  padding: 2px 7px;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 120ms ease, color 120ms ease, border-color 120ms ease;
+}
+
+.emp-lock-btn:hover {
+  color: var(--text);
+  border-color: var(--border-strong);
+}
+
+.emp-lock-btn.is-locked {
+  background: var(--warn-dim);
+  border-color: var(--warn-border);
+  color: var(--warn-text);
+}
+
 .emp-toggles-row {
   display: flex;
   flex-wrap: wrap;

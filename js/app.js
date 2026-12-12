@@ -13,7 +13,7 @@ import {
   searchPlayerSuggestions,
   rankPlayerSuggestions,
   extractUserIdFromInput,
-} from './warera-api.js?v=1.0.0';
+} from './warera-api.js?v=1.0.1-dev';
 import {
   HOUR_MS,
   MIN_ATTACK_HP,
@@ -21,8 +21,8 @@ import {
   resolveClockTargetMs,
   calculateFullEdging,
   calculateFineTill,
-} from './edging.js?v=1.0.0';
-import { ReturnClock } from './clock.js?v=1.0.0';
+} from './edging.js?v=1.0.1-dev';
+import { ReturnClock } from './clock.js?v=1.0.1-dev';
 import {
   HAMMER_TIERS,
   formatTraitLabel,
@@ -30,7 +30,7 @@ import {
   computeCurrentRosterHourlyPP,
   optimizeToolAssignments,
   optimizeCompanyMoves,
-} from './employees.js?v=1.0.0';
+} from './employees.js?v=1.0.1-dev';
 
 const STORAGE_KEYS = {
   token: 'warera_tools_api_key_v1',
@@ -43,6 +43,8 @@ const STORAGE_KEYS = {
   customTheme: 'toolagen_custom_theme_v1',
   inventoryHammers: 'toolagen_inventory_hammers_v1',
   empCollapsedPanels: 'toolagen_emp_collapsed_panels_v1',
+  empMetric: 'toolagen_emp_metric_v1',
+  empLockedIds: 'toolagen_emp_locked_v1',
   bountyPrefs: 'toolagen_bounty_prefs_v1',
   edgingNotifyPrefs: 'toolagen_edging_notify_v1',
   visibleTabs: 'toolagen_visible_tabs_v1',
@@ -195,7 +197,8 @@ const els = {
   btnEdgeNotifyTest: document.getElementById('btn-edge-notify-test'),
 
   empHorizonSelect: document.getElementById('emp-horizon-select'),
-  empMetricSelect: document.getElementById('emp-metric-select'),
+  empMetricBtns: Array.from(document.querySelectorAll('[data-emp-metric]')),
+  empChkRespectLocks: document.getElementById('emp-chk-respect-locks'),
   empChkReassignTools: document.getElementById('emp-chk-reassign-tools'),
   empChkAfterMoves: document.getElementById('emp-chk-after-moves'),
   empEmptyPrompt: document.getElementById('emp-empty-prompt'),
@@ -2691,6 +2694,8 @@ const empState = {
   loading: false,
   loadedUserId: '',
   loadedApiKey: '',
+  metric: 'cc', // 'cc' | 'pp'
+  manualLockedIds: new Set(),
   rarityCounts: [0, 0, 0, 0, 0, 0],
   manualTools: [],
   collapsed: {
@@ -2699,6 +2704,38 @@ const empState = {
     roster: false,
   },
 };
+
+function loadEmpPrefs() {
+  try {
+    const savedMetric = localStorage.getItem(STORAGE_KEYS.empMetric);
+    if (savedMetric === 'pp' || savedMetric === 'cc') {
+      empState.metric = savedMetric;
+    }
+    const rawLocks = JSON.parse(localStorage.getItem(STORAGE_KEYS.empLockedIds) || '[]');
+    if (Array.isArray(rawLocks)) {
+      empState.manualLockedIds = new Set(rawLocks.map(String));
+    }
+  } catch (_) {}
+  applyEmpMetricUI();
+}
+
+function saveEmpMetric() {
+  try {
+    localStorage.setItem(STORAGE_KEYS.empMetric, empState.metric);
+  } catch (_) {}
+}
+
+function saveEmpManualLocks() {
+  try {
+    localStorage.setItem(STORAGE_KEYS.empLockedIds, JSON.stringify(Array.from(empState.manualLockedIds)));
+  } catch (_) {}
+}
+
+function applyEmpMetricUI() {
+  els.empMetricBtns.forEach((btn) => {
+    btn.classList.toggle('is-active', btn.dataset.empMetric === empState.metric);
+  });
+}
 
 function loadEmpCollapsedPanels() {
   try {
@@ -2890,7 +2927,8 @@ function renderEmployeeAnalysis() {
 
   if (els.empEmptyPrompt) els.empEmptyPrompt.hidden = true;
   const horizonDays = Number(els.empHorizonSelect.value) || 30;
-  const metric = els.empMetricSelect.value === 'pp' ? 'pp' : 'cc';
+  const metric = empState.metric === 'pp' ? 'pp' : 'cc';
+  const respectContractLocks = els.empChkRespectLocks ? els.empChkRespectLocks.checked : true;
   const includeEquippedReassign = els.empChkReassignTools.checked;
   const rankAfterMoves = Boolean(els.empChkAfterMoves?.checked);
   const companiesById = new Map(data.companies.map((c) => [c.id, c]));
@@ -2911,6 +2949,8 @@ function renderEmployeeAnalysis() {
     metric,
     gameItems: data.gameItems,
     prices: data.prices,
+    lockedEmployeeIds: empState.manualLockedIds,
+    respectContractLocks,
   });
 
   // 2. Universal Hammer Priority (Best -> Worst employee) & Assignments
@@ -3022,10 +3062,11 @@ function renderEmployeeAnalysis() {
   els.empMovesPanel.hidden = false;
   const unitLabel = metric === 'cc' ? 'cc' : 'PP';
   const totalNetGain = moveOpt.recommendations.reduce((s, r) => s + r.netHorizonMetric, 0);
+  const lockedSuffix = moveOpt.lockedCount > 0 ? ` · ${moveOpt.lockedCount} locked` : '';
   els.empMovesCount.textContent =
     moveOpt.recommendations.length > 0
-      ? `${moveOpt.recommendations.length} ${moveOpt.recommendations.length === 1 ? 'step' : 'steps'} · ${fmtSigned(totalNetGain, 1, ` ${unitLabel} over ${horizonDays}d`)}`
-      : 'Optimal';
+      ? `${moveOpt.recommendations.length} ${moveOpt.recommendations.length === 1 ? 'step' : 'steps'} · ${fmtSigned(totalNetGain, 1, ` ${unitLabel} over ${horizonDays}d`)}${lockedSuffix}`
+      : `Optimal${lockedSuffix}`;
 
   if (moveOpt.recommendations.length === 0) {
     els.empMoveRecs.innerHTML = `<div class="ga-empty-state"><p>Current company assignments are already optimal over a ${horizonDays}-day horizon.</p></div>`;
@@ -3120,6 +3161,15 @@ function renderEmployeeAnalysis() {
                 const specPct = Number(emp.specializations?.[comp.itemCode]) || 0;
                 const traitsTxt = emp.traits.length ? emp.traits.map(formatTraitLabel).join(', ') : 'No traits';
                 const toolTxt = emp.tool ? fmtToolLabel(emp.tool) : data.usingOwnToken ? 'No hammer' : 'Tool hidden';
+                const apiLocked = Boolean(emp.isContractLocked);
+                const manualLocked = empState.manualLockedIds.has(emp.id);
+                const daysLeft =
+                  emp.contractLockedUntilMs && emp.contractLockedUntilMs > Date.now()
+                    ? Math.ceil((emp.contractLockedUntilMs - Date.now()) / 86_400_000)
+                    : null;
+                const lockControl = apiLocked
+                  ? `<span class="ga-badge is-keyword" title="Locked by 10-day long-term contract (cannot be moved or fired)">🔒 Contract${daysLeft ? ` (${daysLeft}d)` : ''}</span>`
+                  : `<button type="button" class="emp-lock-btn${manualLocked ? ' is-locked' : ''}" data-toggle-emp-lock="${escapeHtml(emp.id)}" title="${manualLocked ? 'Unlock employee for swaps/moves' : 'Mark as locked on 10-day long-term contract'}">${manualLocked ? '🔒 10d Contract' : '🔓 Movable'}</button>`;
                 return `
                   <div class="emp-worker-row">
                     <div>
@@ -3127,7 +3177,10 @@ function renderEmployeeAnalysis() {
                       <span style="color:var(--text-dim);"> · Prod ${fmtNum(emp.P, 0)} · Hap ${fmtNum(emp.H, 0)} · Spec ${fmtNum(specPct, 0)}%</span>
                       <div style="color:var(--text-muted); font-size:11.5px;">${escapeHtml(traitsTxt)} · ${escapeHtml(toolTxt)}</div>
                     </div>
-                    <span class="mono">${fmtNum(hrPP, 2)} PP/hr</span>
+                    <div class="emp-worker-right">
+                      ${lockControl}
+                      <span class="mono">${fmtNum(hrPP, 2)} PP/hr</span>
+                    </div>
                   </div>
                 `;
               })
@@ -3153,10 +3206,35 @@ function renderEmployeeAnalysis() {
 }
 
 els.empHorizonSelect.addEventListener('change', renderEmployeeAnalysis);
-els.empMetricSelect.addEventListener('change', renderEmployeeAnalysis);
+els.empMetricBtns.forEach((btn) => {
+  btn.addEventListener('click', () => {
+    empState.metric = btn.dataset.empMetric === 'pp' ? 'pp' : 'cc';
+    saveEmpMetric();
+    applyEmpMetricUI();
+    renderEmployeeAnalysis();
+  });
+});
+if (els.empChkRespectLocks) {
+  els.empChkRespectLocks.addEventListener('change', renderEmployeeAnalysis);
+}
 els.empChkReassignTools.addEventListener('change', renderEmployeeAnalysis);
 if (els.empChkAfterMoves) {
   els.empChkAfterMoves.addEventListener('change', renderEmployeeAnalysis);
+}
+if (els.empRosterList) {
+  els.empRosterList.addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-toggle-emp-lock]');
+    if (!btn) return;
+    const empId = btn.dataset.toggleEmpLock;
+    if (!empId) return;
+    if (empState.manualLockedIds.has(empId)) {
+      empState.manualLockedIds.delete(empId);
+    } else {
+      empState.manualLockedIds.add(empId);
+    }
+    saveEmpManualLocks();
+    renderEmployeeAnalysis();
+  });
 }
 
 if (els.empHammerTierGrid) {
@@ -3458,6 +3536,7 @@ async function init() {
   loadPlayerHistory();
   loadJoinedGiveaways();
   loadInventoryHammers();
+  loadEmpPrefs();
   loadEmpCollapsedPanels();
   loadEdgingNotifyPrefs();
   loadBountyPrefs();

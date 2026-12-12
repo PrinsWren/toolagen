@@ -366,10 +366,15 @@ export function optimizeCompanyMoves({
   metric = 'cc', // 'cc' | 'pp'
   gameItems = {},
   prices = {},
+  lockedEmployeeIds = new Set(),
+  respectContractLocks = true,
 }) {
   const days = clamp(Math.round(Number(horizonDays) || 30), 1, 180);
   const compById = new Map(companies.map((c) => [c.id, c]));
   const validEmps = employees.filter((e) => compById.has(e.companyId));
+  const isLocked = (e) =>
+    Boolean(respectContractLocks && (e.isContractLocked || (lockedEmployeeIds && lockedEmployeeIds.has(e.id))));
+  const lockedCount = validEmps.filter(isLocked).length;
 
   const ccPerPPByComp = new Map();
   for (const c of companies) {
@@ -462,6 +467,7 @@ export function optimizeCompanyMoves({
     };
 
     for (const emp of validEmps) {
+      if (isLocked(emp)) continue; // Long-term contract: cannot be moved or swapped
       const fromCid = assign[emp.id];
       for (const comp of companies) {
         if (comp.id === fromCid) continue;
@@ -476,9 +482,9 @@ export function optimizeCompanyMoves({
           );
         }
 
-        // Pairwise swap with each employee in `comp`
+        // Pairwise swap with each unlocked employee in `comp`
         for (const other of destStaff) {
-          if (other.id <= emp.id) continue;
+          if (other.id <= emp.id || isLocked(other)) continue;
           tryCandidate(
             { ...assign, [emp.id]: comp.id, [other.id]: fromCid },
             [fromCid, comp.id],
@@ -538,6 +544,7 @@ export function optimizeCompanyMoves({
   return {
     horizonDays: days,
     metric,
+    lockedCount,
     finalAssignment: assign,
     homeEffectsById,
     recommendations: steps,

@@ -32,7 +32,7 @@
       }
     })();
   </script>
-  <link rel="stylesheet" href="./css/styles.css?v=1.0.0" />
+  <link rel="stylesheet" href="./css/styles.css?v=1.0.1-dev" />
 </head>
 <body>
   <header class="topbar">
@@ -799,15 +799,19 @@
             </div>
 
             <div class="field">
-              <label for="emp-metric-select"><span>Optimize For</span></label>
-              <select id="emp-metric-select" class="ga-select">
-                <option value="cc" selected>Profit (cc)</option>
-                <option value="pp">Production (PP)</option>
-              </select>
+              <span>Optimize For</span>
+              <div class="emp-metric-toggle" id="emp-metric-toggle" role="group" aria-label="Optimize employees for Profit or Production">
+                <button type="button" class="emp-metric-btn is-active" data-emp-metric="cc">Profit (cc)</button>
+                <button type="button" class="emp-metric-btn" data-emp-metric="pp">Production (PP)</button>
+              </div>
             </div>
           </div>
 
           <div class="emp-toggles-row">
+            <label class="checkbox-label">
+              <input type="checkbox" id="emp-chk-respect-locks" checked />
+              <span>Respect 10-day contract locks</span>
+            </label>
             <label class="checkbox-label">
               <input type="checkbox" id="emp-chk-reassign-tools" checked />
               <span>Reassign equipped hammers</span>
@@ -1006,6 +1010,6 @@
     </p>
   </main>
 
-  <script type="module" src="./js/app.js?v=1.0.0"></script>
+  <script type="module" src="./js/app.js?v=1.0.1-dev"></script>
 </body>
 </html>

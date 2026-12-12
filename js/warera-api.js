@@ -828,6 +828,44 @@ function normalizeEmployeeObject(raw, gameItems = {}) {
     };
   }
 
+  // Long-term contract lock (WarEra 10-day contract prevents moving or firing)
+  const rawContractObj =
+    (raw.contract && typeof raw.contract === 'object' ? raw.contract : null) ||
+    (raw.longTermContract && typeof raw.longTermContract === 'object' ? raw.longTermContract : null);
+  const rawLockDate =
+    raw.contractEndsAt ??
+    raw.contractEndAt ??
+    raw.contractUntil ??
+    raw.contractExpiresAt ??
+    raw.longTermContractEndsAt ??
+    raw.longTermContractEndAt ??
+    raw.longTermContractUntil ??
+    raw.lockedUntil ??
+    raw.transferLockedUntil ??
+    raw.moveLockedUntil ??
+    raw.canTransferAt ??
+    raw.canMoveAt ??
+    rawContractObj?.endsAt ??
+    rawContractObj?.endAt ??
+    rawContractObj?.until ??
+    rawContractObj?.expiresAt ??
+    rawContractObj?.lockedUntil ??
+    rawContractObj?.canEndAt ??
+    null;
+  const parsedLockMs = rawLockDate ? Date.parse(rawLockDate) : NaN;
+  const contractLockedUntilMs = Number.isFinite(parsedLockMs) ? parsedLockMs : null;
+  const explicitContractFlag = Boolean(
+    raw.hasLongTermContract === true ||
+    raw.longTermContract === true ||
+    raw.isContractLocked === true ||
+    raw.contractLocked === true ||
+    rawContractObj?.isActive === true
+  );
+  const isContractLocked = Boolean(
+    (contractLockedUntilMs && contractLockedUntilMs > Date.now()) ||
+    (explicitContractFlag && (!contractLockedUntilMs || contractLockedUntilMs > Date.now()))
+  );
+
   return {
     id: id || `${name}_${companyId}`,
     name,
@@ -849,6 +887,8 @@ function normalizeEmployeeObject(raw, gameItems = {}) {
     wage: Number(raw.wage ?? 0) || 0,
     wageExpectation: Number(raw.wageExpectation ?? 1) || 1,
     createdAtMs: raw.createdAt ? Date.parse(raw.createdAt) : null,
+    contractLockedUntilMs,
+    isContractLocked,
   };
 }
 

@@ -1562,6 +1562,74 @@ select {
   min-width: 145px;
 }
 
+.emp-settings-selects .field > span:first-child {
+  font-size: 12px;
+  font-weight: 550;
+  color: var(--text-muted);
+}
+
+.emp-metric-toggle {
+  display: inline-grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 3px;
+  padding: 3px;
+  background: var(--surface-inset);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+}
+
+.emp-metric-btn {
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: calc(var(--radius-sm) - 2px);
+  color: var(--text-muted);
+  font-size: 12px;
+  font-weight: 600;
+  padding: 5px 10px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 120ms ease, color 120ms ease, border-color 120ms ease;
+}
+
+.emp-metric-btn:hover {
+  color: var(--text);
+}
+
+.emp-metric-btn.is-active {
+  background: var(--surface-elevated);
+  color: var(--accent-text);
+  border-color: var(--accent-border);
+}
+
+.emp-worker-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.emp-lock-btn {
+  background: transparent;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  color: var(--text-dim);
+  padding: 2px 7px;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 120ms ease, color 120ms ease, border-color 120ms ease;
+}
+
+.emp-lock-btn:hover {
+  color: var(--text);
+  border-color: var(--border-strong);
+}
+
+.emp-lock-btn.is-locked {
+  background: var(--warn-dim);
+  border-color: var(--warn-border);
+  color: var(--warn-text);
+}
+
 .emp-toggles-row {
   display: flex;
   flex-wrap: wrap;
@@ -3743,15 +3811,19 @@ select {
             </div>
 
             <div class="field">
-              <label for="emp-metric-select"><span>Optimize For</span></label>
-              <select id="emp-metric-select" class="ga-select">
-                <option value="cc" selected>Profit (cc)</option>
-                <option value="pp">Production (PP)</option>
-              </select>
+              <span>Optimize For</span>
+              <div class="emp-metric-toggle" id="emp-metric-toggle" role="group" aria-label="Optimize employees for Profit or Production">
+                <button type="button" class="emp-metric-btn is-active" data-emp-metric="cc">Profit (cc)</button>
+                <button type="button" class="emp-metric-btn" data-emp-metric="pp">Production (PP)</button>
+              </div>
             </div>
           </div>
 
           <div class="emp-toggles-row">
+            <label class="checkbox-label">
+              <input type="checkbox" id="emp-chk-respect-locks" checked />
+              <span>Respect 10-day contract locks</span>
+            </label>
             <label class="checkbox-label">
               <input type="checkbox" id="emp-chk-reassign-tools" checked />
               <span>Reassign equipped hammers</span>
@@ -4781,6 +4853,44 @@ function normalizeEmployeeObject(raw, gameItems = {}) {
     };
   }
 
+  // Long-term contract lock (WarEra 10-day contract prevents moving or firing)
+  const rawContractObj =
+    (raw.contract && typeof raw.contract === 'object' ? raw.contract : null) ||
+    (raw.longTermContract && typeof raw.longTermContract === 'object' ? raw.longTermContract : null);
+  const rawLockDate =
+    raw.contractEndsAt ??
+    raw.contractEndAt ??
+    raw.contractUntil ??
+    raw.contractExpiresAt ??
+    raw.longTermContractEndsAt ??
+    raw.longTermContractEndAt ??
+    raw.longTermContractUntil ??
+    raw.lockedUntil ??
+    raw.transferLockedUntil ??
+    raw.moveLockedUntil ??
+    raw.canTransferAt ??
+    raw.canMoveAt ??
+    rawContractObj?.endsAt ??
+    rawContractObj?.endAt ??
+    rawContractObj?.until ??
+    rawContractObj?.expiresAt ??
+    rawContractObj?.lockedUntil ??
+    rawContractObj?.canEndAt ??
+    null;
+  const parsedLockMs = rawLockDate ? Date.parse(rawLockDate) : NaN;
+  const contractLockedUntilMs = Number.isFinite(parsedLockMs) ? parsedLockMs : null;
+  const explicitContractFlag = Boolean(
+    raw.hasLongTermContract === true ||
+    raw.longTermContract === true ||
+    raw.isContractLocked === true ||
+    raw.contractLocked === true ||
+    rawContractObj?.isActive === true
+  );
+  const isContractLocked = Boolean(
+    (contractLockedUntilMs && contractLockedUntilMs > Date.now()) ||
+    (explicitContractFlag && (!contractLockedUntilMs || contractLockedUntilMs > Date.now()))
+  );
+
   return {
     id: id || `${name}_${companyId}`,
     name,
@@ -4802,6 +4912,8 @@ function normalizeEmployeeObject(raw, gameItems = {}) {
     wage: Number(raw.wage ?? 0) || 0,
     wageExpectation: Number(raw.wageExpectation ?? 1) || 1,
     createdAtMs: raw.createdAt ? Date.parse(raw.createdAt) : null,
+    contractLockedUntilMs,
+    isContractLocked,
   };
 }
 
@@ -6158,10 +6270,15 @@ function optimizeCompanyMoves({
   metric = 'cc', // 'cc' | 'pp'
   gameItems = {},
   prices = {},
+  lockedEmployeeIds = new Set(),
+  respectContractLocks = true,
 }) {
   const days = empClamp(Math.round(Number(horizonDays) || 30), 1, 180);
   const compById = new Map(companies.map((c) => [c.id, c]));
   const validEmps = employees.filter((e) => compById.has(e.companyId));
+  const isLocked = (e) =>
+    Boolean(respectContractLocks && (e.isContractLocked || (lockedEmployeeIds && lockedEmployeeIds.has(e.id))));
+  const lockedCount = validEmps.filter(isLocked).length;
 
   const ccPerPPByComp = new Map();
   for (const c of companies) {
@@ -6254,6 +6371,7 @@ function optimizeCompanyMoves({
     };
 
     for (const emp of validEmps) {
+      if (isLocked(emp)) continue; // Long-term contract: cannot be moved or swapped
       const fromCid = assign[emp.id];
       for (const comp of companies) {
         if (comp.id === fromCid) continue;
@@ -6268,9 +6386,9 @@ function optimizeCompanyMoves({
           );
         }
 
-        // Pairwise swap with each employee in `comp`
+        // Pairwise swap with each unlocked employee in `comp`
         for (const other of destStaff) {
-          if (other.id <= emp.id) continue;
+          if (other.id <= emp.id || isLocked(other)) continue;
           tryCandidate(
             { ...assign, [emp.id]: comp.id, [other.id]: fromCid },
             [fromCid, comp.id],
@@ -6330,6 +6448,7 @@ function optimizeCompanyMoves({
   return {
     horizonDays: days,
     metric,
+    lockedCount,
     finalAssignment: assign,
     homeEffectsById,
     recommendations: steps,
@@ -6552,6 +6671,8 @@ const STORAGE_KEYS = {
   customTheme: 'toolagen_custom_theme_v1',
   inventoryHammers: 'toolagen_inventory_hammers_v1',
   empCollapsedPanels: 'toolagen_emp_collapsed_panels_v1',
+  empMetric: 'toolagen_emp_metric_v1',
+  empLockedIds: 'toolagen_emp_locked_v1',
   bountyPrefs: 'toolagen_bounty_prefs_v1',
   edgingNotifyPrefs: 'toolagen_edging_notify_v1',
   visibleTabs: 'toolagen_visible_tabs_v1',
@@ -6704,7 +6825,8 @@ const els = {
   btnEdgeNotifyTest: document.getElementById('btn-edge-notify-test'),
 
   empHorizonSelect: document.getElementById('emp-horizon-select'),
-  empMetricSelect: document.getElementById('emp-metric-select'),
+  empMetricBtns: Array.from(document.querySelectorAll('[data-emp-metric]')),
+  empChkRespectLocks: document.getElementById('emp-chk-respect-locks'),
   empChkReassignTools: document.getElementById('emp-chk-reassign-tools'),
   empChkAfterMoves: document.getElementById('emp-chk-after-moves'),
   empEmptyPrompt: document.getElementById('emp-empty-prompt'),
@@ -9200,6 +9322,8 @@ const empState = {
   loading: false,
   loadedUserId: '',
   loadedApiKey: '',
+  metric: 'cc', // 'cc' | 'pp'
+  manualLockedIds: new Set(),
   rarityCounts: [0, 0, 0, 0, 0, 0],
   manualTools: [],
   collapsed: {
@@ -9208,6 +9332,38 @@ const empState = {
     roster: false,
   },
 };
+
+function loadEmpPrefs() {
+  try {
+    const savedMetric = localStorage.getItem(STORAGE_KEYS.empMetric);
+    if (savedMetric === 'pp' || savedMetric === 'cc') {
+      empState.metric = savedMetric;
+    }
+    const rawLocks = JSON.parse(localStorage.getItem(STORAGE_KEYS.empLockedIds) || '[]');
+    if (Array.isArray(rawLocks)) {
+      empState.manualLockedIds = new Set(rawLocks.map(String));
+    }
+  } catch (_) {}
+  applyEmpMetricUI();
+}
+
+function saveEmpMetric() {
+  try {
+    localStorage.setItem(STORAGE_KEYS.empMetric, empState.metric);
+  } catch (_) {}
+}
+
+function saveEmpManualLocks() {
+  try {
+    localStorage.setItem(STORAGE_KEYS.empLockedIds, JSON.stringify(Array.from(empState.manualLockedIds)));
+  } catch (_) {}
+}
+
+function applyEmpMetricUI() {
+  els.empMetricBtns.forEach((btn) => {
+    btn.classList.toggle('is-active', btn.dataset.empMetric === empState.metric);
+  });
+}
 
 function loadEmpCollapsedPanels() {
   try {
@@ -9399,7 +9555,8 @@ function renderEmployeeAnalysis() {
 
   if (els.empEmptyPrompt) els.empEmptyPrompt.hidden = true;
   const horizonDays = Number(els.empHorizonSelect.value) || 30;
-  const metric = els.empMetricSelect.value === 'pp' ? 'pp' : 'cc';
+  const metric = empState.metric === 'pp' ? 'pp' : 'cc';
+  const respectContractLocks = els.empChkRespectLocks ? els.empChkRespectLocks.checked : true;
   const includeEquippedReassign = els.empChkReassignTools.checked;
   const rankAfterMoves = Boolean(els.empChkAfterMoves?.checked);
   const companiesById = new Map(data.companies.map((c) => [c.id, c]));
@@ -9420,6 +9577,8 @@ function renderEmployeeAnalysis() {
     metric,
     gameItems: data.gameItems,
     prices: data.prices,
+    lockedEmployeeIds: empState.manualLockedIds,
+    respectContractLocks,
   });
 
   // 2. Universal Hammer Priority (Best -> Worst employee) & Assignments
@@ -9531,10 +9690,11 @@ function renderEmployeeAnalysis() {
   els.empMovesPanel.hidden = false;
   const unitLabel = metric === 'cc' ? 'cc' : 'PP';
   const totalNetGain = moveOpt.recommendations.reduce((s, r) => s + r.netHorizonMetric, 0);
+  const lockedSuffix = moveOpt.lockedCount > 0 ? ` · ${moveOpt.lockedCount} locked` : '';
   els.empMovesCount.textContent =
     moveOpt.recommendations.length > 0
-      ? `${moveOpt.recommendations.length} ${moveOpt.recommendations.length === 1 ? 'step' : 'steps'} · ${fmtSigned(totalNetGain, 1, ` ${unitLabel} over ${horizonDays}d`)}`
-      : 'Optimal';
+      ? `${moveOpt.recommendations.length} ${moveOpt.recommendations.length === 1 ? 'step' : 'steps'} · ${fmtSigned(totalNetGain, 1, ` ${unitLabel} over ${horizonDays}d`)}${lockedSuffix}`
+      : `Optimal${lockedSuffix}`;
 
   if (moveOpt.recommendations.length === 0) {
     els.empMoveRecs.innerHTML = `<div class="ga-empty-state"><p>Current company assignments are already optimal over a ${horizonDays}-day horizon.</p></div>`;
@@ -9629,6 +9789,15 @@ function renderEmployeeAnalysis() {
                 const specPct = Number(emp.specializations?.[comp.itemCode]) || 0;
                 const traitsTxt = emp.traits.length ? emp.traits.map(formatTraitLabel).join(', ') : 'No traits';
                 const toolTxt = emp.tool ? fmtToolLabel(emp.tool) : data.usingOwnToken ? 'No hammer' : 'Tool hidden';
+                const apiLocked = Boolean(emp.isContractLocked);
+                const manualLocked = empState.manualLockedIds.has(emp.id);
+                const daysLeft =
+                  emp.contractLockedUntilMs && emp.contractLockedUntilMs > Date.now()
+                    ? Math.ceil((emp.contractLockedUntilMs - Date.now()) / 86_400_000)
+                    : null;
+                const lockControl = apiLocked
+                  ? `<span class="ga-badge is-keyword" title="Locked by 10-day long-term contract (cannot be moved or fired)">🔒 Contract${daysLeft ? ` (${daysLeft}d)` : ''}</span>`
+                  : `<button type="button" class="emp-lock-btn${manualLocked ? ' is-locked' : ''}" data-toggle-emp-lock="${escapeHtml(emp.id)}" title="${manualLocked ? 'Unlock employee for swaps/moves' : 'Mark as locked on 10-day long-term contract'}">${manualLocked ? '🔒 10d Contract' : '🔓 Movable'}</button>`;
                 return `
                   <div class="emp-worker-row">
                     <div>
@@ -9636,7 +9805,10 @@ function renderEmployeeAnalysis() {
                       <span style="color:var(--text-dim);"> · Prod ${fmtNum(emp.P, 0)} · Hap ${fmtNum(emp.H, 0)} · Spec ${fmtNum(specPct, 0)}%</span>
                       <div style="color:var(--text-muted); font-size:11.5px;">${escapeHtml(traitsTxt)} · ${escapeHtml(toolTxt)}</div>
                     </div>
-                    <span class="mono">${fmtNum(hrPP, 2)} PP/hr</span>
+                    <div class="emp-worker-right">
+                      ${lockControl}
+                      <span class="mono">${fmtNum(hrPP, 2)} PP/hr</span>
+                    </div>
                   </div>
                 `;
               })
@@ -9662,10 +9834,35 @@ function renderEmployeeAnalysis() {
 }
 
 els.empHorizonSelect.addEventListener('change', renderEmployeeAnalysis);
-els.empMetricSelect.addEventListener('change', renderEmployeeAnalysis);
+els.empMetricBtns.forEach((btn) => {
+  btn.addEventListener('click', () => {
+    empState.metric = btn.dataset.empMetric === 'pp' ? 'pp' : 'cc';
+    saveEmpMetric();
+    applyEmpMetricUI();
+    renderEmployeeAnalysis();
+  });
+});
+if (els.empChkRespectLocks) {
+  els.empChkRespectLocks.addEventListener('change', renderEmployeeAnalysis);
+}
 els.empChkReassignTools.addEventListener('change', renderEmployeeAnalysis);
 if (els.empChkAfterMoves) {
   els.empChkAfterMoves.addEventListener('change', renderEmployeeAnalysis);
+}
+if (els.empRosterList) {
+  els.empRosterList.addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-toggle-emp-lock]');
+    if (!btn) return;
+    const empId = btn.dataset.toggleEmpLock;
+    if (!empId) return;
+    if (empState.manualLockedIds.has(empId)) {
+      empState.manualLockedIds.delete(empId);
+    } else {
+      empState.manualLockedIds.add(empId);
+    }
+    saveEmpManualLocks();
+    renderEmployeeAnalysis();
+  });
 }
 
 if (els.empHammerTierGrid) {
@@ -9967,6 +10164,7 @@ async function init() {
   loadPlayerHistory();
   loadJoinedGiveaways();
   loadInventoryHammers();
+  loadEmpPrefs();
   loadEmpCollapsedPanels();
   loadEdgingNotifyPrefs();
   loadBountyPrefs();
