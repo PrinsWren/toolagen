@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Toolagen</title>
-  <meta name="description" content="Toolagen — compact WarEra companion tools for edging and giveaway discovery." />
+  <meta name="description" content="Toolagen — compact WarEra companion tools for edging, giveaways, and employee optimization." />
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%2322c55e'/%3E%3Cg transform='translate(4 4)'%3E%3Cpath d='M5.4 6.2A9.2 9.2 0 1 1 4.4 17.2' fill='none' stroke='%2309130d' stroke-width='2.3' stroke-linecap='round'/%3E%3Cpath d='M5.2 2.6v4.2h4.2' fill='none' stroke='%2309130d' stroke-width='2.3' stroke-linecap='round' stroke-linejoin='round'/%3E%3Cpath d='M14.9 7.8a2.8 2.8 0 0 0-3.5 3.5l-3.3 3.3a1.1 1.1 0 0 0 1.55 1.55l3.3-3.3a2.8 2.8 0 0 0 3.5-3.5l-1.55 1.55-1.55-1.55 1.55-1.55Z' fill='%2309130d'/%3E%3C/g%3E%3C/svg%3E" />
   <script>
     (function () {
@@ -1328,25 +1328,25 @@ select {
 /* Employee Manager */
 .emp-controls-grid {
   display: grid;
-  grid-template-columns: minmax(170px, 1.3fr) 130px 140px auto;
+  grid-template-columns: minmax(190px, 1.5fr) 140px 160px;
   gap: 12px;
   align-items: end;
 }
 
-@media (max-width: 820px) {
-  .emp-controls-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
-
-@media (max-width: 520px) {
+@media (max-width: 720px) {
   .emp-controls-grid {
     grid-template-columns: 1fr;
   }
 }
 
-.emp-toggle-field {
-  padding-bottom: 6px;
+.emp-toggles-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 16px;
+  margin-top: 12px;
+  font-size: 12.5px;
+  color: var(--text-muted);
 }
 
 .emp-summary-strip {
@@ -1491,11 +1491,161 @@ select {
   background: var(--surface-inset);
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
-  padding: 7px 10px;
+  padding: 8px 11px;
+  line-height: 1.45;
+}
+
+.emp-inv-note.is-warn {
+  background: var(--warn-dim);
+  border-color: var(--warn-border);
+  color: var(--warn-text);
 }
 
 .emp-inv-note[hidden] {
   display: none;
+}
+
+.emp-hammer-inv-box {
+  background: var(--surface-inset);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  padding: 11px 13px;
+  margin-bottom: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.emp-hammer-inv-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.emp-hammer-inv-title {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.emp-hammer-inv-hint {
+  font-weight: 400;
+  color: var(--text-dim);
+  font-size: 11.5px;
+}
+
+.emp-clear-hammers-btn {
+  padding: 3px 8px;
+  font-size: 11.5px;
+}
+
+.emp-hammer-tier-grid {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 8px;
+}
+
+@media (max-width: 860px) {
+  .emp-hammer-tier-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 480px) {
+  .emp-hammer-tier-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.emp-hammer-tier-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 7px 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.emp-hammer-tier-card.has-count {
+  border-color: var(--accent-border);
+  background: var(--accent-dim);
+}
+
+.emp-tier-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  font-size: 11.5px;
+  font-weight: 600;
+}
+
+.emp-tier-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--text);
+}
+
+.emp-tier-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.emp-tier-dot.is-common { background: #9ca3af; }
+.emp-tier-dot.is-uncommon { background: #22c55e; }
+.emp-tier-dot.is-rare { background: #3b82f6; }
+.emp-tier-dot.is-epic { background: #a855f7; }
+.emp-tier-dot.is-legendary { background: #f59e0b; }
+.emp-tier-dot.is-mythic { background: #ef4444; }
+
+.emp-tier-pct {
+  font-size: 10.5px;
+  color: var(--text-dim);
+  font-weight: 500;
+}
+
+.emp-tier-stepper {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  background: var(--surface-inset);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  overflow: hidden;
+}
+
+.emp-tier-btn {
+  background: transparent;
+  border: 0;
+  color: var(--text-muted);
+  width: 26px;
+  height: 24px;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  line-height: 1;
+}
+
+.emp-tier-btn:hover:not(:disabled) {
+  background: var(--hover-bg);
+  color: var(--text);
+}
+
+.emp-tier-btn:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+
+.emp-tier-count {
+  font-size: 12.5px;
+  font-weight: 650;
+  color: var(--text);
 }
 
 .emp-manual-tool-bar {
@@ -1503,7 +1653,7 @@ select {
   flex-wrap: wrap;
   align-items: center;
   gap: 8px;
-  margin-bottom: 12px;
+  margin-bottom: 0;
 }
 
 .emp-manual-tool-label {
@@ -2960,7 +3110,7 @@ select {
           <div class="field">
             <label for="emp-player-input"><span>Player (Username / ID)</span></label>
             <div class="input-wrap">
-              <input id="emp-player-input" type="text" placeholder="e.g. Bornagen or 6ac..." spellcheck="false" autocomplete="off" />
+              <input id="emp-player-input" type="text" placeholder="Leave blank for your API key, or enter username" spellcheck="false" autocomplete="off" />
             </div>
           </div>
 
@@ -2982,44 +3132,59 @@ select {
               <option value="pp">Production (PP)</option>
             </select>
           </div>
+        </div>
 
-          <div class="field emp-toggle-field">
-            <label class="checkbox-label">
-              <input type="checkbox" id="emp-chk-reassign-tools" checked />
-              <span>Reassign equipped tools</span>
-            </label>
-          </div>
+        <div class="emp-toggles-row">
+          <label class="checkbox-label">
+            <input type="checkbox" id="emp-chk-reassign-tools" checked />
+            <span>Reassign equipped hammers across employees</span>
+          </label>
+          <label class="checkbox-label">
+            <input type="checkbox" id="emp-chk-after-moves" checked />
+            <span>Rank hammers using planned company moves</span>
+          </label>
         </div>
 
         <div class="status-banner" id="emp-status-banner" hidden role="status" aria-live="polite"></div>
       </section>
 
       <div class="emp-summary-strip" id="emp-summary-strip" hidden>
+        <span class="meta-chip">Player <strong id="emp-stat-player">—</strong></span>
         <span class="meta-chip">Companies <strong class="mono" id="emp-stat-companies">0</strong></span>
         <span class="meta-chip">Employees <strong class="mono" id="emp-stat-employees">0</strong></span>
-        <span class="meta-chip">Inventory Tools <strong class="mono" id="emp-stat-tools">0</strong></span>
-        <span class="meta-chip">Management <strong class="mono" id="emp-stat-mgmt">Lvl 0</strong></span>
+        <span class="meta-chip">Equipped Hammers <strong class="mono" id="emp-stat-eq-tools">0</strong></span>
+        <span class="meta-chip">Inventory Hammers <strong class="mono" id="emp-stat-tools">0</strong></span>
+        <span class="meta-chip">Owner Mgmt <strong class="mono" id="emp-stat-mgmt">+0%</strong></span>
       </div>
 
       <!-- Tool Assignment Recommendations (Ranked Best -> Worst) -->
       <section class="panel" id="emp-tools-panel" hidden aria-labelledby="emp-tools-heading">
         <div class="panel-header">
           <div>
-            <h3 class="panel-title" id="emp-tools-heading">Tool Priority (Best → Worst)</h3>
+            <h3 class="panel-title" id="emp-tools-heading">Hammer Priority (Best → Worst)</h3>
           </div>
           <span class="ga-badge" id="emp-tools-count">0 changes</span>
         </div>
 
         <div class="emp-inv-note" id="emp-inv-note" hidden></div>
 
-        <form class="emp-manual-tool-bar" id="emp-manual-tool-form" autocomplete="off">
-          <span class="emp-manual-tool-label">Add spare inventory tool:</span>
-          <div class="input-wrap emp-tool-pct-wrap">
-            <input id="emp-tool-bonus-input" type="number" min="1" max="100" step="1" placeholder="Bonus %" />
+        <div class="emp-hammer-inv-box">
+          <div class="emp-hammer-inv-head">
+            <span class="emp-hammer-inv-title">Unequipped Inventory Hammers <span class="emp-hammer-inv-hint">(saved locally — WarEra API only exposes equipped hammers)</span></span>
+            <button type="button" class="btn btn-ghost emp-clear-hammers-btn" id="btn-clear-inv-hammers" hidden>Clear spare</button>
           </div>
-          <button type="submit" class="btn btn-ghost" id="btn-add-manual-tool">+ Add</button>
-          <div class="emp-manual-tool-chips" id="emp-manual-tool-chips"></div>
-        </form>
+
+          <div class="emp-hammer-tier-grid" id="emp-hammer-tier-grid"></div>
+
+          <form class="emp-manual-tool-bar" id="emp-manual-tool-form" autocomplete="off">
+            <span class="emp-manual-tool-label">Or add exact rolled %:</span>
+            <div class="input-wrap emp-tool-pct-wrap">
+              <input id="emp-tool-bonus-input" type="number" min="1" max="100" step="0.5" placeholder="e.g. 34" />
+            </div>
+            <button type="submit" class="btn btn-ghost" id="btn-add-manual-tool">+ Add %</button>
+            <div class="emp-manual-tool-chips" id="emp-manual-tool-chips"></div>
+          </form>
+        </div>
 
         <div class="emp-rec-list" id="emp-tool-recs"></div>
       </section>
@@ -3071,7 +3236,6 @@ select {
  * - Built-in rate-limit cooldown + 429 Retry-After backoff guard
  * - Zero background polling (requests only fire on explicit user action)
  */
-
 const WARERA_API_BASE = 'https://api2.warera.io/trpc';
 const MIN_REFRESH_COOLDOWN_MS = 5000;
 
@@ -3082,6 +3246,8 @@ const sessionCache = {
   itemPrices: null,
   itemPricesFetchedAt: 0,
   regionsObject: null,
+  countriesById: null,
+  ppMoneyValue: null,
 };
 
 const rateState = {
@@ -3091,7 +3257,6 @@ const rateState = {
   lastRateLimitRemaining: null,
   lastRateLimitLimit: null,
 };
-
 function getRateState() {
   return {
     ...rateState,
@@ -3773,78 +3938,21 @@ async function scanArticlesForGiveaways(
   };
 }
 
-function normalizeToolObject(raw, gameItems = {}) {
-  if (!raw || typeof raw !== 'object') return null;
-  const code = String(
-    raw.code ||
-    raw.itemCode ||
-    raw.item?.code ||
-    raw.templateCode ||
-    raw.name ||
-    ''
-  ).trim();
-  const famMatch = /^(sickle|pickaxe|skillet|hammer|flask|caliper|tool|universalTool|employeeTool|workTool)([1-6])?$/i.exec(code);
-  const itemCfg = gameItems?.[code] || {};
-  const stats = raw.stats || raw.dynamicStats || raw.modifiers || raw.bonuses || {};
+const HAMMER_RARITIES = ['common', 'uncommon', 'rare', 'epic', 'legendary', 'mythic'];
 
-  // Recognize universal tools, legacy 6 tool families, or any item with type/slot/usage === 'tool'
-  const isTool =
-    Boolean(famMatch) ||
-    /tool/i.test(String(raw.type || '')) ||
-    /tool/i.test(String(raw.slot || '')) ||
-    /tool/i.test(String(raw.usage || '')) ||
-    /tool/i.test(String(raw.category || '')) ||
-    /tool/i.test(String(itemCfg.type || '')) ||
-    Boolean(raw.toolType) ||
-    (raw.isTool === true);
-
-  if (!isTool) return null;
-
-  const rawFam = (raw.family || raw.toolType || (famMatch ? famMatch[1] : 'tool')).toLowerCase();
-  const family = /tool/i.test(rawFam) ? 'tool' : rawFam;
-  const tier = famMatch && famMatch[2] ? Number(famMatch[2]) : Number(raw.tier || raw.level) || 1;
-  const rarity = String(
-    raw.rarity ||
-    itemCfg.rarity ||
-    ['common', 'uncommon', 'rare', 'epic', 'legendary', 'mythic'][Math.max(0, tier - 1)] ||
-    'common'
-  ).toLowerCase();
-
-  let bonusPct =
-    Number(stats.production) ||
-    Number(stats.productionBonus) ||
-    Number(stats.efficiency) ||
-    Number(raw.production) ||
-    Number(raw.productionBonus) ||
-    Number(raw.bonusPct) ||
-    Number(raw.bonus) ||
-    Number(raw.value) ||
-    0;
-
-  // Handle decimal fractions like 0.15 -> 15%
-  if (bonusPct > 0 && bonusPct < 1) {
-    bonusPct = bonusPct * 100;
+function inferHammerRarity(code, bonusPct) {
+  const m = /(\d)$/.exec(String(code || ''));
+  if (m) {
+    const idx = Math.max(0, Math.min(5, Number(m[1]) - 1));
+    return HAMMER_RARITIES[idx];
   }
-
-  if (!bonusPct && Array.isArray(itemCfg.dynamicStats?.production)) {
-    const [lo, hi] = itemCfg.dynamicStats.production;
-    bonusPct = (Number(lo) + Number(hi)) / 2;
-  }
-
-  const durability = raw.durability ?? raw.currentDurability ?? raw.usesLeft ?? null;
-  const isBroken = Boolean(raw.isBroken || raw.broken || (durability !== null && Number(durability) <= 0));
-
-  return {
-    id: String(raw._id || raw.id || `${code || 'tool'}_${bonusPct}_${Math.random().toString(36).slice(2, 7)}`),
-    code: code || `${family}${tier}`,
-    family,
-    rarity,
-    bonusPct: Math.max(0, Number(bonusPct) || 0),
-    durability,
-    maxDurability: raw.maxDurability ?? null,
-    isBroken,
-    allowedItems: Array.isArray(raw.allowedItems) ? raw.allowedItems : null,
-  };
+  const p = Number(bonusPct) || 0;
+  if (p >= 51) return 'mythic';
+  if (p >= 36) return 'legendary';
+  if (p >= 23) return 'epic';
+  if (p >= 13) return 'rare';
+  if (p >= 7) return 'uncommon';
+  return 'common';
 }
 
 function normalizeEmployeeObject(raw, gameItems = {}) {
@@ -3856,8 +3964,8 @@ function normalizeEmployeeObject(raw, gameItems = {}) {
     ''
   );
   const ownerId = String(
+    (typeof raw.owner === 'object' ? raw.owner?._id || raw.owner?.id : raw.owner) ||
     (typeof raw.user === 'object' ? raw.user?._id || raw.user?.id : raw.user) ||
-    raw.owner ||
     raw.ownerId ||
     raw.userId ||
     ''
@@ -3869,100 +3977,147 @@ function normalizeEmployeeObject(raw, gameItems = {}) {
     `Employee ${id.slice(-4)}`
   ).trim();
 
-  const stats = raw.stats || raw.skills || {};
-  const production = Number(stats.production ?? raw.production ?? raw.productionStat ?? 0) || 0;
-  const luck = Number(stats.luck ?? raw.luck ?? 0) || 0;
-  const responsibility = Number(stats.responsibility ?? raw.responsibility ?? 0) || 0;
-  const happiness = Number(raw.happiness ?? raw.morale ?? 50);
-  const age = raw.age ?? null;
-
-  // Estimate same-good tenure days from explicit field or timestamps
-  let tenureDays = Number(raw.tenureDays ?? raw.sameGoodDays ?? raw.daysInCompany ?? raw.loyaltyDays ?? NaN);
-  if (!Number.isFinite(tenureDays)) {
-    const refTs = raw.sameGoodSince || raw.movedAt || raw.hiredAt || raw.joinedAt || raw.createdAt;
-    tenureDays = refTs ? Math.max(0, Math.floor((Date.now() - Date.parse(refTs)) / 86_400_000)) : 0;
+  // Exact WarEra v0.28 breakdown fields from employee.getMyEmployees / employee.getCompanyRoster
+  const prodBreak = raw.breakdown?.production || {};
+  const flatContribs = {};
+  for (const c of prodBreak.contributions || []) {
+    if (c && !c.percent && c.code) {
+      flatContribs[c.code] = (flatContribs[c.code] || 0) + (Number(c.delta) || 0);
+    }
   }
 
-  const rawTraits = raw.traits || raw.personalities || (raw.trait ? [raw.trait] : []);
-  const traits = Array.isArray(rawTraits)
-    ? rawTraits.map((t) => (typeof t === 'string' ? t : t?.name || t?.code || t?.id || '')).filter(Boolean)
-    : [];
+  const pctContribs = {};
+  for (const c of raw.productionBonus?.contributions || []) {
+    if (c && c.source) {
+      pctContribs[c.source] = (pctContribs[c.source] || 0) + (Number(c.percent) || 0);
+    }
+  }
 
-  let rawTool = raw.tool || raw.equippedTool || raw.equipment?.tool || raw.toolItem || raw.equippedItem || null;
-  if (!rawTool && (raw.toolCode || raw.toolBonus || raw.toolProduction)) {
-    rawTool = {
-      type: 'tool',
-      code: raw.toolCode || 'tool1',
-      rarity: raw.toolRarity || 'common',
-      bonusPct: raw.toolBonus ?? raw.toolProduction ?? 0,
-      durability: raw.toolDurability ?? null,
+  const baseProd = Number(prodBreak.base ?? raw.stats?.production ?? raw.production ?? 0) || 0;
+  const trainedProd = Number(prodBreak.trained ?? 0) || 0;
+  const ownProdS = baseProd + trainedProd; // Base + trained (used by Mentor / Rival)
+  const totalProdP = Number(prodBreak.total ?? (ownProdS || baseProd)) || 0;
+  const totalBonusB = Number(raw.productionBonus?.total ?? 0) || 0;
+  const happinessH = Number(raw.happinessBreakdown?.value ?? raw.happiness ?? 50);
+  const estimatePtsH = Number(raw.estimate?.production ?? 0) || 0;
+
+  // Normalize traits preserving both `code` and optional `arg` (e.g. specialist good, friend/nemesis id)
+  const rawTraits = Array.isArray(raw.traits) ? raw.traits : [];
+  const traits = rawTraits
+    .map((t) => {
+      if (!t) return null;
+      if (typeof t === 'string') return { code: t, arg: null };
+      const code = String(t.code || t.id || t.name || '').trim();
+      return code ? { code, arg: t.arg ?? null } : null;
+    })
+    .filter(Boolean);
+
+  // Equipped universal tool (hammer1..hammer6): code lives on `raw.toolItem.code`,
+  // while the exact rolled % bonus lives in `productionBonus.contributions` under `source === 'tool'`!
+  const toolCode = raw.toolItem?.code || raw.tool?.code || null;
+  const toolPct = Number(pctContribs.tool ?? raw.toolItem?.stats?.production ?? raw.tool?.bonusPct ?? 0) || 0;
+  let tool = null;
+  if (toolCode || toolPct > 0) {
+    const code = String(toolCode || 'hammer');
+    const rarity = raw.toolItem?.rarity || gameItems?.[code]?.rarity || inferHammerRarity(code, toolPct);
+    const durability = raw.toolItem?.durability ?? null;
+    const isBroken = Boolean(toolCode && toolPct <= 0 && (durability !== null ? Number(durability) <= 0 : true));
+    tool = {
+      id: String(raw.toolItem?._id || `eq_${id}_${code}`),
+      code,
+      family: 'hammer',
+      rarity: String(rarity).toLowerCase(),
+      bonusPct: Math.max(0, toolPct),
+      durability,
+      isBroken,
     };
   }
-  const tool = normalizeToolObject(rawTool, gameItems);
 
   return {
     id: id || `${name}_${companyId}`,
     name,
     companyId,
     ownerId,
-    production,
-    luck,
-    responsibility,
-    happiness: Number.isFinite(happiness) ? happiness : 50,
-    age,
-    tenureDays: Math.max(0, Math.min(20, tenureDays)),
+    gender: raw.gender || null,
+    nationality: raw.nationality || null,
+    age: raw.age ?? null,
+    P: totalProdP,
+    S: ownProdS || totalProdP,
+    B: totalBonusB,
+    H: Number.isFinite(happinessH) ? happinessH : 50,
+    ptsH: estimatePtsH,
+    flat: flatContribs,
+    pct: pctContribs,
+    specializations: raw.specializations && typeof raw.specializations === 'object' ? raw.specializations : {},
     traits,
     tool,
-    wage: Number(raw.wage ?? raw.hourlyWage ?? raw.salary ?? 0) || 0,
+    wage: Number(raw.wage ?? 0) || 0,
+    wageExpectation: Number(raw.wageExpectation ?? 1) || 1,
+    createdAtMs: raw.createdAt ? Date.parse(raw.createdAt) : null,
   };
 }
 
 /**
- * Loads the authenticated player's employees, inventory tools, companies,
- * region deposit bonuses, and live item prices for the Employee Manager.
+ * Loads the player's workforce, equipped tools, companies, active managers,
+ * countries (taxes), regions (core/home country), and live item prices.
+ *
+ * Uses `employee.getMyEmployees` when the API key belongs to the target player
+ * (unlocking equipped tool % and hidden traits), and automatically falls back
+ * to `employee.getCompanyRoster` per company when inspecting another player.
  */
-async function loadEmployeeManagerData(apiKey, { playerIdentifier = '', fallbackUserId = '' } = {}) {
+async function loadEmployeeManagerData(
+  apiKey,
+  { playerIdentifier = '', fallbackUserId = '', fallbackIdentifier = '' } = {}
+) {
   const clean = (apiKey || '').trim();
-  if (!clean) {
-    const err = new Error('Add your WarEra Player API key in the top-right API menu to load your employees and tool inventory.');
+  const ident = (playerIdentifier || '').trim();
+
+  if (!clean && !ident && !fallbackIdentifier && !fallbackUserId) {
+    const err = new Error('Enter a player username/ID or add your Player API key in the top-right API menu.');
     err.code = 'AUTH_ERROR';
     throw err;
   }
 
-  const getWithFallback = async (proc, inputObj = undefined) => {
-    try {
-      return await trpcGet(proc, inputObj, clean, { authMode: 'apiKey' });
-    } catch (err) {
-      if (err.code === 'HTTP_ERROR' && /400/.test(err.message) && inputObj === undefined) {
-        return await trpcGet(proc, {}, clean, { authMode: 'apiKey' });
-      }
-      if (err.code === 'AUTH_ERROR' && err.status === 401) {
-        try {
-          return await trpcGet(proc, inputObj, clean, { authMode: 'bearer' });
-        } catch (bearerErr) {
-          if (bearerErr.code === 'HTTP_ERROR' && /400/.test(bearerErr.message) && inputObj === undefined) {
-            return await trpcGet(proc, {}, clean, { authMode: 'bearer' });
-          }
-          throw err;
-        }
-      }
-      throw err;
+  const resolveIdentToId = async (rawIdent) => {
+    const direct = extractUserIdFromInput(rawIdent);
+    if (direct) return direct;
+    const ranked = await searchPlayerSuggestions(rawIdent, clean, 5).catch(() => []);
+    if (ranked.length > 0) return String(ranked[0].id);
+    const searchRes = await trpcGet('search.searchAnything', { searchText: rawIdent }, clean);
+    const ids = Array.isArray(searchRes?.userIds) ? searchRes.userIds : [];
+    if (ids.length === 0) {
+      throw new Error(`No WarEra player found matching "${rawIdent}".`);
     }
+    return String(ids[0]);
   };
 
-  // Resolve explicit player username / ID if supplied
-  let resolvedUserId = extractUserIdFromInput(playerIdentifier) || '';
-  if (!resolvedUserId && playerIdentifier && playerIdentifier.trim()) {
+  // 1. Resolve target userId if an explicit username / ID was entered in Employee Manager
+  let targetUserId = ident ? await resolveIdentToId(ident) : '';
+
+  // 2. Try `employee.getMyEmployees` if an API key is set
+  let ownEmpRaw = null;
+  if (clean) {
     try {
-      const searchRes = await trpcGet('search.searchAnything', { searchText: playerIdentifier.trim() }, clean);
-      const ids = Array.isArray(searchRes?.userIds) ? searchRes.userIds : [];
-      if (ids.length > 0) resolvedUserId = String(ids[0]);
-    } catch (_) {}
+      ownEmpRaw = await trpcGet('employee.getMyEmployees', undefined, clean);
+    } catch (_) {
+      ownEmpRaw = null;
+    }
+  }
+  const ownEmpList = Array.isArray(ownEmpRaw)
+    ? ownEmpRaw
+    : ownEmpRaw?.employees || ownEmpRaw?.items || [];
+  const firstNorm = ownEmpList[0] ? normalizeEmployeeObject(ownEmpList[0]) : null;
+  const tokenOwnerId = firstNorm?.ownerId || '';
+
+  let effectiveUserId = targetUserId || tokenOwnerId || fallbackUserId || '';
+  if (!effectiveUserId && fallbackIdentifier) {
+    effectiveUserId = await resolveIdentToId(fallbackIdentifier).catch(() => '');
+  }
+  if (!effectiveUserId) {
+    throw new Error('Enter your WarEra username or User ID in the Player box so Toolagen can load your companies.');
   }
 
-  // Call employee.getMyEmployees FIRST so we fail fast on auth/rate-limit before fanning out
-  const rawEmpRes = await getWithFallback('employee.getMyEmployees');
-
+  // 3. Load shared reference data (cached per session) + target user + company IDs
   const nowMs = Date.now();
   const pricesPromise =
     sessionCache.itemPrices && nowMs - sessionCache.itemPricesFetchedAt < 300_000
@@ -3984,123 +4139,123 @@ async function loadEmployeeManagerData(apiKey, { playerIdentifier = '', fallback
         })
         .catch(() => ({}));
 
-  // Unwrap employees early so we also know ownerUserId for inventory & company queries
-  const rawEmpList = Array.isArray(rawEmpRes)
-    ? rawEmpRes
-    : rawEmpRes?.employees || rawEmpRes?.items || rawEmpRes?.data || [];
+  const countriesPromise = sessionCache.countriesById
+    ? Promise.resolve(sessionCache.countriesById)
+    : trpcGet('country.getAllCountries', {}, clean)
+        .then((list) => {
+          const map = {};
+          for (const c of Array.isArray(list) ? list : []) {
+            if (c?._id) map[c._id] = c;
+          }
+          sessionCache.countriesById = map;
+          return map;
+        })
+        .catch(() => ({}));
 
-  const firstEmpOwner = rawEmpList
-    .map((e) => (typeof e?.user === 'object' ? e.user?._id || e.user?.id : e?.user) || e?.owner || e?.ownerId || e?.userId || '')
-    .find(Boolean);
-  const ownerUserId = resolvedUserId || String(firstEmpOwner || '') || fallbackUserId || '';
+  const ppValPromise =
+    sessionCache.ppMoneyValue !== null
+      ? Promise.resolve(sessionCache.ppMoneyValue)
+      : trpcGet('gameStat.getPpMoneyValue', {}, clean)
+          .then((v) => {
+            const num = typeof v === 'number' ? v : Number(v?.value ?? v?.ppValue ?? 0) || 0;
+            sessionCache.ppMoneyValue = num;
+            return num;
+          })
+          .catch(() => 0);
 
-  let inventoryApiBlocked = false;
-  const fetchInventorySafe = async () => {
-    const attempts = [
-      ['inventory.getMyInventory', ownerUserId ? { userId: ownerUserId } : undefined],
-      ['inventory.getMyInventory', undefined],
-      ['inventory.getInventory', ownerUserId ? { userId: ownerUserId } : undefined],
-      ...(ownerUserId ? [['inventory.fetchCurrentEquipment', { userId: ownerUserId }]] : []),
-    ];
-    for (const [proc, inp] of attempts) {
-      try {
-        const res = await getWithFallback(proc, inp);
-        if (res && (Array.isArray(res) ? res.length > 0 : Object.keys(res).length > 0)) {
-          return res;
-        }
-      } catch (err) {
-        if (err.code === 'AUTH_ERROR') inventoryApiBlocked = true;
-      }
-    }
-    return null;
-  };
-
-  const [rawInvRes, gameConfig, pricesRes, regionsRes] = await Promise.all([
-    fetchInventorySafe(),
+  const [gameConfig, pricesRes, regionsRes, countriesById, ppValue, ownerUser, compListRes] = await Promise.all([
     fetchGameConfig(clean).catch(() => null),
     pricesPromise,
     regionsPromise,
+    countriesPromise,
+    ppValPromise,
+    trpcGet('user.getUserById', { userId: effectiveUserId }, clean).catch(() => null),
+    trpcGet('company.getCompanies', { userId: effectiveUserId, perPage: 50 }, clean).catch(() => null),
   ]);
 
   const gameItems = gameConfig?.items || {};
   const prices = pricesRes && typeof pricesRes === 'object' ? pricesRes : {};
   const regions = regionsRes && typeof regionsRes === 'object' ? regionsRes : {};
 
-  const employees = rawEmpList.map((e) => normalizeEmployeeObject(e, gameItems)).filter(Boolean);
+  // Owner Management points: in WarEra, `skills.management.value` = level + 1 (each point = +2%, up to +22%)
+  const mgmtSkill = ownerUser?.skills?.management;
+  const ownerMgmtLvl = Number(mgmtSkill?.level ?? 0) || 0;
+  const ownerMgmtPts = Number(mgmtSkill?.value ?? (mgmtSkill?.level != null ? ownerMgmtLvl + 1 : 0)) || 0;
+  const ownerCountryId = String(ownerUser?.country || '');
 
-  // Unwrap unequipped tools from BOTH inventory response AND any top-level tools array on employee.getMyEmployees
-  const empTopLevelTools = [
-    ...(Array.isArray(rawEmpRes?.tools) ? rawEmpRes.tools : []),
-    ...(Array.isArray(rawEmpRes?.availableTools) ? rawEmpRes.availableTools : []),
-    ...(Array.isArray(rawEmpRes?.inventoryTools) ? rawEmpRes.inventoryTools : []),
-    ...(Array.isArray(rawEmpRes?.unequippedTools) ? rawEmpRes.unequippedTools : []),
-  ];
-  const rawInvList = [
-    ...empTopLevelTools,
-    ...(Array.isArray(rawInvRes)
-      ? rawInvRes
-      : [
-          ...(Array.isArray(rawInvRes?.tools) ? rawInvRes.tools : []),
-          ...(Array.isArray(rawInvRes?.equipments) ? rawInvRes.equipments : []),
-          ...(Array.isArray(rawInvRes?.items) ? rawInvRes.items : []),
-          ...(Array.isArray(rawInvRes?.equipment) ? rawInvRes.equipment : []),
-          ...(rawInvRes && typeof rawInvRes === 'object'
-            ? Object.values(rawInvRes).filter((v) => v && typeof v === 'object' && !Array.isArray(v))
-            : []),
-        ]),
-  ];
-  const seenToolIds = new Set();
-  const inventoryTools = rawInvList
-    .filter((item) => !item?.equipped && !item?.employee && !item?.employeeId)
-    .map((item) => normalizeToolObject(item, gameItems))
-    .filter((t) => {
-      if (!t || seenToolIds.has(t.id)) return false;
-      seenToolIds.add(t.id);
-      return true;
-    });
+  const rawCompIds = Array.isArray(compListRes?.items) ? compListRes.items : Array.isArray(compListRes) ? compListRes : [];
+  const companyIdSet = new Set(
+    rawCompIds.map((c) => (typeof c === 'string' ? c : c?._id || c?.id)).filter(Boolean).map(String)
+  );
 
-  // Collect all company IDs from employees + owner's company list (to include empty companies!)
-  const companyIdSet = new Set(employees.map((e) => e.companyId).filter(Boolean));
-
-  let ownerManagementLvl = 0;
-  if (ownerUserId) {
-    const [compListRes, ownerUser] = await Promise.all([
-      trpcGet('company.getCompanies', { userId: ownerUserId, perPage: 50 }, clean).catch(() => null),
-      trpcGet('user.getUserById', { userId: ownerUserId }, clean).catch(() => null),
-    ]);
-    const ids = Array.isArray(compListRes?.items) ? compListRes.items : Array.isArray(compListRes) ? compListRes : [];
-    for (const cid of ids) {
-      const idStr = typeof cid === 'string' ? cid : cid?._id || cid?.id;
-      if (idStr) companyIdSet.add(String(idStr));
+  const usingOwnToken = Boolean(ownEmpList.length > 0 && (!targetUserId || tokenOwnerId === effectiveUserId));
+  if (usingOwnToken) {
+    for (const e of ownEmpList) {
+      if (e?.company) companyIdSet.add(String(e.company));
     }
-    ownerManagementLvl = Number(ownerUser?.skills?.management?.level ?? ownerUser?.skills?.management ?? 0) || 0;
   }
 
-  // Hydrate companies in batches of 5
+  // 4. Hydrate companies, active managers, and (if not using own token) public company rosters in polite batches of 4
   const companyIds = Array.from(companyIdSet);
   const companies = [];
-  for (let i = 0; i < companyIds.length; i += 5) {
-    const batch = companyIds.slice(i, i + 5);
+  const rosterEmployeesRaw = [];
+
+  for (let i = 0; i < companyIds.length; i += 4) {
+    const batch = companyIds.slice(i, i + 4);
     const hydrated = await Promise.all(
       batch.map(async (cid) => {
         try {
-          const c = await trpcGet('company.getById', { companyId: cid }, clean);
-          if (!c) return null;
-          const regionId = typeof c.region === 'object' ? c.region?._id || c.region?.id : c.region;
+          const [c, mgr, roster] = await Promise.all([
+            trpcGet('company.getById', { companyId: cid }, clean),
+            trpcGet('manager.getByCompanyId', { companyId: cid }, clean).catch(() => null),
+            usingOwnToken
+              ? Promise.resolve(null)
+              : trpcGet('employee.getCompanyRoster', { companyId: cid }, clean).catch(() => null),
+          ]);
+          if (!c || c.disabledAt) return null;
+
+          if (!usingOwnToken && Array.isArray(roster?.employees)) {
+            rosterEmployeesRaw.push(...roster.employees);
+          }
+
+          const regionId = String(typeof c.region === 'object' ? c.region?._id || c.region?.id : c.region || '');
           const reg = regionId ? regions[regionId] : null;
-          const depositType = reg?.deposit?.type || reg?.depositType || (typeof reg?.deposit === 'string' ? reg.deposit : '');
+          const countryId = String(reg?.country || '');
+          const coreCountryId = String(reg?.initialCountry ?? reg?.country ?? '');
+          const countryObj = countryId ? countriesById[countryId] : null;
+          const taxPct = Number(countryObj?.taxes?.income ?? 0) || 0;
+
           const breakRoom = Math.max(1, Number(c.activeUpgradeLevels?.breakRoom) || 1);
+          const autoEngineLvl = Number(c.activeUpgradeLevels?.automatedEngine) || 0;
+          const storageLvl = Number(c.activeUpgradeLevels?.storage) || 0;
+
+          const mgrActive = Boolean(mgr && !mgr.isInactive);
+          const mgrLvl = mgrActive ? Number(mgr.managementLevel ?? 0) || 0 : 0;
+          const mgrPts = mgrActive ? mgrLvl + 1 : 0;
+          const mgrBonusPct = Math.min(22, mgrPts * 2);
+          const combinedMgmtPct = Math.min(44, ownerMgmtPts * 2 + mgrBonusPct);
+          const isHomeCountry = Boolean(ownerCountryId && countryId === ownerCountryId);
+          const companyBonusPct = combinedMgmtPct + (isHomeCountry ? 5 : 0);
+
+          const itemCfg = gameItems[c.itemCode] || {};
           return {
             id: String(c._id || cid),
             name: String(c.name || `${c.itemCode || 'Company'} #${cid.slice(-4)}`),
             itemCode: String(c.itemCode || ''),
-            regionId: String(regionId || ''),
+            isRaw: itemCfg.type === 'raw',
+            isFull: Boolean(c.isFull),
+            regionId,
             regionName: String(reg?.name || ''),
-            hasDeposit: Boolean(depositType && c.itemCode && depositType === c.itemCode),
+            countryId,
+            coreCountryId,
+            isHomeCountry,
+            taxPct,
+            companyBonusPct,
             maxSlots: breakRoom,
             breakRoomLvl: breakRoom,
-            autoEngineLvl: Number(c.activeUpgradeLevels?.automatedEngine) || 0,
-            storageLvl: Number(c.activeUpgradeLevels?.storage) || 0,
+            autoEngineLvl,
+            storageLvl,
+            manager: mgr ? { level: mgrLvl, active: mgrActive, hourlyWage: Number(mgr.hourlyWage ?? 0) || 0 } : null,
           };
         } catch (_) {
           return null;
@@ -4112,21 +4267,29 @@ async function loadEmployeeManagerData(apiKey, { playerIdentifier = '', fallback
     }
   }
 
+  const activeCompanyIds = new Set(companies.map((c) => c.id));
+  const sourceEmpRaw = usingOwnToken ? ownEmpList : rosterEmployeesRaw;
+  const employees = sourceEmpRaw
+    .map((e) => normalizeEmployeeObject(e, gameItems))
+    .filter((e) => e && activeCompanyIds.has(e.companyId));
+
+  const equippedToolsCount = employees.filter((e) => e.tool && !e.tool.isBroken).length;
+
   return {
     employees,
-    inventoryTools,
     companies,
     gameItems,
     prices,
-    ownerManagementLvl,
-    ownerUserId,
-    inventoryApiBlocked: inventoryApiBlocked && inventoryTools.length === 0,
+    ppValue,
+    ownerUser: ownerUser ? { id: String(ownerUser._id || effectiveUserId), username: ownerUser.username || ident } : { id: effectiveUserId, username: ident },
+    ownerManagementLvl: ownerMgmtLvl,
+    ownerManagementPts: ownerMgmtPts,
+    usingOwnToken,
+    equippedToolsCount,
     rawSample: {
-      employeeResponseKeys: rawEmpRes && !Array.isArray(rawEmpRes) ? Object.keys(rawEmpRes) : ['(array)'],
-      employeeSample: rawEmpList[0] || null,
-      inventoryApiBlocked,
-      inventoryCount: rawInvList.length,
-      inventorySample: rawInvList[0] || null,
+      usingOwnToken,
+      equippedToolsDetected: equippedToolsCount,
+      employeeSample: sourceEmpRaw[0] || null,
     },
     fetchedAt: Date.now(),
   };
@@ -4139,7 +4302,6 @@ async function loadEmployeeManagerData(apiKey, { playerIdentifier = '', fallback
  * Calculates exact target Health and Food (Hunger) levels so a player does not
  * waste hourly regeneration while inactive until a chosen return hour/clock time.
  */
-
 const HOUR_MS = 3_600_000;
 const MIN_ATTACK_HP = 10; // WarEra rule: cannot attack if Health < 10
 
@@ -4455,7 +4617,6 @@ function timeToAngle24(dateObj) {
   const mins = dateObj.getHours() * 60 + dateObj.getMinutes() + dateObj.getSeconds() / 60;
   return (mins / (24 * 60)) * 360;
 }
-
 class ReturnClock {
   constructor(container, { onChange }) {
     this.container = container;
@@ -4704,95 +4865,116 @@ class ReturnClock {
 
 // === employees.js ===
 /**
- * Toolagen — WarEra Employee Manager Optimization Engine
+ * Toolagen — WarEra v0.28+ Employee Manager & Tool Optimizer Engine
  *
- * Pure client-side calculator for:
- * 1. Universal tool assignment (inventory + equipped tools -> employees)
- *    ranked best-to-worst, accounting for Handy (+40% with tool) and
- *    Improviser (+25% without tool, loses if equipped with <25% tool).
- * 2. Optimal company placement & swaps (accounting for traits, break room slots,
- *    -10 happiness 7-day move penalty, same-good tenure reset/ramp, and X-day horizon).
+ * Implements WarEra's exact placement & trait rules anchored directly to each
+ * employee's in-game `estimate.production` (`ptsH`), `breakdown.production`,
+ * `productionBonus`, `happinessBreakdown`, and `specializations`:
+ *   hourlyPP = (Production / 4) * (1 + bonusPct / 100)
+ *
+ * Covers:
+ * 1. Universal Hammer assignment (equipped + unequipped inventory hammers)
+ *    ranked Best -> Worst, including Handy (+40% with tool) and Improviser
+ *    (+25% without tool — loses output with <25% tools).
+ * 2. Multi-step company move & swap optimizer across an X-day horizon,
+ *    modeling specialization ramp (+1%/day, x2 with Quick Study, up to +20%),
+ *    Creature of Habit (-30% for 3 days), Veteran (+20% after 30d),
+ *    Talks to Machines (2x Automated Engine solo), and all coworker traits.
  */
 
-const MOVE_HAPPINESS_PENALTY = 10; // -10 happiness (-10% output) for 7 days
-const MOVE_PENALTY_DAYS = 7;
-const MAX_TENURE_BONUS_PCT = 20; // +1% per day on same good, capped at +20%
-const HANDY_TOOL_BONUS_PCT = 40; // +40% production when equipped with a working tool
-const IMPROVISER_NO_TOOL_BONUS_PCT = 25; // +25% production when without a working tool
-
-const TOOL_FAMILY_ITEMS = {
-  sickle: ['grain', 'livestock', 'fish', 'coca', 'wood'],
-  pickaxe: ['limestone', 'iron', 'lead', 'petroleum'],
-  skillet: ['bread', 'steak', 'cookedFish'],
-  hammer: ['concrete', 'steel', 'paper'],
-  flask: ['oil', 'cocain'],
-  caliper: ['lightAmmo', 'ammo', 'heavyAmmo'],
+const PROD_DIVISOR = 4;
+const NEUTRAL_HAPPINESS = 50;
+const ANCHOR_THRESHOLD = 30;
+const MAX_SPEC_PCT = 20;
+const HABIT_PENALTY_PCT = 30;
+const HABIT_PENALTY_DAYS = 3;
+const HANDY_BONUS_PCT = 40;
+const IMPROVISER_BARE_PCT = 25;
+const MAX_OPTIMIZER_STEPS = 30;
+const HAMMER_TIERS = [
+  { key: 'common', label: 'Common', typicalPct: 5, range: '3–6%' },
+  { key: 'uncommon', label: 'Uncommon', typicalPct: 10, range: '7–12%' },
+  { key: 'rare', label: 'Rare', typicalPct: 18, range: '13–22%' },
+  { key: 'epic', label: 'Epic', typicalPct: 29, range: '23–35%' },
+  { key: 'legendary', label: 'Legendary', typicalPct: 43, range: '36–50%' },
+  { key: 'mythic', label: 'Mythic', typicalPct: 58, range: '51–65%' },
+];
+const TRAIT_NAMES = {
+  handy: 'Handy',
+  improviser: 'Improviser',
+  nationalist: 'Nationalist',
+  xenophobe: 'Xenophobe',
+  cosmopolitan: 'Cosmopolitan',
+  loner: 'Loner',
+  sociable: 'Sociable',
+  comic: 'Comic',
+  mentor: 'Mentor',
+  foreman: 'Foreman',
+  rival: 'Rival',
+  primaDonna: 'Prima Donna',
+  bully: 'Bully',
+  envious: 'Envious',
+  oldFriends: 'Old Friends',
+  nemesis: 'Nemesis',
+  sweethearts: 'Sweethearts',
+  girlPower: 'Girl Power',
+  bandOfBrothers: 'Band of Brothers',
+  manHater: 'Misandrist',
+  misogynist: 'Misogynist',
+  specialist: 'Specialist',
+  craftsman: 'Craftsman',
+  laborer: 'Laborer',
+  quickStudy: 'Quick Study',
+  stockpiler: 'Stockpiler',
+  talksToMachines: 'Talks to Machines',
+  claustrophobe: 'Claustrophobe',
+  earlyBloomer: 'Early Bloomer',
+  veteran: 'Veteran',
+  creatureOfHabit: 'Creature of Habit',
+  diamondInTheRough: 'Diamond in the Rough',
+  burnout: 'Burnout',
+  lateBloomer: 'Late Bloomer',
+  wornOut: 'Worn Out',
+  patriot: 'Patriot',
+  homesick: 'Homesick',
+  expat: 'Expat',
+  taxShy: 'Tax-shy',
+  statist: 'Statist',
+  greedy: 'Greedy',
+  modest: 'Modest',
+  climber: 'Climber',
+  loyal: 'Loyal',
+  flightRisk: 'Flight Risk',
+  anchor: 'Anchor',
+  gambler: 'Gambler',
+  scavenger: 'Scavenger',
+  salvager: 'Salvager',
+  luckyCharm: 'Lucky Charm',
+  jinx: 'Jinx',
+  recruiter: 'Recruiter',
+  trainer: 'Trainer',
 };
 
-const TOOL_FAMILY_LABELS = {
-  tool: 'Tool',
-  universal: 'Tool',
-  sickle: 'Sickle',
-  pickaxe: 'Pickaxe',
-  skillet: 'Skillet',
-  hammer: 'Hammer',
-  flask: 'Flask',
-  caliper: 'Caliper',
-};
-
-const RARITY_ORDER = {
-  common: 1,
-  uncommon: 2,
-  rare: 3,
-  epic: 4,
-  legendary: 5,
-  mythic: 6,
-};
-
-function normalizeTraitKey(trait) {
-  if (!trait) return '';
-  if (typeof trait === 'string') return trait.trim().toLowerCase().replace(/[^a-z0-9]/g, '');
-  const raw = trait.code || trait.id || trait.key || trait.name || '';
-  return String(raw).trim().toLowerCase().replace(/[^a-z0-9]/g, '');
+const empClamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
+function hasTrait(emp, code) {
+  return Array.isArray(emp?.traits) && emp.traits.some((t) => (typeof t === 'string' ? t : t?.code) === code);
 }
-
-function getEmployeeTraitKeys(emp) {
-  const list = Array.isArray(emp?.traits) ? emp.traits : [];
-  return list.map(normalizeTraitKey).filter(Boolean);
+function getTraitArg(emp, code) {
+  if (!Array.isArray(emp?.traits)) return null;
+  const hit = emp.traits.find((t) => typeof t === 'object' && t?.code === code);
+  return hit ? hit.arg : null;
 }
-
-function hasTrait(emp, key) {
-  return getEmployeeTraitKeys(emp).includes(key);
+function formatTraitLabel(t) {
+  const code = typeof t === 'string' ? t : t?.code || '';
+  return TRAIT_NAMES[code] || code;
 }
-
-function getToolFamily(toolCode) {
-  const m = /^(sickle|pickaxe|skillet|hammer|flask|caliper|tool|universal)/i.exec(String(toolCode || '').trim());
-  return m ? m[1].toLowerCase() : 'tool';
-}
-
 function isWorkingTool(tool) {
-  if (!tool) return false;
-  if (tool.isBroken) return false;
-  if (tool.durability !== null && tool.durability !== undefined && Number(tool.durability) <= 0) {
-    return false;
-  }
+  if (!tool || tool.isBroken) return false;
   return (Number(tool.bonusPct) || 0) > 0;
 }
 
 /**
- * WarEra unified tools into a single universal tool usable in any company.
- * Only restrict if the API explicitly supplies a non-empty `allowedItems` array.
- */
-function isToolCompatibleWithItem(tool, itemCode) {
-  if (!isWorkingTool(tool)) return false;
-  if (Array.isArray(tool.allowedItems) && tool.allowedItems.length > 0 && itemCode) {
-    return tool.allowedItems.includes(itemCode);
-  }
-  return true;
-}
-
-/**
- * Computes net market value (in cc) per 1 Production Point (PP) for an item.
+ * Computes net market value (cc) per 1 Production Point (PP) for an item.
  */
 function computeValuePerPP(itemCode, gameItems = {}, prices = {}) {
   const itemCfg = gameItems?.[itemCode];
@@ -4807,157 +4989,462 @@ function computeValuePerPP(itemCode, gameItems = {}, prices = {}) {
     }
   }
 
-  const netPerUnit = Math.max(0, unitPrice - inputCostPerUnit);
+  const netPerUnit = unitPrice - inputCostPerUnit;
   return {
     unitPrice,
     inputCostPerUnit,
     netPerUnit,
     ppPerUnit,
-    ccPerPP: netPerUnit / ppPerUnit,
+    ccPerPP: Math.max(0, netPerUnit / ppPerUnit),
   };
 }
 
 /**
- * Computes net production % contribution from tool + tool-related traits (Handy & Improviser).
- * - Working tool: +tool.bonusPct (+40% extra if Handy; Improviser loses its +25% bare bonus)
- * - No working tool: +25% if Improviser, 0% otherwise
+ * Evaluates all placement-dependent flat Production, % bonus, happiness, and engine effects
+ * for employee `emp` working alongside `coworkers` in `comp` on a specific specialization value.
  */
-function computeToolAndTraitBonusPct(emp, tool, itemCode) {
-  const working = Boolean(tool && isToolCompatibleWithItem(tool, itemCode));
-  if (working) {
-    const toolPct = Math.max(0, Number(tool.bonusPct) || 0);
-    const handyBonus = hasTrait(emp, 'handy') ? HANDY_TOOL_BONUS_PCT : 0;
-    return toolPct + handyBonus;
-  }
-  return hasTrait(emp, 'improviser') ? IMPROVISER_NO_TOOL_BONUS_PCT : 0;
-}
+function evaluatePlacementEffects(emp, coworkers, comp, specPctOverride = null) {
+  const effects = {};
+  const add = (label, flat = 0, pct = 0, happy = 0) => {
+    const cur = (effects[label] ||= { flat: 0, pct: 0, happy: 0 });
+    cur.flat += flat;
+    cur.pct += pct;
+    cur.happy += happy;
+  };
 
-/**
- * Computes non-tool trait production modifiers (%) for an employee.
- */
-function computeTraitProductionPct(emp, coworkerCount, itemCode) {
-  let pct = 0;
-  const traits = getEmployeeTraitKeys(emp);
-  for (const t of traits) {
-    if (t === 'loner') {
-      if (coworkerCount === 0) pct += 100;
-    } else if (t === 'sociable') {
-      pct += 25 * Math.max(0, coworkerCount);
-    } else if (t === 'workaholic' || t === 'diligent') {
-      pct += 10;
-    } else if (t === 'lazy' || t === 'slacker') {
-      pct -= 10;
+  let extraEngineHourlyPP = 0;
+  const item = comp.itemCode;
+  const n = coworkers.length;
+
+  add('Mgmt & country', 0, comp.companyBonusPct || 0, 0);
+  const specVal = specPctOverride !== null
+    ? empClamp(specPctOverride, 0, MAX_SPEC_PCT)
+    : empClamp(Number(emp.specializations?.[item]) || 0, 0, MAX_SPEC_PCT);
+  add('Specialization', 0, specVal, 0);
+  add('Income tax', 0, 0, -(comp.taxPct || 0));
+
+  if (comp.isFull && !hasTrait(emp, 'stockpiler')) {
+    add('Storage full', 0, 0, -10);
+  }
+
+  const foreignNats = new Set(coworkers.filter((o) => o.nationality && o.nationality !== emp.nationality).map((o) => o.nationality));
+  const compatriots = coworkers.filter((o) => o.nationality && o.nationality === emp.nationality).length;
+
+  if (hasTrait(emp, 'xenophobe') && foreignNats.size > 0) add('Xenophobe', -2, 0, -5);
+  if (hasTrait(emp, 'cosmopolitan') && foreignNats.size > 0) add('Cosmopolitan', Math.min(2 * foreignNats.size, 4), 0, 0);
+  if (hasTrait(emp, 'nationalist') && n > 0 && compatriots >= n / 2) add('Nationalist', 0, 0, 10);
+  if (hasTrait(emp, 'loner') && n === 0) add('Loner', 0, 100, 5);
+  if (hasTrait(emp, 'sociable')) add('Sociable', 0, Math.min(25 * n, 50), n > 0 ? 0 : -10);
+  if (hasTrait(emp, 'comic') && n > 0) add('Comic', -1, 0, 0);
+  if (hasTrait(emp, 'bully') && n > 0) add('Bully', 2, 0, 0);
+  if (hasTrait(emp, 'mentor') && coworkers.some((o) => o.S < emp.S)) add('Mentor', -1, 0, 0);
+  if (hasTrait(emp, 'rival')) add('Rival', coworkers.some((o) => o.S > emp.S) ? 3 : -1, 0, 0);
+  if (hasTrait(emp, 'primaDonna')) {
+    if (coworkers.every((o) => emp.wage > o.wage)) add('Prima Donna', 0, 20, 0);
+    else add('Prima Donna', 0, 0, -10);
+  }
+  if (hasTrait(emp, 'envious')) {
+    const betterPaid = coworkers.filter((o) => o.wage > emp.wage).length;
+    if (betterPaid > 0) add('Envious', 0, 0, -Math.min(5 * betterPaid, 10));
+  }
+
+  for (const [code, label, bonus] of [
+    ['oldFriends', 'Old Friends', 15],
+    ['nemesis', 'Nemesis', -15],
+    ['sweethearts', 'Sweethearts', 20],
+  ]) {
+    if (hasTrait(emp, code)) {
+      const targetId = getTraitArg(emp, code);
+      if (targetId && coworkers.some((o) => o.id === String(targetId))) {
+        add(label, 0, bonus, 0);
+      }
     }
-    if (t === 'miner' && TOOL_FAMILY_ITEMS.pickaxe.includes(itemCode)) pct += 15;
-    if (t === 'farmer' && TOOL_FAMILY_ITEMS.sickle.includes(itemCode)) pct += 15;
-    if (t === 'chef' && TOOL_FAMILY_ITEMS.skillet.includes(itemCode)) pct += 15;
   }
-  return pct;
+
+  for (const [code, label, gender, perPerson] of [
+    ['girlPower', 'Girl Power', 'female', 15],
+    ['bandOfBrothers', 'Band of Brothers', 'male', 15],
+    ['manHater', 'Misandrist', 'male', -15],
+    ['misogynist', 'Misogynist', 'female', -15],
+  ]) {
+    if (hasTrait(emp, code)) {
+      const count = coworkers.filter((o) => o.gender === gender).length;
+      if (count > 0) add(label, 0, Math.sign(perPerson) * Math.min(Math.abs(perPerson) * count, 30), 0);
+    }
+  }
+
+  if (hasTrait(emp, 'specialist') && getTraitArg(emp, 'specialist') === item) add('Specialist', 3, 0, 5);
+  if (hasTrait(emp, 'craftsman')) add('Craftsman', comp.isRaw ? -1 : 3, 0, 0);
+  if (hasTrait(emp, 'laborer')) add('Laborer', comp.isRaw ? 3 : -1, 0, 0);
+  if (hasTrait(emp, 'talksToMachines') && n === 0) extraEngineHourlyPP += Number(comp.autoEngineLvl) || 0;
+  if (hasTrait(emp, 'claustrophobe') && (comp.storageLvl || 0) <= 2) add('Claustrophobe', 0, -20, 0);
+  if (hasTrait(emp, 'patriot') && comp.coreCountryId && comp.coreCountryId === emp.nationality) add('Patriot', 2, 0, 10);
+  if (comp.countryId && emp.nationality && comp.countryId !== emp.nationality) {
+    if (hasTrait(emp, 'homesick')) add('Homesick', -2, 0, -10);
+    if (hasTrait(emp, 'expat')) add('Expat', 2, 0, 0);
+  }
+  if (hasTrait(emp, 'taxShy') && comp.taxPct > 0) add('Tax-shy', 0, -Math.min(comp.taxPct, 30), 0);
+  if (hasTrait(emp, 'statist') && comp.taxPct >= 20) add('Statist', 0, 0, 6);
+
+  // Coworker aura effects on `emp`
+  for (const o of coworkers) {
+    if (hasTrait(o, 'comic')) add('Comic coworker', 0, 0, 10);
+    if (hasTrait(o, 'foreman')) add('Foreman coworker', 0, 0, 9);
+    if (hasTrait(o, 'bully')) add('Bully coworker', 0, 0, -10);
+    if (hasTrait(o, 'mentor') && emp.S < o.S) add('Mentor coworker', 2, 0, 0);
+  }
+
+  let flat = 0;
+  let pct = 0;
+  let happy = 0;
+  for (const w of Object.values(effects)) {
+    flat += w.flat;
+    pct += w.pct;
+    happy += w.happy;
+  }
+  if (hasTrait(emp, 'loyal') && happy < 0) {
+    happy /= 2;
+  }
+
+  return { flat, pct, happy, extraEngineHourlyPP, effects };
 }
 
 /**
- * Computes hourly PP for an employee on a specific day given environment parameters.
+ * Computes an employee's hourly PP in `comp` alongside `coworkers` on Day `dayIndex` (1-based),
+ * anchored to their in-game `ptsH` at their current home placement so current output matches the game 1:1.
  */
-function computeEmployeeHourlyPP({
-  emp,
-  company,
-  coworkerCount = 0,
-  tool = null,
-  happinessOffset = 0,
-  tenureDays = 0,
-  ownerManagementLvl = 0,
-}) {
-  const basePP = Math.max(0, Number(emp.production) || 0) / 4;
-  if (basePP <= 0) return 0;
+function computeEmployeePlacementOutput(emp, coworkers, comp, homeEffects, { dayIndex = 1, toolOverride = undefined } = {}) {
+  const moved = comp.id !== emp.companyId;
+  const specSpeed = hasTrait(emp, 'quickStudy') ? 2 : 1;
+  const baseSpec = Number(emp.specializations?.[comp.itemCode]) || 0;
+  const daySpec = empClamp(baseSpec + (dayIndex - 1) * specSpeed, 0, MAX_SPEC_PCT);
 
-  const effHappiness = Math.max(0, Math.min(100, (Number(emp.happiness) || 50) + happinessOffset));
-  const happinessPct = effHappiness - 50;
-  const mgmtPct = Math.max(0, Number(ownerManagementLvl) || 0) * 2;
-  const tenurePct = Math.max(0, Math.min(MAX_TENURE_BONUS_PCT, Math.floor(Number(tenureDays) || 0)));
-  const toolAndTraitPct = computeToolAndTraitBonusPct(emp, tool, company?.itemCode);
-  const traitPct = computeTraitProductionPct(emp, coworkerCount, company?.itemCode);
-  const depositPct = company?.hasDeposit ? 30 : 0;
+  const next = evaluatePlacementEffects(emp, coworkers, comp, daySpec);
+  let flatDelta = next.flat - homeEffects.flat;
+  let pctDelta = next.pct - homeEffects.pct;
 
-  const totalMult = Math.max(0.1, 1 + (happinessPct + mgmtPct + tenurePct + toolAndTraitPct + traitPct + depositPct) / 100);
-  return basePP * totalMult;
-}
+  if (moved) {
+    // Transferring resets company tenure traits (Veteran, Diamond in the Rough, Burnout)
+    const veteranWas = Number(emp.pct?.veteran) || 0;
+    const tenureFlatWas = (Number(emp.flat?.diamondInTheRough) || 0) + (Number(emp.flat?.burnout) || 0);
+    pctDelta -= veteranWas;
+    flatDelta -= tenureFlatWas;
 
-/**
- * Simulates an employee's total PP and cc output over `horizonDays` days.
- */
-function simulateEmployeeHorizon({
-  emp,
-  company,
-  coworkerCount,
-  tool,
-  moved = false,
-  changedItem = false,
-  horizonDays = 30,
-  ownerManagementLvl = 0,
-  ccPerPP = 0,
-}) {
-  const days = Math.max(1, Math.min(180, Math.round(Number(horizonDays) || 30)));
-  const startTenure = moved && changedItem ? 0 : Math.max(0, Number(emp.tenureDays) || 0);
+    // Veteran re-activates after 30 days at the new company; Diamond ramps +1 per 10d; Burnout -1 per 20d
+    if (hasTrait(emp, 'veteran') && dayIndex > 30) pctDelta += 20;
+    if (hasTrait(emp, 'diamondInTheRough') && dayIndex > 10) flatDelta += Math.min(4, Math.floor((dayIndex - 1) / 10));
+    if (hasTrait(emp, 'burnout') && dayIndex > 20) flatDelta -= Math.min(3, Math.floor((dayIndex - 1) / 20));
+  }
 
-  let totalPP = 0;
-  let day1HourlyPP = 0;
-  let steadyHourlyPP = 0;
-  const dailyPP = [];
+  // Tool override delta (when evaluating assigning/removing/replacing a hammer)
+  if (toolOverride !== undefined) {
+    const curToolPct = Number(emp.pct?.tool) || (emp.tool && isWorkingTool(emp.tool) ? emp.tool.bonusPct : 0);
+    const curHolds = Boolean(curToolPct > 0 || (emp.tool && isWorkingTool(emp.tool)));
+    const curToolTraitContribution = curHolds
+      ? curToolPct + (hasTrait(emp, 'handy') ? HANDY_BONUS_PCT : 0)
+      : (hasTrait(emp, 'improviser') ? IMPROVISER_BARE_PCT : 0);
 
-  for (let d = 1; d <= days; d++) {
-    const hapOffset = moved && d <= MOVE_PENALTY_DAYS ? -MOVE_HAPPINESS_PENALTY : 0;
-    const tenure = Math.min(MAX_TENURE_BONUS_PCT, startTenure + (d - 1));
-    const hourlyPP = computeEmployeeHourlyPP({
-      emp,
-      company,
-      coworkerCount,
-      tool,
-      happinessOffset: hapOffset,
-      tenureDays: tenure,
-      ownerManagementLvl,
-    });
-    const dayPP = hourlyPP * 24;
-    dailyPP.push(dayPP);
-    totalPP += dayPP;
-    if (d === 1) day1HourlyPP = hourlyPP;
-    if (d === days) steadyHourlyPP = hourlyPP;
+    const newHolds = Boolean(toolOverride && isWorkingTool(toolOverride));
+    const newToolPct = newHolds ? Number(toolOverride.bonusPct) || 0 : 0;
+    const newToolTraitContribution = newHolds
+      ? newToolPct + (hasTrait(emp, 'handy') ? HANDY_BONUS_PCT : 0)
+      : (hasTrait(emp, 'improviser') ? IMPROVISER_BARE_PCT : 0);
+
+    pctDelta += newToolTraitContribution - curToolTraitContribution;
+  }
+
+  const H = empClamp(emp.H + next.happy - homeEffects.happy, 0, 100);
+  if (hasTrait(emp, 'anchor') && H < ANCHOR_THRESHOLD && emp.H >= ANCHOR_THRESHOLD) {
+    pctDelta -= 50;
+  }
+
+  const P = Math.max(1, emp.P + flatDelta);
+  const B = emp.B + pctDelta + (H - emp.H);
+
+  // Anchor scale factor to the game's own `estimate.production` (`ptsH`)
+  const baseModel = (emp.P / PROD_DIVISOR) * (1 + emp.B / 100);
+  const scale = emp.ptsH > 0 && baseModel > 0 ? emp.ptsH / baseModel : 1;
+  let ptsH = Math.max(0, (P / PROD_DIVISOR) * (1 + B / 100) * scale);
+
+  // Creature of Habit: -30% output during the first 3 days after a transfer
+  if (moved && dayIndex <= HABIT_PENALTY_DAYS && hasTrait(emp, 'creatureOfHabit')) {
+    ptsH *= 1 - HABIT_PENALTY_PCT / 100;
   }
 
   return {
-    days,
-    totalPP,
-    totalCC: totalPP * ccPerPP,
-    day1HourlyPP,
-    day1DailyCC: day1HourlyPP * 24 * ccPerPP,
-    steadyHourlyPP,
-    steadyDailyCC: steadyHourlyPP * 24 * ccPerPP,
-    dailyPP,
+    ptsH,
+    totalHourlyPP: ptsH + next.extraEngineHourlyPP,
+    extraEngineHourlyPP: next.extraEngineHourlyPP,
+    P,
+    B,
+    H,
+    effects: next.effects,
+  };
+}
+
+function summarizeEffectDiff(beforeEffects, afterEffects, emp, moved) {
+  const reasons = [];
+  const allLabels = new Set([...Object.keys(beforeEffects), ...Object.keys(afterEffects)]);
+  for (const label of allLabels) {
+    const a = beforeEffects[label] || { flat: 0, pct: 0, happy: 0 };
+    const b = afterEffects[label] || { flat: 0, pct: 0, happy: 0 };
+    const dFlat = b.flat - a.flat;
+    const dPct = b.pct - a.pct;
+    const dHap = b.happy - a.happy;
+    if (Math.abs(dFlat) < 0.01 && Math.abs(dPct) < 0.1 && Math.abs(dHap) < 0.1) continue;
+    const parts = [];
+    if (dFlat) parts.push(`${dFlat > 0 ? '+' : ''}${dFlat} Prod`);
+    if (dPct) parts.push(`${dPct > 0 ? '+' : ''}${Math.round(dPct)}%`);
+    if (dHap) parts.push(`${dHap > 0 ? '+' : ''}${Math.round(dHap)} hap`);
+    reasons.push(`${label} (${parts.join(', ')})`);
+  }
+  if (moved) {
+    const vet = Number(emp.pct?.veteran) || 0;
+    const tenFlat = (Number(emp.flat?.diamondInTheRough) || 0) + (Number(emp.flat?.burnout) || 0);
+    if (vet || tenFlat) reasons.push('Tenure resets');
+    if (hasTrait(emp, 'creatureOfHabit')) reasons.push('Creature of Habit (-30% for 3d)');
+  }
+  return reasons;
+}
+
+/**
+ * Computes current hourly PP for display in the Companies & Roster section.
+ */
+function computeCurrentRosterHourlyPP(emp) {
+  if (emp.ptsH > 0) return emp.ptsH;
+  return Math.max(0, (emp.P / PROD_DIVISOR) * (1 + emp.B / 100));
+}
+
+/**
+ * Optimizes multi-step company moves & swaps across `horizonDays`, tracking Day 1 delta,
+ * exact break-even day, and total cumulative gain over `horizonDays`.
+ */
+function optimizeCompanyMoves({
+  employees = [],
+  companies = [],
+  horizonDays = 30,
+  metric = 'cc', // 'cc' | 'pp'
+  gameItems = {},
+  prices = {},
+}) {
+  const days = empClamp(Math.round(Number(horizonDays) || 30), 1, 180);
+  const compById = new Map(companies.map((c) => [c.id, c]));
+  const validEmps = employees.filter((e) => compById.has(e.companyId));
+
+  const ccPerPPByComp = new Map();
+  for (const c of companies) {
+    ccPerPPByComp.set(c.id, computeValuePerPP(c.itemCode, gameItems, prices).ccPerPP);
+  }
+
+  // Baseline home placement effects for each employee at their actual current company
+  const assign = Object.fromEntries(validEmps.map((e) => [e.id, e.companyId]));
+  const membersOf = (cid, map) => validEmps.filter((e) => map[e.id] === cid);
+
+  const homeEffectsById = new Map();
+  for (const e of validEmps) {
+    const comp = compById.get(e.companyId);
+    const others = membersOf(e.companyId, assign).filter((o) => o.id !== e.id);
+    homeEffectsById.set(e.id, evaluatePlacementEffects(e, others, comp));
+  }
+
+  // Evaluates a company's daily series [day 0 .. days-1] under assignment `map`
+  const evaluateCompanySeries = (cid, map) => {
+    const comp = compById.get(cid);
+    const staff = membersOf(cid, map);
+    const ccPerPP = ccPerPPByComp.get(cid) || 0;
+    const dailyMetric = new Array(days).fill(0);
+    const dailyPP = new Array(days).fill(0);
+
+    for (let d = 1; d <= days; d++) {
+      let dayPP = 0;
+      for (const e of staff) {
+        const others = staff.filter((o) => o.id !== e.id);
+        const out = computeEmployeePlacementOutput(e, others, comp, homeEffectsById.get(e.id), { dayIndex: d });
+        dayPP += out.totalHourlyPP * 24;
+      }
+      dailyPP[d - 1] = dayPP;
+      dailyMetric[d - 1] = metric === 'cc' && ccPerPP > 0 ? dayPP * ccPerPP : dayPP;
+    }
+    return { dailyMetric, dailyPP };
+  };
+
+  const steps = [];
+
+  // Iterative hill-climbing: each step picks the best single move (to a free slot) or 2-way swap
+  for (let round = 0; round < MAX_OPTIMIZER_STEPS; round++) {
+    const seriesCache = new Map();
+    const getSeries = (cid) => {
+      if (!seriesCache.has(cid)) seriesCache.set(cid, evaluateCompanySeries(cid, assign));
+      return seriesCache.get(cid);
+    };
+
+    let bestStep = null;
+
+    const tryCandidate = (nextAssign, touchedCids, moveList) => {
+      let cumMetric = 0;
+      let cumPP = 0;
+      let breakEvenDay = null;
+      let day1DeltaMetric = 0;
+      let steadyDeltaMetric = 0;
+
+      const beforeSeries = touchedCids.map((cid) => getSeries(cid));
+      const afterSeries = touchedCids.map((cid) => evaluateCompanySeries(cid, nextAssign));
+
+      for (let i = 0; i < days; i++) {
+        let dMetric = 0;
+        let dPP = 0;
+        for (let k = 0; k < touchedCids.length; k++) {
+          dMetric += afterSeries[k].dailyMetric[i] - beforeSeries[k].dailyMetric[i];
+          dPP += afterSeries[k].dailyPP[i] - beforeSeries[k].dailyPP[i];
+        }
+        cumMetric += dMetric;
+        cumPP += dPP;
+        if (i === 0) day1DeltaMetric = dMetric;
+        if (i === days - 1) steadyDeltaMetric = dMetric;
+        if (breakEvenDay === null && cumMetric > 1e-5) {
+          breakEvenDay = i + 1;
+        }
+      }
+
+      if (cumMetric > 0.05 && steadyDeltaMetric > 0.005 && (!bestStep || cumMetric > bestStep.netHorizonMetric)) {
+        bestStep = {
+          nextAssign,
+          touchedCids,
+          moveList,
+          netHorizonMetric: cumMetric,
+          netHorizonPP: cumPP,
+          day1DeltaMetric,
+          steadyDeltaMetric,
+          breakEvenDay,
+          worseInitially: day1DeltaMetric < -1e-4,
+        };
+      }
+    };
+
+    for (const emp of validEmps) {
+      const fromCid = assign[emp.id];
+      for (const comp of companies) {
+        if (comp.id === fromCid) continue;
+        const destStaff = membersOf(comp.id, assign);
+
+        // Single move into an open Break Room slot
+        if (destStaff.length < comp.maxSlots) {
+          tryCandidate(
+            { ...assign, [emp.id]: comp.id },
+            [fromCid, comp.id],
+            [{ emp, fromComp: compById.get(fromCid), toComp: comp }]
+          );
+        }
+
+        // Pairwise swap with each employee in `comp`
+        for (const other of destStaff) {
+          if (other.id <= emp.id) continue;
+          tryCandidate(
+            { ...assign, [emp.id]: comp.id, [other.id]: fromCid },
+            [fromCid, comp.id],
+            [
+              { emp, fromComp: compById.get(fromCid), toComp: comp },
+              { emp: other, fromComp: comp, toComp: compById.get(fromCid) },
+            ]
+          );
+        }
+      }
+    }
+
+    if (!bestStep) break;
+
+    // Build human-readable reasons for this step
+    const reasons = [];
+    for (const m of bestStep.moveList) {
+      const beforeOthers = membersOf(m.fromComp.id, assign).filter((o) => o.id !== m.emp.id);
+      const afterOthers = membersOf(m.toComp.id, bestStep.nextAssign).filter((o) => o.id !== m.emp.id);
+      const bef = evaluatePlacementEffects(m.emp, beforeOthers, m.fromComp);
+      const aft = evaluatePlacementEffects(m.emp, afterOthers, m.toComp);
+      const diffs = summarizeEffectDiff(bef.effects, aft.effects, m.emp, m.toComp.id !== m.emp.companyId);
+      if (diffs.length > 0) {
+        reasons.push(`${m.emp.name.split(' ')[0]}: ${diffs.slice(0, 3).join(', ')}`);
+      }
+    }
+    // Also check if leaving freed a Loner coworker!
+    for (const cid of bestStep.touchedCids) {
+      const stayers = membersOf(cid, bestStep.nextAssign).filter((e) => assign[e.id] === cid);
+      if (stayers.length === 1 && hasTrait(stayers[0], 'loner') && membersOf(cid, assign).length > 1) {
+        reasons.push(`${stayers[0].name.split(' ')[0]} gets solo Loner (+100%)`);
+      }
+    }
+    if (reasons.length === 0) {
+      reasons.push('Higher value good / better team synergy');
+    }
+
+    steps.push({
+      stepNumber: steps.length + 1,
+      type: bestStep.moveList.length > 1 ? 'swap' : 'move',
+      employee: bestStep.moveList[0].emp,
+      swapEmployee: bestStep.moveList[1]?.emp || null,
+      fromCompany: bestStep.moveList[0].fromComp,
+      toCompany: bestStep.moveList[0].toComp,
+      reasons,
+      netHorizonMetric: bestStep.netHorizonMetric,
+      netHorizonPP: bestStep.netHorizonPP,
+      day1DeltaMetric: bestStep.day1DeltaMetric,
+      steadyDeltaMetric: bestStep.steadyDeltaMetric,
+      breakEvenDay: bestStep.breakEvenDay,
+      worseInitially: bestStep.worseInitially,
+    });
+
+    Object.assign(assign, bestStep.nextAssign);
+  }
+
+  return {
+    horizonDays: days,
+    metric,
+    finalAssignment: assign,
+    homeEffectsById,
+    recommendations: steps,
   };
 }
 
 /**
- * Optimizes universal tool assignments from ALL available tools (inventory + equipped)
- * and produces a full ranked list (Best -> Worst employee to give a tool) along with
- * exact recommendations (including unequipping tools from Improvisers who lose value).
+ * Optimizes universal Hammer assignments across all employees (using BOTH equipped hammers
+ * from `employee.getMyEmployees` AND unequipped inventory hammers set by the player),
+ * and produces a complete Best -> Worst priority list of every employee.
  */
 function optimizeToolAssignments({
   employees = [],
   companiesById = new Map(),
   inventoryTools = [],
   includeEquippedReassign = true,
+  placementAssignment = null,
   metric = 'cc', // 'cc' | 'pp'
   gameItems = {},
   prices = {},
-  ownerManagementLvl = 0,
 }) {
-  // Build pool of all working tools
+  const validEmps = employees.filter((e) => companiesById.has(e.companyId));
+  const assignMap = placementAssignment || Object.fromEntries(validEmps.map((e) => [e.id, e.companyId]));
+  const membersOf = (cid, map) => validEmps.filter((e) => map[e.id] === cid);
+
+  // Baseline home effects (at current actual company)
+  const curAssign = Object.fromEntries(validEmps.map((e) => [e.id, e.companyId]));
+  const homeEffectsById = new Map();
+  for (const e of validEmps) {
+    const comp = companiesById.get(e.companyId);
+    const others = membersOf(e.companyId, curAssign).filter((o) => o.id !== e.id);
+    homeEffectsById.set(e.id, evaluatePlacementEffects(e, others, comp));
+  }
+
+  const valueByComp = new Map();
+  for (const [cid, comp] of companiesById.entries()) {
+    valueByComp.set(cid, computeValuePerPP(comp.itemCode, gameItems, prices).ccPerPP);
+  }
+
+  // Pool all working hammers (unequipped inventory + equipped on employees)
   const allTools = [];
   for (const t of inventoryTools) {
     if (isWorkingTool(t)) {
       allTools.push({ ...t, source: 'inventory', currentOwnerId: null, currentOwnerName: null });
     }
   }
-  for (const emp of employees) {
+  for (const emp of validEmps) {
     if (emp.tool && isWorkingTool(emp.tool)) {
       allTools.push({
         ...emp.tool,
@@ -4968,171 +5455,107 @@ function optimizeToolAssignments({
     }
   }
 
-  // Sort tools from strongest to weakest
   allTools.sort((a, b) => (Number(b.bonusPct) || 0) - (Number(a.bonusPct) || 0));
-  const bestTool = allTools[0] || { bonusPct: 20, family: 'tool', rarity: 'rare' };
+  const refBestTool = allTools[0] || { id: 'ref20', rarity: 'rare', family: 'hammer', bonusPct: 20 };
 
-  const countByCompany = new Map();
-  for (const emp of employees) {
-    countByCompany.set(emp.companyId, (countByCompany.get(emp.companyId) || 0) + 1);
-  }
+  // Precompute bare (no tool), current, and reference best-tool output for every employee
+  const empProfiles = validEmps.map((emp) => {
+    const targetCid = assignMap[emp.id] || emp.companyId;
+    const comp = companiesById.get(targetCid);
+    const others = membersOf(targetCid, assignMap).filter((o) => o.id !== emp.id);
+    const homeFx = homeEffectsById.get(emp.id);
+    const ccPerPP = valueByComp.get(targetCid) || 0;
 
-  const valueByCompany = new Map();
-  for (const [cid, comp] of companiesById.entries()) {
-    valueByCompany.set(cid, computeValuePerPP(comp.itemCode, gameItems, prices).ccPerPP);
-  }
-
-  // Precompute bare (no tool), current, and "with best tool" metrics for every employee
-  const empStats = employees.map((emp) => {
-    const comp = companiesById.get(emp.companyId) || null;
-    const coworkers = Math.max(0, (countByCompany.get(emp.companyId) || 1) - 1);
-    const ccPerPP = comp ? valueByCompany.get(comp.id) || 0 : 0;
-    const bareHourlyPP = computeEmployeeHourlyPP({
-      emp,
-      company: comp,
-      coworkerCount: coworkers,
-      tool: null,
-      tenureDays: emp.tenureDays,
-      ownerManagementLvl,
-    });
-    const currentHourlyPP = computeEmployeeHourlyPP({
-      emp,
-      company: comp,
-      coworkerCount: coworkers,
-      tool: emp.tool,
-      tenureDays: emp.tenureDays,
-      ownerManagementLvl,
-    });
-    const bestToolHourlyPP = computeEmployeeHourlyPP({
-      emp,
-      company: comp,
-      coworkerCount: coworkers,
-      tool: bestTool,
-      tenureDays: emp.tenureDays,
-      ownerManagementLvl,
-    });
+    const bareOut = computeEmployeePlacementOutput(emp, others, comp, homeFx, { dayIndex: 1, toolOverride: null });
+    const curOut = computeEmployeePlacementOutput(emp, others, comp, homeFx, { dayIndex: 1, toolOverride: emp.tool || null });
+    const bestOut = computeEmployeePlacementOutput(emp, others, comp, homeFx, { dayIndex: 1, toolOverride: refBestTool });
 
     const isHandy = hasTrait(emp, 'handy');
     const isImproviser = hasTrait(emp, 'improviser');
-    const basePP = Math.max(0, Number(emp.production) || 0) / 4;
-    const valuePerPct = metric === 'cc' && ccPerPP > 0 ? (basePP * 24 * ccPerPP) / 100 : basePP / 100;
-
-    // Score for "who benefits most from having the best tool"
-    const gainWithBestPP = bestToolHourlyPP - bareHourlyPP;
+    const gainWithBestPP = bestOut.ptsH - bareOut.ptsH;
     const gainWithBestCC = gainWithBestPP * 24 * ccPerPP;
     const bestToolScore = metric === 'cc' && ccPerPP > 0 ? gainWithBestCC : gainWithBestPP;
-
-    // Flag if currently equipped tool is actively hurting this employee (e.g. Improviser with <25% tool)
-    const currentToolHurts = Boolean(emp.tool && isWorkingTool(emp.tool) && currentHourlyPP < bareHourlyPP - 1e-6);
+    const currentToolHurts = Boolean(emp.tool && isWorkingTool(emp.tool) && curOut.ptsH < bareOut.ptsH - 1e-5);
 
     return {
       emp,
       comp,
-      coworkers,
+      others,
+      homeFx,
       ccPerPP,
-      bareHourlyPP,
-      currentHourlyPP,
+      bareHourlyPP: bareOut.ptsH,
+      currentHourlyPP: curOut.ptsH,
       gainWithBestPP,
       gainWithBestCC,
       bestToolScore,
-      valuePerPct,
       isHandy,
       isImproviser,
       currentToolHurts,
     };
   });
 
-  // Assign available tools optimally:
-  // If includeEquippedReassign is true, redistribute ALL tools (inventory + equipped) from best to worst.
-  // If false, keep current equipped tools locked (unless they hurt an Improviser!) and only assign inventory tools.
-  const assignedToolByEmpId = new Map();
+  // Assign available hammers from strongest to weakest
+  const assignedByEmpId = new Map();
   const poolToAssign = includeEquippedReassign
     ? [...allTools]
     : allTools.filter((t) => t.source === 'inventory');
 
   if (!includeEquippedReassign) {
-    for (const s of empStats) {
-      if (s.emp.tool && isWorkingTool(s.emp.tool) && !s.currentToolHurts) {
-        assignedToolByEmpId.set(s.emp.id, {
-          ...s.emp.tool,
+    for (const p of empProfiles) {
+      if (p.emp.tool && isWorkingTool(p.emp.tool) && !p.currentToolHurts) {
+        assignedByEmpId.set(p.emp.id, {
+          ...p.emp.tool,
           source: 'equipped',
-          currentOwnerId: s.emp.id,
-          currentOwnerName: s.emp.name,
+          currentOwnerId: p.emp.id,
+          currentOwnerName: p.emp.name,
         });
       }
     }
   }
 
-  // Exact greedy assignment from strongest tool to weakest tool:
-  // Because tool bonus is additive on basePP, for each tool pick the unassigned employee
-  // with the maximum positive net gain (accounting for Handy +40% and Improviser -25%).
-  const usedToolIds = new Set();
   for (const tool of poolToAssign) {
     let bestPick = null;
-    for (const s of empStats) {
-      if (!s.comp) continue;
-      if (!isToolCompatibleWithItem(tool, s.comp.itemCode)) continue;
+    for (const p of empProfiles) {
+      const existing = assignedByEmpId.get(p.emp.id);
+      if (includeEquippedReassign && existing) continue;
+      if (!includeEquippedReassign && existing && (Number(existing.bonusPct) || 0) >= (Number(tool.bonusPct) || 0)) {
+        continue;
+      }
 
-      const existingAssigned = assignedToolByEmpId.get(s.emp.id);
-      if (includeEquippedReassign && existingAssigned) continue;
+      const withOut = computeEmployeePlacementOutput(p.emp, p.others, p.comp, p.homeFx, { dayIndex: 1, toolOverride: tool });
+      const refHourlyPP = existing
+        ? computeEmployeePlacementOutput(p.emp, p.others, p.comp, p.homeFx, { dayIndex: 1, toolOverride: existing }).ptsH
+        : p.bareHourlyPP;
 
-      const withToolPP = computeEmployeeHourlyPP({
-        emp: s.emp,
-        company: s.comp,
-        coworkerCount: s.coworkers,
-        tool,
-        tenureDays: s.emp.tenureDays,
-        ownerManagementLvl,
-      });
+      const deltaPP = withOut.ptsH - refHourlyPP;
+      if (deltaPP <= 1e-5) continue; // Never assign a tool that hurts (e.g. Improviser with <=25% hammer)
 
-      const refPP = existingAssigned
-        ? computeEmployeeHourlyPP({
-            emp: s.emp,
-            company: s.comp,
-            coworkerCount: s.coworkers,
-            tool: existingAssigned,
-            tenureDays: s.emp.tenureDays,
-            ownerManagementLvl,
-          })
-        : s.bareHourlyPP;
-
-      const deltaPP = withToolPP - refPP;
-      if (deltaPP <= 1e-6) continue; // Never assign a tool that hurts or gives 0 gain (e.g. Improviser with <25% tool)
-
-      const deltaMetric = metric === 'cc' && s.ccPerPP > 0 ? deltaPP * 24 * s.ccPerPP : deltaPP;
-      const keepBonus = tool.currentOwnerId === s.emp.id ? 1e-5 : 0; // Tie-break: avoid unnecessary swap
-      if (!bestPick || deltaMetric + keepBonus > bestPick.score) {
-        bestPick = { s, deltaPP, score: deltaMetric + keepBonus };
+      const deltaMetric = metric === 'cc' && p.ccPerPP > 0 ? deltaPP * 24 * p.ccPerPP : deltaPP;
+      const keepTieBreak = tool.currentOwnerId === p.emp.id ? 1e-4 : 0;
+      if (!bestPick || deltaMetric + keepTieBreak > bestPick.score) {
+        bestPick = { p, score: deltaMetric + keepTieBreak };
       }
     }
 
     if (bestPick) {
-      usedToolIds.add(tool.id);
-      assignedToolByEmpId.set(bestPick.s.emp.id, tool);
+      assignedByEmpId.set(bestPick.p.emp.id, tool);
     }
   }
 
-  // Build full ranked list (Best -> Worst employee to receive a tool)
-  const rankedEmployees = empStats
-    .map((s) => {
-      const recTool = assignedToolByEmpId.get(s.emp.id) || null;
-      const recHourlyPP = computeEmployeeHourlyPP({
-        emp: s.emp,
-        company: s.comp,
-        coworkerCount: s.coworkers,
-        tool: recTool,
-        tenureDays: s.emp.tenureDays,
-        ownerManagementLvl,
-      });
-      const deltaFromCurrentPP = recHourlyPP - s.currentHourlyPP;
-      const deltaFromCurrentCC = deltaFromCurrentPP * 24 * s.ccPerPP;
-      const deltaFromBarePP = recHourlyPP - s.bareHourlyPP;
-      const deltaFromBareCC = deltaFromBarePP * 24 * s.ccPerPP;
+  const rankedEmployees = empProfiles
+    .map((p) => {
+      const recTool = assignedByEmpId.get(p.emp.id) || null;
+      const recOut = computeEmployeePlacementOutput(p.emp, p.others, p.comp, p.homeFx, { dayIndex: 1, toolOverride: recTool });
+      const deltaFromCurrentPP = recOut.ptsH - p.currentHourlyPP;
+      const deltaFromCurrentCC = deltaFromCurrentPP * 24 * p.ccPerPP;
+      const deltaFromBarePP = recOut.ptsH - p.bareHourlyPP;
+      const deltaFromBareCC = deltaFromBarePP * 24 * p.ccPerPP;
 
       let action = 'none';
-      if (!recTool && s.emp.tool && isWorkingTool(s.emp.tool)) {
-        action = s.currentToolHurts ? 'unequip_loss' : 'unequip';
-      } else if (recTool && recTool.currentOwnerId === s.emp.id) {
+      const hasCurTool = Boolean(p.emp.tool && isWorkingTool(p.emp.tool));
+      if (!recTool && hasCurTool) {
+        action = p.currentToolHurts ? 'unequip_loss' : 'unequip';
+      } else if (recTool && recTool.currentOwnerId === p.emp.id) {
         action = 'keep';
       } else if (recTool && recTool.source === 'inventory') {
         action = 'equip_inventory';
@@ -5140,38 +5563,29 @@ function optimizeToolAssignments({
         action = 'move_from_employee';
       }
 
-      let traitNote = '';
-      if (s.isHandy) traitNote = 'Needs tool (Handy +40%)';
-      else if (s.isImproviser) traitNote = 'Improviser (+25% bare — loses with <25% tool)';
-
       return {
-        employee: s.emp,
-        company: s.comp,
-        isHandy: s.isHandy,
-        isImproviser: s.isImproviser,
-        traitNote,
-        currentTool: s.emp.tool || null,
+        employee: p.emp,
+        company: p.comp,
+        isHandy: p.isHandy,
+        isImproviser: p.isImproviser,
+        currentTool: p.emp.tool || null,
         recommendedTool: recTool,
         action,
-        currentToolHurts: s.currentToolHurts,
-        bareHourlyPP: s.bareHourlyPP,
-        currentHourlyPP: s.currentHourlyPP,
-        recommendedHourlyPP: recHourlyPP,
+        currentToolHurts: p.currentToolHurts,
+        bareHourlyPP: p.bareHourlyPP,
+        currentHourlyPP: p.currentHourlyPP,
+        recommendedHourlyPP: recOut.ptsH,
         deltaFromCurrentPP,
         deltaFromCurrentCC,
         deltaFromBarePP,
         deltaFromBareCC,
-        bestToolScore: s.bestToolScore,
-        gainWithBestPP: s.gainWithBestPP,
-        gainWithBestCC: s.gainWithBestCC,
+        bestToolScore: p.bestToolScore,
+        gainWithBestPP: p.gainWithBestPP,
+        gainWithBestCC: p.gainWithBestCC,
+        refBestToolPct: refBestTool.bonusPct,
       };
     })
-    .sort((a, b) => {
-      // Rank best -> worst employee to give a tool:
-      // 1. Assigned tool benefit (or potential gain with best tool) descending
-      // 2. Improvisers who lose with a tool sink to the bottom
-      return b.bestToolScore - a.bestToolScore;
-    });
+    .sort((a, b) => b.bestToolScore - a.bestToolScore);
 
   const changes = rankedEmployees.filter(
     (r) => r.action === 'equip_inventory' || r.action === 'move_from_employee' || r.action === 'unequip_loss' || r.action === 'unequip'
@@ -5187,220 +5601,10 @@ function optimizeToolAssignments({
   };
 }
 
-/**
- * Evaluates all valid single-employee moves (to open Break Room slots) and 2-way swaps
- * between companies over `horizonDays`, returning net-positive recommendations sorted by gain.
- */
-function optimizeCompanyMoves({
-  employees = [],
-  companies = [],
-  horizonDays = 30,
-  metric = 'cc', // 'cc' | 'pp'
-  gameItems = {},
-  prices = {},
-  ownerManagementLvl = 0,
-}) {
-  const companiesById = new Map(companies.map((c) => [c.id, c]));
-  const rosterByCompany = new Map();
-  for (const c of companies) rosterByCompany.set(c.id, []);
-  for (const emp of employees) {
-    if (!rosterByCompany.has(emp.companyId)) rosterByCompany.set(emp.companyId, []);
-    rosterByCompany.get(emp.companyId).push(emp);
-  }
-
-  const ccPerPPByComp = new Map();
-  for (const c of companies) {
-    ccPerPPByComp.set(c.id, computeValuePerPP(c.itemCode, gameItems, prices).ccPerPP);
-  }
-
-  const evalCompanyDaySeries = (comp, roster, movedSet) => {
-    const ccPerPP = ccPerPPByComp.get(comp.id) || 0;
-    const coworkers = Math.max(0, roster.length - 1);
-    const dailyMetric = new Array(horizonDays).fill(0);
-    const dailyPP = new Array(horizonDays).fill(0);
-    let day1HourlyPP = 0;
-    let steadyHourlyPP = 0;
-
-    for (const emp of roster) {
-      const movedInfo = movedSet.get(emp.id) || null;
-      const effTool = emp.tool && isToolCompatibleWithItem(emp.tool, comp.itemCode) ? emp.tool : null;
-      const sim = simulateEmployeeHorizon({
-        emp,
-        company: comp,
-        coworkerCount: coworkers,
-        tool: effTool,
-        moved: Boolean(movedInfo),
-        changedItem: Boolean(movedInfo?.changedItem),
-        horizonDays,
-        ownerManagementLvl,
-        ccPerPP,
-      });
-      day1HourlyPP += sim.day1HourlyPP;
-      steadyHourlyPP += sim.steadyHourlyPP;
-      for (let i = 0; i < horizonDays; i++) {
-        dailyPP[i] += sim.dailyPP[i];
-        dailyMetric[i] += metric === 'cc' && ccPerPP > 0 ? sim.dailyPP[i] * ccPerPP : sim.dailyPP[i];
-      }
-    }
-    return { dailyMetric, dailyPP, day1HourlyPP, steadyHourlyPP };
-  };
-
-  const baseByComp = new Map();
-  for (const c of companies) {
-    baseByComp.set(c.id, evalCompanyDaySeries(c, rosterByCompany.get(c.id) || [], new Map()));
-  }
-
-  const summarizeDelta = (beforeA, beforeB, afterA, afterB) => {
-    let cumMetric = 0;
-    let totalPP = 0;
-    let breakEvenDay = null;
-    for (let i = 0; i < horizonDays; i++) {
-      const dMetric = (afterA.dailyMetric[i] + afterB.dailyMetric[i]) - (beforeA.dailyMetric[i] + beforeB.dailyMetric[i]);
-      const dPP = (afterA.dailyPP[i] + afterB.dailyPP[i]) - (beforeA.dailyPP[i] + beforeB.dailyPP[i]);
-      cumMetric += dMetric;
-      totalPP += dPP;
-      if (breakEvenDay === null && cumMetric > 1e-6) {
-        breakEvenDay = i + 1;
-      }
-    }
-    const day1DeltaMetric = (afterA.dailyMetric[0] + afterB.dailyMetric[0]) - (beforeA.dailyMetric[0] + beforeB.dailyMetric[0]);
-    const steadyDeltaMetric =
-      (afterA.dailyMetric[horizonDays - 1] + afterB.dailyMetric[horizonDays - 1]) -
-      (beforeA.dailyMetric[horizonDays - 1] + beforeB.dailyMetric[horizonDays - 1]);
-    const day1DeltaHourlyPP = (afterA.day1HourlyPP + afterB.day1HourlyPP) - (beforeA.day1HourlyPP + beforeB.day1HourlyPP);
-    const steadyDeltaHourlyPP = (afterA.steadyHourlyPP + afterB.steadyHourlyPP) - (beforeA.steadyHourlyPP + beforeB.steadyHourlyPP);
-
-    return {
-      netHorizonMetric: cumMetric,
-      netHorizonPP: totalPP,
-      day1DeltaMetric,
-      steadyDeltaMetric,
-      day1DeltaHourlyPP,
-      steadyDeltaHourlyPP,
-      breakEvenDay,
-      worseInitially: day1DeltaMetric < -1e-4 && cumMetric > 1e-4,
-    };
-  };
-
-  const recommendations = [];
-
-  for (const emp of employees) {
-    const fromComp = companiesById.get(emp.companyId);
-    if (!fromComp) continue;
-    const fromRoster = rosterByCompany.get(fromComp.id) || [];
-
-    for (const toComp of companies) {
-      if (toComp.id === fromComp.id) continue;
-      const toRoster = rosterByCompany.get(toComp.id) || [];
-      if (toRoster.length >= toComp.maxSlots) continue;
-
-      const afterFromRoster = fromRoster.filter((e) => e.id !== emp.id);
-      const afterToRoster = [...toRoster, emp];
-      const movedSet = new Map([[emp.id, { changedItem: fromComp.itemCode !== toComp.itemCode }]]);
-
-      const afterA = evalCompanyDaySeries(fromComp, afterFromRoster, new Map());
-      const afterB = evalCompanyDaySeries(toComp, afterToRoster, movedSet);
-      const delta = summarizeDelta(baseByComp.get(fromComp.id), baseByComp.get(toComp.id), afterA, afterB);
-
-      if (delta.netHorizonMetric > 0.05) {
-        const reasons = [];
-        if (hasTrait(emp, 'loner') && afterToRoster.length === 1 && fromRoster.length > 1) {
-          reasons.push('Activates Loner (+100% solo)');
-        }
-        if (hasTrait(emp, 'sociable') && afterToRoster.length > fromRoster.length) {
-          reasons.push(`Sociable (+${(afterToRoster.length - 1) * 25}% with coworkers)`);
-        }
-        if (afterFromRoster.length === 1 && hasTrait(afterFromRoster[0], 'loner')) {
-          reasons.push(`Frees ${afterFromRoster[0].name} for Loner (+100%)`);
-        }
-        if (toComp.hasDeposit && !fromComp.hasDeposit) {
-          reasons.push('Gains +30% region deposit');
-        }
-        if ((ccPerPPByComp.get(toComp.id) || 0) > (ccPerPPByComp.get(fromComp.id) || 0) * 1.05) {
-          reasons.push(`Higher cc/PP (${toComp.itemCode})`);
-        }
-        if (reasons.length === 0) {
-          reasons.push('Better team/production synergy');
-        }
-
-        recommendations.push({
-          type: 'move',
-          employee: emp,
-          fromCompany: fromComp,
-          toCompany: toComp,
-          reasons,
-          ...delta,
-        });
-      }
-    }
-  }
-
-  for (let i = 0; i < employees.length; i++) {
-    for (let j = i + 1; j < employees.length; j++) {
-      const empA = employees[i];
-      const empB = employees[j];
-      if (empA.companyId === empB.companyId) continue;
-
-      const compA = companiesById.get(empA.companyId);
-      const compB = companiesById.get(empB.companyId);
-      if (!compA || !compB) continue;
-
-      const rosterA = rosterByCompany.get(compA.id) || [];
-      const rosterB = rosterByCompany.get(compB.id) || [];
-
-      const afterRosterA = rosterA.map((e) => (e.id === empA.id ? empB : e));
-      const afterRosterB = rosterB.map((e) => (e.id === empB.id ? empA : e));
-      const changedItem = compA.itemCode !== compB.itemCode;
-
-      const afterA = evalCompanyDaySeries(compA, afterRosterA, new Map([[empB.id, { changedItem }]]));
-      const afterB = evalCompanyDaySeries(compB, afterRosterB, new Map([[empA.id, { changedItem }]]));
-      const delta = summarizeDelta(baseByComp.get(compA.id), baseByComp.get(compB.id), afterA, afterB);
-
-      if (delta.netHorizonMetric > 0.05) {
-        const reasons = [];
-        if (hasTrait(empA, 'loner') && afterRosterB.length === 1 && rosterA.length > 1) {
-          reasons.push(`${empA.name} gets solo Loner (+100%)`);
-        }
-        if (hasTrait(empB, 'loner') && afterRosterA.length === 1 && rosterB.length > 1) {
-          reasons.push(`${empB.name} gets solo Loner (+100%)`);
-        }
-        if (hasTrait(empA, 'sociable') && afterRosterB.length > rosterA.length) {
-          reasons.push(`${empA.name} gains Sociable coworkers`);
-        }
-        if (hasTrait(empB, 'sociable') && afterRosterA.length > rosterB.length) {
-          reasons.push(`${empB.name} gains Sociable coworkers`);
-        }
-        if (reasons.length === 0) {
-          reasons.push('Stronger production & trait fit');
-        }
-
-        recommendations.push({
-          type: 'swap',
-          employee: empA,
-          swapEmployee: empB,
-          fromCompany: compA,
-          toCompany: compB,
-          reasons,
-          ...delta,
-        });
-      }
-    }
-  }
-
-  recommendations.sort((a, b) => b.netHorizonMetric - a.netHorizonMetric);
-
-  return {
-    horizonDays,
-    metric,
-    recommendations: recommendations.slice(0, 20),
-  };
-}
-
 // === app.js ===
 /**
  * WarEra Tools — Edging Calculator UI Controller
  */
-
 
 
 
@@ -5414,6 +5618,7 @@ const STORAGE_KEYS = {
   activeTab: 'warera_tools_active_tab_v1',
   joinedGiveaways: 'warera_tools_joined_giveaways_v1',
   customTheme: 'toolagen_custom_theme_v1',
+  inventoryHammers: 'toolagen_inventory_hammers_v1',
 };
 
 const DEFAULT_THEME = {
@@ -5506,16 +5711,21 @@ const els = {
   empHorizonSelect: document.getElementById('emp-horizon-select'),
   empMetricSelect: document.getElementById('emp-metric-select'),
   empChkReassignTools: document.getElementById('emp-chk-reassign-tools'),
+  empChkAfterMoves: document.getElementById('emp-chk-after-moves'),
   empLoadBtn: document.getElementById('btn-load-employees'),
   empStatusBanner: document.getElementById('emp-status-banner'),
   empSummaryStrip: document.getElementById('emp-summary-strip'),
+  empStatPlayer: document.getElementById('emp-stat-player'),
   empStatCompanies: document.getElementById('emp-stat-companies'),
   empStatEmployees: document.getElementById('emp-stat-employees'),
+  empStatEqTools: document.getElementById('emp-stat-eq-tools'),
   empStatTools: document.getElementById('emp-stat-tools'),
   empStatMgmt: document.getElementById('emp-stat-mgmt'),
   empToolsPanel: document.getElementById('emp-tools-panel'),
   empToolsCount: document.getElementById('emp-tools-count'),
   empInvNote: document.getElementById('emp-inv-note'),
+  empHammerTierGrid: document.getElementById('emp-hammer-tier-grid'),
+  empClearInvHammersBtn: document.getElementById('btn-clear-inv-hammers'),
   empManualToolForm: document.getElementById('emp-manual-tool-form'),
   empToolBonusInput: document.getElementById('emp-tool-bonus-input'),
   empManualToolChips: document.getElementById('emp-manual-tool-chips'),
@@ -6516,6 +6726,9 @@ function applyLoadedPlayerResult(result, apiKey, statusPrefix = 'Loaded live sta
   state.nextRegenAtMs = result.dates?.nextRegenAt ? Date.parse(result.dates.nextRegenAt) : null;
 
   els.identifierInput.value = result.player.username;
+  if (els.empPlayerInput && !els.empPlayerInput.value.trim() && !getActiveApiKey()) {
+    els.empPlayerInput.value = result.player.username;
+  }
   autofill.selectedUserId = result.player.userId;
 
   try {
@@ -6963,8 +7176,77 @@ els.homeToolCards.forEach((card) => {
 const empState = {
   data: null,
   loading: false,
+  rarityCounts: [0, 0, 0, 0, 0, 0],
   manualTools: [],
 };
+
+function loadInventoryHammers() {
+  try {
+    const raw = JSON.parse(localStorage.getItem(STORAGE_KEYS.inventoryHammers) || 'null');
+    if (raw && typeof raw === 'object') {
+      if (Array.isArray(raw.rarityCounts)) {
+        empState.rarityCounts = HAMMER_TIERS.map((_, i) => Math.max(0, Math.min(99, Math.floor(Number(raw.rarityCounts[i]) || 0))));
+      }
+      if (Array.isArray(raw.manualTools)) {
+        empState.manualTools = raw.manualTools
+          .filter((t) => t && Number(t.bonusPct) > 0)
+          .map((t) => ({
+            id: String(t.id || `manual_${Math.random().toString(36).slice(2, 7)}`),
+            code: 'hammer',
+            family: 'hammer',
+            rarity: String(t.rarity || inferHammerTierKey(Number(t.bonusPct))),
+            bonusPct: Number(t.bonusPct),
+            durability: null,
+            isBroken: false,
+          }));
+      }
+    }
+  } catch (_) {}
+}
+
+function saveInventoryHammers() {
+  try {
+    localStorage.setItem(
+      STORAGE_KEYS.inventoryHammers,
+      JSON.stringify({
+        rarityCounts: empState.rarityCounts,
+        manualTools: empState.manualTools,
+      })
+    );
+  } catch (_) {}
+}
+
+function inferHammerTierKey(pct) {
+  if (pct >= 51) return 'mythic';
+  if (pct >= 36) return 'legendary';
+  if (pct >= 23) return 'epic';
+  if (pct >= 13) return 'rare';
+  if (pct >= 7) return 'uncommon';
+  return 'common';
+}
+
+function getCombinedInventoryTools() {
+  const list = [];
+  HAMMER_TIERS.forEach((tier, idx) => {
+    const count = empState.rarityCounts[idx] || 0;
+    for (let k = 0; k < count; k++) {
+      list.push({
+        id: `tier_${tier.key}_${k + 1}`,
+        code: `hammer${idx + 1}`,
+        family: 'hammer',
+        rarity: tier.key,
+        bonusPct: tier.typicalPct,
+        isApproxTier: true,
+        durability: null,
+        isBroken: false,
+      });
+    }
+  });
+  for (const t of empState.manualTools) {
+    list.push(t);
+  }
+  return list;
+}
 
 function showEmpStatus(message, type = 'info') {
   els.empStatusBanner.textContent = message;
@@ -6978,107 +7260,167 @@ function fmtSigned(val, decimals = 2, suffix = '') {
 }
 
 function fmtToolLabel(tool) {
-  if (!tool) return 'No tool';
-  const fam = TOOL_FAMILY_LABELS[tool.family] || 'Tool';
+  if (!tool) return 'No hammer';
   const rar = tool.rarity ? tool.rarity.charAt(0).toUpperCase() + tool.rarity.slice(1) : '';
+  const pctStr = tool.isApproxTier ? `~+${fmtNum(tool.bonusPct, 0)}%` : `+${fmtNum(tool.bonusPct, 1)}%`;
   const brokenTag = tool.isBroken ? ' [Broken]' : '';
-  return `${rar ? rar + ' ' : ''}${fam} (+${fmtNum(tool.bonusPct, 0)}%)${brokenTag}`;
+  return `${rar ? rar + ' ' : ''}Hammer (${pctStr})${brokenTag}`;
+}
+
+function renderHammerTierControls() {
+  if (!els.empHammerTierGrid) return;
+  const totalSpare = empState.rarityCounts.reduce((a, b) => a + b, 0) + empState.manualTools.length;
+  if (els.empClearInvHammersBtn) {
+    els.empClearInvHammersBtn.hidden = totalSpare === 0;
+  }
+
+  els.empHammerTierGrid.innerHTML = HAMMER_TIERS.map((tier, idx) => {
+    const count = empState.rarityCounts[idx] || 0;
+    return `
+      <div class="emp-hammer-tier-card${count > 0 ? ' has-count' : ''}">
+        <div class="emp-tier-top">
+          <span class="emp-tier-name"><span class="emp-tier-dot is-${tier.key}"></span>${escapeHtml(tier.label)}</span>
+          <span class="emp-tier-pct mono">~${tier.typicalPct}%</span>
+        </div>
+        <div class="emp-tier-stepper">
+          <button type="button" class="emp-tier-btn" data-tier-idx="${idx}" data-tier-delta="-1" aria-label="Remove ${escapeHtml(tier.label)} hammer"${count <= 0 ? ' disabled' : ''}>−</button>
+          <span class="emp-tier-count mono">${count}</span>
+          <button type="button" class="emp-tier-btn" data-tier-idx="${idx}" data-tier-delta="1" aria-label="Add ${escapeHtml(tier.label)} hammer">+</button>
+        </div>
+      </div>
+    `;
+  }).join('');
 }
 
 function renderManualToolChips() {
   if (!els.empManualToolChips) return;
   els.empManualToolChips.innerHTML = empState.manualTools
-    .map(
-      (t) => `
-      <span class="player-chip is-pinned">
-        <span class="player-chip-load mono" style="cursor:default;">+${fmtNum(t.bonusPct, 0)}% Tool</span>
-        <button type="button" class="player-chip-pin" data-remove-manual-tool="${escapeHtml(t.id)}" title="Remove tool">×</button>
-      </span>
-    `
-    )
+    .map((t) => {
+      const rar = t.rarity ? t.rarity.charAt(0).toUpperCase() + t.rarity.slice(1) : 'Hammer';
+      return `
+        <span class="player-chip is-pinned">
+          <span class="player-chip-load mono" style="cursor:default;">${escapeHtml(rar)} +${fmtNum(t.bonusPct, 1)}%</span>
+          <button type="button" class="player-chip-pin" data-remove-manual-tool="${escapeHtml(t.id)}" title="Remove hammer">×</button>
+        </span>
+      `;
+    })
     .join('');
 }
 
 function renderEmployeeAnalysis() {
   const data = empState.data;
+  renderHammerTierControls();
+  renderManualToolChips();
   if (!data) return;
 
   const horizonDays = Number(els.empHorizonSelect.value) || 30;
   const metric = els.empMetricSelect.value === 'pp' ? 'pp' : 'cc';
   const includeEquippedReassign = els.empChkReassignTools.checked;
+  const rankAfterMoves = Boolean(els.empChkAfterMoves?.checked);
   const companiesById = new Map(data.companies.map((c) => [c.id, c]));
-  const combinedInventoryTools = [...data.inventoryTools, ...empState.manualTools];
+  const combinedInventoryTools = getCombinedInventoryTools();
 
   els.empSummaryStrip.hidden = false;
+  if (els.empStatPlayer) {
+    els.empStatPlayer.textContent = data.ownerUser?.username || data.ownerUser?.id || '—';
+  }
   els.empStatCompanies.textContent = String(data.companies.length);
   els.empStatEmployees.textContent = String(data.employees.length);
+  if (els.empStatEqTools) {
+    els.empStatEqTools.textContent = data.usingOwnToken ? String(data.equippedToolsCount) : 'Hidden (need own key)';
+  }
   els.empStatTools.textContent = String(combinedInventoryTools.length);
-  els.empStatMgmt.textContent = `Lvl ${data.ownerManagementLvl}`;
+  els.empStatMgmt.textContent = `+${data.ownerManagementPts * 2}% (Lvl ${data.ownerManagementLvl})`;
 
-  // 1. Universal Tool Priority (Best -> Worst employee) & Assignments
+  // 1. Run multi-step Company Move & Swap Optimizer first so Hammer ranking can optionally use post-move placements
+  const moveOpt = optimizeCompanyMoves({
+    employees: data.employees,
+    companies: data.companies,
+    horizonDays,
+    metric,
+    gameItems: data.gameItems,
+    prices: data.prices,
+  });
+
+  // 2. Universal Hammer Priority (Best -> Worst employee) & Assignments
   const toolOpt = optimizeToolAssignments({
     employees: data.employees,
     companiesById,
     inventoryTools: combinedInventoryTools,
     includeEquippedReassign,
+    placementAssignment: rankAfterMoves ? moveOpt.finalAssignment : null,
     metric,
     gameItems: data.gameItems,
     prices: data.prices,
-    ownerManagementLvl: data.ownerManagementLvl,
   });
 
   els.empToolsPanel.hidden = false;
-  els.empToolsCount.textContent = `${toolOpt.totalToolsScanned} tools · ${toolOpt.changesCount} ${toolOpt.changesCount === 1 ? 'change' : 'changes'}`;
+  els.empToolsCount.textContent = `${toolOpt.totalToolsScanned} ${toolOpt.totalToolsScanned === 1 ? 'hammer' : 'hammers'} · ${toolOpt.changesCount} ${toolOpt.changesCount === 1 ? 'change' : 'changes'}`;
 
-  if (data.inventoryApiBlocked && empState.manualTools.length === 0) {
+  if (!data.usingOwnToken) {
+    els.empInvNote.className = 'emp-inv-note is-warn';
     els.empInvNote.textContent =
-      'WarEra’s API does not expose unequipped inventory to API keys yet — equipped tools are loaded automatically, and you can add any spare inventory tools below.';
+      'Public roster mode: WarEra hides equipped hammers and hidden traits unless your own Player API key is entered in the top-right API menu. Add hammers below to simulate assignments.';
     els.empInvNote.hidden = false;
   } else {
-    els.empInvNote.hidden = true;
+    els.empInvNote.className = 'emp-inv-note';
+    els.empInvNote.textContent =
+      `Detected ${data.equippedToolsCount} equipped ${data.equippedToolsCount === 1 ? 'hammer' : 'hammers'} on your employees via your Player API key. Set any spare unequipped hammers in your inventory below.`;
+    els.empInvNote.hidden = false;
   }
 
-  renderManualToolChips();
-
   if (toolOpt.rankedEmployees.length === 0) {
-    els.empToolRecs.innerHTML = '<div class="ga-empty-state"><p>No employees found.</p></div>';
+    els.empToolRecs.innerHTML = '<div class="ga-empty-state"><p>No employees hired in active companies.</p></div>';
   } else {
     els.empToolRecs.innerHTML = toolOpt.rankedEmployees
       .map((row, idx) => {
         const rank = idx + 1;
         const emp = row.employee;
         const comp = row.company;
+        const origComp = companiesById.get(emp.companyId);
+        const movedInPlan = rankAfterMoves && comp && origComp && comp.id !== origComp.id;
+        const compText = movedInPlan
+          ? `${origComp.name} → ${comp.name} (${comp.itemCode || '—'})`
+          : `${comp?.name || 'Unassigned'} (${comp?.itemCode || '—'})`;
+
         const curLabel = row.currentTool ? fmtToolLabel(row.currentTool) : 'None';
         const recLabel = row.recommendedTool ? fmtToolLabel(row.recommendedTool) : 'None';
 
-        let actionBadge = '<span class="ga-badge">No tool</span>';
+        let actionBadge = '<span class="ga-badge">Leave bare</span>';
         let detailLine = `Current: ${escapeHtml(curLabel)}`;
 
         if (row.action === 'keep') {
           actionBadge = `<span class="ga-badge is-embedded">Keep ${escapeHtml(recLabel)}</span>`;
-          detailLine = `Already has optimal tool · ${fmtSigned(row.deltaFromBarePP, 2, ' PP/hr')} vs bare`;
+          detailLine = `Already holds optimal hammer · ${fmtSigned(row.deltaFromBarePP, 2, ' PP/hr')}${row.deltaFromBareCC > 0 ? ` (${fmtSigned(row.deltaFromBareCC, 2, ' cc/d')})` : ''} vs bare`;
         } else if (row.action === 'equip_inventory') {
           actionBadge = `<span class="ga-badge is-embedded">Give ${escapeHtml(recLabel)} (Inventory)</span>`;
-          detailLine = `Current: ${escapeHtml(curLabel)} → ${fmtSigned(row.deltaFromCurrentPP, 2, ' PP/hr')}${row.deltaFromCurrentCC > 0 ? ` (${fmtSigned(row.deltaFromCurrentCC, 2, ' cc/d')})` : ''}`;
+          detailLine = `Current: ${escapeHtml(curLabel)} → ${fmtSigned(row.deltaFromCurrentPP, 2, ' PP/hr')}${Math.abs(row.deltaFromCurrentCC) > 0.01 ? ` (${fmtSigned(row.deltaFromCurrentCC, 2, ' cc/d')})` : ''}`;
         } else if (row.action === 'move_from_employee') {
           const fromWho = row.recommendedTool?.currentOwnerName || 'coworker';
           actionBadge = `<span class="ga-badge is-embedded">Give ${escapeHtml(recLabel)} (from ${escapeHtml(fromWho)})</span>`;
-          detailLine = `Current: ${escapeHtml(curLabel)} → ${fmtSigned(row.deltaFromCurrentPP, 2, ' PP/hr')}${row.deltaFromCurrentCC > 0 ? ` (${fmtSigned(row.deltaFromCurrentCC, 2, ' cc/d')})` : ''}`;
+          detailLine = `Current: ${escapeHtml(curLabel)} → ${fmtSigned(row.deltaFromCurrentPP, 2, ' PP/hr')}${Math.abs(row.deltaFromCurrentCC) > 0.01 ? ` (${fmtSigned(row.deltaFromCurrentCC, 2, ' cc/d')})` : ''}`;
         } else if (row.action === 'unequip_loss') {
-          actionBadge = '<span class="ga-badge is-danger">Unequip tool (net loss!)</span>';
-          detailLine = `Current ${escapeHtml(curLabel)} hurts output — unequipping gains ${fmtSigned(row.deltaFromCurrentPP, 2, ' PP/hr')}`;
+          actionBadge = '<span class="ga-badge is-danger">Unequip hammer (net loss!)</span>';
+          detailLine = `${escapeHtml(curLabel)} suppresses Improviser (+25% bare) — unequipping gains ${fmtSigned(row.deltaFromCurrentPP, 2, ' PP/hr')}`;
         } else if (row.action === 'unequip') {
-          actionBadge = '<span class="ga-badge is-keyword">Move tool to higher-priority employee</span>';
-          detailLine = `Current: ${escapeHtml(curLabel)} → Better used higher on this list`;
+          actionBadge = '<span class="ga-badge is-keyword">Move hammer higher up</span>';
+          detailLine = `Current: ${escapeHtml(curLabel)} → Generates more value on a higher-ranked employee`;
         } else if (row.isImproviser && row.gainWithBestPP <= 0) {
-          actionBadge = '<span class="ga-badge is-danger">Do not equip (loses -25% Improviser)</span>';
-          detailLine = `Best available tool would still lose ${fmtNum(Math.abs(row.gainWithBestPP), 2)} PP/hr`;
+          actionBadge = '<span class="ga-badge is-danger">Do not equip (loses +25% Improviser)</span>';
+          detailLine = `Needs a >25% hammer to beat bare Improviser bonus (${fmtSigned(row.gainWithBestPP, 2, ' PP/hr')} with +${fmtNum(row.refBestToolPct, 0)}%)`;
         } else if (toolOpt.totalToolsScanned === 0) {
-          detailLine = `Potential with +20% tool: ${fmtSigned(row.gainWithBestPP, 2, ' PP/hr')}${row.gainWithBestCC > 0 ? ` (${fmtSigned(row.gainWithBestCC, 2, ' cc/d')})` : ''}`;
+          detailLine = `Value with +${fmtNum(row.refBestToolPct, 0)}% hammer: ${fmtSigned(row.gainWithBestPP, 2, ' PP/hr')}${row.gainWithBestCC > 0 ? ` (${fmtSigned(row.gainWithBestCC, 2, ' cc/d')})` : ''}`;
+        } else {
+          detailLine = `Current: ${escapeHtml(curLabel)} · Would gain ${fmtSigned(row.gainWithBestPP, 2, ' PP/hr')}${row.gainWithBestCC > 0 ? ` (${fmtSigned(row.gainWithBestCC, 2, ' cc/d')})` : ''} from +${fmtNum(row.refBestToolPct, 0)}% hammer`;
         }
 
+        const otherTraits = (emp.traits || [])
+          .filter((t) => t.code !== 'handy' && t.code !== 'improviser')
+          .map((t) => `<span class="ga-badge">${escapeHtml(formatTraitLabel(t))}</span>`)
+          .join('');
+
         const traitBadge = row.isHandy
-          ? '<span class="ga-badge is-embedded">Needs tool (Handy +40%)</span>'
+          ? '<span class="ga-badge is-embedded">Needs hammer (Handy +40%)</span>'
           : row.isImproviser
             ? '<span class="ga-badge is-keyword">Improviser (+25% bare)</span>'
             : '';
@@ -7089,11 +7431,12 @@ function renderEmployeeAnalysis() {
               <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
                 <span class="emp-rank-badge mono">#${rank}</span>
                 <div>
-                  <div class="emp-rec-title">${escapeHtml(emp.name)} <span style="font-weight:400; color:var(--text-muted);">· ${escapeHtml(comp?.name || 'Unassigned')} (${escapeHtml(comp?.itemCode || '—')})</span></div>
+                  <div class="emp-rec-title">${escapeHtml(emp.name)} <span style="font-weight:400; color:var(--text-muted);">· ${escapeHtml(compText)} · Prod ${fmtNum(emp.P, 0)}</span></div>
                   <div class="emp-rec-sub">${detailLine}</div>
                 </div>
               </div>
               <div class="ga-badges">
+                ${otherTraits}
                 ${traitBadge}
                 ${actionBadge}
               </div>
@@ -7104,33 +7447,40 @@ function renderEmployeeAnalysis() {
       .join('');
   }
 
-  // 2. Company move & swap recommendations
-  const moveOpt = optimizeCompanyMoves({
-    employees: data.employees,
-    companies: data.companies,
-    horizonDays,
-    metric,
-    gameItems: data.gameItems,
-    prices: data.prices,
-    ownerManagementLvl: data.ownerManagementLvl,
-  });
-
+  // 3. Render Company Move & Swap Recommendations
   els.empMovesPanel.hidden = false;
-  els.empMovesCount.textContent = `${moveOpt.recommendations.length} ${moveOpt.recommendations.length === 1 ? 'suggestion' : 'suggestions'}`;
+  const unitLabel = metric === 'cc' ? 'cc' : 'PP';
+  const totalNetGain = moveOpt.recommendations.reduce((s, r) => s + r.netHorizonMetric, 0);
+  els.empMovesCount.textContent =
+    moveOpt.recommendations.length > 0
+      ? `${moveOpt.recommendations.length} ${moveOpt.recommendations.length === 1 ? 'step' : 'steps'} · ${fmtSigned(totalNetGain, 1, ` ${unitLabel} over ${horizonDays}d`)}`
+      : 'Optimal';
 
   if (moveOpt.recommendations.length === 0) {
-    els.empMoveRecs.innerHTML = `<div class="ga-empty-state"><p>No profitable company moves or swaps found over a ${horizonDays}-day horizon.</p></div>`;
+    els.empMoveRecs.innerHTML = `<div class="ga-empty-state"><p>Current company assignments are already optimal over a ${horizonDays}-day horizon.</p></div>`;
   } else {
-    const unitLabel = metric === 'cc' ? 'cc' : 'PP';
     els.empMoveRecs.innerHTML = moveOpt.recommendations
       .map((rec) => {
         const title =
           rec.type === 'swap'
             ? `Swap ${escapeHtml(rec.employee.name)} (${escapeHtml(rec.fromCompany.name)}) ⇄ ${escapeHtml(rec.swapEmployee.name)} (${escapeHtml(rec.toCompany.name)})`
             : `Move ${escapeHtml(rec.employee.name)}: ${escapeHtml(rec.fromCompany.name)} → ${escapeHtml(rec.toCompany.name)}`;
-        const traitPills = (rec.employee.traits || [])
-          .map((t) => `<span class="ga-badge">${escapeHtml(t)}</span>`)
+
+        const involvedTraits = [
+          ...(rec.employee.traits || []),
+          ...(rec.swapEmployee?.traits || []),
+        ];
+        const seenCodes = new Set();
+        const traitPills = involvedTraits
+          .filter((t) => {
+            if (!t?.code || seenCodes.has(t.code)) return false;
+            seenCodes.add(t.code);
+            return true;
+          })
+          .slice(0, 6)
+          .map((t) => `<span class="ga-badge">${escapeHtml(formatTraitLabel(t))}</span>`)
           .join('');
+
         const breakEvenText =
           rec.breakEvenDay === 1
             ? 'Immediate (Day 1)'
@@ -7141,9 +7491,12 @@ function renderEmployeeAnalysis() {
         return `
           <div class="emp-rec-card">
             <div class="emp-rec-top">
-              <div>
-                <div class="emp-rec-title">${title}</div>
-                <div class="emp-rec-sub">${escapeHtml(rec.reasons.join(' · '))}</div>
+              <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+                <span class="emp-rank-badge mono">Step ${rec.stepNumber}</span>
+                <div>
+                  <div class="emp-rec-title">${title}</div>
+                  <div class="emp-rec-sub">${escapeHtml(rec.reasons.join(' · '))}</div>
+                </div>
               </div>
               <div class="ga-badges">
                 <span class="ga-badge">${rec.type === 'swap' ? 'Swap' : 'Move'}</span>
@@ -7171,7 +7524,7 @@ function renderEmployeeAnalysis() {
       .join('');
   }
 
-  // 3. Companies & Roster overview
+  // 4. Companies & Roster overview
   els.empRosterPanel.hidden = false;
   const rosterByComp = new Map();
   for (const c of data.companies) rosterByComp.set(c.id, []);
@@ -7183,27 +7536,21 @@ function renderEmployeeAnalysis() {
   els.empRosterList.innerHTML = data.companies
     .map((comp) => {
       const workers = rosterByComp.get(comp.id) || [];
-      const coworkers = Math.max(0, workers.length - 1);
+      const valInfo = computeValuePerPP(comp.itemCode, data.gameItems, data.prices);
       const rows =
         workers.length === 0
           ? '<div class="emp-worker-row" style="color:var(--text-dim);">No employees assigned</div>'
           : workers
               .map((emp) => {
-                const hrPP = computeEmployeeHourlyPP({
-                  emp,
-                  company: comp,
-                  coworkerCount: coworkers,
-                  tool: emp.tool,
-                  tenureDays: emp.tenureDays,
-                  ownerManagementLvl: data.ownerManagementLvl,
-                });
-                const traitsTxt = emp.traits.length ? emp.traits.join(', ') : 'No traits';
-                const toolTxt = emp.tool ? fmtToolLabel(emp.tool) : 'No tool';
+                const hrPP = computeCurrentRosterHourlyPP(emp);
+                const specPct = Number(emp.specializations?.[comp.itemCode]) || 0;
+                const traitsTxt = emp.traits.length ? emp.traits.map(formatTraitLabel).join(', ') : 'No traits';
+                const toolTxt = emp.tool ? fmtToolLabel(emp.tool) : data.usingOwnToken ? 'No hammer' : 'Tool hidden';
                 return `
                   <div class="emp-worker-row">
                     <div>
                       <strong>${escapeHtml(emp.name)}</strong>
-                      <span style="color:var(--text-dim);"> · Prod ${emp.production} · Hap ${emp.happiness} · ${emp.tenureDays}d</span>
+                      <span style="color:var(--text-dim);"> · Prod ${fmtNum(emp.P, 0)} · Hap ${fmtNum(emp.H, 0)} · Spec ${fmtNum(specPct, 0)}%</span>
                       <div style="color:var(--text-muted); font-size:11.5px;">${escapeHtml(traitsTxt)} · ${escapeHtml(toolTxt)}</div>
                     </div>
                     <span class="mono">${fmtNum(hrPP, 2)} PP/hr</span>
@@ -7217,9 +7564,11 @@ function renderEmployeeAnalysis() {
           <div class="emp-company-head">
             <span class="emp-company-name">${escapeHtml(comp.name)}</span>
             <div class="ga-badges">
-              <span class="ga-badge">${escapeHtml(comp.itemCode || '—')}</span>
+              <span class="ga-badge">${escapeHtml(comp.itemCode || '—')}${valInfo.ccPerPP > 0 ? ` · ${fmtNum(valInfo.ccPerPP, 2)} cc/PP` : ''}</span>
               <span class="ga-badge mono">${workers.length}/${comp.maxSlots}</span>
-              ${comp.hasDeposit ? '<span class="ga-badge is-embedded">+30% dep</span>' : ''}
+              ${comp.manager?.active ? `<span class="ga-badge is-embedded">Mgr L${comp.manager.level}</span>` : ''}
+              ${comp.isHomeCountry ? '<span class="ga-badge is-embedded">Home +5%</span>' : ''}
+              ${comp.taxPct > 0 ? `<span class="ga-badge">Tax ${fmtNum(comp.taxPct, 0)}%</span>` : ''}
             </div>
           </div>
           ${rows}
@@ -7237,8 +7586,10 @@ function renderEmployeeAnalysis() {
 async function handleLoadEmployees() {
   if (empState.loading) return;
   const apiKey = getActiveApiKey();
-  if (!apiKey) {
-    showEmpStatus('Add your Player API key in the top-right API menu first (required to read your employees and tool inventory).', 'error');
+  const playerIdent = (els.empPlayerInput?.value || '').trim() || els.identifierInput.value.trim();
+
+  if (!apiKey && !playerIdent) {
+    showEmpStatus('Add your Player API key in the top-right API menu (recommended — unlocks equipped hammers & hidden traits) or enter a player username.', 'error');
     setApiDropdownOpen(true);
     return;
   }
@@ -7246,18 +7597,25 @@ async function handleLoadEmployees() {
   empState.loading = true;
   els.empLoadBtn.disabled = true;
   els.empLoadBtn.textContent = 'Loading…';
-  showEmpStatus('Loading your employees, inventory tools, and companies…', 'info');
+  showEmpStatus('Loading workforce, equipped hammers, managers, and companies…', 'info');
 
   try {
-    const playerIdent = (els.empPlayerInput?.value || '').trim() || els.identifierInput.value.trim();
     const data = await loadEmployeeManagerData(apiKey, {
-      playerIdentifier: playerIdent,
+      playerIdentifier: (els.empPlayerInput?.value || '').trim(),
       fallbackUserId: state.player.userId || '',
+      fallbackIdentifier: els.identifierInput.value.trim(),
     });
     empState.data = data;
+    if (data.ownerUser?.username && els.empPlayerInput) {
+      els.empPlayerInput.value = data.ownerUser.username;
+    }
     els.sessionApiCounter.textContent = `Calls: ${getRateState().requestCountThisSession}`;
+    const spareCount = getCombinedInventoryTools().length;
+    const modeNote = data.usingOwnToken
+      ? `${data.equippedToolsCount} equipped ${data.equippedToolsCount === 1 ? 'hammer' : 'hammers'} + ${spareCount} spare inventory ${spareCount === 1 ? 'hammer' : 'hammers'}`
+      : 'public roster (add your own Player API key to read equipped hammers & hidden traits)';
     showEmpStatus(
-      `Loaded ${data.employees.length} employees across ${data.companies.length} companies and ${data.inventoryTools.length} unequipped inventory tools.`,
+      `Loaded ${data.employees.length} employees across ${data.companies.length} active companies (${modeNote}).`,
       'ok'
     );
     renderEmployeeAnalysis();
@@ -7280,22 +7638,48 @@ els.empPlayerInput.addEventListener('keydown', (e) => {
 els.empHorizonSelect.addEventListener('change', renderEmployeeAnalysis);
 els.empMetricSelect.addEventListener('change', renderEmployeeAnalysis);
 els.empChkReassignTools.addEventListener('change', renderEmployeeAnalysis);
+if (els.empChkAfterMoves) {
+  els.empChkAfterMoves.addEventListener('change', renderEmployeeAnalysis);
+}
+
+if (els.empHammerTierGrid) {
+  els.empHammerTierGrid.addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-tier-idx]');
+    if (!btn) return;
+    const idx = Number(btn.dataset.tierIdx);
+    const delta = Number(btn.dataset.tierDelta) || 0;
+    if (!Number.isInteger(idx) || idx < 0 || idx >= HAMMER_TIERS.length) return;
+    empState.rarityCounts[idx] = Math.max(0, Math.min(99, (empState.rarityCounts[idx] || 0) + delta));
+    saveInventoryHammers();
+    renderEmployeeAnalysis();
+  });
+}
+
+if (els.empClearInvHammersBtn) {
+  els.empClearInvHammersBtn.addEventListener('click', () => {
+    empState.rarityCounts = [0, 0, 0, 0, 0, 0];
+    empState.manualTools = [];
+    saveInventoryHammers();
+    renderEmployeeAnalysis();
+  });
+}
 
 els.empManualToolForm.addEventListener('submit', (e) => {
   e.preventDefault();
   const pct = Number(els.empToolBonusInput.value);
   if (!Number.isFinite(pct) || pct <= 0) return;
-  const rarity = pct >= 55 ? 'mythic' : pct >= 40 ? 'legendary' : pct >= 28 ? 'epic' : pct >= 16 ? 'rare' : pct >= 7 ? 'uncommon' : 'common';
+  const rarity = inferHammerTierKey(pct);
   empState.manualTools.push({
     id: `manual_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
-    code: 'tool',
-    family: 'tool',
+    code: 'hammer',
+    family: 'hammer',
     rarity,
     bonusPct: pct,
     durability: null,
     isBroken: false,
   });
   els.empToolBonusInput.value = '';
+  saveInventoryHammers();
   renderEmployeeAnalysis();
 });
 
@@ -7304,6 +7688,7 @@ els.empManualToolChips.addEventListener('click', (e) => {
   if (!btn) return;
   const id = btn.dataset.removeManualTool;
   empState.manualTools = empState.manualTools.filter((t) => t.id !== id);
+  saveInventoryHammers();
   renderEmployeeAnalysis();
 });
 
@@ -7524,12 +7909,6 @@ async function init() {
   let savedTab = 'home';
   try {
     savedTab = localStorage.getItem(STORAGE_KEYS.activeTab) || 'home';
-    const savedId = localStorage.getItem(STORAGE_KEYS.identifier);
-    if (savedId) {
-      els.identifierInput.value = savedId;
-      if (els.empPlayerInput) els.empPlayerInput.value = savedId;
-    }
-
     const remember = localStorage.getItem(STORAGE_KEYS.remember) === '1';
     els.rememberChk.checked = remember;
     if (remember) {
@@ -7537,6 +7916,12 @@ async function init() {
       if (savedToken) {
         els.tokenInput.value = savedToken;
       }
+    }
+
+    const savedId = localStorage.getItem(STORAGE_KEYS.identifier);
+    if (savedId) {
+      els.identifierInput.value = savedId;
+      if (els.empPlayerInput && !savedToken) els.empPlayerInput.value = savedId;
     }
   } catch (_) {}
 
@@ -7553,6 +7938,9 @@ async function init() {
   applyCustomTheme(savedTheme.base, savedTheme.accent);
   loadPlayerHistory();
   loadJoinedGiveaways();
+  loadInventoryHammers();
+  renderHammerTierControls();
+  renderManualToolChips();
   setActiveToolTab(savedTab);
   syncManualInputsFromPlayer();
   updateApiModeUI();
@@ -7581,6 +7969,7 @@ async function init() {
 }
 
 init();
+
 })();
   </script>
 </body>

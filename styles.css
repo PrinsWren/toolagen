@@ -1302,25 +1302,25 @@ select {
 /* Employee Manager */
 .emp-controls-grid {
   display: grid;
-  grid-template-columns: minmax(170px, 1.3fr) 130px 140px auto;
+  grid-template-columns: minmax(190px, 1.5fr) 140px 160px;
   gap: 12px;
   align-items: end;
 }
 
-@media (max-width: 820px) {
-  .emp-controls-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
-
-@media (max-width: 520px) {
+@media (max-width: 720px) {
   .emp-controls-grid {
     grid-template-columns: 1fr;
   }
 }
 
-.emp-toggle-field {
-  padding-bottom: 6px;
+.emp-toggles-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 16px;
+  margin-top: 12px;
+  font-size: 12.5px;
+  color: var(--text-muted);
 }
 
 .emp-summary-strip {
@@ -1465,11 +1465,161 @@ select {
   background: var(--surface-inset);
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
-  padding: 7px 10px;
+  padding: 8px 11px;
+  line-height: 1.45;
+}
+
+.emp-inv-note.is-warn {
+  background: var(--warn-dim);
+  border-color: var(--warn-border);
+  color: var(--warn-text);
 }
 
 .emp-inv-note[hidden] {
   display: none;
+}
+
+.emp-hammer-inv-box {
+  background: var(--surface-inset);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  padding: 11px 13px;
+  margin-bottom: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.emp-hammer-inv-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.emp-hammer-inv-title {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.emp-hammer-inv-hint {
+  font-weight: 400;
+  color: var(--text-dim);
+  font-size: 11.5px;
+}
+
+.emp-clear-hammers-btn {
+  padding: 3px 8px;
+  font-size: 11.5px;
+}
+
+.emp-hammer-tier-grid {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 8px;
+}
+
+@media (max-width: 860px) {
+  .emp-hammer-tier-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 480px) {
+  .emp-hammer-tier-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.emp-hammer-tier-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 7px 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.emp-hammer-tier-card.has-count {
+  border-color: var(--accent-border);
+  background: var(--accent-dim);
+}
+
+.emp-tier-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  font-size: 11.5px;
+  font-weight: 600;
+}
+
+.emp-tier-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--text);
+}
+
+.emp-tier-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.emp-tier-dot.is-common { background: #9ca3af; }
+.emp-tier-dot.is-uncommon { background: #22c55e; }
+.emp-tier-dot.is-rare { background: #3b82f6; }
+.emp-tier-dot.is-epic { background: #a855f7; }
+.emp-tier-dot.is-legendary { background: #f59e0b; }
+.emp-tier-dot.is-mythic { background: #ef4444; }
+
+.emp-tier-pct {
+  font-size: 10.5px;
+  color: var(--text-dim);
+  font-weight: 500;
+}
+
+.emp-tier-stepper {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  background: var(--surface-inset);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  overflow: hidden;
+}
+
+.emp-tier-btn {
+  background: transparent;
+  border: 0;
+  color: var(--text-muted);
+  width: 26px;
+  height: 24px;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  line-height: 1;
+}
+
+.emp-tier-btn:hover:not(:disabled) {
+  background: var(--hover-bg);
+  color: var(--text);
+}
+
+.emp-tier-btn:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+
+.emp-tier-count {
+  font-size: 12.5px;
+  font-weight: 650;
+  color: var(--text);
 }
 
 .emp-manual-tool-bar {
@@ -1477,7 +1627,7 @@ select {
   flex-wrap: wrap;
   align-items: center;
   gap: 8px;
-  margin-bottom: 12px;
+  margin-bottom: 0;
 }
 
 .emp-manual-tool-label {

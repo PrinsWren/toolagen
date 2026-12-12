@@ -19,6 +19,8 @@ const sessionCache = {
   itemPrices: null,
   itemPricesFetchedAt: 0,
   regionsObject: null,
+  countriesById: null,
+  ppMoneyValue: null,
 };
 
 const rateState = {
@@ -710,78 +712,21 @@ export async function scanArticlesForGiveaways(
   };
 }
 
-function normalizeToolObject(raw, gameItems = {}) {
-  if (!raw || typeof raw !== 'object') return null;
-  const code = String(
-    raw.code ||
-    raw.itemCode ||
-    raw.item?.code ||
-    raw.templateCode ||
-    raw.name ||
-    ''
-  ).trim();
-  const famMatch = /^(sickle|pickaxe|skillet|hammer|flask|caliper|tool|universalTool|employeeTool|workTool)([1-6])?$/i.exec(code);
-  const itemCfg = gameItems?.[code] || {};
-  const stats = raw.stats || raw.dynamicStats || raw.modifiers || raw.bonuses || {};
+const HAMMER_RARITIES = ['common', 'uncommon', 'rare', 'epic', 'legendary', 'mythic'];
 
-  // Recognize universal tools, legacy 6 tool families, or any item with type/slot/usage === 'tool'
-  const isTool =
-    Boolean(famMatch) ||
-    /tool/i.test(String(raw.type || '')) ||
-    /tool/i.test(String(raw.slot || '')) ||
-    /tool/i.test(String(raw.usage || '')) ||
-    /tool/i.test(String(raw.category || '')) ||
-    /tool/i.test(String(itemCfg.type || '')) ||
-    Boolean(raw.toolType) ||
-    (raw.isTool === true);
-
-  if (!isTool) return null;
-
-  const rawFam = (raw.family || raw.toolType || (famMatch ? famMatch[1] : 'tool')).toLowerCase();
-  const family = /tool/i.test(rawFam) ? 'tool' : rawFam;
-  const tier = famMatch && famMatch[2] ? Number(famMatch[2]) : Number(raw.tier || raw.level) || 1;
-  const rarity = String(
-    raw.rarity ||
-    itemCfg.rarity ||
-    ['common', 'uncommon', 'rare', 'epic', 'legendary', 'mythic'][Math.max(0, tier - 1)] ||
-    'common'
-  ).toLowerCase();
-
-  let bonusPct =
-    Number(stats.production) ||
-    Number(stats.productionBonus) ||
-    Number(stats.efficiency) ||
-    Number(raw.production) ||
-    Number(raw.productionBonus) ||
-    Number(raw.bonusPct) ||
-    Number(raw.bonus) ||
-    Number(raw.value) ||
-    0;
-
-  // Handle decimal fractions like 0.15 -> 15%
-  if (bonusPct > 0 && bonusPct < 1) {
-    bonusPct = bonusPct * 100;
+function inferHammerRarity(code, bonusPct) {
+  const m = /(\d)$/.exec(String(code || ''));
+  if (m) {
+    const idx = Math.max(0, Math.min(5, Number(m[1]) - 1));
+    return HAMMER_RARITIES[idx];
   }
-
-  if (!bonusPct && Array.isArray(itemCfg.dynamicStats?.production)) {
-    const [lo, hi] = itemCfg.dynamicStats.production;
-    bonusPct = (Number(lo) + Number(hi)) / 2;
-  }
-
-  const durability = raw.durability ?? raw.currentDurability ?? raw.usesLeft ?? null;
-  const isBroken = Boolean(raw.isBroken || raw.broken || (durability !== null && Number(durability) <= 0));
-
-  return {
-    id: String(raw._id || raw.id || `${code || 'tool'}_${bonusPct}_${Math.random().toString(36).slice(2, 7)}`),
-    code: code || `${family}${tier}`,
-    family,
-    rarity,
-    bonusPct: Math.max(0, Number(bonusPct) || 0),
-    durability,
-    maxDurability: raw.maxDurability ?? null,
-    isBroken,
-    allowedItems: Array.isArray(raw.allowedItems) ? raw.allowedItems : null,
-  };
+  const p = Number(bonusPct) || 0;
+  if (p >= 51) return 'mythic';
+  if (p >= 36) return 'legendary';
+  if (p >= 23) return 'epic';
+  if (p >= 13) return 'rare';
+  if (p >= 7) return 'uncommon';
+  return 'common';
 }
 
 function normalizeEmployeeObject(raw, gameItems = {}) {
@@ -793,8 +738,8 @@ function normalizeEmployeeObject(raw, gameItems = {}) {
     ''
   );
   const ownerId = String(
+    (typeof raw.owner === 'object' ? raw.owner?._id || raw.owner?.id : raw.owner) ||
     (typeof raw.user === 'object' ? raw.user?._id || raw.user?.id : raw.user) ||
-    raw.owner ||
     raw.ownerId ||
     raw.userId ||
     ''
@@ -806,100 +751,147 @@ function normalizeEmployeeObject(raw, gameItems = {}) {
     `Employee ${id.slice(-4)}`
   ).trim();
 
-  const stats = raw.stats || raw.skills || {};
-  const production = Number(stats.production ?? raw.production ?? raw.productionStat ?? 0) || 0;
-  const luck = Number(stats.luck ?? raw.luck ?? 0) || 0;
-  const responsibility = Number(stats.responsibility ?? raw.responsibility ?? 0) || 0;
-  const happiness = Number(raw.happiness ?? raw.morale ?? 50);
-  const age = raw.age ?? null;
-
-  // Estimate same-good tenure days from explicit field or timestamps
-  let tenureDays = Number(raw.tenureDays ?? raw.sameGoodDays ?? raw.daysInCompany ?? raw.loyaltyDays ?? NaN);
-  if (!Number.isFinite(tenureDays)) {
-    const refTs = raw.sameGoodSince || raw.movedAt || raw.hiredAt || raw.joinedAt || raw.createdAt;
-    tenureDays = refTs ? Math.max(0, Math.floor((Date.now() - Date.parse(refTs)) / 86_400_000)) : 0;
+  // Exact WarEra v0.28 breakdown fields from employee.getMyEmployees / employee.getCompanyRoster
+  const prodBreak = raw.breakdown?.production || {};
+  const flatContribs = {};
+  for (const c of prodBreak.contributions || []) {
+    if (c && !c.percent && c.code) {
+      flatContribs[c.code] = (flatContribs[c.code] || 0) + (Number(c.delta) || 0);
+    }
   }
 
-  const rawTraits = raw.traits || raw.personalities || (raw.trait ? [raw.trait] : []);
-  const traits = Array.isArray(rawTraits)
-    ? rawTraits.map((t) => (typeof t === 'string' ? t : t?.name || t?.code || t?.id || '')).filter(Boolean)
-    : [];
+  const pctContribs = {};
+  for (const c of raw.productionBonus?.contributions || []) {
+    if (c && c.source) {
+      pctContribs[c.source] = (pctContribs[c.source] || 0) + (Number(c.percent) || 0);
+    }
+  }
 
-  let rawTool = raw.tool || raw.equippedTool || raw.equipment?.tool || raw.toolItem || raw.equippedItem || null;
-  if (!rawTool && (raw.toolCode || raw.toolBonus || raw.toolProduction)) {
-    rawTool = {
-      type: 'tool',
-      code: raw.toolCode || 'tool1',
-      rarity: raw.toolRarity || 'common',
-      bonusPct: raw.toolBonus ?? raw.toolProduction ?? 0,
-      durability: raw.toolDurability ?? null,
+  const baseProd = Number(prodBreak.base ?? raw.stats?.production ?? raw.production ?? 0) || 0;
+  const trainedProd = Number(prodBreak.trained ?? 0) || 0;
+  const ownProdS = baseProd + trainedProd; // Base + trained (used by Mentor / Rival)
+  const totalProdP = Number(prodBreak.total ?? (ownProdS || baseProd)) || 0;
+  const totalBonusB = Number(raw.productionBonus?.total ?? 0) || 0;
+  const happinessH = Number(raw.happinessBreakdown?.value ?? raw.happiness ?? 50);
+  const estimatePtsH = Number(raw.estimate?.production ?? 0) || 0;
+
+  // Normalize traits preserving both `code` and optional `arg` (e.g. specialist good, friend/nemesis id)
+  const rawTraits = Array.isArray(raw.traits) ? raw.traits : [];
+  const traits = rawTraits
+    .map((t) => {
+      if (!t) return null;
+      if (typeof t === 'string') return { code: t, arg: null };
+      const code = String(t.code || t.id || t.name || '').trim();
+      return code ? { code, arg: t.arg ?? null } : null;
+    })
+    .filter(Boolean);
+
+  // Equipped universal tool (hammer1..hammer6): code lives on `raw.toolItem.code`,
+  // while the exact rolled % bonus lives in `productionBonus.contributions` under `source === 'tool'`!
+  const toolCode = raw.toolItem?.code || raw.tool?.code || null;
+  const toolPct = Number(pctContribs.tool ?? raw.toolItem?.stats?.production ?? raw.tool?.bonusPct ?? 0) || 0;
+  let tool = null;
+  if (toolCode || toolPct > 0) {
+    const code = String(toolCode || 'hammer');
+    const rarity = raw.toolItem?.rarity || gameItems?.[code]?.rarity || inferHammerRarity(code, toolPct);
+    const durability = raw.toolItem?.durability ?? null;
+    const isBroken = Boolean(toolCode && toolPct <= 0 && (durability !== null ? Number(durability) <= 0 : true));
+    tool = {
+      id: String(raw.toolItem?._id || `eq_${id}_${code}`),
+      code,
+      family: 'hammer',
+      rarity: String(rarity).toLowerCase(),
+      bonusPct: Math.max(0, toolPct),
+      durability,
+      isBroken,
     };
   }
-  const tool = normalizeToolObject(rawTool, gameItems);
 
   return {
     id: id || `${name}_${companyId}`,
     name,
     companyId,
     ownerId,
-    production,
-    luck,
-    responsibility,
-    happiness: Number.isFinite(happiness) ? happiness : 50,
-    age,
-    tenureDays: Math.max(0, Math.min(20, tenureDays)),
+    gender: raw.gender || null,
+    nationality: raw.nationality || null,
+    age: raw.age ?? null,
+    P: totalProdP,
+    S: ownProdS || totalProdP,
+    B: totalBonusB,
+    H: Number.isFinite(happinessH) ? happinessH : 50,
+    ptsH: estimatePtsH,
+    flat: flatContribs,
+    pct: pctContribs,
+    specializations: raw.specializations && typeof raw.specializations === 'object' ? raw.specializations : {},
     traits,
     tool,
-    wage: Number(raw.wage ?? raw.hourlyWage ?? raw.salary ?? 0) || 0,
+    wage: Number(raw.wage ?? 0) || 0,
+    wageExpectation: Number(raw.wageExpectation ?? 1) || 1,
+    createdAtMs: raw.createdAt ? Date.parse(raw.createdAt) : null,
   };
 }
 
 /**
- * Loads the authenticated player's employees, inventory tools, companies,
- * region deposit bonuses, and live item prices for the Employee Manager.
+ * Loads the player's workforce, equipped tools, companies, active managers,
+ * countries (taxes), regions (core/home country), and live item prices.
+ *
+ * Uses `employee.getMyEmployees` when the API key belongs to the target player
+ * (unlocking equipped tool % and hidden traits), and automatically falls back
+ * to `employee.getCompanyRoster` per company when inspecting another player.
  */
-export async function loadEmployeeManagerData(apiKey, { playerIdentifier = '', fallbackUserId = '' } = {}) {
+export async function loadEmployeeManagerData(
+  apiKey,
+  { playerIdentifier = '', fallbackUserId = '', fallbackIdentifier = '' } = {}
+) {
   const clean = (apiKey || '').trim();
-  if (!clean) {
-    const err = new Error('Add your WarEra Player API key in the top-right API menu to load your employees and tool inventory.');
+  const ident = (playerIdentifier || '').trim();
+
+  if (!clean && !ident && !fallbackIdentifier && !fallbackUserId) {
+    const err = new Error('Enter a player username/ID or add your Player API key in the top-right API menu.');
     err.code = 'AUTH_ERROR';
     throw err;
   }
 
-  const getWithFallback = async (proc, inputObj = undefined) => {
-    try {
-      return await trpcGet(proc, inputObj, clean, { authMode: 'apiKey' });
-    } catch (err) {
-      if (err.code === 'HTTP_ERROR' && /400/.test(err.message) && inputObj === undefined) {
-        return await trpcGet(proc, {}, clean, { authMode: 'apiKey' });
-      }
-      if (err.code === 'AUTH_ERROR' && err.status === 401) {
-        try {
-          return await trpcGet(proc, inputObj, clean, { authMode: 'bearer' });
-        } catch (bearerErr) {
-          if (bearerErr.code === 'HTTP_ERROR' && /400/.test(bearerErr.message) && inputObj === undefined) {
-            return await trpcGet(proc, {}, clean, { authMode: 'bearer' });
-          }
-          throw err;
-        }
-      }
-      throw err;
+  const resolveIdentToId = async (rawIdent) => {
+    const direct = extractUserIdFromInput(rawIdent);
+    if (direct) return direct;
+    const ranked = await searchPlayerSuggestions(rawIdent, clean, 5).catch(() => []);
+    if (ranked.length > 0) return String(ranked[0].id);
+    const searchRes = await trpcGet('search.searchAnything', { searchText: rawIdent }, clean);
+    const ids = Array.isArray(searchRes?.userIds) ? searchRes.userIds : [];
+    if (ids.length === 0) {
+      throw new Error(`No WarEra player found matching "${rawIdent}".`);
     }
+    return String(ids[0]);
   };
 
-  // Resolve explicit player username / ID if supplied
-  let resolvedUserId = extractUserIdFromInput(playerIdentifier) || '';
-  if (!resolvedUserId && playerIdentifier && playerIdentifier.trim()) {
+  // 1. Resolve target userId if an explicit username / ID was entered in Employee Manager
+  let targetUserId = ident ? await resolveIdentToId(ident) : '';
+
+  // 2. Try `employee.getMyEmployees` if an API key is set
+  let ownEmpRaw = null;
+  if (clean) {
     try {
-      const searchRes = await trpcGet('search.searchAnything', { searchText: playerIdentifier.trim() }, clean);
-      const ids = Array.isArray(searchRes?.userIds) ? searchRes.userIds : [];
-      if (ids.length > 0) resolvedUserId = String(ids[0]);
-    } catch (_) {}
+      ownEmpRaw = await trpcGet('employee.getMyEmployees', undefined, clean);
+    } catch (_) {
+      ownEmpRaw = null;
+    }
+  }
+  const ownEmpList = Array.isArray(ownEmpRaw)
+    ? ownEmpRaw
+    : ownEmpRaw?.employees || ownEmpRaw?.items || [];
+  const firstNorm = ownEmpList[0] ? normalizeEmployeeObject(ownEmpList[0]) : null;
+  const tokenOwnerId = firstNorm?.ownerId || '';
+
+  let effectiveUserId = targetUserId || tokenOwnerId || fallbackUserId || '';
+  if (!effectiveUserId && fallbackIdentifier) {
+    effectiveUserId = await resolveIdentToId(fallbackIdentifier).catch(() => '');
+  }
+  if (!effectiveUserId) {
+    throw new Error('Enter your WarEra username or User ID in the Player box so Toolagen can load your companies.');
   }
 
-  // Call employee.getMyEmployees FIRST so we fail fast on auth/rate-limit before fanning out
-  const rawEmpRes = await getWithFallback('employee.getMyEmployees');
-
+  // 3. Load shared reference data (cached per session) + target user + company IDs
   const nowMs = Date.now();
   const pricesPromise =
     sessionCache.itemPrices && nowMs - sessionCache.itemPricesFetchedAt < 300_000
@@ -921,123 +913,123 @@ export async function loadEmployeeManagerData(apiKey, { playerIdentifier = '', f
         })
         .catch(() => ({}));
 
-  // Unwrap employees early so we also know ownerUserId for inventory & company queries
-  const rawEmpList = Array.isArray(rawEmpRes)
-    ? rawEmpRes
-    : rawEmpRes?.employees || rawEmpRes?.items || rawEmpRes?.data || [];
+  const countriesPromise = sessionCache.countriesById
+    ? Promise.resolve(sessionCache.countriesById)
+    : trpcGet('country.getAllCountries', {}, clean)
+        .then((list) => {
+          const map = {};
+          for (const c of Array.isArray(list) ? list : []) {
+            if (c?._id) map[c._id] = c;
+          }
+          sessionCache.countriesById = map;
+          return map;
+        })
+        .catch(() => ({}));
 
-  const firstEmpOwner = rawEmpList
-    .map((e) => (typeof e?.user === 'object' ? e.user?._id || e.user?.id : e?.user) || e?.owner || e?.ownerId || e?.userId || '')
-    .find(Boolean);
-  const ownerUserId = resolvedUserId || String(firstEmpOwner || '') || fallbackUserId || '';
+  const ppValPromise =
+    sessionCache.ppMoneyValue !== null
+      ? Promise.resolve(sessionCache.ppMoneyValue)
+      : trpcGet('gameStat.getPpMoneyValue', {}, clean)
+          .then((v) => {
+            const num = typeof v === 'number' ? v : Number(v?.value ?? v?.ppValue ?? 0) || 0;
+            sessionCache.ppMoneyValue = num;
+            return num;
+          })
+          .catch(() => 0);
 
-  let inventoryApiBlocked = false;
-  const fetchInventorySafe = async () => {
-    const attempts = [
-      ['inventory.getMyInventory', ownerUserId ? { userId: ownerUserId } : undefined],
-      ['inventory.getMyInventory', undefined],
-      ['inventory.getInventory', ownerUserId ? { userId: ownerUserId } : undefined],
-      ...(ownerUserId ? [['inventory.fetchCurrentEquipment', { userId: ownerUserId }]] : []),
-    ];
-    for (const [proc, inp] of attempts) {
-      try {
-        const res = await getWithFallback(proc, inp);
-        if (res && (Array.isArray(res) ? res.length > 0 : Object.keys(res).length > 0)) {
-          return res;
-        }
-      } catch (err) {
-        if (err.code === 'AUTH_ERROR') inventoryApiBlocked = true;
-      }
-    }
-    return null;
-  };
-
-  const [rawInvRes, gameConfig, pricesRes, regionsRes] = await Promise.all([
-    fetchInventorySafe(),
+  const [gameConfig, pricesRes, regionsRes, countriesById, ppValue, ownerUser, compListRes] = await Promise.all([
     fetchGameConfig(clean).catch(() => null),
     pricesPromise,
     regionsPromise,
+    countriesPromise,
+    ppValPromise,
+    trpcGet('user.getUserById', { userId: effectiveUserId }, clean).catch(() => null),
+    trpcGet('company.getCompanies', { userId: effectiveUserId, perPage: 50 }, clean).catch(() => null),
   ]);
 
   const gameItems = gameConfig?.items || {};
   const prices = pricesRes && typeof pricesRes === 'object' ? pricesRes : {};
   const regions = regionsRes && typeof regionsRes === 'object' ? regionsRes : {};
 
-  const employees = rawEmpList.map((e) => normalizeEmployeeObject(e, gameItems)).filter(Boolean);
+  // Owner Management points: in WarEra, `skills.management.value` = level + 1 (each point = +2%, up to +22%)
+  const mgmtSkill = ownerUser?.skills?.management;
+  const ownerMgmtLvl = Number(mgmtSkill?.level ?? 0) || 0;
+  const ownerMgmtPts = Number(mgmtSkill?.value ?? (mgmtSkill?.level != null ? ownerMgmtLvl + 1 : 0)) || 0;
+  const ownerCountryId = String(ownerUser?.country || '');
 
-  // Unwrap unequipped tools from BOTH inventory response AND any top-level tools array on employee.getMyEmployees
-  const empTopLevelTools = [
-    ...(Array.isArray(rawEmpRes?.tools) ? rawEmpRes.tools : []),
-    ...(Array.isArray(rawEmpRes?.availableTools) ? rawEmpRes.availableTools : []),
-    ...(Array.isArray(rawEmpRes?.inventoryTools) ? rawEmpRes.inventoryTools : []),
-    ...(Array.isArray(rawEmpRes?.unequippedTools) ? rawEmpRes.unequippedTools : []),
-  ];
-  const rawInvList = [
-    ...empTopLevelTools,
-    ...(Array.isArray(rawInvRes)
-      ? rawInvRes
-      : [
-          ...(Array.isArray(rawInvRes?.tools) ? rawInvRes.tools : []),
-          ...(Array.isArray(rawInvRes?.equipments) ? rawInvRes.equipments : []),
-          ...(Array.isArray(rawInvRes?.items) ? rawInvRes.items : []),
-          ...(Array.isArray(rawInvRes?.equipment) ? rawInvRes.equipment : []),
-          ...(rawInvRes && typeof rawInvRes === 'object'
-            ? Object.values(rawInvRes).filter((v) => v && typeof v === 'object' && !Array.isArray(v))
-            : []),
-        ]),
-  ];
-  const seenToolIds = new Set();
-  const inventoryTools = rawInvList
-    .filter((item) => !item?.equipped && !item?.employee && !item?.employeeId)
-    .map((item) => normalizeToolObject(item, gameItems))
-    .filter((t) => {
-      if (!t || seenToolIds.has(t.id)) return false;
-      seenToolIds.add(t.id);
-      return true;
-    });
+  const rawCompIds = Array.isArray(compListRes?.items) ? compListRes.items : Array.isArray(compListRes) ? compListRes : [];
+  const companyIdSet = new Set(
+    rawCompIds.map((c) => (typeof c === 'string' ? c : c?._id || c?.id)).filter(Boolean).map(String)
+  );
 
-  // Collect all company IDs from employees + owner's company list (to include empty companies!)
-  const companyIdSet = new Set(employees.map((e) => e.companyId).filter(Boolean));
-
-  let ownerManagementLvl = 0;
-  if (ownerUserId) {
-    const [compListRes, ownerUser] = await Promise.all([
-      trpcGet('company.getCompanies', { userId: ownerUserId, perPage: 50 }, clean).catch(() => null),
-      trpcGet('user.getUserById', { userId: ownerUserId }, clean).catch(() => null),
-    ]);
-    const ids = Array.isArray(compListRes?.items) ? compListRes.items : Array.isArray(compListRes) ? compListRes : [];
-    for (const cid of ids) {
-      const idStr = typeof cid === 'string' ? cid : cid?._id || cid?.id;
-      if (idStr) companyIdSet.add(String(idStr));
+  const usingOwnToken = Boolean(ownEmpList.length > 0 && (!targetUserId || tokenOwnerId === effectiveUserId));
+  if (usingOwnToken) {
+    for (const e of ownEmpList) {
+      if (e?.company) companyIdSet.add(String(e.company));
     }
-    ownerManagementLvl = Number(ownerUser?.skills?.management?.level ?? ownerUser?.skills?.management ?? 0) || 0;
   }
 
-  // Hydrate companies in batches of 5
+  // 4. Hydrate companies, active managers, and (if not using own token) public company rosters in polite batches of 4
   const companyIds = Array.from(companyIdSet);
   const companies = [];
-  for (let i = 0; i < companyIds.length; i += 5) {
-    const batch = companyIds.slice(i, i + 5);
+  const rosterEmployeesRaw = [];
+
+  for (let i = 0; i < companyIds.length; i += 4) {
+    const batch = companyIds.slice(i, i + 4);
     const hydrated = await Promise.all(
       batch.map(async (cid) => {
         try {
-          const c = await trpcGet('company.getById', { companyId: cid }, clean);
-          if (!c) return null;
-          const regionId = typeof c.region === 'object' ? c.region?._id || c.region?.id : c.region;
+          const [c, mgr, roster] = await Promise.all([
+            trpcGet('company.getById', { companyId: cid }, clean),
+            trpcGet('manager.getByCompanyId', { companyId: cid }, clean).catch(() => null),
+            usingOwnToken
+              ? Promise.resolve(null)
+              : trpcGet('employee.getCompanyRoster', { companyId: cid }, clean).catch(() => null),
+          ]);
+          if (!c || c.disabledAt) return null;
+
+          if (!usingOwnToken && Array.isArray(roster?.employees)) {
+            rosterEmployeesRaw.push(...roster.employees);
+          }
+
+          const regionId = String(typeof c.region === 'object' ? c.region?._id || c.region?.id : c.region || '');
           const reg = regionId ? regions[regionId] : null;
-          const depositType = reg?.deposit?.type || reg?.depositType || (typeof reg?.deposit === 'string' ? reg.deposit : '');
+          const countryId = String(reg?.country || '');
+          const coreCountryId = String(reg?.initialCountry ?? reg?.country ?? '');
+          const countryObj = countryId ? countriesById[countryId] : null;
+          const taxPct = Number(countryObj?.taxes?.income ?? 0) || 0;
+
           const breakRoom = Math.max(1, Number(c.activeUpgradeLevels?.breakRoom) || 1);
+          const autoEngineLvl = Number(c.activeUpgradeLevels?.automatedEngine) || 0;
+          const storageLvl = Number(c.activeUpgradeLevels?.storage) || 0;
+
+          const mgrActive = Boolean(mgr && !mgr.isInactive);
+          const mgrLvl = mgrActive ? Number(mgr.managementLevel ?? 0) || 0 : 0;
+          const mgrPts = mgrActive ? mgrLvl + 1 : 0;
+          const mgrBonusPct = Math.min(22, mgrPts * 2);
+          const combinedMgmtPct = Math.min(44, ownerMgmtPts * 2 + mgrBonusPct);
+          const isHomeCountry = Boolean(ownerCountryId && countryId === ownerCountryId);
+          const companyBonusPct = combinedMgmtPct + (isHomeCountry ? 5 : 0);
+
+          const itemCfg = gameItems[c.itemCode] || {};
           return {
             id: String(c._id || cid),
             name: String(c.name || `${c.itemCode || 'Company'} #${cid.slice(-4)}`),
             itemCode: String(c.itemCode || ''),
-            regionId: String(regionId || ''),
+            isRaw: itemCfg.type === 'raw',
+            isFull: Boolean(c.isFull),
+            regionId,
             regionName: String(reg?.name || ''),
-            hasDeposit: Boolean(depositType && c.itemCode && depositType === c.itemCode),
+            countryId,
+            coreCountryId,
+            isHomeCountry,
+            taxPct,
+            companyBonusPct,
             maxSlots: breakRoom,
             breakRoomLvl: breakRoom,
-            autoEngineLvl: Number(c.activeUpgradeLevels?.automatedEngine) || 0,
-            storageLvl: Number(c.activeUpgradeLevels?.storage) || 0,
+            autoEngineLvl,
+            storageLvl,
+            manager: mgr ? { level: mgrLvl, active: mgrActive, hourlyWage: Number(mgr.hourlyWage ?? 0) || 0 } : null,
           };
         } catch (_) {
           return null;
@@ -1049,21 +1041,29 @@ export async function loadEmployeeManagerData(apiKey, { playerIdentifier = '', f
     }
   }
 
+  const activeCompanyIds = new Set(companies.map((c) => c.id));
+  const sourceEmpRaw = usingOwnToken ? ownEmpList : rosterEmployeesRaw;
+  const employees = sourceEmpRaw
+    .map((e) => normalizeEmployeeObject(e, gameItems))
+    .filter((e) => e && activeCompanyIds.has(e.companyId));
+
+  const equippedToolsCount = employees.filter((e) => e.tool && !e.tool.isBroken).length;
+
   return {
     employees,
-    inventoryTools,
     companies,
     gameItems,
     prices,
-    ownerManagementLvl,
-    ownerUserId,
-    inventoryApiBlocked: inventoryApiBlocked && inventoryTools.length === 0,
+    ppValue,
+    ownerUser: ownerUser ? { id: String(ownerUser._id || effectiveUserId), username: ownerUser.username || ident } : { id: effectiveUserId, username: ident },
+    ownerManagementLvl: ownerMgmtLvl,
+    ownerManagementPts: ownerMgmtPts,
+    usingOwnToken,
+    equippedToolsCount,
     rawSample: {
-      employeeResponseKeys: rawEmpRes && !Array.isArray(rawEmpRes) ? Object.keys(rawEmpRes) : ['(array)'],
-      employeeSample: rawEmpList[0] || null,
-      inventoryApiBlocked,
-      inventoryCount: rawInvList.length,
-      inventorySample: rawInvList[0] || null,
+      usingOwnToken,
+      equippedToolsDetected: equippedToolsCount,
+      employeeSample: sourceEmpRaw[0] || null,
     },
     fetchedAt: Date.now(),
   };

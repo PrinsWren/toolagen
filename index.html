@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Toolagen</title>
-  <meta name="description" content="Toolagen — compact WarEra companion tools for edging and giveaway discovery." />
+  <meta name="description" content="Toolagen — compact WarEra companion tools for edging, giveaways, and employee optimization." />
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%2322c55e'/%3E%3Cg transform='translate(4 4)'%3E%3Cpath d='M5.4 6.2A9.2 9.2 0 1 1 4.4 17.2' fill='none' stroke='%2309130d' stroke-width='2.3' stroke-linecap='round'/%3E%3Cpath d='M5.2 2.6v4.2h4.2' fill='none' stroke='%2309130d' stroke-width='2.3' stroke-linecap='round' stroke-linejoin='round'/%3E%3Cpath d='M14.9 7.8a2.8 2.8 0 0 0-3.5 3.5l-3.3 3.3a1.1 1.1 0 0 0 1.55 1.55l3.3-3.3a2.8 2.8 0 0 0 3.5-3.5l-1.55 1.55-1.55-1.55 1.55-1.55Z' fill='%2309130d'/%3E%3C/g%3E%3C/svg%3E" />
   <script>
     (function () {
@@ -23,7 +23,7 @@
       }
     })();
   </script>
-  <link rel="stylesheet" href="./styles.css?v=1.1.3-dev" />
+  <link rel="stylesheet" href="./styles.css?v=1.1.4-dev" />
 </head>
 <body>
   <header class="topbar">
@@ -604,7 +604,7 @@
           <div class="field">
             <label for="emp-player-input"><span>Player (Username / ID)</span></label>
             <div class="input-wrap">
-              <input id="emp-player-input" type="text" placeholder="e.g. Bornagen or 6ac..." spellcheck="false" autocomplete="off" />
+              <input id="emp-player-input" type="text" placeholder="Leave blank for your API key, or enter username" spellcheck="false" autocomplete="off" />
             </div>
           </div>
 
@@ -626,44 +626,59 @@
               <option value="pp">Production (PP)</option>
             </select>
           </div>
+        </div>
 
-          <div class="field emp-toggle-field">
-            <label class="checkbox-label">
-              <input type="checkbox" id="emp-chk-reassign-tools" checked />
-              <span>Reassign equipped tools</span>
-            </label>
-          </div>
+        <div class="emp-toggles-row">
+          <label class="checkbox-label">
+            <input type="checkbox" id="emp-chk-reassign-tools" checked />
+            <span>Reassign equipped hammers across employees</span>
+          </label>
+          <label class="checkbox-label">
+            <input type="checkbox" id="emp-chk-after-moves" checked />
+            <span>Rank hammers using planned company moves</span>
+          </label>
         </div>
 
         <div class="status-banner" id="emp-status-banner" hidden role="status" aria-live="polite"></div>
       </section>
 
       <div class="emp-summary-strip" id="emp-summary-strip" hidden>
+        <span class="meta-chip">Player <strong id="emp-stat-player">—</strong></span>
         <span class="meta-chip">Companies <strong class="mono" id="emp-stat-companies">0</strong></span>
         <span class="meta-chip">Employees <strong class="mono" id="emp-stat-employees">0</strong></span>
-        <span class="meta-chip">Inventory Tools <strong class="mono" id="emp-stat-tools">0</strong></span>
-        <span class="meta-chip">Management <strong class="mono" id="emp-stat-mgmt">Lvl 0</strong></span>
+        <span class="meta-chip">Equipped Hammers <strong class="mono" id="emp-stat-eq-tools">0</strong></span>
+        <span class="meta-chip">Inventory Hammers <strong class="mono" id="emp-stat-tools">0</strong></span>
+        <span class="meta-chip">Owner Mgmt <strong class="mono" id="emp-stat-mgmt">+0%</strong></span>
       </div>
 
       <!-- Tool Assignment Recommendations (Ranked Best -> Worst) -->
       <section class="panel" id="emp-tools-panel" hidden aria-labelledby="emp-tools-heading">
         <div class="panel-header">
           <div>
-            <h3 class="panel-title" id="emp-tools-heading">Tool Priority (Best → Worst)</h3>
+            <h3 class="panel-title" id="emp-tools-heading">Hammer Priority (Best → Worst)</h3>
           </div>
           <span class="ga-badge" id="emp-tools-count">0 changes</span>
         </div>
 
         <div class="emp-inv-note" id="emp-inv-note" hidden></div>
 
-        <form class="emp-manual-tool-bar" id="emp-manual-tool-form" autocomplete="off">
-          <span class="emp-manual-tool-label">Add spare inventory tool:</span>
-          <div class="input-wrap emp-tool-pct-wrap">
-            <input id="emp-tool-bonus-input" type="number" min="1" max="100" step="1" placeholder="Bonus %" />
+        <div class="emp-hammer-inv-box">
+          <div class="emp-hammer-inv-head">
+            <span class="emp-hammer-inv-title">Unequipped Inventory Hammers <span class="emp-hammer-inv-hint">(saved locally — WarEra API only exposes equipped hammers)</span></span>
+            <button type="button" class="btn btn-ghost emp-clear-hammers-btn" id="btn-clear-inv-hammers" hidden>Clear spare</button>
           </div>
-          <button type="submit" class="btn btn-ghost" id="btn-add-manual-tool">+ Add</button>
-          <div class="emp-manual-tool-chips" id="emp-manual-tool-chips"></div>
-        </form>
+
+          <div class="emp-hammer-tier-grid" id="emp-hammer-tier-grid"></div>
+
+          <form class="emp-manual-tool-bar" id="emp-manual-tool-form" autocomplete="off">
+            <span class="emp-manual-tool-label">Or add exact rolled %:</span>
+            <div class="input-wrap emp-tool-pct-wrap">
+              <input id="emp-tool-bonus-input" type="number" min="1" max="100" step="0.5" placeholder="e.g. 34" />
+            </div>
+            <button type="submit" class="btn btn-ghost" id="btn-add-manual-tool">+ Add %</button>
+            <div class="emp-manual-tool-chips" id="emp-manual-tool-chips"></div>
+          </form>
+        </div>
 
         <div class="emp-rec-list" id="emp-tool-recs"></div>
       </section>
@@ -702,6 +717,6 @@
     </p>
   </main>
 
-  <script type="module" src="./js/app.js?v=1.1.3-dev"></script>
+  <script type="module" src="./js/app.js?v=1.1.4-dev"></script>
 </body>
 </html>
