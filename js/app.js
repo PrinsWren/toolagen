@@ -13,7 +13,7 @@ import {
   searchPlayerSuggestions,
   rankPlayerSuggestions,
   extractUserIdFromInput,
-} from './warera-api.js?v=1.0.1-dev';
+} from './warera-api.js?v=1.0.2-dev';
 import {
   HOUR_MS,
   MIN_ATTACK_HP,
@@ -21,8 +21,8 @@ import {
   resolveClockTargetMs,
   calculateFullEdging,
   calculateFineTill,
-} from './edging.js?v=1.0.1-dev';
-import { ReturnClock } from './clock.js?v=1.0.1-dev';
+} from './edging.js?v=1.0.2-dev';
+import { ReturnClock } from './clock.js?v=1.0.2-dev';
 import {
   HAMMER_TIERS,
   formatTraitLabel,
@@ -30,7 +30,7 @@ import {
   computeCurrentRosterHourlyPP,
   optimizeToolAssignments,
   optimizeCompanyMoves,
-} from './employees.js?v=1.0.1-dev';
+} from './employees.js?v=1.0.2-dev';
 
 const STORAGE_KEYS = {
   token: 'warera_tools_api_key_v1',
@@ -2980,12 +2980,26 @@ function renderEmployeeAnalysis() {
     els.empInvNote.hidden = false;
   }
 
+  const actionableTools = toolOpt.rankedEmployees
+    .map((row, idx) => ({ row, rank: idx + 1 }))
+    .filter(
+      ({ row }) =>
+        row.action === 'equip_inventory' ||
+        row.action === 'move_from_employee' ||
+        row.action === 'unequip_loss' ||
+        row.action === 'unequip'
+    );
+
   if (toolOpt.rankedEmployees.length === 0) {
     els.empToolRecs.innerHTML = '<div class="ga-empty-state"><p>No employees hired in active companies.</p></div>';
+  } else if (actionableTools.length === 0) {
+    els.empToolRecs.innerHTML =
+      toolOpt.totalToolsScanned === 0
+        ? '<div class="ga-empty-state"><p>No hammers found yet. Add your Player API key or enter spare inventory hammers above.</p></div>'
+        : '<div class="ga-empty-state"><p>All hammers are already optimally assigned — no swaps needed.</p></div>';
   } else {
-    els.empToolRecs.innerHTML = toolOpt.rankedEmployees
-      .map((row, idx) => {
-        const rank = idx + 1;
+    els.empToolRecs.innerHTML = actionableTools
+      .map(({ row, rank }) => {
         const emp = row.employee;
         const comp = row.company;
         const origComp = companiesById.get(emp.companyId);
@@ -2997,13 +3011,10 @@ function renderEmployeeAnalysis() {
         const curLabel = row.currentTool ? fmtToolLabel(row.currentTool) : 'None';
         const recLabel = row.recommendedTool ? fmtToolLabel(row.recommendedTool) : 'None';
 
-        let actionBadge = '<span class="ga-badge">Leave bare</span>';
+        let actionBadge = '<span class="ga-badge">Swap</span>';
         let detailLine = `Current: ${escapeHtml(curLabel)}`;
 
-        if (row.action === 'keep') {
-          actionBadge = `<span class="ga-badge is-embedded">Keep ${escapeHtml(recLabel)}</span>`;
-          detailLine = `Already holds optimal hammer · ${fmtSigned(row.deltaFromBarePP, 2, ' PP/hr')}${row.deltaFromBareCC > 0 ? ` (${fmtSigned(row.deltaFromBareCC, 2, ' cc/d')})` : ''} vs bare`;
-        } else if (row.action === 'equip_inventory') {
+        if (row.action === 'equip_inventory') {
           actionBadge = `<span class="ga-badge is-embedded">Give ${escapeHtml(recLabel)} (Inventory)</span>`;
           detailLine = `Current: ${escapeHtml(curLabel)} → ${fmtSigned(row.deltaFromCurrentPP, 2, ' PP/hr')}${Math.abs(row.deltaFromCurrentCC) > 0.01 ? ` (${fmtSigned(row.deltaFromCurrentCC, 2, ' cc/d')})` : ''}`;
         } else if (row.action === 'move_from_employee') {
@@ -3016,13 +3027,6 @@ function renderEmployeeAnalysis() {
         } else if (row.action === 'unequip') {
           actionBadge = '<span class="ga-badge is-keyword">Move hammer higher up</span>';
           detailLine = `Current: ${escapeHtml(curLabel)} → Generates more value on a higher-ranked employee`;
-        } else if (row.isImproviser && row.gainWithBestPP <= 0) {
-          actionBadge = '<span class="ga-badge is-danger">Do not equip (loses +25% Improviser)</span>';
-          detailLine = `Needs a >25% hammer to beat bare Improviser bonus (${fmtSigned(row.gainWithBestPP, 2, ' PP/hr')} with +${fmtNum(row.refBestToolPct, 0)}%)`;
-        } else if (toolOpt.totalToolsScanned === 0) {
-          detailLine = `Value with +${fmtNum(row.refBestToolPct, 0)}% hammer: ${fmtSigned(row.gainWithBestPP, 2, ' PP/hr')}${row.gainWithBestCC > 0 ? ` (${fmtSigned(row.gainWithBestCC, 2, ' cc/d')})` : ''}`;
-        } else {
-          detailLine = `Current: ${escapeHtml(curLabel)} · Would gain ${fmtSigned(row.gainWithBestPP, 2, ' PP/hr')}${row.gainWithBestCC > 0 ? ` (${fmtSigned(row.gainWithBestCC, 2, ' cc/d')})` : ''} from +${fmtNum(row.refBestToolPct, 0)}% hammer`;
         }
 
         const otherTraits = (emp.traits || [])
