@@ -1299,18 +1299,51 @@ select {
   color: var(--safe-text);
 }
 
-/* Employee Manager */
-.emp-controls-grid {
-  display: grid;
-  grid-template-columns: minmax(190px, 1.5fr) 140px 160px;
-  gap: 12px;
-  align-items: end;
+.panel[hidden],
+.ga-empty-state[hidden] {
+  display: none;
 }
 
-@media (max-width: 720px) {
-  .emp-controls-grid {
-    grid-template-columns: 1fr;
-  }
+.connect-key-hint {
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--accent-text);
+}
+
+.connect-key-hint[hidden] {
+  display: none;
+}
+
+.player-meta-group {
+  display: contents;
+}
+
+.player-meta-group[hidden] {
+  display: none;
+}
+
+/* Employee Manager */
+.emp-settings-panel {
+  padding: 13px 18px;
+}
+
+.emp-settings-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  justify-content: space-between;
+  gap: 14px;
+}
+
+.emp-settings-selects {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 12px;
+}
+
+.emp-settings-selects .field {
+  min-width: 145px;
 }
 
 .emp-toggles-row {
@@ -1318,9 +1351,33 @@ select {
   flex-wrap: wrap;
   align-items: center;
   gap: 16px;
-  margin-top: 12px;
+  padding-bottom: 6px;
   font-size: 12.5px;
   color: var(--text-muted);
+}
+
+.emp-collapsible-header {
+  cursor: pointer;
+  user-select: none;
+  margin-bottom: 14px;
+}
+
+.emp-collapsible-panel.is-collapsed {
+  padding: 13px 18px;
+}
+
+.emp-collapsible-panel.is-collapsed .emp-collapsible-header {
+  margin-bottom: 0;
+}
+
+.emp-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.emp-panel-body[hidden] {
+  display: none;
 }
 
 .emp-summary-strip {

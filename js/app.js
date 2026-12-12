@@ -12,7 +12,7 @@ import {
   searchPlayerSuggestions,
   rankPlayerSuggestions,
   extractUserIdFromInput,
-} from './warera-api.js?v=1.1.4-dev';
+} from './warera-api.js?v=1.1.5-dev';
 import {
   HOUR_MS,
   MIN_ATTACK_HP,
@@ -20,8 +20,8 @@ import {
   resolveClockTargetMs,
   calculateFullEdging,
   calculateFineTill,
-} from './edging.js?v=1.1.4-dev';
-import { ReturnClock } from './clock.js?v=1.1.4-dev';
+} from './edging.js?v=1.1.5-dev';
+import { ReturnClock } from './clock.js?v=1.1.5-dev';
 import {
   HAMMER_TIERS,
   formatTraitLabel,
@@ -29,7 +29,7 @@ import {
   computeCurrentRosterHourlyPP,
   optimizeToolAssignments,
   optimizeCompanyMoves,
-} from './employees.js?v=1.1.4-dev';
+} from './employees.js?v=1.1.5-dev';
 
 const STORAGE_KEYS = {
   token: 'warera_tools_api_key_v1',
@@ -41,7 +41,11 @@ const STORAGE_KEYS = {
   joinedGiveaways: 'warera_tools_joined_giveaways_v1',
   customTheme: 'toolagen_custom_theme_v1',
   inventoryHammers: 'toolagen_inventory_hammers_v1',
+  empCollapsedPanels: 'toolagen_emp_collapsed_panels_v1',
 };
+
+// Tools that share the global top Player Selector & carry the selected player across views
+const PLAYER_TOOLS = new Set(['edging', 'employees']);
 
 const DEFAULT_THEME = {
   base: '#111315',
@@ -68,6 +72,7 @@ const OFFLINE_DEMO_ROSTER = [
 ];
 
 const state = {
+  activeView: 'home',
   mode: 'demo', // 'demo' | 'live' | 'manual'
   player: {
     userId: '',
@@ -129,21 +134,19 @@ const els = {
   viewEmployees: document.getElementById('tool-view-employees'),
   homeToolCards: Array.from(document.querySelectorAll('[data-open-tool]')),
 
-  empPlayerInput: document.getElementById('emp-player-input'),
   empHorizonSelect: document.getElementById('emp-horizon-select'),
   empMetricSelect: document.getElementById('emp-metric-select'),
   empChkReassignTools: document.getElementById('emp-chk-reassign-tools'),
   empChkAfterMoves: document.getElementById('emp-chk-after-moves'),
-  empLoadBtn: document.getElementById('btn-load-employees'),
-  empStatusBanner: document.getElementById('emp-status-banner'),
-  empSummaryStrip: document.getElementById('emp-summary-strip'),
-  empStatPlayer: document.getElementById('emp-stat-player'),
+  empEmptyPrompt: document.getElementById('emp-empty-prompt'),
   empStatCompanies: document.getElementById('emp-stat-companies'),
   empStatEmployees: document.getElementById('emp-stat-employees'),
   empStatEqTools: document.getElementById('emp-stat-eq-tools'),
   empStatTools: document.getElementById('emp-stat-tools'),
   empStatMgmt: document.getElementById('emp-stat-mgmt'),
   empToolsPanel: document.getElementById('emp-tools-panel'),
+  empBodyTools: document.getElementById('emp-body-tools'),
+  empFoldTools: document.getElementById('emp-fold-tools'),
   empToolsCount: document.getElementById('emp-tools-count'),
   empInvNote: document.getElementById('emp-inv-note'),
   empHammerTierGrid: document.getElementById('emp-hammer-tier-grid'),
@@ -153,10 +156,16 @@ const els = {
   empManualToolChips: document.getElementById('emp-manual-tool-chips'),
   empToolRecs: document.getElementById('emp-tool-recs'),
   empMovesPanel: document.getElementById('emp-moves-panel'),
+  empBodyMoves: document.getElementById('emp-body-moves'),
+  empFoldMoves: document.getElementById('emp-fold-moves'),
   empMovesCount: document.getElementById('emp-moves-count'),
   empMoveRecs: document.getElementById('emp-move-recs'),
   empRosterPanel: document.getElementById('emp-roster-panel'),
+  empBodyRoster: document.getElementById('emp-body-roster'),
+  empFoldRoster: document.getElementById('emp-fold-roster'),
+  empRosterCount: document.getElementById('emp-roster-count'),
   empRosterList: document.getElementById('emp-roster-list'),
+  empCollapsibleHeaders: Array.from(document.querySelectorAll('[data-collapse-panel]')),
   empDebugBox: document.getElementById('emp-debug-box'),
   empDebugPre: document.getElementById('emp-debug-pre'),
 
@@ -186,7 +195,10 @@ const els = {
 
   connectPanel: document.getElementById('connect-panel'),
   connectBody: document.getElementById('connect-body'),
+  connectKeyHint: document.getElementById('connect-key-hint'),
   playerStrip: document.getElementById('player-strip'),
+  playerMetaEdging: document.getElementById('player-meta-edging'),
+  playerMetaEmployees: document.getElementById('player-meta-employees'),
   foldHintLabel: document.getElementById('fold-hint-label'),
   minimizeConnectBtn: document.getElementById('btn-minimize-connect'),
 
@@ -348,6 +360,9 @@ function updateApiModeUI() {
   if (state.mode === 'live' && state.lastFetchedAt) {
     els.lastSyncLabel.textContent = `Synced ${fmtHHMM(state.lastFetchedAt)} · ${hasKey ? 'Player API' : 'Public API'}`;
   }
+  if (els.connectKeyHint) {
+    els.connectKeyHint.hidden = !hasKey;
+  }
 }
 
 function renderFineTill(nowMs) {
@@ -445,7 +460,14 @@ function renderAll() {
   els.sessionApiCounter.textContent = `Calls: ${rl.requestCountThisSession}`;
 
   // Player summary strip
-  els.displayUsername.textContent = p.username;
+  if (state.activeView === 'employees' && state.mode !== 'live' && !empState.data) {
+    els.displayUsername.textContent = 'Select a player';
+  } else {
+    els.displayUsername.textContent =
+      state.activeView === 'employees' && empState.data?.ownerUser?.username
+        ? empState.data.ownerUser.username
+        : p.username;
+  }
   els.displayLevel.textContent = String(p.level);
   els.displayHpSummary.textContent = `${fmtNum(p.hpCur, 1)} / ${fmtNum(p.hpMax, 0)}`;
   els.displayFoodSummary.textContent = `${fmtNum(p.foodCur, 1)} / ${fmtNum(p.foodMax, 0)}`;
@@ -936,6 +958,8 @@ async function triggerAutofillSearch(rawQuery) {
 
 els.identifierInput.addEventListener('input', () => {
   clearTimeout(autofill.timer);
+  autofill.selectedUserId = null;
+  autofill.selectedDemoPlayer = null;
   const val = els.identifierInput.value;
   if (val.trim().length < 2 || extractUserIdFromInput(val)) {
     autofill.items = [];
@@ -1140,17 +1164,16 @@ function looksLikeApiToken(val) {
   return /^wae_[a-zA-Z0-9_-]{8,}$/i.test(clean) || clean.length >= 16;
 }
 
-function applyLoadedPlayerResult(result, apiKey, statusPrefix = 'Loaded live stats for') {
+function applyLoadedPlayerResult(result, apiKey, statusPrefix = 'Loaded live stats for', { showStatus = true } = {}) {
   state.mode = 'live';
   state.player = result.player;
-  state.foods = result.foods;
+  if (result.foods) state.foods = result.foods;
   state.lastFetchedAt = result.fetchedAt;
-  state.nextRegenAtMs = result.dates?.nextRegenAt ? Date.parse(result.dates.nextRegenAt) : null;
+  if (result.dates?.nextRegenAt) {
+    state.nextRegenAtMs = Date.parse(result.dates.nextRegenAt);
+  }
 
   els.identifierInput.value = result.player.username;
-  if (els.empPlayerInput && !els.empPlayerInput.value.trim() && !getActiveApiKey()) {
-    els.empPlayerInput.value = result.player.username;
-  }
   autofill.selectedUserId = result.player.userId;
 
   try {
@@ -1163,11 +1186,13 @@ function applyLoadedPlayerResult(result, apiKey, statusPrefix = 'Loaded live sta
   els.lastSyncLabel.textContent = `Synced ${fmtHHMM(result.fetchedAt)} · ${apiKey ? 'Player API' : 'Public API'}`;
   els.refreshBtn.disabled = false;
 
-  const multiNote =
-    result.candidates && result.candidates.length > 1
-      ? ` (matched "${result.player.username}" out of ${result.candidates.length} search results)`
-      : '';
-  showBanner(`${statusPrefix} ${result.player.username}${multiNote}.`, 'ok');
+  if (showStatus) {
+    const multiNote =
+      result.candidates && result.candidates.length > 1
+        ? ` (matched "${result.player.username}" out of ${result.candidates.length} search results)`
+        : '';
+    showBanner(`${statusPrefix} ${result.player.username}${multiNote}.`, 'ok');
+  }
   setConnectionCollapsed(true);
   renderAll();
 }
@@ -1209,9 +1234,11 @@ async function verifyAndApplyApiKey(apiKey, { isInitialRestore = false } = {}) {
 
     if (isInitialRestore) {
       const existingId = els.identifierInput.value.trim();
-      if (existingId) {
+      if (existingId || state.activeView === 'employees') {
         handleLoadPlayer(null, { forcedIdentifier: existingId });
       }
+    } else if (state.activeView === 'employees' && (!empState.data || empState.loadedApiKey !== clean)) {
+      handleLoadPlayer(null, { forcedIdentifier: state.mode === 'live' ? state.player.userId : '' });
     }
   } catch (err) {
     if (seq !== tokenLoadSeq) return;
@@ -1251,7 +1278,7 @@ els.tokenInput.addEventListener('input', () => {
   keyDetectTimer = setTimeout(() => verifyAndApplyApiKey(val), 450);
 });
 
-// Load player from WarEra API
+// Load player globally across all player-based tools (Edging Calculator, Employee Manager, etc.)
 async function handleLoadPlayer(e, opts = {}) {
   e?.preventDefault();
   e?.stopPropagation?.();
@@ -1263,18 +1290,23 @@ async function handleLoadPlayer(e, opts = {}) {
     return;
   }
 
-  if (autofill.selectedDemoPlayer && !opts.forcedIdentifier) {
+  if (autofill.selectedDemoPlayer && !opts.forcedIdentifier && state.activeView === 'edging') {
     loadDemoPlayer(autofill.selectedDemoPlayer);
     return;
   }
 
   const rawInput = els.identifierInput.value.trim();
-  const identifier = opts.forcedIdentifier || autofill.selectedUserId || rawInput;
+  const identifier = opts.forcedIdentifier !== undefined ? opts.forcedIdentifier : autofill.selectedUserId || rawInput;
   const apiKey = getActiveApiKey();
 
-  if (!identifier) {
+  if (!identifier && !apiKey) {
     setConnectionCollapsed(false);
-    showBanner('Enter a username, User ID, or profile URL to load live stats.', 'error');
+    showBanner(
+      state.activeView === 'employees'
+        ? 'Enter a player username/ID above — or add your Player API key in the top-right API menu to load your account & equipped hammers.'
+        : 'Enter a username, User ID, or profile URL to load live stats.',
+      'error'
+    );
     return;
   }
 
@@ -1293,15 +1325,59 @@ async function handleLoadPlayer(e, opts = {}) {
   hideBanner();
 
   try {
-    const result = await loadPlayerProfile(identifier, apiKey);
-    applyLoadedPlayerResult(result, apiKey, 'Loaded live stats for');
+    if (state.activeView === 'employees' || (!identifier && apiKey)) {
+      if (state.activeView === 'employees') {
+        empState.loading = true;
+        showBanner('Loading workforce, equipped hammers, managers, and companies…', 'info');
+      }
+      const data = await loadEmployeeManagerData(apiKey, {
+        playerIdentifier: identifier,
+        fallbackUserId: opts.forcedIdentifier !== undefined && state.mode === 'live' ? state.player.userId : '',
+      });
+      empState.data = data;
+      empState.loadedUserId = data.ownerUser?.id || '';
+      empState.loadedApiKey = apiKey;
+
+      if (data.normalizedPlayer) {
+        applyLoadedPlayerResult(
+          {
+            player: data.normalizedPlayer,
+            foods: data.foods,
+            fetchedAt: data.fetchedAt,
+          },
+          apiKey,
+          'Loaded live stats for',
+          { showStatus: state.activeView !== 'employees' }
+        );
+      } else {
+        setConnectionCollapsed(true);
+        els.refreshBtn.disabled = false;
+      }
+
+      if (state.activeView === 'employees') {
+        const spareCount = getCombinedInventoryTools().length;
+        const modeNote = data.usingOwnToken
+          ? `${data.equippedToolsCount} equipped ${data.equippedToolsCount === 1 ? 'hammer' : 'hammers'} + ${spareCount} spare inventory ${spareCount === 1 ? 'hammer' : 'hammers'}`
+          : 'public roster (add your own Player API key to read equipped hammers & hidden traits)';
+        showBanner(
+          `Loaded ${data.employees.length} employees across ${data.companies.length} companies for ${data.ownerUser?.username || 'player'} (${modeNote}).`,
+          'ok'
+        );
+      }
+      renderEmployeeAnalysis();
+      renderAll();
+    } else {
+      const result = await loadPlayerProfile(identifier, apiKey);
+      applyLoadedPlayerResult(result, apiKey, 'Loaded live stats for');
+    }
   } catch (err) {
     if (err.code !== 'COOLDOWN' && err.code !== 'RATE_LIMITED') {
       setConnectionCollapsed(false);
     }
     showBanner(err.message || 'Failed to load player data.', 'error');
-    if (state.mode === 'live') els.refreshBtn.disabled = false;
+    if (state.mode === 'live' || empState.data) els.refreshBtn.disabled = false;
   } finally {
+    empState.loading = false;
     els.loadBtn.disabled = false;
     els.loadBtn.textContent = 'Load';
   }
@@ -1310,7 +1386,11 @@ async function handleLoadPlayer(e, opts = {}) {
 els.connectForm.addEventListener('submit', handleLoadPlayer);
 els.refreshBtn.addEventListener('click', (e) => {
   e.stopPropagation();
-  handleLoadPlayer(e, { forcedIdentifier: state.player.userId || els.identifierInput.value.trim() });
+  const activeId =
+    (state.mode === 'live' && state.player.userId) ||
+    empState.data?.ownerUser?.id ||
+    els.identifierInput.value.trim();
+  handleLoadPlayer(e, { forcedIdentifier: activeId });
 });
 
 // Manual Stats Editor
@@ -1556,8 +1636,30 @@ els.themeResetBtn.addEventListener('click', () => {
   applyCustomTheme(DEFAULT_THEME.base, DEFAULT_THEME.accent);
 });
 
-// === Tool Tabs & Home Navigation ===
-function setActiveToolTab(tabKey) {
+// === Tool Tabs, Global Player Bar Sync & Home Navigation ===
+function syncGlobalPlayerPanelForView() {
+  const view = state.activeView;
+  const usesPlayer = PLAYER_TOOLS.has(view);
+  els.connectPanel.hidden = !usesPlayer;
+  if (!usesPlayer) {
+    hideBanner();
+    return;
+  }
+
+  const isEdging = view === 'edging';
+  const isEmployees = view === 'employees';
+  els.toggleManualBtn.hidden = !isEdging;
+  if (!isEdging) {
+    els.manualEditor.hidden = true;
+    els.toggleManualBtn.textContent = 'Manual';
+  }
+  if (els.playerMetaEdging) els.playerMetaEdging.hidden = !isEdging;
+  if (els.playerMetaEmployees) els.playerMetaEmployees.hidden = !isEmployees;
+  if (els.connectKeyHint) els.connectKeyHint.hidden = !Boolean(getActiveApiKey());
+  els.refreshBtn.disabled = !(state.mode === 'live' || Boolean(empState.data));
+}
+
+function setActiveToolTab(tabKey, { skipAutoCarry = false } = {}) {
   const view =
     tabKey === 'giveaways'
       ? 'giveaways'
@@ -1566,6 +1668,7 @@ function setActiveToolTab(tabKey) {
         : tabKey === 'employees'
           ? 'employees'
           : 'home';
+  state.activeView = view;
   els.tabEdging.classList.toggle('is-active', view === 'edging');
   els.tabGiveaways.classList.toggle('is-active', view === 'giveaways');
   els.tabEmployees.classList.toggle('is-active', view === 'employees');
@@ -1584,6 +1687,25 @@ function setActiveToolTab(tabKey) {
   try {
     localStorage.setItem(STORAGE_KEYS.activeTab, view);
   } catch (_) {}
+
+  syncGlobalPlayerPanelForView();
+  renderAll();
+
+  // Carry the active global player seamlessly into Employee Manager when switching tabs
+  if (!skipAutoCarry && view === 'employees' && !empState.loading) {
+    const apiKey = getActiveApiKey();
+    if (
+      state.mode === 'live' &&
+      state.player.userId &&
+      (empState.loadedUserId !== state.player.userId || empState.loadedApiKey !== apiKey)
+    ) {
+      handleLoadPlayer(null, { forcedIdentifier: state.player.userId });
+    } else if (state.mode !== 'live' && !empState.data && apiKey) {
+      handleLoadPlayer(null, { forcedIdentifier: '' });
+    } else if (!empState.data) {
+      setConnectionCollapsed(false);
+    }
+  }
 }
 
 els.goHomeBtn.addEventListener('click', () => setActiveToolTab('home'));
@@ -1598,9 +1720,71 @@ els.homeToolCards.forEach((card) => {
 const empState = {
   data: null,
   loading: false,
+  loadedUserId: '',
+  loadedApiKey: '',
   rarityCounts: [0, 0, 0, 0, 0, 0],
   manualTools: [],
+  collapsed: {
+    tools: false,
+    moves: false,
+    roster: false,
+  },
 };
+
+function loadEmpCollapsedPanels() {
+  try {
+    const raw = JSON.parse(localStorage.getItem(STORAGE_KEYS.empCollapsedPanels) || 'null');
+    if (raw && typeof raw === 'object') {
+      empState.collapsed = {
+        tools: Boolean(raw.tools),
+        moves: Boolean(raw.moves),
+        roster: Boolean(raw.roster),
+      };
+    }
+  } catch (_) {}
+}
+
+function saveEmpCollapsedPanels() {
+  try {
+    localStorage.setItem(STORAGE_KEYS.empCollapsedPanels, JSON.stringify(empState.collapsed));
+  } catch (_) {}
+}
+
+function applyEmpCollapsedUI() {
+  const configs = [
+    { key: 'tools', panel: els.empToolsPanel, body: els.empBodyTools, fold: els.empFoldTools },
+    { key: 'moves', panel: els.empMovesPanel, body: els.empBodyMoves, fold: els.empFoldMoves },
+    { key: 'roster', panel: els.empRosterPanel, body: els.empBodyRoster, fold: els.empFoldRoster },
+  ];
+  for (const cfg of configs) {
+    if (!cfg.panel || !cfg.body) continue;
+    const isCol = Boolean(empState.collapsed[cfg.key]);
+    cfg.panel.classList.toggle('is-collapsed', isCol);
+    cfg.body.hidden = isCol;
+    if (cfg.fold) cfg.fold.textContent = isCol ? 'Show ▾' : 'Hide ▴';
+    const header = cfg.panel.querySelector('[data-collapse-panel]');
+    if (header) header.setAttribute('aria-expanded', String(!isCol));
+  }
+}
+
+function toggleEmpPanelCollapse(key) {
+  if (!(key in empState.collapsed)) return;
+  empState.collapsed[key] = !empState.collapsed[key];
+  saveEmpCollapsedPanels();
+  applyEmpCollapsedUI();
+}
+
+els.empCollapsibleHeaders.forEach((hdr) => {
+  hdr.addEventListener('click', () => {
+    toggleEmpPanelCollapse(hdr.dataset.collapsePanel);
+  });
+  hdr.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      toggleEmpPanelCollapse(hdr.dataset.collapsePanel);
+    }
+  });
+});
 
 function loadInventoryHammers() {
   try {
@@ -1670,12 +1854,6 @@ function getCombinedInventoryTools() {
   return list;
 }
 
-function showEmpStatus(message, type = 'info') {
-  els.empStatusBanner.textContent = message;
-  els.empStatusBanner.className = `status-banner is-${type}`;
-  els.empStatusBanner.hidden = false;
-}
-
 function fmtSigned(val, decimals = 2, suffix = '') {
   const sign = val >= 0 ? '+' : '';
   return `${sign}${fmtNum(val, decimals)}${suffix}`;
@@ -1731,28 +1909,30 @@ function renderManualToolChips() {
 
 function renderEmployeeAnalysis() {
   const data = empState.data;
+  const combinedInventoryTools = getCombinedInventoryTools();
   renderHammerTierControls();
   renderManualToolChips();
-  if (!data) return;
+  els.empStatTools.textContent = String(combinedInventoryTools.length);
 
+  if (!data) {
+    if (els.empEmptyPrompt) els.empEmptyPrompt.hidden = false;
+    return;
+  }
+
+  if (els.empEmptyPrompt) els.empEmptyPrompt.hidden = true;
   const horizonDays = Number(els.empHorizonSelect.value) || 30;
   const metric = els.empMetricSelect.value === 'pp' ? 'pp' : 'cc';
   const includeEquippedReassign = els.empChkReassignTools.checked;
   const rankAfterMoves = Boolean(els.empChkAfterMoves?.checked);
   const companiesById = new Map(data.companies.map((c) => [c.id, c]));
-  const combinedInventoryTools = getCombinedInventoryTools();
 
-  els.empSummaryStrip.hidden = false;
-  if (els.empStatPlayer) {
-    els.empStatPlayer.textContent = data.ownerUser?.username || data.ownerUser?.id || '—';
-  }
   els.empStatCompanies.textContent = String(data.companies.length);
   els.empStatEmployees.textContent = String(data.employees.length);
   if (els.empStatEqTools) {
     els.empStatEqTools.textContent = data.usingOwnToken ? String(data.equippedToolsCount) : 'Hidden (need own key)';
   }
-  els.empStatTools.textContent = String(combinedInventoryTools.length);
   els.empStatMgmt.textContent = `+${data.ownerManagementPts * 2}% (Lvl ${data.ownerManagementLvl})`;
+  applyEmpCollapsedUI();
 
   // 1. Run multi-step Company Move & Swap Optimizer first so Hammer ranking can optionally use post-move placements
   const moveOpt = optimizeCompanyMoves({
@@ -1948,6 +2128,9 @@ function renderEmployeeAnalysis() {
 
   // 4. Companies & Roster overview
   els.empRosterPanel.hidden = false;
+  if (els.empRosterCount) {
+    els.empRosterCount.textContent = `${data.companies.length} ${data.companies.length === 1 ? 'company' : 'companies'} · ${data.employees.length} ${data.employees.length === 1 ? 'employee' : 'employees'}`;
+  }
   const rosterByComp = new Map();
   for (const c of data.companies) rosterByComp.set(c.id, []);
   for (const emp of data.employees) {
@@ -2005,58 +2188,6 @@ function renderEmployeeAnalysis() {
   }
 }
 
-async function handleLoadEmployees() {
-  if (empState.loading) return;
-  const apiKey = getActiveApiKey();
-  const playerIdent = (els.empPlayerInput?.value || '').trim() || els.identifierInput.value.trim();
-
-  if (!apiKey && !playerIdent) {
-    showEmpStatus('Add your Player API key in the top-right API menu (recommended — unlocks equipped hammers & hidden traits) or enter a player username.', 'error');
-    setApiDropdownOpen(true);
-    return;
-  }
-
-  empState.loading = true;
-  els.empLoadBtn.disabled = true;
-  els.empLoadBtn.textContent = 'Loading…';
-  showEmpStatus('Loading workforce, equipped hammers, managers, and companies…', 'info');
-
-  try {
-    const data = await loadEmployeeManagerData(apiKey, {
-      playerIdentifier: (els.empPlayerInput?.value || '').trim(),
-      fallbackUserId: state.player.userId || '',
-      fallbackIdentifier: els.identifierInput.value.trim(),
-    });
-    empState.data = data;
-    if (data.ownerUser?.username && els.empPlayerInput) {
-      els.empPlayerInput.value = data.ownerUser.username;
-    }
-    els.sessionApiCounter.textContent = `Calls: ${getRateState().requestCountThisSession}`;
-    const spareCount = getCombinedInventoryTools().length;
-    const modeNote = data.usingOwnToken
-      ? `${data.equippedToolsCount} equipped ${data.equippedToolsCount === 1 ? 'hammer' : 'hammers'} + ${spareCount} spare inventory ${spareCount === 1 ? 'hammer' : 'hammers'}`
-      : 'public roster (add your own Player API key to read equipped hammers & hidden traits)';
-    showEmpStatus(
-      `Loaded ${data.employees.length} employees across ${data.companies.length} active companies (${modeNote}).`,
-      'ok'
-    );
-    renderEmployeeAnalysis();
-  } catch (err) {
-    showEmpStatus(err.message || 'Failed to load employee data.', 'error');
-  } finally {
-    empState.loading = false;
-    els.empLoadBtn.disabled = false;
-    els.empLoadBtn.textContent = 'Load Employees';
-  }
-}
-
-els.empLoadBtn.addEventListener('click', handleLoadEmployees);
-els.empPlayerInput.addEventListener('keydown', (e) => {
-  if (e.key === 'Enter') {
-    e.preventDefault();
-    handleLoadEmployees();
-  }
-});
 els.empHorizonSelect.addEventListener('change', renderEmployeeAnalysis);
 els.empMetricSelect.addEventListener('change', renderEmployeeAnalysis);
 els.empChkReassignTools.addEventListener('change', renderEmployeeAnalysis);
@@ -2343,7 +2474,6 @@ async function init() {
     const savedId = localStorage.getItem(STORAGE_KEYS.identifier);
     if (savedId) {
       els.identifierInput.value = savedId;
-      if (els.empPlayerInput && !savedToken) els.empPlayerInput.value = savedId;
     }
   } catch (_) {}
 
@@ -2361,9 +2491,11 @@ async function init() {
   loadPlayerHistory();
   loadJoinedGiveaways();
   loadInventoryHammers();
+  loadEmpCollapsedPanels();
+  applyEmpCollapsedUI();
   renderHammerTierControls();
   renderManualToolChips();
-  setActiveToolTab(savedTab);
+  setActiveToolTab(savedTab, { skipAutoCarry: true });
   syncManualInputsFromPlayer();
   updateApiModeUI();
   renderPlayerHistory();
@@ -2372,6 +2504,8 @@ async function init() {
 
   if (savedToken) {
     verifyAndApplyApiKey(savedToken, { isInitialRestore: true });
+  } else if (els.identifierInput.value.trim() && PLAYER_TOOLS.has(state.activeView)) {
+    handleLoadPlayer(null, { forcedIdentifier: els.identifierInput.value.trim() });
   }
 
   // Purely client-side 1s tick for the countdowns; full re-render only when minute changes (ZERO API calls)

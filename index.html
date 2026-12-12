@@ -23,7 +23,7 @@
       }
     })();
   </script>
-  <link rel="stylesheet" href="./styles.css?v=1.1.4-dev" />
+  <link rel="stylesheet" href="./styles.css?v=1.1.5-dev" />
 </head>
 <body>
   <header class="topbar">
@@ -192,8 +192,7 @@
       </div>
     </div>
 
-    <div class="tool-view" id="tool-view-edging">
-    <!-- Player Panel -->
+    <!-- Shared Global Player Selector (shown on player-based tools: Edging, Employee Manager, etc.) -->
     <section class="panel" id="connect-panel" aria-labelledby="connect-heading">
       <div class="connect-body" id="connect-body">
         <div class="panel-header">
@@ -210,6 +209,7 @@
           <div class="field autocomplete-field">
             <label for="player-identifier-input">
               <span>Username, ID, or Profile URL</span>
+              <span class="connect-key-hint" id="connect-key-hint" hidden>Or leave blank to load your API key</span>
             </label>
             <div class="input-wrap">
               <input
@@ -242,7 +242,7 @@
           <span class="mono" id="last-sync-label">Demo stats</span>
         </div>
 
-        <!-- Optional Manual Override / Offline Test Panel -->
+        <!-- Optional Manual Override / Offline Test Panel (Edging Calculator only) -->
         <div class="manual-editor" id="manual-editor" hidden>
           <div class="manual-grid">
             <div class="field">
@@ -281,14 +281,23 @@
         </div>
       </div>
 
-      <!-- Loaded Player Summary Strip (click to unfold/fold connection panel) -->
-      <div class="player-strip" id="player-strip" role="button" tabindex="0" aria-expanded="true" aria-controls="connect-body" title="Click to change player or edit stats">
+      <!-- Loaded Player Summary Strip (adapts chips to active tool; click to unfold/fold) -->
+      <div class="player-strip" id="player-strip" role="button" tabindex="0" aria-expanded="true" aria-controls="connect-body" title="Click to switch player">
         <div class="player-meta">
           <span class="player-name" id="display-username">Demo Commander</span>
-          <span class="meta-chip">Lvl <strong class="mono" id="display-level">18</strong></span>
-          <span class="meta-chip">Health <strong class="mono" id="display-hp-summary">92 / 100</strong></span>
-          <span class="meta-chip">Food <strong class="mono" id="display-food-summary">7.4 / 8.0</strong></span>
-          <span class="meta-chip">Armor <strong class="mono" id="display-armor">20%</strong> · Dodge <strong class="mono" id="display-dodge">8%</strong></span>
+          <span class="player-meta-group" id="player-meta-edging">
+            <span class="meta-chip">Lvl <strong class="mono" id="display-level">18</strong></span>
+            <span class="meta-chip">Health <strong class="mono" id="display-hp-summary">92 / 100</strong></span>
+            <span class="meta-chip">Food <strong class="mono" id="display-food-summary">7.4 / 8.0</strong></span>
+            <span class="meta-chip">Armor <strong class="mono" id="display-armor">20%</strong> · Dodge <strong class="mono" id="display-dodge">8%</strong></span>
+          </span>
+          <span class="player-meta-group" id="player-meta-employees" hidden>
+            <span class="meta-chip">Companies <strong class="mono" id="emp-stat-companies">0</strong></span>
+            <span class="meta-chip">Employees <strong class="mono" id="emp-stat-employees">0</strong></span>
+            <span class="meta-chip">Equipped Hammers <strong class="mono" id="emp-stat-eq-tools">0</strong></span>
+            <span class="meta-chip">Inventory Hammers <strong class="mono" id="emp-stat-tools">0</strong></span>
+            <span class="meta-chip">Owner Mgmt <strong class="mono" id="emp-stat-mgmt">+0%</strong></span>
+          </span>
         </div>
         <div class="player-actions">
           <button type="button" class="btn btn-ghost" id="btn-refresh-player" disabled>Refresh</button>
@@ -299,6 +308,7 @@
 
     <div class="status-banner" id="api-status-banner" hidden role="status" aria-live="polite"></div>
 
+    <div class="tool-view" id="tool-view-edging">
     <!-- Edging Calculator Workspace -->
     <section class="workspace-grid" aria-label="Edging Calculator">
       <!-- Left Column: Hours Counter + Interactive Clock -->
@@ -590,118 +600,113 @@
 
     <!-- Employee Manager Tool View -->
     <div class="tool-view" id="tool-view-employees" hidden>
-      <section class="panel" aria-labelledby="emp-heading">
-        <div class="panel-header">
-          <div>
-            <h2 class="panel-title" id="emp-heading">Employee Manager</h2>
-          </div>
-          <div class="player-actions">
-            <button type="button" class="btn btn-primary" id="btn-load-employees">Load Employees</button>
-          </div>
-        </div>
+      <section class="panel emp-settings-panel" aria-label="Employee optimizer options">
+        <div class="emp-settings-row">
+          <div class="emp-settings-selects">
+            <div class="field">
+              <label for="emp-horizon-select"><span>Move Horizon</span></label>
+              <select id="emp-horizon-select" class="ga-select">
+                <option value="7">7 days</option>
+                <option value="14">14 days</option>
+                <option value="30" selected>30 days</option>
+                <option value="60">60 days</option>
+                <option value="90">90 days</option>
+              </select>
+            </div>
 
-        <div class="emp-controls-grid">
-          <div class="field">
-            <label for="emp-player-input"><span>Player (Username / ID)</span></label>
-            <div class="input-wrap">
-              <input id="emp-player-input" type="text" placeholder="Leave blank for your API key, or enter username" spellcheck="false" autocomplete="off" />
+            <div class="field">
+              <label for="emp-metric-select"><span>Optimize For</span></label>
+              <select id="emp-metric-select" class="ga-select">
+                <option value="cc" selected>Profit (cc)</option>
+                <option value="pp">Production (PP)</option>
+              </select>
             </div>
           </div>
 
-          <div class="field">
-            <label for="emp-horizon-select"><span>Move Horizon</span></label>
-            <select id="emp-horizon-select" class="ga-select">
-              <option value="7">7 days</option>
-              <option value="14">14 days</option>
-              <option value="30" selected>30 days</option>
-              <option value="60">60 days</option>
-              <option value="90">90 days</option>
-            </select>
-          </div>
-
-          <div class="field">
-            <label for="emp-metric-select"><span>Optimize For</span></label>
-            <select id="emp-metric-select" class="ga-select">
-              <option value="cc" selected>Profit (cc)</option>
-              <option value="pp">Production (PP)</option>
-            </select>
+          <div class="emp-toggles-row">
+            <label class="checkbox-label">
+              <input type="checkbox" id="emp-chk-reassign-tools" checked />
+              <span>Reassign equipped hammers</span>
+            </label>
+            <label class="checkbox-label">
+              <input type="checkbox" id="emp-chk-after-moves" checked />
+              <span>Rank hammers after planned moves</span>
+            </label>
           </div>
         </div>
-
-        <div class="emp-toggles-row">
-          <label class="checkbox-label">
-            <input type="checkbox" id="emp-chk-reassign-tools" checked />
-            <span>Reassign equipped hammers across employees</span>
-          </label>
-          <label class="checkbox-label">
-            <input type="checkbox" id="emp-chk-after-moves" checked />
-            <span>Rank hammers using planned company moves</span>
-          </label>
-        </div>
-
-        <div class="status-banner" id="emp-status-banner" hidden role="status" aria-live="polite"></div>
       </section>
 
-      <div class="emp-summary-strip" id="emp-summary-strip" hidden>
-        <span class="meta-chip">Player <strong id="emp-stat-player">—</strong></span>
-        <span class="meta-chip">Companies <strong class="mono" id="emp-stat-companies">0</strong></span>
-        <span class="meta-chip">Employees <strong class="mono" id="emp-stat-employees">0</strong></span>
-        <span class="meta-chip">Equipped Hammers <strong class="mono" id="emp-stat-eq-tools">0</strong></span>
-        <span class="meta-chip">Inventory Hammers <strong class="mono" id="emp-stat-tools">0</strong></span>
-        <span class="meta-chip">Owner Mgmt <strong class="mono" id="emp-stat-mgmt">+0%</strong></span>
+      <div class="ga-empty-state" id="emp-empty-prompt">
+        <p>Select a player above — or click <strong>Load</strong> with your Player API key active — to analyze hammers and company moves.</p>
       </div>
 
-      <!-- Tool Assignment Recommendations (Ranked Best -> Worst) -->
-      <section class="panel" id="emp-tools-panel" hidden aria-labelledby="emp-tools-heading">
-        <div class="panel-header">
+      <!-- Tool Assignment Recommendations (Ranked Best -> Worst, Collapsible) -->
+      <section class="panel emp-collapsible-panel" id="emp-tools-panel" hidden aria-labelledby="emp-tools-heading">
+        <div class="panel-header emp-collapsible-header" data-collapse-panel="tools" role="button" tabindex="0" aria-expanded="true" aria-controls="emp-body-tools">
           <div>
             <h3 class="panel-title" id="emp-tools-heading">Hammer Priority (Best → Worst)</h3>
           </div>
-          <span class="ga-badge" id="emp-tools-count">0 changes</span>
+          <div class="emp-header-actions">
+            <span class="ga-badge" id="emp-tools-count">0 changes</span>
+            <span class="fold-hint" id="emp-fold-tools">Hide ▴</span>
+          </div>
         </div>
 
-        <div class="emp-inv-note" id="emp-inv-note" hidden></div>
+        <div class="emp-panel-body" id="emp-body-tools">
+          <div class="emp-inv-note" id="emp-inv-note" hidden></div>
 
-        <div class="emp-hammer-inv-box">
-          <div class="emp-hammer-inv-head">
-            <span class="emp-hammer-inv-title">Unequipped Inventory Hammers <span class="emp-hammer-inv-hint">(saved locally — WarEra API only exposes equipped hammers)</span></span>
-            <button type="button" class="btn btn-ghost emp-clear-hammers-btn" id="btn-clear-inv-hammers" hidden>Clear spare</button>
+          <div class="emp-hammer-inv-box">
+            <div class="emp-hammer-inv-head">
+              <span class="emp-hammer-inv-title">Unequipped Inventory Hammers <span class="emp-hammer-inv-hint">(saved locally — WarEra API only exposes equipped hammers)</span></span>
+              <button type="button" class="btn btn-ghost emp-clear-hammers-btn" id="btn-clear-inv-hammers" hidden>Clear spare</button>
+            </div>
+
+            <div class="emp-hammer-tier-grid" id="emp-hammer-tier-grid"></div>
+
+            <form class="emp-manual-tool-bar" id="emp-manual-tool-form" autocomplete="off">
+              <span class="emp-manual-tool-label">Or add exact rolled %:</span>
+              <div class="input-wrap emp-tool-pct-wrap">
+                <input id="emp-tool-bonus-input" type="number" min="1" max="100" step="0.5" placeholder="e.g. 34" />
+              </div>
+              <button type="submit" class="btn btn-ghost" id="btn-add-manual-tool">+ Add %</button>
+              <div class="emp-manual-tool-chips" id="emp-manual-tool-chips"></div>
+            </form>
           </div>
 
-          <div class="emp-hammer-tier-grid" id="emp-hammer-tier-grid"></div>
-
-          <form class="emp-manual-tool-bar" id="emp-manual-tool-form" autocomplete="off">
-            <span class="emp-manual-tool-label">Or add exact rolled %:</span>
-            <div class="input-wrap emp-tool-pct-wrap">
-              <input id="emp-tool-bonus-input" type="number" min="1" max="100" step="0.5" placeholder="e.g. 34" />
-            </div>
-            <button type="submit" class="btn btn-ghost" id="btn-add-manual-tool">+ Add %</button>
-            <div class="emp-manual-tool-chips" id="emp-manual-tool-chips"></div>
-          </form>
+          <div class="emp-rec-list" id="emp-tool-recs"></div>
         </div>
-
-        <div class="emp-rec-list" id="emp-tool-recs"></div>
       </section>
 
-      <!-- Company Move & Swap Recommendations -->
-      <section class="panel" id="emp-moves-panel" hidden aria-labelledby="emp-moves-heading">
-        <div class="panel-header">
+      <!-- Company Move & Swap Recommendations (Collapsible) -->
+      <section class="panel emp-collapsible-panel" id="emp-moves-panel" hidden aria-labelledby="emp-moves-heading">
+        <div class="panel-header emp-collapsible-header" data-collapse-panel="moves" role="button" tabindex="0" aria-expanded="true" aria-controls="emp-body-moves">
           <div>
             <h3 class="panel-title" id="emp-moves-heading">Company Moves &amp; Swaps</h3>
           </div>
-          <span class="ga-badge" id="emp-moves-count">0 moves</span>
+          <div class="emp-header-actions">
+            <span class="ga-badge" id="emp-moves-count">0 moves</span>
+            <span class="fold-hint" id="emp-fold-moves">Hide ▴</span>
+          </div>
         </div>
-        <div class="emp-rec-list" id="emp-move-recs"></div>
+        <div class="emp-panel-body" id="emp-body-moves">
+          <div class="emp-rec-list" id="emp-move-recs"></div>
+        </div>
       </section>
 
-      <!-- Current Companies & Roster Overview -->
-      <section class="panel" id="emp-roster-panel" hidden aria-labelledby="emp-roster-heading">
-        <div class="panel-header">
+      <!-- Current Companies & Roster Overview (Collapsible) -->
+      <section class="panel emp-collapsible-panel" id="emp-roster-panel" hidden aria-labelledby="emp-roster-heading">
+        <div class="panel-header emp-collapsible-header" data-collapse-panel="roster" role="button" tabindex="0" aria-expanded="true" aria-controls="emp-body-roster">
           <div>
             <h3 class="panel-title" id="emp-roster-heading">Companies &amp; Roster</h3>
           </div>
+          <div class="emp-header-actions">
+            <span class="ga-badge" id="emp-roster-count">0 companies</span>
+            <span class="fold-hint" id="emp-fold-roster">Hide ▴</span>
+          </div>
         </div>
-        <div class="emp-roster-grid" id="emp-roster-list"></div>
+        <div class="emp-panel-body" id="emp-body-roster">
+          <div class="emp-roster-grid" id="emp-roster-list"></div>
+        </div>
       </section>
 
       <details class="emp-debug-box" id="emp-debug-box" hidden>
@@ -717,6 +722,6 @@
     </p>
   </main>
 
-  <script type="module" src="./js/app.js?v=1.1.4-dev"></script>
+  <script type="module" src="./js/app.js?v=1.1.5-dev"></script>
 </body>
 </html>

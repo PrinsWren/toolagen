@@ -1056,6 +1056,8 @@ export async function loadEmployeeManagerData(
     prices,
     ppValue,
     ownerUser: ownerUser ? { id: String(ownerUser._id || effectiveUserId), username: ownerUser.username || ident } : { id: effectiveUserId, username: ident },
+    normalizedPlayer: ownerUser ? normalizePlayer(ownerUser) : null,
+    foods: extractFoodConfigs(gameConfig),
     ownerManagementLvl: ownerMgmtLvl,
     ownerManagementPts: ownerMgmtPts,
     usingOwnToken,
