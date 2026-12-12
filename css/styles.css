@@ -1946,6 +1946,32 @@ select {
   gap: 10px;
 }
 
+.emp-tool-comp-group {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  background: var(--surface-elevated);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+}
+
+.emp-tool-comp-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--border);
+}
+
+.emp-tool-comp-name {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--text);
+}
+
 .emp-rec-card {
   background: var(--surface-inset);
   border: 1px solid var(--border);

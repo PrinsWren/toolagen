@@ -13,7 +13,7 @@ import {
   searchPlayerSuggestions,
   rankPlayerSuggestions,
   extractUserIdFromInput,
-} from './warera-api.js?v=1.0.4-dev';
+} from './warera-api.js?v=1.0.5-dev';
 import {
   HOUR_MS,
   MIN_ATTACK_HP,
@@ -21,8 +21,8 @@ import {
   resolveClockTargetMs,
   calculateFullEdging,
   calculateFineTill,
-} from './edging.js?v=1.0.4-dev';
-import { ReturnClock } from './clock.js?v=1.0.4-dev';
+} from './edging.js?v=1.0.5-dev';
+import { ReturnClock } from './clock.js?v=1.0.5-dev';
 import {
   HAMMER_TIERS,
   formatTraitLabel,
@@ -30,7 +30,7 @@ import {
   computeCurrentRosterHourlyPP,
   optimizeToolAssignments,
   optimizeCompanyMoves,
-} from './employees.js?v=1.0.4-dev';
+} from './employees.js?v=1.0.5-dev';
 
 const STORAGE_KEYS = {
   token: 'warera_tools_api_key_v1',
@@ -3077,64 +3077,98 @@ function renderEmployeeAnalysis() {
         ? '<div class="ga-empty-state"><p>No hammers found yet. Add your Player API key or enter spare inventory hammers above.</p></div>'
         : '<div class="ga-empty-state"><p>All hammers are already optimally assigned — no swaps needed.</p></div>';
   } else {
-    els.empToolRecs.innerHTML = actionableTools
-      .map(({ row, rank }) => {
-        const emp = row.employee;
-        const comp = row.company;
-        const origComp = companiesById.get(emp.companyId);
-        const movedInPlan = rankAfterMoves && comp && origComp && comp.id !== origComp.id;
-        const compText = movedInPlan
-          ? `${origComp.name} → ${comp.name} (${comp.itemCode || '—'})`
-          : `${comp?.name || 'Unassigned'} (${comp?.itemCode || '—'})`;
+    // Group actionable hammer swaps by company in the exact order of `data.companies`
+    const companyOrder = new Map(data.companies.map((c, i) => [c.id, i]));
+    const groupsByCompId = new Map();
 
-        const curLabel = row.currentTool ? fmtToolLabel(row.currentTool) : 'None';
-        const recLabel = row.recommendedTool ? fmtToolLabel(row.recommendedTool) : 'None';
+    for (const entry of actionableTools) {
+      const comp = entry.row.company;
+      const cid = comp?.id || entry.row.employee.companyId || '__unassigned';
+      if (!groupsByCompId.has(cid)) {
+        groupsByCompId.set(cid, {
+          comp: comp || companiesById.get(cid) || { id: cid, name: 'Unassigned', itemCode: '—' },
+          order: companyOrder.has(cid) ? companyOrder.get(cid) : 9999,
+          items: [],
+        });
+      }
+      groupsByCompId.get(cid).items.push(entry);
+    }
 
-        let actionBadge = '<span class="ga-badge">Swap</span>';
-        let detailLine = `Current: ${escapeHtml(curLabel)}`;
+    const sortedGroups = Array.from(groupsByCompId.values()).sort((a, b) => a.order - b.order);
 
-        if (row.action === 'equip_inventory') {
-          actionBadge = `<span class="ga-badge is-embedded">Give ${escapeHtml(recLabel)} (Inventory)</span>`;
-          detailLine = `Current: ${escapeHtml(curLabel)} → ${fmtSigned(row.deltaFromCurrentPP, 2, ' PP/hr')}${Math.abs(row.deltaFromCurrentCC) > 0.01 ? ` (${fmtSigned(row.deltaFromCurrentCC, 2, ' cc/d')})` : ''}`;
-        } else if (row.action === 'move_from_employee') {
-          const fromWho = row.recommendedTool?.currentOwnerName || 'coworker';
-          actionBadge = `<span class="ga-badge is-embedded">Give ${escapeHtml(recLabel)} (from ${escapeHtml(fromWho)})</span>`;
-          detailLine = `Current: ${escapeHtml(curLabel)} → ${fmtSigned(row.deltaFromCurrentPP, 2, ' PP/hr')}${Math.abs(row.deltaFromCurrentCC) > 0.01 ? ` (${fmtSigned(row.deltaFromCurrentCC, 2, ' cc/d')})` : ''}`;
-        } else if (row.action === 'unequip_loss') {
-          actionBadge = '<span class="ga-badge is-danger">Unequip hammer (net loss!)</span>';
-          detailLine = `${escapeHtml(curLabel)} suppresses Improviser (+25% bare) — unequipping gains ${fmtSigned(row.deltaFromCurrentPP, 2, ' PP/hr')}`;
-        } else if (row.action === 'unequip') {
-          actionBadge = '<span class="ga-badge is-keyword">Move hammer higher up</span>';
-          detailLine = `Current: ${escapeHtml(curLabel)} → Generates more value on a higher-ranked employee`;
-        }
+    els.empToolRecs.innerHTML = sortedGroups
+      .map((group) => {
+        const cardsHtml = group.items
+          .map(({ row, rank }) => {
+            const emp = row.employee;
+            const comp = row.company;
+            const origComp = companiesById.get(emp.companyId);
+            const movedInPlan = rankAfterMoves && comp && origComp && comp.id !== origComp.id;
+            const moveNote = movedInPlan ? ` · Moving from ${origComp.name}` : '';
 
-        const otherTraits = (emp.traits || [])
-          .filter((t) => t.code !== 'handy' && t.code !== 'improviser')
-          .map((t) => `<span class="ga-badge">${escapeHtml(formatTraitLabel(t))}</span>`)
-          .join('');
+            const curLabel = row.currentTool ? fmtToolLabel(row.currentTool) : 'None';
+            const recLabel = row.recommendedTool ? fmtToolLabel(row.recommendedTool) : 'None';
 
-        const traitBadge = row.isHandy
-          ? '<span class="ga-badge is-embedded">Needs hammer (Handy +40%)</span>'
-          : row.isImproviser
-            ? '<span class="ga-badge is-keyword">Improviser (+25% bare)</span>'
-            : '';
+            let actionBadge = '<span class="ga-badge">Swap</span>';
+            let detailLine = `Current: ${escapeHtml(curLabel)}`;
 
-        return `
-          <div class="emp-rec-card${row.action === 'unequip_loss' ? ' is-loss' : ''}">
-            <div class="emp-rec-top">
-              <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
-                <span class="emp-rank-badge mono">#${rank}</span>
-                <div>
-                  <div class="emp-rec-title">${escapeHtml(emp.name)} <span style="font-weight:400; color:var(--text-muted);">· ${escapeHtml(compText)} · Prod ${fmtNum(emp.P, 0)}</span></div>
-                  <div class="emp-rec-sub">${detailLine}</div>
+            if (row.action === 'equip_inventory') {
+              actionBadge = `<span class="ga-badge is-embedded">Give ${escapeHtml(recLabel)} (Inventory)</span>`;
+              detailLine = `Current: ${escapeHtml(curLabel)} → ${fmtSigned(row.deltaFromCurrentPP, 2, ' PP/hr')}${Math.abs(row.deltaFromCurrentCC) > 0.01 ? ` (${fmtSigned(row.deltaFromCurrentCC, 2, ' cc/d')})` : ''}`;
+            } else if (row.action === 'move_from_employee') {
+              const fromWho = row.recommendedTool?.currentOwnerName || 'coworker';
+              actionBadge = `<span class="ga-badge is-embedded">Give ${escapeHtml(recLabel)} (from ${escapeHtml(fromWho)})</span>`;
+              detailLine = `Current: ${escapeHtml(curLabel)} → ${fmtSigned(row.deltaFromCurrentPP, 2, ' PP/hr')}${Math.abs(row.deltaFromCurrentCC) > 0.01 ? ` (${fmtSigned(row.deltaFromCurrentCC, 2, ' cc/d')})` : ''}`;
+            } else if (row.action === 'unequip_loss') {
+              actionBadge = '<span class="ga-badge is-danger">Unequip hammer (net loss!)</span>';
+              detailLine = `${escapeHtml(curLabel)} suppresses Improviser (+25% bare) — unequipping gains ${fmtSigned(row.deltaFromCurrentPP, 2, ' PP/hr')}`;
+            } else if (row.action === 'unequip') {
+              actionBadge = '<span class="ga-badge is-keyword">Move hammer higher up</span>';
+              detailLine = `Current: ${escapeHtml(curLabel)} → Generates more value on a higher-ranked employee`;
+            }
+
+            const otherTraits = (emp.traits || [])
+              .filter((t) => t.code !== 'handy' && t.code !== 'improviser')
+              .map((t) => `<span class="ga-badge">${escapeHtml(formatTraitLabel(t))}</span>`)
+              .join('');
+
+            const traitBadge = row.isHandy
+              ? '<span class="ga-badge is-embedded">Needs hammer (Handy +40%)</span>'
+              : row.isImproviser
+                ? '<span class="ga-badge is-keyword">Improviser (+25% bare)</span>'
+                : '';
+
+            return `
+              <div class="emp-rec-card${row.action === 'unequip_loss' ? ' is-loss' : ''}">
+                <div class="emp-rec-top">
+                  <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+                    <span class="emp-rank-badge mono">#${rank}</span>
+                    <div>
+                      <div class="emp-rec-title">${escapeHtml(emp.name)} <span style="font-weight:400; color:var(--text-muted);">· Prod ${fmtNum(emp.P, 0)}${escapeHtml(moveNote)}</span></div>
+                      <div class="emp-rec-sub">${detailLine}</div>
+                    </div>
+                  </div>
+                  <div class="ga-badges">
+                    ${otherTraits}
+                    ${traitBadge}
+                    ${actionBadge}
+                  </div>
                 </div>
               </div>
+            `;
+          })
+          .join('');
+
+        return `
+          <div class="emp-tool-comp-group">
+            <div class="emp-tool-comp-head">
+              <span class="emp-tool-comp-name">${escapeHtml(group.comp.name)}</span>
               <div class="ga-badges">
-                ${otherTraits}
-                ${traitBadge}
-                ${actionBadge}
+                <span class="ga-badge">${escapeHtml(group.comp.itemCode || '—')}</span>
+                <span class="ga-badge mono">${group.items.length} ${group.items.length === 1 ? 'change' : 'changes'}</span>
               </div>
             </div>
+            ${cardsHtml}
           </div>
         `;
       })
