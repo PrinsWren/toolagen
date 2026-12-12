@@ -310,8 +310,112 @@ select {
   gap: 8px;
 }
 
-.theme-menu-wrap {
+.theme-menu-wrap,
+.contact-menu-wrap {
   position: relative;
+}
+
+.contact-dropdown {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  width: 288px;
+  max-width: calc(100vw - 24px);
+  background: var(--surface);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-lg);
+  padding: 13px 14px;
+  box-shadow: var(--shadow);
+  display: flex;
+  flex-direction: column;
+  gap: 11px;
+  z-index: 40;
+}
+
+.contact-dropdown[hidden] {
+  display: none;
+}
+
+.contact-issues-link {
+  font-size: 11.5px;
+  color: var(--text-muted);
+  text-decoration: none;
+}
+
+.contact-issues-link:hover {
+  color: var(--accent);
+  text-decoration: underline;
+}
+
+.contact-form {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.contact-type-toggle {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+  padding: 3px;
+  background: var(--surface-inset);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+}
+
+.contact-type-btn {
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: calc(var(--radius-sm) - 2px);
+  color: var(--text-muted);
+  font-size: 12px;
+  font-weight: 600;
+  padding: 5px 8px;
+  cursor: pointer;
+  transition: background 120ms ease, color 120ms ease, border-color 120ms ease;
+}
+
+.contact-type-btn:hover {
+  color: var(--text);
+}
+
+.contact-type-btn.is-active {
+  background: var(--surface-elevated);
+  color: var(--accent-text);
+  border-color: var(--accent-border);
+}
+
+.contact-textarea {
+  width: 100%;
+  resize: vertical;
+  min-height: 82px;
+  max-height: 220px;
+  background: var(--surface-inset);
+  color: var(--text);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  padding: 8px 10px;
+  font-family: inherit;
+  font-size: 12.5px;
+  line-height: 1.45;
+  outline: none;
+  transition: border-color 140ms ease;
+}
+
+.contact-textarea:focus {
+  border-color: var(--accent);
+}
+
+.contact-status {
+  margin-top: 0;
+  padding: 6px 9px;
+  font-size: 11.5px;
+}
+
+.contact-submit-btn {
+  width: 100%;
+  padding: 7px 12px;
+  font-size: 12.5px;
 }
 
 .theme-toggle-btn {
@@ -2611,6 +2715,42 @@ select {
       </div>
 
       <div class="topbar-controls">
+        <div class="contact-menu-wrap" id="contact-menu-wrap">
+          <button type="button" class="theme-toggle-btn" id="btn-contact-toggle" aria-expanded="false" aria-haspopup="true" aria-controls="contact-dropdown" aria-label="Report a bug or suggest a tool" title="Report a bug or suggest a tool">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <rect width="20" height="16" x="2" y="4" rx="2"/>
+              <path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"/>
+            </svg>
+          </button>
+
+          <div class="contact-dropdown" id="contact-dropdown" hidden role="dialog" aria-label="Send feedback">
+            <div class="theme-dropdown-header">
+              <span class="api-dropdown-title">Contact</span>
+              <a href="https://github.com/PrinsWren/toolagen/issues" target="_blank" rel="noopener noreferrer" class="contact-issues-link">Issues ↗</a>
+            </div>
+
+            <form id="contact-form" class="contact-form" autocomplete="off">
+              <div class="contact-type-toggle" role="group" aria-label="Feedback type">
+                <button type="button" class="contact-type-btn is-active" data-contact-type="suggestion">Suggestion</button>
+                <button type="button" class="contact-type-btn" data-contact-type="bug">Bug</button>
+              </div>
+
+              <div class="field">
+                <textarea
+                  id="contact-message-input"
+                  class="contact-textarea"
+                  rows="4"
+                  placeholder="Suggest a new WarEra tool or improvement…"
+                ></textarea>
+              </div>
+
+              <div class="status-banner contact-status" id="contact-status" hidden role="status" aria-live="polite"></div>
+
+              <button type="submit" class="btn btn-primary contact-submit-btn">Open GitHub Issue ↗</button>
+            </form>
+          </div>
+        </div>
+
         <div class="theme-menu-wrap" id="theme-menu-wrap">
           <button type="button" class="theme-toggle-btn" id="btn-theme-toggle" aria-expanded="false" aria-haspopup="true" aria-controls="theme-dropdown" aria-label="Customize theme colors" title="Customize theme">
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -5758,6 +5898,13 @@ const els = {
   goHomeBtn: document.getElementById('btn-go-home'),
   devBranchPill: document.getElementById('dev-branch-pill'),
   branchSwitchLink: document.getElementById('branch-switch-link'),
+  contactMenuWrap: document.getElementById('contact-menu-wrap'),
+  contactToggleBtn: document.getElementById('btn-contact-toggle'),
+  contactDropdown: document.getElementById('contact-dropdown'),
+  contactForm: document.getElementById('contact-form'),
+  contactTypeBtns: Array.from(document.querySelectorAll('[data-contact-type]')),
+  contactMessageInput: document.getElementById('contact-message-input'),
+  contactStatus: document.getElementById('contact-status'),
   themeMenuWrap: document.getElementById('theme-menu-wrap'),
   themeToggleBtn: document.getElementById('btn-theme-toggle'),
   themeDropdown: document.getElementById('theme-dropdown'),
@@ -6384,8 +6531,9 @@ function renderAll() {
 
 // Top-right API dropdown toggle
 function setApiDropdownOpen(open) {
-  if (open && els.themeDropdown && !els.themeDropdown.hidden) {
-    setThemeDropdownOpen(false);
+  if (open) {
+    if (els.themeDropdown && !els.themeDropdown.hidden) setThemeDropdownOpen(false);
+    if (els.contactDropdown && !els.contactDropdown.hidden) setContactDropdownOpen(false);
   }
   els.apiDropdown.hidden = !open;
   els.apiMenuToggle.setAttribute('aria-expanded', String(open));
@@ -7225,11 +7373,118 @@ function applyCustomTheme(baseHex, accentHex, { persist = false } = {}) {
 }
 
 function setThemeDropdownOpen(open) {
-  if (open && !els.apiDropdown.hidden) {
-    setApiDropdownOpen(false);
+  if (open) {
+    if (!els.apiDropdown.hidden) setApiDropdownOpen(false);
+    if (els.contactDropdown && !els.contactDropdown.hidden) setContactDropdownOpen(false);
   }
   els.themeDropdown.hidden = !open;
   els.themeToggleBtn.setAttribute('aria-expanded', String(open));
+}
+
+// === Contact / Bug & Suggestion Feedback Menu ===
+let contactType = 'suggestion'; // 'suggestion' | 'bug'
+
+function setContactDropdownOpen(open) {
+  if (!els.contactDropdown || !els.contactToggleBtn) return;
+  if (open) {
+    if (!els.apiDropdown.hidden) setApiDropdownOpen(false);
+    if (!els.themeDropdown.hidden) setThemeDropdownOpen(false);
+    if (els.contactStatus) els.contactStatus.hidden = true;
+  }
+  els.contactDropdown.hidden = !open;
+  els.contactToggleBtn.setAttribute('aria-expanded', String(open));
+  if (open && els.contactMessageInput) {
+    setTimeout(() => els.contactMessageInput.focus(), 10);
+  }
+}
+
+function setContactType(nextType) {
+  contactType = nextType === 'bug' ? 'bug' : 'suggestion';
+  els.contactTypeBtns.forEach((btn) => {
+    btn.classList.toggle('is-active', btn.dataset.contactType === contactType);
+  });
+  if (els.contactMessageInput) {
+    els.contactMessageInput.placeholder =
+      contactType === 'bug'
+        ? 'Describe what went wrong and how to reproduce it…'
+        : 'Suggest a new WarEra tool or improvement…';
+  }
+  if (els.contactStatus) els.contactStatus.hidden = true;
+}
+
+if (els.contactToggleBtn) {
+  els.contactToggleBtn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    setContactDropdownOpen(els.contactDropdown.hidden);
+  });
+}
+
+els.contactTypeBtns.forEach((btn) => {
+  btn.addEventListener('click', () => setContactType(btn.dataset.contactType));
+});
+
+document.addEventListener('click', (e) => {
+  if (els.contactDropdown && !els.contactDropdown.hidden && !els.contactMenuWrap.contains(e.target)) {
+    setContactDropdownOpen(false);
+  }
+});
+
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && els.contactDropdown && !els.contactDropdown.hidden) {
+    setContactDropdownOpen(false);
+    els.contactToggleBtn.focus();
+  }
+});
+
+if (els.contactForm) {
+  els.contactForm.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const msg = (els.contactMessageInput?.value || '').trim();
+    if (!msg) {
+      if (els.contactStatus) {
+        els.contactStatus.textContent = 'Enter a message before submitting.';
+        els.contactStatus.className = 'status-banner contact-status is-error';
+        els.contactStatus.hidden = false;
+      }
+      els.contactMessageInput?.focus();
+      return;
+    }
+
+    const isBug = contactType === 'bug';
+    const prefix = isBug ? '[Bug]' : '[Suggestion]';
+    const firstLine = msg.split(/\r?\n/)[0].trim();
+    const shortSummary = firstLine.length > 64 ? `${firstLine.slice(0, 61)}…` : firstLine;
+    const title = `${prefix} ${shortSummary}`;
+    const isDev = typeof window !== 'undefined' && /\/dev(\/|$)/.test(window.location.pathname || '');
+    const toolLabel =
+      state.activeView === 'edging'
+        ? 'Edging Calculator'
+        : state.activeView === 'giveaways'
+          ? 'Giveaway Finder'
+          : state.activeView === 'employees'
+            ? 'Employee Manager'
+            : 'Home';
+
+    const body = [
+      `### ${isBug ? 'Bug Report' : 'Suggestion'}`,
+      msg,
+      '',
+      '---',
+      `*Tool: ${toolLabel} · Build: ${isDev ? 'dev' : 'main'}*`,
+    ].join('\n');
+
+    const params = new URLSearchParams({
+      labels: isBug ? 'bug' : 'enhancement',
+      title,
+      body,
+    });
+    const issueUrl = `https://github.com/PrinsWren/toolagen/issues/new?${params.toString()}`;
+    window.open(issueUrl, '_blank', 'noopener,noreferrer');
+
+    els.contactMessageInput.value = '';
+    if (els.contactStatus) els.contactStatus.hidden = true;
+    setContactDropdownOpen(false);
+  });
 }
 
 els.themeToggleBtn.addEventListener('click', (e) => {

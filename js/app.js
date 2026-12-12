@@ -12,7 +12,7 @@ import {
   searchPlayerSuggestions,
   rankPlayerSuggestions,
   extractUserIdFromInput,
-} from './warera-api.js?v=1.1.5-dev';
+} from './warera-api.js?v=1.1.6-dev';
 import {
   HOUR_MS,
   MIN_ATTACK_HP,
@@ -20,8 +20,8 @@ import {
   resolveClockTargetMs,
   calculateFullEdging,
   calculateFineTill,
-} from './edging.js?v=1.1.5-dev';
-import { ReturnClock } from './clock.js?v=1.1.5-dev';
+} from './edging.js?v=1.1.6-dev';
+import { ReturnClock } from './clock.js?v=1.1.6-dev';
 import {
   HAMMER_TIERS,
   formatTraitLabel,
@@ -29,7 +29,7 @@ import {
   computeCurrentRosterHourlyPP,
   optimizeToolAssignments,
   optimizeCompanyMoves,
-} from './employees.js?v=1.1.5-dev';
+} from './employees.js?v=1.1.6-dev';
 
 const STORAGE_KEYS = {
   token: 'warera_tools_api_key_v1',
@@ -116,6 +116,13 @@ const els = {
   goHomeBtn: document.getElementById('btn-go-home'),
   devBranchPill: document.getElementById('dev-branch-pill'),
   branchSwitchLink: document.getElementById('branch-switch-link'),
+  contactMenuWrap: document.getElementById('contact-menu-wrap'),
+  contactToggleBtn: document.getElementById('btn-contact-toggle'),
+  contactDropdown: document.getElementById('contact-dropdown'),
+  contactForm: document.getElementById('contact-form'),
+  contactTypeBtns: Array.from(document.querySelectorAll('[data-contact-type]')),
+  contactMessageInput: document.getElementById('contact-message-input'),
+  contactStatus: document.getElementById('contact-status'),
   themeMenuWrap: document.getElementById('theme-menu-wrap'),
   themeToggleBtn: document.getElementById('btn-theme-toggle'),
   themeDropdown: document.getElementById('theme-dropdown'),
@@ -742,8 +749,9 @@ function renderAll() {
 
 // Top-right API dropdown toggle
 function setApiDropdownOpen(open) {
-  if (open && els.themeDropdown && !els.themeDropdown.hidden) {
-    setThemeDropdownOpen(false);
+  if (open) {
+    if (els.themeDropdown && !els.themeDropdown.hidden) setThemeDropdownOpen(false);
+    if (els.contactDropdown && !els.contactDropdown.hidden) setContactDropdownOpen(false);
   }
   els.apiDropdown.hidden = !open;
   els.apiMenuToggle.setAttribute('aria-expanded', String(open));
@@ -1583,11 +1591,118 @@ function applyCustomTheme(baseHex, accentHex, { persist = false } = {}) {
 }
 
 function setThemeDropdownOpen(open) {
-  if (open && !els.apiDropdown.hidden) {
-    setApiDropdownOpen(false);
+  if (open) {
+    if (!els.apiDropdown.hidden) setApiDropdownOpen(false);
+    if (els.contactDropdown && !els.contactDropdown.hidden) setContactDropdownOpen(false);
   }
   els.themeDropdown.hidden = !open;
   els.themeToggleBtn.setAttribute('aria-expanded', String(open));
+}
+
+// === Contact / Bug & Suggestion Feedback Menu ===
+let contactType = 'suggestion'; // 'suggestion' | 'bug'
+
+function setContactDropdownOpen(open) {
+  if (!els.contactDropdown || !els.contactToggleBtn) return;
+  if (open) {
+    if (!els.apiDropdown.hidden) setApiDropdownOpen(false);
+    if (!els.themeDropdown.hidden) setThemeDropdownOpen(false);
+    if (els.contactStatus) els.contactStatus.hidden = true;
+  }
+  els.contactDropdown.hidden = !open;
+  els.contactToggleBtn.setAttribute('aria-expanded', String(open));
+  if (open && els.contactMessageInput) {
+    setTimeout(() => els.contactMessageInput.focus(), 10);
+  }
+}
+
+function setContactType(nextType) {
+  contactType = nextType === 'bug' ? 'bug' : 'suggestion';
+  els.contactTypeBtns.forEach((btn) => {
+    btn.classList.toggle('is-active', btn.dataset.contactType === contactType);
+  });
+  if (els.contactMessageInput) {
+    els.contactMessageInput.placeholder =
+      contactType === 'bug'
+        ? 'Describe what went wrong and how to reproduce it…'
+        : 'Suggest a new WarEra tool or improvement…';
+  }
+  if (els.contactStatus) els.contactStatus.hidden = true;
+}
+
+if (els.contactToggleBtn) {
+  els.contactToggleBtn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    setContactDropdownOpen(els.contactDropdown.hidden);
+  });
+}
+
+els.contactTypeBtns.forEach((btn) => {
+  btn.addEventListener('click', () => setContactType(btn.dataset.contactType));
+});
+
+document.addEventListener('click', (e) => {
+  if (els.contactDropdown && !els.contactDropdown.hidden && !els.contactMenuWrap.contains(e.target)) {
+    setContactDropdownOpen(false);
+  }
+});
+
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && els.contactDropdown && !els.contactDropdown.hidden) {
+    setContactDropdownOpen(false);
+    els.contactToggleBtn.focus();
+  }
+});
+
+if (els.contactForm) {
+  els.contactForm.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const msg = (els.contactMessageInput?.value || '').trim();
+    if (!msg) {
+      if (els.contactStatus) {
+        els.contactStatus.textContent = 'Enter a message before submitting.';
+        els.contactStatus.className = 'status-banner contact-status is-error';
+        els.contactStatus.hidden = false;
+      }
+      els.contactMessageInput?.focus();
+      return;
+    }
+
+    const isBug = contactType === 'bug';
+    const prefix = isBug ? '[Bug]' : '[Suggestion]';
+    const firstLine = msg.split(/\r?\n/)[0].trim();
+    const shortSummary = firstLine.length > 64 ? `${firstLine.slice(0, 61)}…` : firstLine;
+    const title = `${prefix} ${shortSummary}`;
+    const isDev = typeof window !== 'undefined' && /\/dev(\/|$)/.test(window.location.pathname || '');
+    const toolLabel =
+      state.activeView === 'edging'
+        ? 'Edging Calculator'
+        : state.activeView === 'giveaways'
+          ? 'Giveaway Finder'
+          : state.activeView === 'employees'
+            ? 'Employee Manager'
+            : 'Home';
+
+    const body = [
+      `### ${isBug ? 'Bug Report' : 'Suggestion'}`,
+      msg,
+      '',
+      '---',
+      `*Tool: ${toolLabel} · Build: ${isDev ? 'dev' : 'main'}*`,
+    ].join('\n');
+
+    const params = new URLSearchParams({
+      labels: isBug ? 'bug' : 'enhancement',
+      title,
+      body,
+    });
+    const issueUrl = `https://github.com/PrinsWren/toolagen/issues/new?${params.toString()}`;
+    window.open(issueUrl, '_blank', 'noopener,noreferrer');
+
+    els.contactMessageInput.value = '';
+    if (els.contactStatus) els.contactStatus.hidden = true;
+    setContactDropdownOpen(false);
+  });
 }
 
 els.themeToggleBtn.addEventListener('click', (e) => {

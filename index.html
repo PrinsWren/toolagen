@@ -23,7 +23,7 @@
       }
     })();
   </script>
-  <link rel="stylesheet" href="./styles.css?v=1.1.5-dev" />
+  <link rel="stylesheet" href="./styles.css?v=1.1.6-dev" />
 </head>
 <body>
   <header class="topbar">
@@ -48,6 +48,42 @@
       </div>
 
       <div class="topbar-controls">
+        <div class="contact-menu-wrap" id="contact-menu-wrap">
+          <button type="button" class="theme-toggle-btn" id="btn-contact-toggle" aria-expanded="false" aria-haspopup="true" aria-controls="contact-dropdown" aria-label="Report a bug or suggest a tool" title="Report a bug or suggest a tool">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <rect width="20" height="16" x="2" y="4" rx="2"/>
+              <path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"/>
+            </svg>
+          </button>
+
+          <div class="contact-dropdown" id="contact-dropdown" hidden role="dialog" aria-label="Send feedback">
+            <div class="theme-dropdown-header">
+              <span class="api-dropdown-title">Contact</span>
+              <a href="https://github.com/PrinsWren/toolagen/issues" target="_blank" rel="noopener noreferrer" class="contact-issues-link">Issues ↗</a>
+            </div>
+
+            <form id="contact-form" class="contact-form" autocomplete="off">
+              <div class="contact-type-toggle" role="group" aria-label="Feedback type">
+                <button type="button" class="contact-type-btn is-active" data-contact-type="suggestion">Suggestion</button>
+                <button type="button" class="contact-type-btn" data-contact-type="bug">Bug</button>
+              </div>
+
+              <div class="field">
+                <textarea
+                  id="contact-message-input"
+                  class="contact-textarea"
+                  rows="4"
+                  placeholder="Suggest a new WarEra tool or improvement…"
+                ></textarea>
+              </div>
+
+              <div class="status-banner contact-status" id="contact-status" hidden role="status" aria-live="polite"></div>
+
+              <button type="submit" class="btn btn-primary contact-submit-btn">Open GitHub Issue ↗</button>
+            </form>
+          </div>
+        </div>
+
         <div class="theme-menu-wrap" id="theme-menu-wrap">
           <button type="button" class="theme-toggle-btn" id="btn-theme-toggle" aria-expanded="false" aria-haspopup="true" aria-controls="theme-dropdown" aria-label="Customize theme colors" title="Customize theme">
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -722,6 +758,6 @@
     </p>
   </main>
 
-  <script type="module" src="./js/app.js?v=1.1.5-dev"></script>
+  <script type="module" src="./js/app.js?v=1.1.6-dev"></script>
 </body>
 </html>
