@@ -264,7 +264,7 @@ select {
 .nav-filter-dropdown {
   position: absolute;
   top: calc(100% + 8px);
-  left: 0;
+  right: 0;
   width: 224px;
   max-width: calc(100vw - 24px);
   background: var(--surface);

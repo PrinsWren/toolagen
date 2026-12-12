@@ -13,7 +13,7 @@ import {
   searchPlayerSuggestions,
   rankPlayerSuggestions,
   extractUserIdFromInput,
-} from './warera-api.js?v=1.1.9-dev';
+} from './warera-api.js?v=1.1.10-dev';
 import {
   HOUR_MS,
   MIN_ATTACK_HP,
@@ -21,8 +21,8 @@ import {
   resolveClockTargetMs,
   calculateFullEdging,
   calculateFineTill,
-} from './edging.js?v=1.1.9-dev';
-import { ReturnClock } from './clock.js?v=1.1.9-dev';
+} from './edging.js?v=1.1.10-dev';
+import { ReturnClock } from './clock.js?v=1.1.10-dev';
 import {
   HAMMER_TIERS,
   formatTraitLabel,
@@ -30,7 +30,7 @@ import {
   computeCurrentRosterHourlyPP,
   optimizeToolAssignments,
   optimizeCompanyMoves,
-} from './employees.js?v=1.1.9-dev';
+} from './employees.js?v=1.1.10-dev';
 
 const STORAGE_KEYS = {
   token: 'warera_tools_api_key_v1',

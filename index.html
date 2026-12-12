@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Toolagen</title>
   <meta name="description" content="Toolagen — compact WarEra companion tools for edging, giveaways, and employee optimization." />
-  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%2322c55e'/%3E%3Cg transform='translate(4 4)'%3E%3Cpath d='M5.4 6.2A9.2 9.2 0 1 1 4.4 17.2' fill='none' stroke='%2309130d' stroke-width='2.3' stroke-linecap='round'/%3E%3Cpath d='M5.2 2.6v4.2h4.2' fill='none' stroke='%2309130d' stroke-width='2.3' stroke-linecap='round' stroke-linejoin='round'/%3E%3Cpath d='M14.9 7.8a2.8 2.8 0 0 0-3.5 3.5l-3.3 3.3a1.1 1.1 0 0 0 1.55 1.55l3.3-3.3a2.8 2.8 0 0 0 3.5-3.5l-1.55 1.55-1.55-1.55 1.55-1.55Z' fill='%2309130d'/%3E%3C/g%3E%3C/svg%3E" />
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%2322c55e'/%3E%3Cg transform='translate(4 4)' fill='none'%3E%3Cpath d='M20.6 12A8.6 8.6 0 0 0 5.4 6.5' stroke='%2309130d' stroke-width='2.3' stroke-linecap='round'/%3E%3Cpath d='M4.4 2.8l.8 4 4-.6' stroke='%2309130d' stroke-width='2.3' stroke-linecap='round' stroke-linejoin='round'/%3E%3Cpath d='M19.6 7.4a4.8 4.8 0 0 1-6.6 6l-6.2 6.2a1.75 1.75 0 0 1-2.5-2.5l6.2-6.2a4.8 4.8 0 0 1 6-6.6L14 6.8l3.1 3.1Z' fill='%2309130d' stroke='%2322c55e' stroke-width='2.4' stroke-linejoin='round' paint-order='stroke'/%3E%3Cpath d='M4.2 15.6A8.6 8.6 0 0 0 20.6 12' stroke='%2322c55e' stroke-width='4.6' stroke-linecap='round'/%3E%3Cpath d='M4.2 15.6A8.6 8.6 0 0 0 20.6 12' stroke='%2309130d' stroke-width='2.3' stroke-linecap='round'/%3E%3C/g%3E%3C/svg%3E" />
   <script>
     (function () {
       try {
@@ -23,12 +23,49 @@
       }
     })();
   </script>
-  <link rel="stylesheet" href="./styles.css?v=1.1.9-dev" />
+  <link rel="stylesheet" href="./styles.css?v=1.1.10-dev" />
 </head>
 <body>
   <header class="topbar">
     <div class="topbar-inner">
       <div class="brand-group">
+        <button type="button" class="brand-btn" id="btn-go-home" title="Toolagen Home">
+          <span class="brand-mark" aria-hidden="true">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+              <!-- Upper/back rewind arc (goes under the wrench above) -->
+              <path d="M20.6 12A8.6 8.6 0 0 0 5.4 6.5" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/>
+              <path d="M4.4 2.8l.8 4 4-.6" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+              <!-- Big diagonal wrench (passes over upper arc, under lower arc) -->
+              <path d="M19.6 7.4a4.8 4.8 0 0 1-6.6 6l-6.2 6.2a1.75 1.75 0 0 1-2.5-2.5l6.2-6.2a4.8 4.8 0 0 1 6-6.6L14 6.8l3.1 3.1Z" fill="currentColor" stroke="var(--accent)" stroke-width="2.4" stroke-linejoin="round" paint-order="stroke"/>
+              <!-- Lower/front rewind arc (passes over the wrench below) -->
+              <path d="M4.2 15.6A8.6 8.6 0 0 0 20.6 12" stroke="var(--accent)" stroke-width="4.4" stroke-linecap="round"/>
+              <path d="M4.2 15.6A8.6 8.6 0 0 0 20.6 12" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/>
+            </svg>
+          </span>
+          <span class="brand-title">Toolagen</span>
+          <span class="dev-pill" id="dev-branch-pill" hidden>DEV</span>
+        </button>
+        <nav class="tool-tabs" aria-label="Tools">
+          <button type="button" class="tool-tab" id="tab-edging" data-tool-key="edging" data-tool-cat="war">
+            <svg class="cat-icon is-war" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="14.5 17.5 3 6 3 3 6 3 17.5 14.5"/><line x1="13" x2="19" y1="19" y2="13"/><line x1="16" x2="20" y1="16" y2="20"/><line x1="19" x2="21" y1="21" y2="19"/></svg>
+            <span>Edging Calculator</span>
+          </button>
+          <button type="button" class="tool-tab" id="tab-bounty" data-tool-key="bounty" data-tool-cat="war">
+            <svg class="cat-icon is-war" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="14.5 17.5 3 6 3 3 6 3 17.5 14.5"/><line x1="13" x2="19" y1="19" y2="13"/><line x1="16" x2="20" y1="16" y2="20"/><line x1="19" x2="21" y1="21" y2="19"/></svg>
+            <span>Bounty Hunter</span>
+          </button>
+          <button type="button" class="tool-tab" id="tab-giveaways" data-tool-key="giveaways" data-tool-cat="eco">
+            <svg class="cat-icon is-eco" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v10"/><path d="M14.8 9.5a2.5 2.5 0 0 0-2.8-1.5c-1.4 0-2.5.8-2.5 1.9 0 1.2 1 1.6 2.5 2s2.5.8 2.5 2.1c0 1.2-1.1 2-2.6 2a2.6 2.6 0 0 1-2.8-1.5"/></svg>
+            <span>Giveaway Finder</span>
+          </button>
+          <button type="button" class="tool-tab" id="tab-employees" data-tool-key="employees" data-tool-cat="eco">
+            <svg class="cat-icon is-eco" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v10"/><path d="M14.8 9.5a2.5 2.5 0 0 0-2.8-1.5c-1.4 0-2.5.8-2.5 1.9 0 1.2 1 1.6 2.5 2s2.5.8 2.5 2.1c0 1.2-1.1 2-2.6 2a2.6 2.6 0 0 1-2.8-1.5"/></svg>
+            <span>Employee Manager</span>
+          </button>
+        </nav>
+      </div>
+
+      <div class="topbar-controls">
         <div class="nav-filter-wrap" id="nav-filter-wrap">
           <button type="button" class="theme-toggle-btn nav-filter-btn" id="btn-nav-filter" aria-expanded="false" aria-haspopup="true" aria-controls="nav-filter-dropdown" aria-label="Filter tools shown in top bar" title="Filter top bar tools">
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -77,74 +114,6 @@
                 </label>
               </div>
             </div>
-          </div>
-        </div>
-
-        <button type="button" class="brand-btn" id="btn-go-home" title="Toolagen Home">
-          <span class="brand-mark" aria-hidden="true">
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-              <path d="M5.4 6.2A9.2 9.2 0 1 1 4.4 17.2" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/>
-              <path d="M5.2 2.6v4.2h4.2" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
-              <path d="M14.9 7.8a2.8 2.8 0 0 0-3.5 3.5l-3.3 3.3a1.1 1.1 0 0 0 1.55 1.55l3.3-3.3a2.8 2.8 0 0 0 3.5-3.5l-1.55 1.55-1.55-1.55 1.55-1.55Z" fill="currentColor"/>
-            </svg>
-          </span>
-          <span class="brand-title">Toolagen</span>
-          <span class="dev-pill" id="dev-branch-pill" hidden>DEV</span>
-        </button>
-        <nav class="tool-tabs" aria-label="Tools">
-          <button type="button" class="tool-tab" id="tab-edging" data-tool-key="edging" data-tool-cat="war">
-            <svg class="cat-icon is-war" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="14.5 17.5 3 6 3 3 6 3 17.5 14.5"/><line x1="13" x2="19" y1="19" y2="13"/><line x1="16" x2="20" y1="16" y2="20"/><line x1="19" x2="21" y1="21" y2="19"/></svg>
-            <span>Edging Calculator</span>
-          </button>
-          <button type="button" class="tool-tab" id="tab-bounty" data-tool-key="bounty" data-tool-cat="war">
-            <svg class="cat-icon is-war" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="14.5 17.5 3 6 3 3 6 3 17.5 14.5"/><line x1="13" x2="19" y1="19" y2="13"/><line x1="16" x2="20" y1="16" y2="20"/><line x1="19" x2="21" y1="21" y2="19"/></svg>
-            <span>Bounty Hunter</span>
-          </button>
-          <button type="button" class="tool-tab" id="tab-giveaways" data-tool-key="giveaways" data-tool-cat="eco">
-            <svg class="cat-icon is-eco" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v10"/><path d="M14.8 9.5a2.5 2.5 0 0 0-2.8-1.5c-1.4 0-2.5.8-2.5 1.9 0 1.2 1 1.6 2.5 2s2.5.8 2.5 2.1c0 1.2-1.1 2-2.6 2a2.6 2.6 0 0 1-2.8-1.5"/></svg>
-            <span>Giveaway Finder</span>
-          </button>
-          <button type="button" class="tool-tab" id="tab-employees" data-tool-key="employees" data-tool-cat="eco">
-            <svg class="cat-icon is-eco" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v10"/><path d="M14.8 9.5a2.5 2.5 0 0 0-2.8-1.5c-1.4 0-2.5.8-2.5 1.9 0 1.2 1 1.6 2.5 2s2.5.8 2.5 2.1c0 1.2-1.1 2-2.6 2a2.6 2.6 0 0 1-2.8-1.5"/></svg>
-            <span>Employee Manager</span>
-          </button>
-        </nav>
-      </div>
-
-      <div class="topbar-controls">
-        <div class="contact-menu-wrap" id="contact-menu-wrap">
-          <button type="button" class="theme-toggle-btn" id="btn-contact-toggle" aria-expanded="false" aria-haspopup="true" aria-controls="contact-dropdown" aria-label="Report a bug or suggest a tool" title="Report a bug or suggest a tool">
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <rect width="20" height="16" x="2" y="4" rx="2"/>
-              <path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"/>
-            </svg>
-          </button>
-
-          <div class="contact-dropdown" id="contact-dropdown" hidden role="dialog" aria-label="Send feedback">
-            <div class="theme-dropdown-header">
-              <span class="api-dropdown-title">Contact</span>
-              <a href="https://github.com/PrinsWren/toolagen/issues" target="_blank" rel="noopener noreferrer" class="contact-issues-link">Issues ↗</a>
-            </div>
-
-            <form id="contact-form" class="contact-form" autocomplete="off">
-              <div class="contact-type-toggle" role="group" aria-label="Feedback type">
-                <button type="button" class="contact-type-btn is-active" data-contact-type="suggestion">Suggestion</button>
-                <button type="button" class="contact-type-btn" data-contact-type="bug">Bug</button>
-              </div>
-
-              <div class="field">
-                <textarea
-                  id="contact-message-input"
-                  class="contact-textarea"
-                  rows="4"
-                  placeholder="Suggest a new WarEra tool or improvement…"
-                ></textarea>
-              </div>
-
-              <div class="status-banner contact-status" id="contact-status" hidden role="status" aria-live="polite"></div>
-
-              <button type="submit" class="btn btn-primary contact-submit-btn">Open GitHub Issue ↗</button>
-            </form>
           </div>
         </div>
 
@@ -198,6 +167,42 @@
                 <button type="button" class="theme-swatch" data-color="#e11d48" style="background:#e11d48;" title="Crimson"></button>
               </div>
             </div>
+          </div>
+        </div>
+
+        <div class="contact-menu-wrap" id="contact-menu-wrap">
+          <button type="button" class="theme-toggle-btn" id="btn-contact-toggle" aria-expanded="false" aria-haspopup="true" aria-controls="contact-dropdown" aria-label="Report a bug or suggest a tool" title="Report a bug or suggest a tool">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <rect width="20" height="16" x="2" y="4" rx="2"/>
+              <path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"/>
+            </svg>
+          </button>
+
+          <div class="contact-dropdown" id="contact-dropdown" hidden role="dialog" aria-label="Send feedback">
+            <div class="theme-dropdown-header">
+              <span class="api-dropdown-title">Contact</span>
+              <a href="https://github.com/PrinsWren/toolagen/issues" target="_blank" rel="noopener noreferrer" class="contact-issues-link">Issues ↗</a>
+            </div>
+
+            <form id="contact-form" class="contact-form" autocomplete="off">
+              <div class="contact-type-toggle" role="group" aria-label="Feedback type">
+                <button type="button" class="contact-type-btn is-active" data-contact-type="suggestion">Suggestion</button>
+                <button type="button" class="contact-type-btn" data-contact-type="bug">Bug</button>
+              </div>
+
+              <div class="field">
+                <textarea
+                  id="contact-message-input"
+                  class="contact-textarea"
+                  rows="4"
+                  placeholder="Suggest a new WarEra tool or improvement…"
+                ></textarea>
+              </div>
+
+              <div class="status-banner contact-status" id="contact-status" hidden role="status" aria-live="polite"></div>
+
+              <button type="submit" class="btn btn-primary contact-submit-btn">Open GitHub Issue ↗</button>
+            </form>
           </div>
         </div>
 
@@ -984,6 +989,6 @@
     </p>
   </main>
 
-  <script type="module" src="./js/app.js?v=1.1.9-dev"></script>
+  <script type="module" src="./js/app.js?v=1.1.10-dev"></script>
 </body>
 </html>
