@@ -23,7 +23,7 @@
       }
     })();
   </script>
-  <link rel="stylesheet" href="./styles.css?v=1.1.6-dev" />
+  <link rel="stylesheet" href="./styles.css?v=1.1.7-dev" />
 </head>
 <body>
   <header class="topbar">
@@ -44,6 +44,7 @@
           <button type="button" class="tool-tab" id="tab-edging">Edging Calculator</button>
           <button type="button" class="tool-tab" id="tab-giveaways">Giveaway Finder</button>
           <button type="button" class="tool-tab" id="tab-employees">Employee Manager</button>
+          <button type="button" class="tool-tab" id="tab-bounty">Bounty Hunter</button>
         </nav>
       </div>
 
@@ -225,6 +226,15 @@
           </div>
           <span class="home-tool-cta">Open manager →</span>
         </button>
+
+        <button type="button" class="home-tool-card" data-open-tool="bounty">
+          <div>
+            <span class="home-tool-tag">Battle &amp; Contract Alerts</span>
+            <h2 class="home-tool-name">Bounty Hunter</h2>
+            <p class="home-tool-desc">Watch for MU mercenary contracts and live bounties on fights with your orders, gated by buff and attack readiness.</p>
+          </div>
+          <span class="home-tool-cta">Open hunter →</span>
+        </button>
       </div>
     </div>
 
@@ -334,6 +344,12 @@
             <span class="meta-chip">Inventory Hammers <strong class="mono" id="emp-stat-tools">0</strong></span>
             <span class="meta-chip">Owner Mgmt <strong class="mono" id="emp-stat-mgmt">+0%</strong></span>
           </span>
+          <span class="player-meta-group" id="player-meta-bounty" hidden>
+            <span class="meta-chip">MU <strong id="bh-stat-mu">—</strong></span>
+            <span class="meta-chip">Buff <strong id="bh-stat-buff">Inactive</strong></span>
+            <span class="meta-chip">Attack Ready <strong id="bh-stat-ready">—</strong></span>
+            <span class="meta-chip">Matches <strong class="mono" id="bh-stat-matches">0</strong></span>
+          </span>
         </div>
         <div class="player-actions">
           <button type="button" class="btn btn-ghost" id="btn-refresh-player" disabled>Refresh</button>
@@ -401,6 +417,48 @@
           <div class="tick-row">
             <span>Full in</span>
             <span class="mono fine-till-val" id="fine-till-countdown">--:--</span>
+          </div>
+        </div>
+
+        <!-- Edging Notifications -->
+        <div class="edge-notify-card" id="edging-notify-card">
+          <div class="edge-notify-head">
+            <span class="edge-notify-title">Notifications</span>
+            <div class="edge-notify-head-actions">
+              <button type="button" class="btn btn-ghost edge-notify-mini-btn" id="btn-edge-notify-test">Test</button>
+            </div>
+          </div>
+
+          <label class="edge-notify-row">
+            <span class="checkbox-label">
+              <input type="checkbox" id="chk-edge-notify-full" />
+              <span>Full / next tick overflows</span>
+            </span>
+            <span class="mono edge-notify-eta" id="edge-notify-full-eta">Off</span>
+          </label>
+
+          <label class="edge-notify-row">
+            <span class="checkbox-label">
+              <input type="checkbox" id="chk-edge-notify-buff" />
+              <span>While buffed: last fill tick</span>
+            </span>
+            <span class="mono edge-notify-eta" id="edge-notify-buff-eta">Off</span>
+          </label>
+
+          <label class="edge-notify-row">
+            <span class="checkbox-label">
+              <input type="checkbox" id="chk-edge-notify-ticks" />
+              <span>After <strong id="edge-notify-ticks-label">6 ticks</strong> (away time)</span>
+            </span>
+            <span class="mono edge-notify-eta" id="edge-notify-ticks-eta">Off</span>
+          </label>
+
+          <div class="edge-notify-footer">
+            <label class="checkbox-label">
+              <input type="checkbox" id="chk-edge-notify-sound" checked />
+              <span>Sound chime</span>
+            </label>
+            <span class="edge-notify-perm" id="edge-notify-perm"></span>
           </div>
         </div>
       </div>
@@ -751,6 +809,92 @@
       </details>
     </div>
 
+    <!-- Bounty Hunter Tool View -->
+    <div class="tool-view" id="tool-view-bounty" hidden>
+      <section class="panel" aria-labelledby="bh-heading">
+        <div class="panel-header">
+          <div>
+            <h2 class="panel-title" id="bh-heading">Bounty Hunter</h2>
+          </div>
+          <div class="bh-actions-bar">
+            <select id="bh-interval-select" class="ga-select bh-interval-select" aria-label="Watch interval">
+              <option value="120" selected>Every 2 min</option>
+              <option value="300">Every 5 min</option>
+              <option value="600">Every 10 min</option>
+            </select>
+            <button type="button" class="btn btn-ghost" id="btn-bh-watch" aria-pressed="false">Watch: Off</button>
+            <button type="button" class="btn btn-primary" id="btn-bh-scan">Scan Now</button>
+          </div>
+        </div>
+
+        <div class="bh-toggles-grid">
+          <label class="checkbox-label">
+            <input type="checkbox" id="bh-chk-contracts" checked />
+            <span>MU mercenary contracts</span>
+          </label>
+          <label class="checkbox-label">
+            <input type="checkbox" id="bh-chk-orders" checked />
+            <span>Bounties on fights with my MU / Country orders</span>
+          </label>
+          <label class="checkbox-label">
+            <input type="checkbox" id="bh-chk-upcoming" checked />
+            <span>Include upcoming bounties</span>
+          </label>
+          <label class="checkbox-label">
+            <input type="checkbox" id="bh-chk-buff-only" />
+            <span>Only notify when buff is active</span>
+          </label>
+          <label class="checkbox-label">
+            <input type="checkbox" id="bh-chk-ready-only" checked />
+            <span>Only notify when I have HP (≥10) or Food (≥1)</span>
+          </label>
+          <label class="checkbox-label">
+            <input type="checkbox" id="bh-chk-notify" checked />
+            <span>Browser alerts &amp; chime</span>
+          </label>
+        </div>
+
+        <div class="bh-meta-footer">
+          <span class="mono" id="bh-watch-status">Idle · Click Scan Now or turn Watch On</span>
+          <div class="bh-footer-btns">
+            <button type="button" class="btn btn-ghost edge-notify-mini-btn" id="btn-bh-test-alert">Test alert</button>
+            <button type="button" class="btn btn-ghost edge-notify-mini-btn" id="btn-bh-reset-seen" hidden>Reset seen</button>
+          </div>
+        </div>
+      </section>
+
+      <div class="ga-empty-state" id="bh-empty-prompt">
+        <p>Select a player above to scan for active MU mercenary contracts and bounties on fights with your orders.</p>
+      </div>
+
+      <!-- Matched Contracts & Ordered Bounties -->
+      <section class="panel" id="bh-matches-panel" hidden aria-labelledby="bh-matches-heading">
+        <div class="panel-header">
+          <div>
+            <h3 class="panel-title" id="bh-matches-heading">Contracts &amp; Ordered Bounties</h3>
+          </div>
+          <span class="ga-badge" id="bh-matches-count">0 matches</span>
+        </div>
+        <div class="emp-rec-list" id="bh-matches-list"></div>
+      </section>
+
+      <!-- Other Live Bounties (Collapsible, collapsed by default) -->
+      <section class="panel emp-collapsible-panel is-collapsed" id="bh-other-panel" hidden aria-labelledby="bh-other-heading">
+        <div class="panel-header emp-collapsible-header" id="bh-other-header" role="button" tabindex="0" aria-expanded="false" aria-controls="bh-body-other">
+          <div>
+            <h3 class="panel-title" id="bh-other-heading">Other Active Bounties</h3>
+          </div>
+          <div class="emp-header-actions">
+            <span class="ga-badge" id="bh-other-count">0 bounties</span>
+            <span class="fold-hint" id="bh-fold-other">Show ▾</span>
+          </div>
+        </div>
+        <div class="emp-panel-body" id="bh-body-other" hidden>
+          <div class="emp-rec-list" id="bh-other-list"></div>
+        </div>
+      </section>
+    </div>
+
     <p class="footer-note">
       <span>Toolagen <span class="mono">v1.0.0</span> · WarEra tools by Bornagen</span>
       <span class="footer-sep" aria-hidden="true">·</span>
@@ -758,6 +902,6 @@
     </p>
   </main>
 
-  <script type="module" src="./js/app.js?v=1.1.6-dev"></script>
+  <script type="module" src="./js/app.js?v=1.1.7-dev"></script>
 </body>
 </html>

@@ -21,6 +21,7 @@ const sessionCache = {
   regionsObject: null,
   countriesById: null,
   ppMoneyValue: null,
+  muById: {},
 };
 
 const rateState = {
@@ -324,10 +325,24 @@ export function normalizePlayer(user) {
   const armorPct = Number(armor.totalAfterSoftCap ?? armor.total ?? armor.value ?? 0);
   const dodgePct = Number(dodge.totalAfterSoftCap ?? dodge.total ?? dodge.value ?? 0);
 
+  const buffsObj = user?.buffs || {};
+  const buffCodes = Array.isArray(buffsObj.buffCodes) ? buffsObj.buffCodes : [];
+  const debuffCodes = Array.isArray(buffsObj.debuffCodes) ? buffsObj.debuffCodes : [];
+  const buffEndAtMs = buffsObj.buffEndAt ? Date.parse(buffsObj.buffEndAt) : null;
+  const debuffEndAtMs = buffsObj.debuffEndAt ? Date.parse(buffsObj.debuffEndAt) : null;
+  const buffsPercent = Number(skills.attack?.buffsPercent ?? 0) || 0;
+  const debuffsPercent = Number(skills.attack?.debuffsPercent ?? 0) || 0;
+  const hasActiveBuff =
+    buffsPercent > 0 || (buffCodes.length > 0 && (!buffEndAtMs || buffEndAtMs > Date.now()));
+  const hasActiveDebuff =
+    debuffsPercent > 0 || (debuffCodes.length > 0 && (!debuffEndAtMs || debuffEndAtMs > Date.now()));
+
   return {
     userId: user?._id || '',
     username: user?.username || 'Unknown Player',
     level: Number(user?.leveling?.level ?? 1),
+    countryId: String(user?.country || ''),
+    muId: String(user?.mu || ''),
     hpCur: clamp(hpCur, 0, hpMax),
     hpMax: Math.max(1, hpMax),
     hpRegen: Math.max(0.01, hpRegen),
@@ -338,8 +353,14 @@ export function normalizePlayer(user) {
     foodLevel: Number(hunger.level ?? 0),
     armorPct: clamp(armorPct, 0, 90),
     dodgePct: clamp(dodgePct, 0, 90),
-    hasBuff: Number(skills.attack?.buffsPercent ?? 0) > 0,
-    hasDebuff: Number(skills.attack?.debuffsPercent ?? 0) > 0,
+    buffsPercent,
+    debuffsPercent,
+    buffCodes,
+    debuffCodes,
+    buffEndAtMs: Number.isFinite(buffEndAtMs) ? buffEndAtMs : null,
+    debuffEndAtMs: Number.isFinite(debuffEndAtMs) ? debuffEndAtMs : null,
+    hasBuff: hasActiveBuff,
+    hasDebuff: hasActiveDebuff,
   };
 }
 
@@ -1067,6 +1088,188 @@ export async function loadEmployeeManagerData(
       equippedToolsDetected: equippedToolsCount,
       employeeSample: sourceEmpRaw[0] || null,
     },
+    fetchedAt: Date.now(),
+  };
+}
+
+/**
+ * Scans live WarEra battles, MU/Country battle orders, active/upcoming bounties,
+ * and won MU mercenary contracts for a player.
+ */
+export async function scanBountyHunterData(player, apiKey = '', { refreshPlayer = false } = {}) {
+  const clean = (apiKey || '').trim();
+  const userId = String(player?.userId || '');
+
+  const regionsPromise = sessionCache.regionsObject
+    ? Promise.resolve(sessionCache.regionsObject)
+    : trpcGet('region.getRegionsObject', {}, clean)
+        .then((r) => {
+          sessionCache.regionsObject = r;
+          return r;
+        })
+        .catch(() => ({}));
+
+  const countriesPromise = sessionCache.countriesById
+    ? Promise.resolve(sessionCache.countriesById)
+    : trpcGet('country.getAllCountries', {}, clean)
+        .then((list) => {
+          const map = {};
+          for (const c of Array.isArray(list) ? list : []) {
+            if (c?._id) map[c._id] = c;
+          }
+          sessionCache.countriesById = map;
+          return map;
+        })
+        .catch(() => ({}));
+
+  const userPromise =
+    refreshPlayer && userId
+      ? trpcGet('user.getUserById', { userId }, clean)
+          .then((u) => (u ? normalizePlayer(u) : null))
+          .catch(() => null)
+      : Promise.resolve(null);
+
+  const [freshPlayer, battlesRes, wonContractsRes, regions, countriesById] = await Promise.all([
+    userPromise,
+    trpcGet('battle.getBattles', { isActive: true, limit: 100 }, clean),
+    trpcGet('mercenaryContractAuction.getPaginatedAuctions', { status: 'won', limit: 50 }, clean).catch(() => ({ items: [] })),
+    regionsPromise,
+    countriesPromise,
+  ]);
+
+  const activePlayer = freshPlayer || player || {};
+  const muId = String(activePlayer.muId || '');
+  const countryId = String(activePlayer.countryId || '');
+
+  let muInfo = null;
+  if (muId) {
+    if (sessionCache.muById[muId]) {
+      muInfo = sessionCache.muById[muId];
+    } else {
+      muInfo = await trpcGet('mu.getById', { muId }, clean).catch(() => null);
+      if (muInfo) sessionCache.muById[muId] = muInfo;
+    }
+  }
+
+  const battles = Array.isArray(battlesRes?.items)
+    ? battlesRes.items
+    : Array.isArray(battlesRes)
+      ? battlesRes
+      : [];
+  const battlesById = new Map(battles.map((b) => [String(b._id), b]));
+
+  const countryName = (cid) => countriesById?.[cid]?.name || (cid ? `Country ${String(cid).slice(-4)}` : 'Unknown');
+  const regionName = (rid) => regions?.[rid]?.name || (rid ? `Region ${String(rid).slice(-4)}` : '');
+
+  const nowMs = Date.now();
+  const muContracts = [];
+  const orderedBounties = [];
+  const otherBounties = [];
+
+  // 1. Check won mercenary contracts for this player's MU on active battles
+  const wonContracts = Array.isArray(wonContractsRes?.items) ? wonContractsRes.items : [];
+  for (const c of wonContracts) {
+    if (!c || !muId || String(c.currentWinner || '') !== muId) continue;
+    const bid = String(c.battle || '');
+    const battle = battlesById.get(bid);
+    if (!battle) continue; // Only active battles
+
+    const attCid = String(battle.attacker?.country || '');
+    const defCid = String(battle.defender?.country || '');
+    const targetSide = c.forCountrySide === 'defender' ? 'defender' : 'attacker';
+    const defReg = regionName(battle.defender?.region);
+
+    muContracts.push({
+      key: `contract:${c._id}`,
+      kind: 'contract',
+      contractId: String(c._id),
+      battleId: bid,
+      url: `https://app.warera.io/battle/${bid}`,
+      side: targetSide,
+      attackerName: countryName(attCid),
+      defenderName: countryName(defCid),
+      forCountryName: countryName(String(c.forCountry || (targetSide === 'attacker' ? attCid : defCid))),
+      regionName: defReg,
+      roundNumber: Number(battle.currentRound?.number ?? battle.rounds?.length ?? 1),
+      perK: Number(c.currentPerK ?? c.initialPerK ?? 0) || 0,
+      payout: Number(c.currentPayout ?? c.budget ?? 0) || 0,
+      minimumDamage: Number(c.minimumDamage ?? 0) || 0,
+      isLive: true,
+      effectiveAtMs: c.updatedAt ? Date.parse(c.updatedAt) : nowMs,
+    });
+  }
+
+  // 2. Scan all active battles for bounties on sides with MU or Country orders (and collect other bounties)
+  for (const battle of battles) {
+    const bid = String(battle._id || '');
+    if (!bid) continue;
+    const attCid = String(battle.attacker?.country || '');
+    const defCid = String(battle.defender?.country || '');
+    const defReg = regionName(battle.defender?.region);
+    const roundNumber = Number(battle.currentRound?.number ?? battle.rounds?.length ?? 1);
+
+    for (const side of ['attacker', 'defender']) {
+      const sObj = battle[side];
+      if (!sObj) continue;
+
+      const moneyPool = Number(sObj.moneyPool ?? 0) || 0;
+      const moneyPoolTotal = Number(sObj.moneyPoolTotal ?? moneyPool) || 0;
+      const perK = Number(sObj.moneyPer1kDamages ?? 0) || 0;
+      if (moneyPool <= 0 || perK <= 0) continue;
+
+      const muOrders = Array.isArray(sObj.muOrders) ? sObj.muOrders.map(String) : [];
+      const countryOrders = Array.isArray(sObj.countryOrders) ? sObj.countryOrders.map(String) : [];
+      const hasMuOrder = Boolean(muId && muOrders.includes(muId));
+      const hasCountryOrder = Boolean(countryId && countryOrders.includes(countryId));
+
+      const effectiveAtMs = sObj.bountyEffectiveAt ? Date.parse(sObj.bountyEffectiveAt) : 0;
+      const isLive = !effectiveAtMs || effectiveAtMs <= nowMs;
+
+      const entry = {
+        key: `bounty:${bid}:${side}:${effectiveAtMs || 0}`,
+        kind: 'bounty',
+        battleId: bid,
+        url: `https://app.warera.io/battle/${bid}`,
+        side,
+        attackerName: countryName(attCid),
+        defenderName: countryName(defCid),
+        forCountryName: countryName(side === 'attacker' ? attCid : defCid),
+        regionName: defReg,
+        roundNumber,
+        perK,
+        moneyPool,
+        moneyPoolTotal,
+        isLive,
+        effectiveAtMs: Number.isFinite(effectiveAtMs) && effectiveAtMs > 0 ? effectiveAtMs : null,
+        hasMuOrder,
+        hasCountryOrder,
+      };
+
+      if (hasMuOrder || hasCountryOrder) {
+        orderedBounties.push(entry);
+      } else {
+        otherBounties.push(entry);
+      }
+    }
+  }
+
+  // Sort: live first, then highest cc/1k dmg
+  const sortBounties = (a, b) => {
+    if (a.isLive !== b.isLive) return a.isLive ? -1 : 1;
+    return b.perK - a.perK;
+  };
+  orderedBounties.sort(sortBounties);
+  otherBounties.sort(sortBounties);
+
+  return {
+    player: freshPlayer,
+    muName: muInfo?.name || (muId ? `MU ${muId.slice(-4)}` : 'No MU'),
+    muId,
+    countryName: countryName(countryId),
+    activeBattlesCount: battles.length,
+    muContracts,
+    orderedBounties,
+    otherBounties,
     fetchedAt: Date.now(),
   };
 }

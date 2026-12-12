@@ -7,12 +7,13 @@ import {
   verifyApiKey,
   scanArticlesForGiveaways,
   loadEmployeeManagerData,
+  scanBountyHunterData,
   getRateState,
   extractFoodConfigs,
   searchPlayerSuggestions,
   rankPlayerSuggestions,
   extractUserIdFromInput,
-} from './warera-api.js?v=1.1.6-dev';
+} from './warera-api.js?v=1.1.7-dev';
 import {
   HOUR_MS,
   MIN_ATTACK_HP,
@@ -20,8 +21,8 @@ import {
   resolveClockTargetMs,
   calculateFullEdging,
   calculateFineTill,
-} from './edging.js?v=1.1.6-dev';
-import { ReturnClock } from './clock.js?v=1.1.6-dev';
+} from './edging.js?v=1.1.7-dev';
+import { ReturnClock } from './clock.js?v=1.1.7-dev';
 import {
   HAMMER_TIERS,
   formatTraitLabel,
@@ -29,7 +30,7 @@ import {
   computeCurrentRosterHourlyPP,
   optimizeToolAssignments,
   optimizeCompanyMoves,
-} from './employees.js?v=1.1.6-dev';
+} from './employees.js?v=1.1.7-dev';
 
 const STORAGE_KEYS = {
   token: 'warera_tools_api_key_v1',
@@ -42,10 +43,12 @@ const STORAGE_KEYS = {
   customTheme: 'toolagen_custom_theme_v1',
   inventoryHammers: 'toolagen_inventory_hammers_v1',
   empCollapsedPanels: 'toolagen_emp_collapsed_panels_v1',
+  bountyPrefs: 'toolagen_bounty_prefs_v1',
+  edgingNotifyPrefs: 'toolagen_edging_notify_v1',
 };
 
 // Tools that share the global top Player Selector & carry the selected player across views
-const PLAYER_TOOLS = new Set(['edging', 'employees']);
+const PLAYER_TOOLS = new Set(['edging', 'employees', 'bounty']);
 
 const DEFAULT_THEME = {
   base: '#111315',
@@ -135,11 +138,52 @@ const els = {
   tabEdging: document.getElementById('tab-edging'),
   tabGiveaways: document.getElementById('tab-giveaways'),
   tabEmployees: document.getElementById('tab-employees'),
+  tabBounty: document.getElementById('tab-bounty'),
   viewHome: document.getElementById('tool-view-home'),
   viewEdging: document.getElementById('tool-view-edging'),
   viewGiveaways: document.getElementById('tool-view-giveaways'),
   viewEmployees: document.getElementById('tool-view-employees'),
+  viewBounty: document.getElementById('tool-view-bounty'),
   homeToolCards: Array.from(document.querySelectorAll('[data-open-tool]')),
+
+  playerMetaBounty: document.getElementById('player-meta-bounty'),
+  bhStatMu: document.getElementById('bh-stat-mu'),
+  bhStatBuff: document.getElementById('bh-stat-buff'),
+  bhStatReady: document.getElementById('bh-stat-ready'),
+  bhStatMatches: document.getElementById('bh-stat-matches'),
+  bhIntervalSelect: document.getElementById('bh-interval-select'),
+  bhWatchBtn: document.getElementById('btn-bh-watch'),
+  bhScanBtn: document.getElementById('btn-bh-scan'),
+  bhChkContracts: document.getElementById('bh-chk-contracts'),
+  bhChkOrders: document.getElementById('bh-chk-orders'),
+  bhChkUpcoming: document.getElementById('bh-chk-upcoming'),
+  bhChkBuffOnly: document.getElementById('bh-chk-buff-only'),
+  bhChkReadyOnly: document.getElementById('bh-chk-ready-only'),
+  bhChkNotify: document.getElementById('bh-chk-notify'),
+  bhWatchStatus: document.getElementById('bh-watch-status'),
+  bhTestAlertBtn: document.getElementById('btn-bh-test-alert'),
+  bhResetSeenBtn: document.getElementById('btn-bh-reset-seen'),
+  bhEmptyPrompt: document.getElementById('bh-empty-prompt'),
+  bhMatchesPanel: document.getElementById('bh-matches-panel'),
+  bhMatchesCount: document.getElementById('bh-matches-count'),
+  bhMatchesList: document.getElementById('bh-matches-list'),
+  bhOtherPanel: document.getElementById('bh-other-panel'),
+  bhOtherHeader: document.getElementById('bh-other-header'),
+  bhOtherCount: document.getElementById('bh-other-count'),
+  bhFoldOther: document.getElementById('bh-fold-other'),
+  bhBodyOther: document.getElementById('bh-body-other'),
+  bhOtherList: document.getElementById('bh-other-list'),
+
+  chkEdgeNotifyFull: document.getElementById('chk-edge-notify-full'),
+  chkEdgeNotifyBuff: document.getElementById('chk-edge-notify-buff'),
+  chkEdgeNotifyTicks: document.getElementById('chk-edge-notify-ticks'),
+  chkEdgeNotifySound: document.getElementById('chk-edge-notify-sound'),
+  edgeNotifyFullEta: document.getElementById('edge-notify-full-eta'),
+  edgeNotifyBuffEta: document.getElementById('edge-notify-buff-eta'),
+  edgeNotifyTicksLabel: document.getElementById('edge-notify-ticks-label'),
+  edgeNotifyTicksEta: document.getElementById('edge-notify-ticks-eta'),
+  edgeNotifyPerm: document.getElementById('edge-notify-perm'),
+  btnEdgeNotifyTest: document.getElementById('btn-edge-notify-test'),
 
   empHorizonSelect: document.getElementById('emp-horizon-select'),
   empMetricSelect: document.getElementById('emp-metric-select'),
@@ -300,6 +344,7 @@ const clock = new ReturnClock(els.clockMount, {
     state.timeInputMode = 'clock';
     state.clockHour = hour;
     state.clockMinute = minute;
+    rearmEdgingTicksTarget();
     renderAll();
   },
 });
@@ -467,7 +512,7 @@ function renderAll() {
   els.sessionApiCounter.textContent = `Calls: ${rl.requestCountThisSession}`;
 
   // Player summary strip
-  if (state.activeView === 'employees' && state.mode !== 'live' && !empState.data) {
+  if ((state.activeView === 'employees' || state.activeView === 'bounty') && state.mode !== 'live' && !empState.data) {
     els.displayUsername.textContent = 'Select a player';
   } else {
     els.displayUsername.textContent =
@@ -514,6 +559,8 @@ function renderAll() {
   els.tickCountPill.classList.toggle('is-overflow', calc.health.exceedsFullCycle);
   els.nextTickCountdown.textContent = `${fmtCountdown(timing.nextTickMs - nowMs)} (${fmtHHMM(timing.nextTickMs)})`;
   renderFineTill(nowMs);
+  evaluateEdgingNotifications(nowMs, timing);
+  renderBountySummaryChips();
 
   // === HEALTH BAR RENDERING ===
   const h = calc.health;
@@ -1376,7 +1423,12 @@ async function handleLoadPlayer(e, opts = {}) {
       renderAll();
     } else {
       const result = await loadPlayerProfile(identifier, apiKey);
-      applyLoadedPlayerResult(result, apiKey, 'Loaded live stats for');
+      applyLoadedPlayerResult(result, apiKey, 'Loaded live stats for', {
+        showStatus: state.activeView !== 'bounty',
+      });
+      if (state.activeView === 'bounty') {
+        await runBountyScan({ refreshPlayer: false, isManual: true });
+      }
     }
   } catch (err) {
     if (err.code !== 'COOLDOWN' && err.code !== 'RATE_LIMITED') {
@@ -1452,6 +1504,7 @@ els.mFoodMax.addEventListener('change', () => {
 function setHoursAway(hrs) {
   state.timeInputMode = 'hours';
   state.hoursAway = Math.min(24, Math.max(0, Number(hrs) || 0));
+  rearmEdgingTicksTarget();
   renderAll();
 }
 
@@ -1475,6 +1528,7 @@ els.clockTimeInput.addEventListener('input', () => {
     state.timeInputMode = 'clock';
     state.clockHour = h;
     state.clockMinute = m;
+    rearmEdgingTicksTarget();
     renderAll();
   }
 });
@@ -1681,7 +1735,9 @@ if (els.contactForm) {
           ? 'Giveaway Finder'
           : state.activeView === 'employees'
             ? 'Employee Manager'
-            : 'Home';
+            : state.activeView === 'bounty'
+              ? 'Bounty Hunter'
+              : 'Home';
 
     const body = [
       `### ${isBug ? 'Bug Report' : 'Suggestion'}`,
@@ -1763,6 +1819,7 @@ function syncGlobalPlayerPanelForView() {
 
   const isEdging = view === 'edging';
   const isEmployees = view === 'employees';
+  const isBounty = view === 'bounty';
   els.toggleManualBtn.hidden = !isEdging;
   if (!isEdging) {
     els.manualEditor.hidden = true;
@@ -1770,6 +1827,7 @@ function syncGlobalPlayerPanelForView() {
   }
   if (els.playerMetaEdging) els.playerMetaEdging.hidden = !isEdging;
   if (els.playerMetaEmployees) els.playerMetaEmployees.hidden = !isEmployees;
+  if (els.playerMetaBounty) els.playerMetaBounty.hidden = !isBounty;
   if (els.connectKeyHint) els.connectKeyHint.hidden = !Boolean(getActiveApiKey());
   els.refreshBtn.disabled = !(state.mode === 'live' || Boolean(empState.data));
 }
@@ -1782,15 +1840,19 @@ function setActiveToolTab(tabKey, { skipAutoCarry = false } = {}) {
         ? 'edging'
         : tabKey === 'employees'
           ? 'employees'
-          : 'home';
+          : tabKey === 'bounty'
+            ? 'bounty'
+            : 'home';
   state.activeView = view;
   els.tabEdging.classList.toggle('is-active', view === 'edging');
   els.tabGiveaways.classList.toggle('is-active', view === 'giveaways');
   els.tabEmployees.classList.toggle('is-active', view === 'employees');
+  if (els.tabBounty) els.tabBounty.classList.toggle('is-active', view === 'bounty');
   els.viewHome.hidden = view !== 'home';
   els.viewEdging.hidden = view !== 'edging';
   els.viewGiveaways.hidden = view !== 'giveaways';
   els.viewEmployees.hidden = view !== 'employees';
+  if (els.viewBounty) els.viewBounty.hidden = view !== 'bounty';
   document.title =
     view === 'giveaways'
       ? 'Toolagen — Giveaway Finder'
@@ -1798,7 +1860,9 @@ function setActiveToolTab(tabKey, { skipAutoCarry = false } = {}) {
         ? 'Toolagen — Edging Calculator'
         : view === 'employees'
           ? 'Toolagen — Employee Manager'
-          : 'Toolagen';
+          : view === 'bounty'
+            ? 'Toolagen — Bounty Hunter'
+            : 'Toolagen';
   try {
     localStorage.setItem(STORAGE_KEYS.activeTab, view);
   } catch (_) {}
@@ -1806,7 +1870,7 @@ function setActiveToolTab(tabKey, { skipAutoCarry = false } = {}) {
   syncGlobalPlayerPanelForView();
   renderAll();
 
-  // Carry the active global player seamlessly into Employee Manager when switching tabs
+  // Carry the active global player seamlessly into Employee Manager or Bounty Hunter
   if (!skipAutoCarry && view === 'employees' && !empState.loading) {
     const apiKey = getActiveApiKey();
     if (
@@ -1820,6 +1884,12 @@ function setActiveToolTab(tabKey, { skipAutoCarry = false } = {}) {
     } else if (!empState.data) {
       setConnectionCollapsed(false);
     }
+  } else if (!skipAutoCarry && view === 'bounty' && !bhState.scanning) {
+    if (state.mode === 'live' && state.player.userId && bhState.loadedUserId !== state.player.userId) {
+      runBountyScan({ refreshPlayer: false, isManual: true });
+    } else if (state.mode !== 'live' && !bhState.data) {
+      setConnectionCollapsed(false);
+    }
   }
 }
 
@@ -1827,9 +1897,625 @@ els.goHomeBtn.addEventListener('click', () => setActiveToolTab('home'));
 els.tabEdging.addEventListener('click', () => setActiveToolTab('edging'));
 els.tabGiveaways.addEventListener('click', () => setActiveToolTab('giveaways'));
 els.tabEmployees.addEventListener('click', () => setActiveToolTab('employees'));
+if (els.tabBounty) els.tabBounty.addEventListener('click', () => setActiveToolTab('bounty'));
 els.homeToolCards.forEach((card) => {
   card.addEventListener('click', () => setActiveToolTab(card.dataset.openTool));
 });
+
+// === Shared Browser Notification & Chime Helper ===
+function playAlertChime() {
+  try {
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    if (!AudioCtx) return;
+    const ctx = new AudioCtx();
+    const now = ctx.currentTime;
+    const notes = [659.25, 880]; // E5 -> A5 crisp pleasant chime
+    notes.forEach((freq, i) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(freq, now + i * 0.12);
+      gain.gain.setValueAtTime(0.001, now + i * 0.12);
+      gain.gain.exponentialRampToValueAtTime(0.14, now + i * 0.12 + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + i * 0.12 + 0.28);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(now + i * 0.12);
+      osc.stop(now + i * 0.12 + 0.3);
+    });
+    setTimeout(() => ctx.close().catch(() => {}), 700);
+  } catch (_) {}
+}
+
+async function ensureNotifPermission() {
+  if (typeof window === 'undefined' || !('Notification' in window)) return 'unsupported';
+  if (Notification.permission === 'granted') return 'granted';
+  if (Notification.permission === 'denied') return 'denied';
+  try {
+    return await Notification.requestPermission();
+  } catch (_) {
+    return Notification.permission || 'default';
+  }
+}
+
+function updateNotifPermissionLabel() {
+  if (!els.edgeNotifyPerm) return;
+  if (typeof window === 'undefined' || !('Notification' in window)) {
+    els.edgeNotifyPerm.textContent = 'In-tab alerts only';
+    return;
+  }
+  const p = Notification.permission;
+  els.edgeNotifyPerm.textContent =
+    p === 'granted' ? 'Browser alerts: allowed' : p === 'denied' ? 'Browser alerts: blocked' : 'Browser alerts: prompt on enable';
+}
+
+function sendToolagenAlert({ title, body, playSound = true, tag = 'toolagen-alert' }) {
+  if (playSound) playAlertChime();
+  if (typeof window !== 'undefined' && 'Notification' in window && Notification.permission === 'granted') {
+    try {
+      const n = new Notification(title, { body, tag });
+      n.onclick = () => {
+        window.focus();
+        n.close();
+      };
+    } catch (_) {}
+  }
+}
+
+// === Edging Calculator Notifications Controller ===
+const edgeNotifyState = {
+  full: false,
+  buff: false,
+  ticks: false,
+  sound: true,
+  ticksTargetMs: null,
+  ticksArmedCount: 0,
+  firedKeys: new Set(),
+};
+
+function loadEdgingNotifyPrefs() {
+  try {
+    const raw = JSON.parse(localStorage.getItem(STORAGE_KEYS.edgingNotifyPrefs) || 'null');
+    if (raw && typeof raw === 'object') {
+      edgeNotifyState.full = Boolean(raw.full);
+      edgeNotifyState.buff = Boolean(raw.buff);
+      edgeNotifyState.ticks = Boolean(raw.ticks);
+      edgeNotifyState.sound = raw.sound !== false;
+    }
+  } catch (_) {}
+  if (els.chkEdgeNotifyFull) els.chkEdgeNotifyFull.checked = edgeNotifyState.full;
+  if (els.chkEdgeNotifyBuff) els.chkEdgeNotifyBuff.checked = edgeNotifyState.buff;
+  if (els.chkEdgeNotifyTicks) els.chkEdgeNotifyTicks.checked = edgeNotifyState.ticks;
+  if (els.chkEdgeNotifySound) els.chkEdgeNotifySound.checked = edgeNotifyState.sound;
+  updateNotifPermissionLabel();
+}
+
+function saveEdgingNotifyPrefs() {
+  try {
+    localStorage.setItem(
+      STORAGE_KEYS.edgingNotifyPrefs,
+      JSON.stringify({
+        full: edgeNotifyState.full,
+        buff: edgeNotifyState.buff,
+        ticks: edgeNotifyState.ticks,
+        sound: edgeNotifyState.sound,
+      })
+    );
+  } catch (_) {}
+}
+
+function rearmEdgingTicksTarget() {
+  const nowMs = Date.now();
+  const timing = computeCurrentTiming(nowMs);
+  edgeNotifyState.ticksTargetMs = timing.targetMs;
+  edgeNotifyState.ticksArmedCount = timing.ticks;
+}
+
+function evaluateEdgingNotifications(nowMs, timing) {
+  if (!els.edgeNotifyFullEta) return;
+  const p = state.player;
+  const ft = calculateFineTill(p, nowMs, state.nextRegenAtMs);
+
+  // 1. Full / next tick overflows
+  if (!edgeNotifyState.full) {
+    els.edgeNotifyFullEta.textContent = 'Off';
+    els.edgeNotifyFullEta.className = 'mono edge-notify-eta';
+  } else if (ft.isAlreadyFull || (ft.fineTillMs && ft.fineTillMs - nowMs <= HOUR_MS)) {
+    const isFullNow = ft.isAlreadyFull;
+    const key = `edge:full:${state.lastFetchedAt || 0}:${ft.fineTillMs || 0}:${isFullNow ? 'now' : 'next'}`;
+    els.edgeNotifyFullEta.textContent = isFullNow ? 'Full now!' : `Next tick fills (${fmtHHMM(ft.fineTillMs)})`;
+    els.edgeNotifyFullEta.className = 'mono edge-notify-eta is-fired';
+    if (!edgeNotifyState.firedKeys.has(key)) {
+      edgeNotifyState.firedKeys.add(key);
+      sendToolagenAlert({
+        title: isFullNow ? 'Toolagen — Bars Full!' : 'Toolagen — Next Tick Will Overflow',
+        body: isFullNow
+          ? `${p.username}: Health (${fmtNum(p.hpCur, 0)}/${fmtNum(p.hpMax, 0)}) or Food (${fmtNum(p.foodCur, 1)}/${fmtNum(p.foodMax, 0)}) is already full.`
+          : `${p.username}: Next regen tick at ${fmtHHMM(ft.fineTillMs)} will cap your Health or Food. Spend now to avoid waste!`,
+        playSound: edgeNotifyState.sound,
+        tag: 'toolagen-edge-full',
+      });
+    }
+  } else if (ft.fineTillMs) {
+    const alertAtMs = ft.fineTillMs - HOUR_MS;
+    els.edgeNotifyFullEta.textContent = `in ${fmtCountdownLong(alertAtMs - nowMs)}`;
+    els.edgeNotifyFullEta.className = 'mono edge-notify-eta is-armed';
+  } else {
+    els.edgeNotifyFullEta.textContent = '—';
+    els.edgeNotifyFullEta.className = 'mono edge-notify-eta';
+  }
+
+  // 2. While buffed: after last fill tick (or last tick before buff ends)
+  if (!edgeNotifyState.buff) {
+    els.edgeNotifyBuffEta.textContent = 'Off';
+    els.edgeNotifyBuffEta.className = 'mono edge-notify-eta';
+  } else if (!p.hasBuff) {
+    els.edgeNotifyBuffEta.textContent = 'Waiting for buff';
+    els.edgeNotifyBuffEta.className = 'mono edge-notify-eta';
+  } else {
+    let targetMs = ft.fineTillMs || null;
+    if (p.buffEndAtMs && p.buffEndAtMs > nowMs && timing?.nextTickMs) {
+      const ticksBeforeBuffEnd = Math.floor((p.buffEndAtMs - timing.nextTickMs) / HOUR_MS);
+      const lastBuffTickMs =
+        ticksBeforeBuffEnd >= 0 ? timing.nextTickMs + ticksBeforeBuffEnd * HOUR_MS : nowMs;
+      targetMs = targetMs ? Math.min(targetMs, lastBuffTickMs) : lastBuffTickMs;
+    }
+    if (!targetMs || targetMs <= nowMs) {
+      const key = `edge:buff:${state.lastFetchedAt || 0}:${targetMs || 0}`;
+      els.edgeNotifyBuffEta.textContent = 'Ready (buffed!)';
+      els.edgeNotifyBuffEta.className = 'mono edge-notify-eta is-fired';
+      if (!edgeNotifyState.firedKeys.has(key)) {
+        edgeNotifyState.firedKeys.add(key);
+        sendToolagenAlert({
+          title: 'Toolagen — Buffed Fill Tick Reached!',
+          body: `${p.username}: Your buff is active and your last fill tick has landed — dump hits now!`,
+          playSound: edgeNotifyState.sound,
+          tag: 'toolagen-edge-buff',
+        });
+      }
+    } else {
+      els.edgeNotifyBuffEta.textContent = `in ${fmtCountdownLong(targetMs - nowMs)} (${fmtHHMM(targetMs)})`;
+      els.edgeNotifyBuffEta.className = 'mono edge-notify-eta is-armed';
+    }
+  }
+
+  // 3. After X ticks have passed (linked to Away Time)
+  const displayTicks = timing?.ticks ?? 0;
+  if (els.edgeNotifyTicksLabel) {
+    els.edgeNotifyTicksLabel.textContent = `${displayTicks} ${displayTicks === 1 ? 'tick' : 'ticks'}`;
+  }
+  if (!edgeNotifyState.ticks) {
+    els.edgeNotifyTicksEta.textContent = 'Off';
+    els.edgeNotifyTicksEta.className = 'mono edge-notify-eta';
+  } else {
+    if (!edgeNotifyState.ticksTargetMs) rearmEdgingTicksTarget();
+    const remMs = (edgeNotifyState.ticksTargetMs || nowMs) - nowMs;
+    if (remMs <= 0) {
+      const key = `edge:ticks:${edgeNotifyState.ticksTargetMs}`;
+      els.edgeNotifyTicksEta.textContent = 'Time reached!';
+      els.edgeNotifyTicksEta.className = 'mono edge-notify-eta is-fired';
+      if (!edgeNotifyState.firedKeys.has(key)) {
+        edgeNotifyState.firedKeys.add(key);
+        sendToolagenAlert({
+          title: `Toolagen — ${edgeNotifyState.ticksArmedCount} Ticks Passed!`,
+          body: `${p.username}: Your ${edgeNotifyState.ticksArmedCount}-tick away window (${fmtHHMM(edgeNotifyState.ticksTargetMs)}) is complete.`,
+          playSound: edgeNotifyState.sound,
+          tag: 'toolagen-edge-ticks',
+        });
+      }
+    } else {
+      els.edgeNotifyTicksEta.textContent = `in ${fmtCountdownLong(remMs)} (${fmtHHMM(edgeNotifyState.ticksTargetMs)})`;
+      els.edgeNotifyTicksEta.className = 'mono edge-notify-eta is-armed';
+    }
+  }
+}
+
+[
+  [els.chkEdgeNotifyFull, 'full'],
+  [els.chkEdgeNotifyBuff, 'buff'],
+  [els.chkEdgeNotifyTicks, 'ticks'],
+  [els.chkEdgeNotifySound, 'sound'],
+].forEach(([chk, key]) => {
+  if (!chk) return;
+  chk.addEventListener('change', async () => {
+    edgeNotifyState[key] = chk.checked;
+    if (key === 'ticks' && chk.checked) rearmEdgingTicksTarget();
+    if (chk.checked && key !== 'sound') {
+      await ensureNotifPermission();
+      updateNotifPermissionLabel();
+    }
+    saveEdgingNotifyPrefs();
+    renderAll();
+  });
+});
+
+if (els.btnEdgeNotifyTest) {
+  els.btnEdgeNotifyTest.addEventListener('click', async () => {
+    await ensureNotifPermission();
+    updateNotifPermissionLabel();
+    sendToolagenAlert({
+      title: 'Toolagen — Test Notification',
+      body: 'Edging alerts are working! You will be notified when your armed tick or overflow triggers.',
+      playSound: edgeNotifyState.sound,
+      tag: 'toolagen-test',
+    });
+  });
+}
+
+// === Bounty Hunter Controller ===
+const bhState = {
+  data: null,
+  scanning: false,
+  loadedUserId: '',
+  watching: false,
+  watchTimer: null,
+  nextScanAtMs: 0,
+  notifiedKeys: new Set(),
+  otherCollapsed: true,
+  prefs: {
+    contracts: true,
+    orders: true,
+    upcoming: true,
+    buffOnly: false,
+    readyOnly: true,
+    notify: true,
+    intervalSec: 120,
+  },
+};
+
+function loadBountyPrefs() {
+  try {
+    const raw = JSON.parse(localStorage.getItem(STORAGE_KEYS.bountyPrefs) || 'null');
+    if (raw && typeof raw === 'object') {
+      bhState.prefs = { ...bhState.prefs, ...raw };
+    }
+  } catch (_) {}
+  if (els.bhChkContracts) els.bhChkContracts.checked = bhState.prefs.contracts;
+  if (els.bhChkOrders) els.bhChkOrders.checked = bhState.prefs.orders;
+  if (els.bhChkUpcoming) els.bhChkUpcoming.checked = bhState.prefs.upcoming;
+  if (els.bhChkBuffOnly) els.bhChkBuffOnly.checked = bhState.prefs.buffOnly;
+  if (els.bhChkReadyOnly) els.bhChkReadyOnly.checked = bhState.prefs.readyOnly;
+  if (els.bhChkNotify) els.bhChkNotify.checked = bhState.prefs.notify;
+  if (els.bhIntervalSelect) els.bhIntervalSelect.value = String(bhState.prefs.intervalSec || 120);
+}
+
+function saveBountyPrefs() {
+  try {
+    localStorage.setItem(STORAGE_KEYS.bountyPrefs, JSON.stringify(bhState.prefs));
+  } catch (_) {}
+}
+
+function isPlayerAttackReady(p) {
+  if (!p) return false;
+  return (Number(p.hpCur) || 0) >= MIN_ATTACK_HP || (Number(p.foodCur) || 0) >= 1;
+}
+
+function getFilteredBountyMatches() {
+  const data = bhState.data;
+  if (!data) return [];
+  const list = [];
+  if (bhState.prefs.contracts) {
+    list.push(...data.muContracts);
+  }
+  if (bhState.prefs.orders) {
+    for (const b of data.orderedBounties) {
+      if (!bhState.prefs.upcoming && !b.isLive) continue;
+      list.push(b);
+    }
+  }
+  return list;
+}
+
+function renderBountySummaryChips() {
+  const p = state.player;
+  const data = bhState.data;
+  if (els.bhStatMu) els.bhStatMu.textContent = data?.muName || (p.muId ? `MU ${p.muId.slice(-4)}` : 'No MU');
+  if (els.bhStatBuff) {
+    els.bhStatBuff.textContent = p.hasBuff
+      ? p.buffEndAtMs && p.buffEndAtMs > Date.now()
+        ? `Active (${fmtCountdownLong(p.buffEndAtMs - Date.now())})`
+        : 'Active'
+      : 'Inactive';
+  }
+  if (els.bhStatReady) {
+    const ready = isPlayerAttackReady(p);
+    els.bhStatReady.textContent = ready
+      ? `Yes (${fmtNum(p.hpCur, 0)} HP · ${fmtNum(p.foodCur, 1)} Food)`
+      : `Low (${fmtNum(p.hpCur, 0)} HP · ${fmtNum(p.foodCur, 1)} Food)`;
+  }
+  if (els.bhStatMatches) {
+    els.bhStatMatches.textContent = String(getFilteredBountyMatches().length);
+  }
+}
+
+function renderBountyCard(item) {
+  const nowMs = Date.now();
+  const sideLabel = item.side === 'attacker' ? 'Attacker' : 'Defender';
+  const regionPart = item.regionName ? ` · ${escapeHtml(item.regionName)}` : '';
+  const roundPart = ` · Round ${item.roundNumber}`;
+
+  if (item.kind === 'contract') {
+    return `
+      <div class="emp-rec-card">
+        <div class="emp-rec-top">
+          <div>
+            <div class="emp-rec-title">${escapeHtml(item.attackerName)} vs ${escapeHtml(item.defenderName)} <span style="font-weight:400; color:var(--text-muted);">${regionPart}${roundPart}</span></div>
+            <div class="emp-rec-sub">Fight for <strong>${escapeHtml(item.forCountryName)}</strong> (${sideLabel}) · Min dmg: ${fmtNum(item.minimumDamage, 0)}</div>
+          </div>
+          <div class="ga-badges">
+            <span class="ga-badge is-embedded">MU Contract</span>
+            <span class="ga-badge mono">${fmtNum(item.perK, 3)} cc / 1k</span>
+            <span class="ga-badge mono">Payout ${fmtNum(item.payout, 1)} cc</span>
+          </div>
+        </div>
+        <div class="bh-card-actions">
+          <span class="emp-rec-sub">Active mercenary contract won by your MU</span>
+          <a class="btn btn-primary ga-open-link" href="${escapeHtml(item.url)}" target="_blank" rel="noopener noreferrer">Open Battle ↗</a>
+        </div>
+      </div>
+    `;
+  }
+
+  const isLive = !item.effectiveAtMs || item.effectiveAtMs <= nowMs;
+  const statusBadge = isLive
+    ? '<span class="ga-badge is-embedded">Bounty Live</span>'
+    : `<span class="ga-badge is-keyword">Live in ${fmtCountdownLong(item.effectiveAtMs - nowMs)} (${fmtHHMM(item.effectiveAtMs)})</span>`;
+  const orderBadges = [
+    item.hasMuOrder ? '<span class="ga-badge is-embedded">MU Order</span>' : '',
+    item.hasCountryOrder ? '<span class="ga-badge">Country Order</span>' : '',
+  ].join('');
+
+  return `
+    <div class="emp-rec-card">
+      <div class="emp-rec-top">
+        <div>
+          <div class="emp-rec-title">${escapeHtml(item.attackerName)} vs ${escapeHtml(item.defenderName)} <span style="font-weight:400; color:var(--text-muted);">${regionPart}${roundPart}</span></div>
+          <div class="emp-rec-sub">Bounty on <strong>${escapeHtml(item.forCountryName)}</strong> (${sideLabel}) · Pool remaining: ${fmtNum(item.moneyPool, 1)} / ${fmtNum(item.moneyPoolTotal, 1)} cc</div>
+        </div>
+        <div class="ga-badges">
+          ${statusBadge}
+          ${orderBadges}
+          <span class="ga-badge mono">${fmtNum(item.perK, 3)} cc / 1k</span>
+        </div>
+      </div>
+      <div class="bh-card-actions">
+        <span class="emp-rec-sub">${isLive ? 'Bounty active now' : `Goes live at ${fmtHHMM(item.effectiveAtMs)}`}</span>
+        <a class="btn btn-primary ga-open-link" href="${escapeHtml(item.url)}" target="_blank" rel="noopener noreferrer">Open Battle ↗</a>
+      </div>
+    </div>
+  `;
+}
+
+function renderBountyHunter() {
+  renderBountySummaryChips();
+  const data = bhState.data;
+  if (els.bhResetSeenBtn) {
+    els.bhResetSeenBtn.hidden = bhState.notifiedKeys.size === 0;
+  }
+
+  if (!data) {
+    if (els.bhEmptyPrompt) els.bhEmptyPrompt.hidden = false;
+    if (els.bhMatchesPanel) els.bhMatchesPanel.hidden = true;
+    if (els.bhOtherPanel) els.bhOtherPanel.hidden = true;
+    return;
+  }
+
+  if (els.bhEmptyPrompt) els.bhEmptyPrompt.hidden = true;
+  const matches = getFilteredBountyMatches();
+
+  if (els.bhMatchesPanel) els.bhMatchesPanel.hidden = false;
+  if (els.bhMatchesCount) {
+    els.bhMatchesCount.textContent = `${matches.length} ${matches.length === 1 ? 'match' : 'matches'}`;
+  }
+
+  if (matches.length === 0) {
+    els.bhMatchesList.innerHTML = `<div class="ga-empty-state"><p>No active MU contracts or bounties on your MU/Country ordered fights across ${data.activeBattlesCount} live battles.</p></div>`;
+  } else {
+    els.bhMatchesList.innerHTML = matches.map(renderBountyCard).join('');
+  }
+
+  const others = data.otherBounties.filter((b) => bhState.prefs.upcoming || b.isLive);
+  if (els.bhOtherPanel) els.bhOtherPanel.hidden = false;
+  if (els.bhOtherCount) {
+    els.bhOtherCount.textContent = `${others.length} ${others.length === 1 ? 'bounty' : 'bounties'}`;
+  }
+  if (others.length === 0) {
+    els.bhOtherList.innerHTML = '<div class="ga-empty-state"><p>No other live bounties right now.</p></div>';
+  } else {
+    els.bhOtherList.innerHTML = others.map(renderBountyCard).join('');
+  }
+}
+
+function updateBountyWatchStatusText() {
+  if (!els.bhWatchStatus) return;
+  if (!bhState.watching) {
+    els.bhWatchStatus.textContent = bhState.data
+      ? `Last scan ${fmtHHMM(bhState.data.fetchedAt)} · Watch Off`
+      : 'Idle · Click Scan Now or turn Watch On';
+    return;
+  }
+  const rem = Math.max(0, bhState.nextScanAtMs - Date.now());
+  const gateNotes = [];
+  if (bhState.prefs.buffOnly) gateNotes.push(state.player.hasBuff ? 'Buff ✓' : 'Waiting for buff');
+  if (bhState.prefs.readyOnly) gateNotes.push(isPlayerAttackReady(state.player) ? 'HP/Food ✓' : 'Low HP/Food');
+  const gateStr = gateNotes.length ? ` · ${gateNotes.join(', ')}` : '';
+  els.bhWatchStatus.textContent = `Watching · Next scan in ${fmtCountdown(rem)}${gateStr}`;
+}
+
+async function runBountyScan({ refreshPlayer = false, isManual = false } = {}) {
+  if (bhState.scanning) return;
+  if (state.mode !== 'live' || !state.player.userId) {
+    if (isManual) {
+      setConnectionCollapsed(false);
+      showBanner('Select and load a player above first so Bounty Hunter knows your MU, country, buff, and HP/Food.', 'error');
+    }
+    return;
+  }
+
+  bhState.scanning = true;
+  if (els.bhScanBtn) {
+    els.bhScanBtn.disabled = true;
+    els.bhScanBtn.textContent = 'Scanning…';
+  }
+
+  try {
+    const apiKey = getActiveApiKey();
+    const data = await scanBountyHunterData(state.player, apiKey, { refreshPlayer });
+    if (data.player) {
+      state.player = data.player;
+      state.lastFetchedAt = data.fetchedAt;
+      syncManualInputsFromPlayer();
+    }
+    bhState.data = data;
+    bhState.loadedUserId = state.player.userId;
+    els.sessionApiCounter.textContent = `Calls: ${getRateState().requestCountThisSession}`;
+
+    // Check notification gates & alert on any newly live MU contract or ordered bounty
+    const matches = getFilteredBountyMatches().filter((m) => m.isLive);
+    const buffOk = !bhState.prefs.buffOnly || state.player.hasBuff;
+    const readyOk = !bhState.prefs.readyOnly || isPlayerAttackReady(state.player);
+
+    if (bhState.prefs.notify && buffOk && readyOk && matches.length > 0) {
+      const freshLive = matches.filter((m) => !bhState.notifiedKeys.has(m.key));
+      if (freshLive.length > 0) {
+        freshLive.forEach((m) => bhState.notifiedKeys.add(m.key));
+        const first = freshLive[0];
+        const title =
+          first.kind === 'contract'
+            ? `MU Contract Live — ${first.attackerName} vs ${first.defenderName}`
+            : `Bounty Live (${fmtNum(first.perK, 3)} cc/1k) — ${first.attackerName} vs ${first.defenderName}`;
+        const body =
+          freshLive.length > 1
+            ? `${freshLive.length} live contracts/bounties match your orders! Click to open Toolagen.`
+            : `${first.forCountryName} (${first.side}) · Pool ${fmtNum(first.moneyPool ?? first.payout, 1)} cc.`;
+        sendToolagenAlert({ title, body, playSound: true, tag: first.key });
+      }
+    }
+
+    if (isManual) {
+      const total = getFilteredBountyMatches().length;
+      showBanner(
+        `Scanned ${data.activeBattlesCount} active battles for ${state.player.username} (${data.muName}) — ${total} ${total === 1 ? 'match' : 'matches'} found.`,
+        'ok'
+      );
+    }
+
+    renderBountyHunter();
+    updateBountyWatchStatusText();
+    renderAll();
+  } catch (err) {
+    if (err.code === 'RATE_LIMITED' && bhState.watching) {
+      setBountyWatching(false);
+    }
+    if (isManual || state.activeView === 'bounty') {
+      showBanner(err.message || 'Failed to scan battles and bounties.', 'error');
+    }
+  } finally {
+    bhState.scanning = false;
+    if (els.bhScanBtn) {
+      els.bhScanBtn.disabled = false;
+      els.bhScanBtn.textContent = 'Scan Now';
+    }
+  }
+}
+
+function setBountyWatching(enabled) {
+  bhState.watching = Boolean(enabled);
+  if (bhState.watchTimer) {
+    clearInterval(bhState.watchTimer);
+    bhState.watchTimer = null;
+  }
+  if (els.bhWatchBtn) {
+    els.bhWatchBtn.classList.toggle('is-watching', bhState.watching);
+    els.bhWatchBtn.setAttribute('aria-pressed', String(bhState.watching));
+    els.bhWatchBtn.textContent = bhState.watching ? 'Watch: On' : 'Watch: Off';
+  }
+  if (bhState.watching) {
+    const intervalMs = Math.max(60, Number(bhState.prefs.intervalSec) || 120) * 1000;
+    bhState.nextScanAtMs = Date.now() + intervalMs;
+    bhState.watchTimer = setInterval(() => {
+      bhState.nextScanAtMs = Date.now() + intervalMs;
+      runBountyScan({ refreshPlayer: true, isManual: false });
+    }, intervalMs);
+    runBountyScan({ refreshPlayer: true, isManual: true });
+  }
+  updateBountyWatchStatusText();
+}
+
+if (els.bhScanBtn) {
+  els.bhScanBtn.addEventListener('click', () => runBountyScan({ refreshPlayer: true, isManual: true }));
+}
+if (els.bhWatchBtn) {
+  els.bhWatchBtn.addEventListener('click', async () => {
+    if (!bhState.watching) {
+      if (bhState.prefs.notify) await ensureNotifPermission();
+      setBountyWatching(true);
+    } else {
+      setBountyWatching(false);
+    }
+  });
+}
+if (els.bhIntervalSelect) {
+  els.bhIntervalSelect.addEventListener('change', () => {
+    bhState.prefs.intervalSec = Number(els.bhIntervalSelect.value) || 120;
+    saveBountyPrefs();
+    if (bhState.watching) setBountyWatching(true);
+  });
+}
+
+[
+  [els.bhChkContracts, 'contracts'],
+  [els.bhChkOrders, 'orders'],
+  [els.bhChkUpcoming, 'upcoming'],
+  [els.bhChkBuffOnly, 'buffOnly'],
+  [els.bhChkReadyOnly, 'readyOnly'],
+  [els.bhChkNotify, 'notify'],
+].forEach(([chk, key]) => {
+  if (!chk) return;
+  chk.addEventListener('change', async () => {
+    bhState.prefs[key] = chk.checked;
+    if (key === 'notify' && chk.checked) await ensureNotifPermission();
+    saveBountyPrefs();
+    renderBountyHunter();
+    updateBountyWatchStatusText();
+  });
+});
+
+if (els.bhTestAlertBtn) {
+  els.bhTestAlertBtn.addEventListener('click', async () => {
+    await ensureNotifPermission();
+    sendToolagenAlert({
+      title: 'Toolagen — Bounty Hunter Test Alert',
+      body: 'Alerts are armed! You will be notified when an MU contract or ordered bounty goes live.',
+      playSound: true,
+      tag: 'toolagen-bh-test',
+    });
+  });
+}
+
+if (els.bhResetSeenBtn) {
+  els.bhResetSeenBtn.addEventListener('click', () => {
+    bhState.notifiedKeys.clear();
+    renderBountyHunter();
+  });
+}
+
+if (els.bhOtherHeader) {
+  const toggleOther = () => {
+    bhState.otherCollapsed = !bhState.otherCollapsed;
+    els.bhOtherPanel.classList.toggle('is-collapsed', bhState.otherCollapsed);
+    els.bhBodyOther.hidden = bhState.otherCollapsed;
+    els.bhOtherHeader.setAttribute('aria-expanded', String(!bhState.otherCollapsed));
+    els.bhFoldOther.textContent = bhState.otherCollapsed ? 'Show ▾' : 'Hide ▴';
+  };
+  els.bhOtherHeader.addEventListener('click', toggleOther);
+  els.bhOtherHeader.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      toggleOther();
+    }
+  });
+}
 
 // === Employee Manager Controller ===
 const empState = {
@@ -2607,6 +3293,8 @@ async function init() {
   loadJoinedGiveaways();
   loadInventoryHammers();
   loadEmpCollapsedPanels();
+  loadEdgingNotifyPrefs();
+  loadBountyPrefs();
   applyEmpCollapsedUI();
   renderHammerTierControls();
   renderManualToolChips();
@@ -2615,6 +3303,8 @@ async function init() {
   updateApiModeUI();
   renderPlayerHistory();
   renderGiveawayResults();
+  renderBountyHunter();
+  updateBountyWatchStatusText();
   renderAll();
 
   if (savedToken) {
@@ -2623,7 +3313,7 @@ async function init() {
     handleLoadPlayer(null, { forcedIdentifier: els.identifierInput.value.trim() });
   }
 
-  // Purely client-side 1s tick for the countdowns; full re-render only when minute changes (ZERO API calls)
+  // Purely client-side 1s tick for the countdowns & notifications; full re-render only when minute changes (ZERO API calls)
   let lastMinuteBucket = Math.floor(Date.now() / 60_000);
   setInterval(() => {
     const nowMs = Date.now();
@@ -2632,9 +3322,11 @@ async function init() {
       lastMinuteBucket = minuteBucket;
       renderAll();
     } else {
-      const nextTickMs = countRegenTicks(nowMs, nowMs + HOUR_MS, state.nextRegenAtMs).nextTickMs;
-      els.nextTickCountdown.textContent = `${fmtCountdown(nextTickMs - nowMs)} (${fmtHHMM(nextTickMs)})`;
+      const timing = computeCurrentTiming(nowMs);
+      els.nextTickCountdown.textContent = `${fmtCountdown(timing.nextTickMs - nowMs)} (${fmtHHMM(timing.nextTickMs)})`;
       renderFineTill(nowMs);
+      evaluateEdgingNotifications(nowMs, timing);
+      if (bhState.watching) updateBountyWatchStatusText();
     }
   }, 1000);
 }
