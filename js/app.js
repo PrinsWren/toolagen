@@ -13,7 +13,7 @@ import {
   searchPlayerSuggestions,
   rankPlayerSuggestions,
   extractUserIdFromInput,
-} from './warera-api.js?v=1.1.10-dev';
+} from './warera-api.js?v=1.1.11-dev';
 import {
   HOUR_MS,
   MIN_ATTACK_HP,
@@ -21,8 +21,8 @@ import {
   resolveClockTargetMs,
   calculateFullEdging,
   calculateFineTill,
-} from './edging.js?v=1.1.10-dev';
-import { ReturnClock } from './clock.js?v=1.1.10-dev';
+} from './edging.js?v=1.1.11-dev';
+import { ReturnClock } from './clock.js?v=1.1.11-dev';
 import {
   HAMMER_TIERS,
   formatTraitLabel,
@@ -30,7 +30,7 @@ import {
   computeCurrentRosterHourlyPP,
   optimizeToolAssignments,
   optimizeCompanyMoves,
-} from './employees.js?v=1.1.10-dev';
+} from './employees.js?v=1.1.11-dev';
 
 const STORAGE_KEYS = {
   token: 'warera_tools_api_key_v1',
@@ -1633,6 +1633,13 @@ function applyCustomTheme(baseHex, accentHex, { persist = false } = {}) {
   setVar('--accent-text', toHex(...accentText));
   setVar('--on-accent', onAccent);
   setVar('--clock-arc-normal', `rgba(${accentRgb[0]}, ${accentRgb[1]}, ${accentRgb[2]}, 0.56)`);
+
+  // Keep browser tab favicon synced with the user's chosen accent color
+  const faviconEl = document.getElementById('site-favicon');
+  if (faviconEl) {
+    const encAccent = encodeURIComponent(cleanAccent);
+    faviconEl.href = `data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23eef1f4'/%3E%3Cpath d='M10 23C10 14 18 9 27 12C30 10 34 9 38 9.5C49.5 11 57 21 56.5 33C56 43 47 50 35 50C43 47.5 47.5 40.5 47.5 32.5C47.5 23 41 17 32.5 17.5C30 17.7 28 18.5 26.5 19.5C27.5 25.5 23.5 31 17 31.5C15.2 31.6 14.5 30.2 15.8 29.2L21 25.2L20.5 20.5L15.8 18.8L11.4 23.2C10.6 24 10 23.8 10 23Z' fill='${encAccent}'/%3E%3Cpath d='M56.5 32C57.5 44.5 47.5 55.5 34 55.5C25.5 55.5 19 52 14.8 47.2L10.8 49.6L13 35.5L26.5 40.2L22.2 42.6C25.5 46.2 30 48.2 35.5 48C46 47.5 54 41 56.5 32Z' fill='%230e1116'/%3E%3C/svg%3E`;
+  }
 
   if (els.themeBaseInput) els.themeBaseInput.value = cleanBase;
   if (els.themeAccentInput) els.themeAccentInput.value = cleanAccent;

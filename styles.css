@@ -212,19 +212,20 @@ select {
 }
 
 .brand-mark {
-  width: 28px;
-  height: 28px;
+  width: 30px;
+  height: 30px;
   border-radius: var(--radius-md);
-  background: var(--accent);
-  color: var(--on-accent);
+  background: #eef1f4;
+  border: 1px solid var(--border-strong);
   display: grid;
   place-items: center;
   flex-shrink: 0;
-  transition: transform 160ms ease, background 140ms ease;
+  transition: transform 160ms ease, border-color 140ms ease;
 }
 
 .brand-btn:hover .brand-mark {
-  transform: rotate(-12deg);
+  transform: rotate(-10deg);
+  border-color: var(--accent-border);
 }
 
 .brand-title {
