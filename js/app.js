@@ -13,7 +13,7 @@ import {
   searchPlayerSuggestions,
   rankPlayerSuggestions,
   extractUserIdFromInput,
-} from './warera-api.js?v=1.0.5-dev';
+} from './warera-api.js?v=1.0.6-dev';
 import {
   HOUR_MS,
   MIN_ATTACK_HP,
@@ -21,8 +21,8 @@ import {
   resolveClockTargetMs,
   calculateFullEdging,
   calculateFineTill,
-} from './edging.js?v=1.0.5-dev';
-import { ReturnClock } from './clock.js?v=1.0.5-dev';
+} from './edging.js?v=1.0.6-dev';
+import { ReturnClock } from './clock.js?v=1.0.6-dev';
 import {
   HAMMER_TIERS,
   formatTraitLabel,
@@ -30,7 +30,7 @@ import {
   computeCurrentRosterHourlyPP,
   optimizeToolAssignments,
   optimizeCompanyMoves,
-} from './employees.js?v=1.0.5-dev';
+} from './employees.js?v=1.0.6-dev';
 
 const STORAGE_KEYS = {
   token: 'warera_tools_api_key_v1',
@@ -200,7 +200,6 @@ const els = {
   empMetricBtns: Array.from(document.querySelectorAll('[data-emp-metric]')),
   empChkRespectLocks: document.getElementById('emp-chk-respect-locks'),
   empChkReassignTools: document.getElementById('emp-chk-reassign-tools'),
-  empChkAfterMoves: document.getElementById('emp-chk-after-moves'),
   empEmptyPrompt: document.getElementById('emp-empty-prompt'),
   empStatCompanies: document.getElementById('emp-stat-companies'),
   empStatEmployees: document.getElementById('emp-stat-employees'),
@@ -3009,7 +3008,6 @@ function renderEmployeeAnalysis() {
   const metric = empState.metric === 'pp' ? 'pp' : 'cc';
   const respectContractLocks = els.empChkRespectLocks ? els.empChkRespectLocks.checked : true;
   const includeEquippedReassign = els.empChkReassignTools.checked;
-  const rankAfterMoves = Boolean(els.empChkAfterMoves?.checked);
   const companiesById = new Map(data.companies.map((c) => [c.id, c]));
 
   els.empStatCompanies.textContent = String(data.companies.length);
@@ -3020,7 +3018,7 @@ function renderEmployeeAnalysis() {
   els.empStatMgmt.textContent = `+${data.ownerManagementPts * 2}% (Lvl ${data.ownerManagementLvl})`;
   applyEmpCollapsedUI();
 
-  // 1. Run multi-step Company Move & Swap Optimizer first so Hammer ranking can optionally use post-move placements
+  // 1. Multi-step Company Move & Swap Optimizer (independent of Hammer Priority)
   const moveOpt = optimizeCompanyMoves({
     employees: data.employees,
     companies: data.companies,
@@ -3032,13 +3030,13 @@ function renderEmployeeAnalysis() {
     respectContractLocks,
   });
 
-  // 2. Universal Hammer Priority (Best -> Worst employee) & Assignments
+  // 2. Universal Hammer Priority (evaluated strictly at each employee's actual current company)
   const toolOpt = optimizeToolAssignments({
     employees: data.employees,
     companiesById,
     inventoryTools: combinedInventoryTools,
     includeEquippedReassign,
-    placementAssignment: rankAfterMoves ? moveOpt.finalAssignment : null,
+    placementAssignment: null,
     metric,
     gameItems: data.gameItems,
     prices: data.prices,
@@ -3082,16 +3080,16 @@ function renderEmployeeAnalysis() {
     const groupsByCompId = new Map();
 
     for (const entry of actionableTools) {
-      const comp = entry.row.company;
-      const cid = comp?.id || entry.row.employee.companyId || '__unassigned';
-      if (!groupsByCompId.has(cid)) {
-        groupsByCompId.set(cid, {
-          comp: comp || companiesById.get(cid) || { id: cid, name: 'Unassigned', itemCode: '—' },
-          order: companyOrder.has(cid) ? companyOrder.get(cid) : 9999,
+      const actualCid = entry.row.employee.companyId || '__unassigned';
+      const actualComp = companiesById.get(actualCid) || { id: actualCid, name: 'Unassigned', itemCode: '—' };
+      if (!groupsByCompId.has(actualCid)) {
+        groupsByCompId.set(actualCid, {
+          comp: actualComp,
+          order: companyOrder.has(actualCid) ? companyOrder.get(actualCid) : 9999,
           items: [],
         });
       }
-      groupsByCompId.get(cid).items.push(entry);
+      groupsByCompId.get(actualCid).items.push(entry);
     }
 
     const sortedGroups = Array.from(groupsByCompId.values()).sort((a, b) => a.order - b.order);
@@ -3101,10 +3099,6 @@ function renderEmployeeAnalysis() {
         const cardsHtml = group.items
           .map(({ row, rank }) => {
             const emp = row.employee;
-            const comp = row.company;
-            const origComp = companiesById.get(emp.companyId);
-            const movedInPlan = rankAfterMoves && comp && origComp && comp.id !== origComp.id;
-            const moveNote = movedInPlan ? ` · Moving from ${origComp.name}` : '';
 
             const curLabel = row.currentTool ? fmtToolLabel(row.currentTool) : 'None';
             const recLabel = row.recommendedTool ? fmtToolLabel(row.recommendedTool) : 'None';
@@ -3144,7 +3138,7 @@ function renderEmployeeAnalysis() {
                   <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
                     <span class="emp-rank-badge mono">#${rank}</span>
                     <div>
-                      <div class="emp-rec-title">${escapeHtml(emp.name)} <span style="font-weight:400; color:var(--text-muted);">· Prod ${fmtNum(emp.P, 0)}${escapeHtml(moveNote)}</span></div>
+                      <div class="emp-rec-title">${escapeHtml(emp.name)} <span style="font-weight:400; color:var(--text-muted);">· Prod ${fmtNum(emp.P, 0)}</span></div>
                       <div class="emp-rec-sub">${detailLine}</div>
                     </div>
                   </div>
@@ -3335,9 +3329,6 @@ if (els.empChkRespectLocks) {
   els.empChkRespectLocks.addEventListener('change', renderEmployeeAnalysis);
 }
 els.empChkReassignTools.addEventListener('change', renderEmployeeAnalysis);
-if (els.empChkAfterMoves) {
-  els.empChkAfterMoves.addEventListener('change', renderEmployeeAnalysis);
-}
 if (els.empRosterList) {
   els.empRosterList.addEventListener('click', (e) => {
     const btn = e.target.closest('[data-toggle-emp-lock]');

@@ -689,6 +689,30 @@ export function optimizeToolAssignments({
     }
   }
 
+  // Normalize equal-% assignments: never suggest swapping a +X% hammer for another +X% hammer
+  // (e.g. only differing by durability). If an employee already holds a hammer with the exact
+  // same bonusPct they were assigned, let them keep their own hammer and route the other one
+  // to whoever received theirs.
+  for (const p of empProfiles) {
+    if (!p.emp.tool || !isWorkingTool(p.emp.tool)) continue;
+    const recTool = assignedByEmpId.get(p.emp.id);
+    if (!recTool || recTool.currentOwnerId === p.emp.id) continue;
+    const curPct = Number(p.emp.tool.bonusPct) || 0;
+    const recPct = Number(recTool.bonusPct) || 0;
+    if (Math.abs(recPct - curPct) < 0.05) {
+      const ownPoolTool = allTools.find((t) => t.currentOwnerId === p.emp.id);
+      if (ownPoolTool) {
+        for (const [otherEmpId, otherTool] of assignedByEmpId.entries()) {
+          if (otherEmpId !== p.emp.id && otherTool === ownPoolTool) {
+            assignedByEmpId.set(otherEmpId, recTool);
+            break;
+          }
+        }
+        assignedByEmpId.set(p.emp.id, ownPoolTool);
+      }
+    }
+  }
+
   const rankedEmployees = empProfiles
     .map((p) => {
       const recTool = assignedByEmpId.get(p.emp.id) || null;
@@ -700,9 +724,13 @@ export function optimizeToolAssignments({
 
       let action = 'none';
       const hasCurTool = Boolean(p.emp.tool && isWorkingTool(p.emp.tool));
+      const sameBonusPct =
+        hasCurTool &&
+        recTool &&
+        Math.abs((Number(recTool.bonusPct) || 0) - (Number(p.emp.tool.bonusPct) || 0)) < 0.05;
       if (!recTool && hasCurTool) {
         action = p.currentToolHurts ? 'unequip_loss' : 'unequip';
-      } else if (recTool && recTool.currentOwnerId === p.emp.id) {
+      } else if (recTool && (recTool.currentOwnerId === p.emp.id || sameBonusPct)) {
         action = 'keep';
       } else if (recTool && recTool.source === 'inventory') {
         action = 'equip_inventory';
