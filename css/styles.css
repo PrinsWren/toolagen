@@ -334,9 +334,20 @@ select {
   scrollbar-width: none;
   -webkit-overflow-scrolling: touch;
   scroll-behavior: smooth;
+  cursor: grab;
+  user-select: none;
   padding-right: 12px;
   -webkit-mask-image: linear-gradient(to right, #000 0, #000 calc(100% - 14px), transparent 100%);
   mask-image: linear-gradient(to right, #000 0, #000 calc(100% - 14px), transparent 100%);
+}
+
+.tool-tabs.is-dragging {
+  cursor: grabbing;
+  scroll-behavior: auto;
+}
+
+.tool-tabs.is-dragging .tool-tab {
+  cursor: grabbing;
 }
 
 .tool-tabs::-webkit-scrollbar {

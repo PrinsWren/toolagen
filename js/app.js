@@ -13,7 +13,7 @@ import {
   searchPlayerSuggestions,
   rankPlayerSuggestions,
   extractUserIdFromInput,
-} from './warera-api.js?v=1.0.3-dev';
+} from './warera-api.js?v=1.0.4-dev';
 import {
   HOUR_MS,
   MIN_ATTACK_HP,
@@ -21,8 +21,8 @@ import {
   resolveClockTargetMs,
   calculateFullEdging,
   calculateFineTill,
-} from './edging.js?v=1.0.3-dev';
-import { ReturnClock } from './clock.js?v=1.0.3-dev';
+} from './edging.js?v=1.0.4-dev';
+import { ReturnClock } from './clock.js?v=1.0.4-dev';
 import {
   HAMMER_TIERS,
   formatTraitLabel,
@@ -30,7 +30,7 @@ import {
   computeCurrentRosterHourlyPP,
   optimizeToolAssignments,
   optimizeCompanyMoves,
-} from './employees.js?v=1.0.3-dev';
+} from './employees.js?v=1.0.4-dev';
 
 const STORAGE_KEYS = {
   token: 'warera_tools_api_key_v1',
@@ -2067,7 +2067,7 @@ els.homeToolCards.forEach((card) => {
   card.addEventListener('click', () => setActiveToolTab(card.dataset.openTool));
 });
 
-// Translate vertical mouse wheel into horizontal scroll on the topbar tool tabs when overflowing
+// Translate vertical mouse wheel + click-and-drag into horizontal scroll on the topbar tool tabs
 const toolTabsNav = document.querySelector('.tool-tabs');
 if (toolTabsNav) {
   toolTabsNav.addEventListener(
@@ -2079,6 +2079,57 @@ if (toolTabsNav) {
       }
     },
     { passive: false }
+  );
+
+  let tabsDragActive = false;
+  let tabsDragged = false;
+  let tabsStartX = 0;
+  let tabsStartScrollLeft = 0;
+
+  toolTabsNav.addEventListener('pointerdown', (e) => {
+    if (e.pointerType === 'touch' || e.button !== 0) return;
+    if (toolTabsNav.scrollWidth <= toolTabsNav.clientWidth) return;
+    tabsDragActive = true;
+    tabsDragged = false;
+    tabsStartX = e.clientX;
+    tabsStartScrollLeft = toolTabsNav.scrollLeft;
+  });
+
+  window.addEventListener('pointermove', (e) => {
+    if (!tabsDragActive) return;
+    const dx = e.clientX - tabsStartX;
+    if (!tabsDragged && Math.abs(dx) >= 5) {
+      tabsDragged = true;
+      toolTabsNav.classList.add('is-dragging');
+    }
+    if (tabsDragged) {
+      toolTabsNav.scrollLeft = tabsStartScrollLeft - dx;
+    }
+  });
+
+  const endTabsDrag = () => {
+    if (!tabsDragActive) return;
+    tabsDragActive = false;
+    toolTabsNav.classList.remove('is-dragging');
+    if (tabsDragged) {
+      setTimeout(() => {
+        tabsDragged = false;
+      }, 0);
+    }
+  };
+
+  window.addEventListener('pointerup', endTabsDrag);
+  window.addEventListener('pointercancel', endTabsDrag);
+
+  toolTabsNav.addEventListener(
+    'click',
+    (e) => {
+      if (tabsDragged) {
+        e.preventDefault();
+        e.stopPropagation();
+      }
+    },
+    true
   );
 }
 
