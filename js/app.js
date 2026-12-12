@@ -13,7 +13,7 @@ import {
   searchPlayerSuggestions,
   rankPlayerSuggestions,
   extractUserIdFromInput,
-} from './warera-api.js?v=1.1.7-dev';
+} from './warera-api.js?v=1.1.8-dev';
 import {
   HOUR_MS,
   MIN_ATTACK_HP,
@@ -21,8 +21,8 @@ import {
   resolveClockTargetMs,
   calculateFullEdging,
   calculateFineTill,
-} from './edging.js?v=1.1.7-dev';
-import { ReturnClock } from './clock.js?v=1.1.7-dev';
+} from './edging.js?v=1.1.8-dev';
+import { ReturnClock } from './clock.js?v=1.1.8-dev';
 import {
   HAMMER_TIERS,
   formatTraitLabel,
@@ -30,7 +30,7 @@ import {
   computeCurrentRosterHourlyPP,
   optimizeToolAssignments,
   optimizeCompanyMoves,
-} from './employees.js?v=1.1.7-dev';
+} from './employees.js?v=1.1.8-dev';
 
 const STORAGE_KEYS = {
   token: 'warera_tools_api_key_v1',
@@ -160,6 +160,7 @@ const els = {
   bhChkBuffOnly: document.getElementById('bh-chk-buff-only'),
   bhChkReadyOnly: document.getElementById('bh-chk-ready-only'),
   bhChkNotify: document.getElementById('bh-chk-notify'),
+  bhNotifyConditions: document.getElementById('bh-notify-conditions'),
   bhWatchStatus: document.getElementById('bh-watch-status'),
   bhTestAlertBtn: document.getElementById('btn-bh-test-alert'),
   bhResetSeenBtn: document.getElementById('btn-bh-reset-seen'),
@@ -1970,7 +1971,11 @@ const edgeNotifyState = {
   sound: true,
   ticksTargetMs: null,
   ticksArmedCount: 0,
-  firedKeys: new Set(),
+  fired: {
+    full: false,
+    buff: false,
+    ticks: false,
+  },
 };
 
 function loadEdgingNotifyPrefs() {
@@ -2009,6 +2014,7 @@ function rearmEdgingTicksTarget() {
   const timing = computeCurrentTiming(nowMs);
   edgeNotifyState.ticksTargetMs = timing.targetMs;
   edgeNotifyState.ticksArmedCount = timing.ticks;
+  edgeNotifyState.fired.ticks = false;
 }
 
 function evaluateEdgingNotifications(nowMs, timing) {
@@ -2016,17 +2022,17 @@ function evaluateEdgingNotifications(nowMs, timing) {
   const p = state.player;
   const ft = calculateFineTill(p, nowMs, state.nextRegenAtMs);
 
-  // 1. Full / next tick overflows
+  // 1. Full / next tick overflows (fires strictly once until cleared or re-armed)
   if (!edgeNotifyState.full) {
+    edgeNotifyState.fired.full = false;
     els.edgeNotifyFullEta.textContent = 'Off';
     els.edgeNotifyFullEta.className = 'mono edge-notify-eta';
   } else if (ft.isAlreadyFull || (ft.fineTillMs && ft.fineTillMs - nowMs <= HOUR_MS)) {
     const isFullNow = ft.isAlreadyFull;
-    const key = `edge:full:${state.lastFetchedAt || 0}:${ft.fineTillMs || 0}:${isFullNow ? 'now' : 'next'}`;
     els.edgeNotifyFullEta.textContent = isFullNow ? 'Full now!' : `Next tick fills (${fmtHHMM(ft.fineTillMs)})`;
     els.edgeNotifyFullEta.className = 'mono edge-notify-eta is-fired';
-    if (!edgeNotifyState.firedKeys.has(key)) {
-      edgeNotifyState.firedKeys.add(key);
+    if (!edgeNotifyState.fired.full) {
+      edgeNotifyState.fired.full = true;
       sendToolagenAlert({
         title: isFullNow ? 'Toolagen — Bars Full!' : 'Toolagen — Next Tick Will Overflow',
         body: isFullNow
@@ -2037,19 +2043,23 @@ function evaluateEdgingNotifications(nowMs, timing) {
       });
     }
   } else if (ft.fineTillMs) {
+    edgeNotifyState.fired.full = false;
     const alertAtMs = ft.fineTillMs - HOUR_MS;
     els.edgeNotifyFullEta.textContent = `in ${fmtCountdownLong(alertAtMs - nowMs)}`;
     els.edgeNotifyFullEta.className = 'mono edge-notify-eta is-armed';
   } else {
+    edgeNotifyState.fired.full = false;
     els.edgeNotifyFullEta.textContent = '—';
     els.edgeNotifyFullEta.className = 'mono edge-notify-eta';
   }
 
-  // 2. While buffed: after last fill tick (or last tick before buff ends)
+  // 2. While buffed: after last fill tick (fires strictly once until cleared or re-armed)
   if (!edgeNotifyState.buff) {
+    edgeNotifyState.fired.buff = false;
     els.edgeNotifyBuffEta.textContent = 'Off';
     els.edgeNotifyBuffEta.className = 'mono edge-notify-eta';
   } else if (!p.hasBuff) {
+    edgeNotifyState.fired.buff = false;
     els.edgeNotifyBuffEta.textContent = 'Waiting for buff';
     els.edgeNotifyBuffEta.className = 'mono edge-notify-eta';
   } else {
@@ -2057,15 +2067,14 @@ function evaluateEdgingNotifications(nowMs, timing) {
     if (p.buffEndAtMs && p.buffEndAtMs > nowMs && timing?.nextTickMs) {
       const ticksBeforeBuffEnd = Math.floor((p.buffEndAtMs - timing.nextTickMs) / HOUR_MS);
       const lastBuffTickMs =
-        ticksBeforeBuffEnd >= 0 ? timing.nextTickMs + ticksBeforeBuffEnd * HOUR_MS : nowMs;
+        ticksBeforeBuffEnd >= 0 ? timing.nextTickMs + ticksBeforeBuffEnd * HOUR_MS : 0;
       targetMs = targetMs ? Math.min(targetMs, lastBuffTickMs) : lastBuffTickMs;
     }
     if (!targetMs || targetMs <= nowMs) {
-      const key = `edge:buff:${state.lastFetchedAt || 0}:${targetMs || 0}`;
-      els.edgeNotifyBuffEta.textContent = 'Ready (buffed!)';
+      els.edgeNotifyBuffEta.textContent = 'Ready (sent)';
       els.edgeNotifyBuffEta.className = 'mono edge-notify-eta is-fired';
-      if (!edgeNotifyState.firedKeys.has(key)) {
-        edgeNotifyState.firedKeys.add(key);
+      if (!edgeNotifyState.fired.buff) {
+        edgeNotifyState.fired.buff = true;
         sendToolagenAlert({
           title: 'Toolagen — Buffed Fill Tick Reached!',
           body: `${p.username}: Your buff is active and your last fill tick has landed — dump hits now!`,
@@ -2074,28 +2083,29 @@ function evaluateEdgingNotifications(nowMs, timing) {
         });
       }
     } else {
+      edgeNotifyState.fired.buff = false;
       els.edgeNotifyBuffEta.textContent = `in ${fmtCountdownLong(targetMs - nowMs)} (${fmtHHMM(targetMs)})`;
       els.edgeNotifyBuffEta.className = 'mono edge-notify-eta is-armed';
     }
   }
 
-  // 3. After X ticks have passed (linked to Away Time)
+  // 3. After X ticks have passed (linked to Away Time; fires strictly once)
   const displayTicks = timing?.ticks ?? 0;
   if (els.edgeNotifyTicksLabel) {
     els.edgeNotifyTicksLabel.textContent = `${displayTicks} ${displayTicks === 1 ? 'tick' : 'ticks'}`;
   }
   if (!edgeNotifyState.ticks) {
+    edgeNotifyState.fired.ticks = false;
     els.edgeNotifyTicksEta.textContent = 'Off';
     els.edgeNotifyTicksEta.className = 'mono edge-notify-eta';
   } else {
     if (!edgeNotifyState.ticksTargetMs) rearmEdgingTicksTarget();
     const remMs = (edgeNotifyState.ticksTargetMs || nowMs) - nowMs;
     if (remMs <= 0) {
-      const key = `edge:ticks:${edgeNotifyState.ticksTargetMs}`;
       els.edgeNotifyTicksEta.textContent = 'Time reached!';
       els.edgeNotifyTicksEta.className = 'mono edge-notify-eta is-fired';
-      if (!edgeNotifyState.firedKeys.has(key)) {
-        edgeNotifyState.firedKeys.add(key);
+      if (!edgeNotifyState.fired.ticks) {
+        edgeNotifyState.fired.ticks = true;
         sendToolagenAlert({
           title: `Toolagen — ${edgeNotifyState.ticksArmedCount} Ticks Passed!`,
           body: `${p.username}: Your ${edgeNotifyState.ticksArmedCount}-tick away window (${fmtHHMM(edgeNotifyState.ticksTargetMs)}) is complete.`,
@@ -2104,6 +2114,7 @@ function evaluateEdgingNotifications(nowMs, timing) {
         });
       }
     } else {
+      edgeNotifyState.fired.ticks = false;
       els.edgeNotifyTicksEta.textContent = `in ${fmtCountdownLong(remMs)} (${fmtHHMM(edgeNotifyState.ticksTargetMs)})`;
       els.edgeNotifyTicksEta.className = 'mono edge-notify-eta is-armed';
     }
@@ -2119,6 +2130,9 @@ function evaluateEdgingNotifications(nowMs, timing) {
   if (!chk) return;
   chk.addEventListener('change', async () => {
     edgeNotifyState[key] = chk.checked;
+    if (key in edgeNotifyState.fired) {
+      edgeNotifyState.fired[key] = false;
+    }
     if (key === 'ticks' && chk.checked) rearmEdgingTicksTarget();
     if (chk.checked && key !== 'sound') {
       await ensureNotifPermission();
@@ -2176,6 +2190,9 @@ function loadBountyPrefs() {
   if (els.bhChkBuffOnly) els.bhChkBuffOnly.checked = bhState.prefs.buffOnly;
   if (els.bhChkReadyOnly) els.bhChkReadyOnly.checked = bhState.prefs.readyOnly;
   if (els.bhChkNotify) els.bhChkNotify.checked = bhState.prefs.notify;
+  if (els.bhNotifyConditions) {
+    els.bhNotifyConditions.classList.toggle('is-muted', !bhState.prefs.notify);
+  }
   if (els.bhIntervalSelect) els.bhIntervalSelect.value = String(bhState.prefs.intervalSec || 120);
 }
 
@@ -2475,6 +2492,9 @@ if (els.bhIntervalSelect) {
   chk.addEventListener('change', async () => {
     bhState.prefs[key] = chk.checked;
     if (key === 'notify' && chk.checked) await ensureNotifPermission();
+    if (els.bhNotifyConditions) {
+      els.bhNotifyConditions.classList.toggle('is-muted', !bhState.prefs.notify);
+    }
     saveBountyPrefs();
     renderBountyHunter();
     updateBountyWatchStatusText();

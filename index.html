@@ -23,7 +23,7 @@
       }
     })();
   </script>
-  <link rel="stylesheet" href="./styles.css?v=1.1.7-dev" />
+  <link rel="stylesheet" href="./styles.css?v=1.1.8-dev" />
 </head>
 <body>
   <header class="topbar">
@@ -827,31 +827,50 @@
           </div>
         </div>
 
-        <div class="bh-toggles-grid">
-          <label class="checkbox-label">
-            <input type="checkbox" id="bh-chk-contracts" checked />
-            <span>MU mercenary contracts</span>
-          </label>
-          <label class="checkbox-label">
-            <input type="checkbox" id="bh-chk-orders" checked />
-            <span>Bounties on fights with my MU / Country orders</span>
-          </label>
-          <label class="checkbox-label">
-            <input type="checkbox" id="bh-chk-upcoming" checked />
-            <span>Include upcoming bounties</span>
-          </label>
-          <label class="checkbox-label">
-            <input type="checkbox" id="bh-chk-buff-only" />
-            <span>Only notify when buff is active</span>
-          </label>
-          <label class="checkbox-label">
-            <input type="checkbox" id="bh-chk-ready-only" checked />
-            <span>Only notify when I have HP (≥10) or Food (≥1)</span>
-          </label>
-          <label class="checkbox-label">
-            <input type="checkbox" id="bh-chk-notify" checked />
-            <span>Browser alerts &amp; chime</span>
-          </label>
+        <div class="bh-config-split">
+          <div class="bh-config-group">
+            <div class="bh-group-head">
+              <span class="bh-group-title">Scan Targets</span>
+              <span class="bh-group-tag">What to show</span>
+            </div>
+            <div class="bh-group-list">
+              <label class="checkbox-label">
+                <input type="checkbox" id="bh-chk-contracts" checked />
+                <span>MU mercenary contracts</span>
+              </label>
+              <label class="checkbox-label">
+                <input type="checkbox" id="bh-chk-orders" checked />
+                <span>Bounties on fights with my MU / Country orders</span>
+              </label>
+              <label class="checkbox-label">
+                <input type="checkbox" id="bh-chk-upcoming" checked />
+                <span>Include upcoming bounties</span>
+              </label>
+            </div>
+          </div>
+
+          <div class="bh-config-group" id="bh-notify-group">
+            <div class="bh-group-head">
+              <span class="bh-group-title">Notification Rules</span>
+              <span class="bh-group-tag">When to alert</span>
+            </div>
+            <div class="bh-group-list">
+              <label class="checkbox-label bh-notify-master">
+                <input type="checkbox" id="bh-chk-notify" checked />
+                <span>Send browser alerts &amp; chime</span>
+              </label>
+              <div class="bh-notify-conditions" id="bh-notify-conditions">
+                <label class="checkbox-label">
+                  <input type="checkbox" id="bh-chk-buff-only" />
+                  <span>Only notify when buff is active</span>
+                </label>
+                <label class="checkbox-label">
+                  <input type="checkbox" id="bh-chk-ready-only" checked />
+                  <span>Only notify when I have HP (≥10) or Food (≥1)</span>
+                </label>
+              </div>
+            </div>
+          </div>
         </div>
 
         <div class="bh-meta-footer">
@@ -902,6 +921,6 @@
     </p>
   </main>
 
-  <script type="module" src="./js/app.js?v=1.1.7-dev"></script>
+  <script type="module" src="./js/app.js?v=1.1.8-dev"></script>
 </body>
 </html>
