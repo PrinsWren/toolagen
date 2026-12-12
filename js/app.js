@@ -13,7 +13,7 @@ import {
   searchPlayerSuggestions,
   rankPlayerSuggestions,
   extractUserIdFromInput,
-} from './warera-api.js?v=1.1.8-dev';
+} from './warera-api.js?v=1.1.9-dev';
 import {
   HOUR_MS,
   MIN_ATTACK_HP,
@@ -21,8 +21,8 @@ import {
   resolveClockTargetMs,
   calculateFullEdging,
   calculateFineTill,
-} from './edging.js?v=1.1.8-dev';
-import { ReturnClock } from './clock.js?v=1.1.8-dev';
+} from './edging.js?v=1.1.9-dev';
+import { ReturnClock } from './clock.js?v=1.1.9-dev';
 import {
   HAMMER_TIERS,
   formatTraitLabel,
@@ -30,7 +30,7 @@ import {
   computeCurrentRosterHourlyPP,
   optimizeToolAssignments,
   optimizeCompanyMoves,
-} from './employees.js?v=1.1.8-dev';
+} from './employees.js?v=1.1.9-dev';
 
 const STORAGE_KEYS = {
   token: 'warera_tools_api_key_v1',
@@ -45,6 +45,7 @@ const STORAGE_KEYS = {
   empCollapsedPanels: 'toolagen_emp_collapsed_panels_v1',
   bountyPrefs: 'toolagen_bounty_prefs_v1',
   edgingNotifyPrefs: 'toolagen_edging_notify_v1',
+  visibleTabs: 'toolagen_visible_tabs_v1',
 };
 
 // Tools that share the global top Player Selector & carry the selected player across views
@@ -117,6 +118,12 @@ const autofill = {
 // DOM References
 const els = {
   goHomeBtn: document.getElementById('btn-go-home'),
+  navFilterWrap: document.getElementById('nav-filter-wrap'),
+  navFilterBtn: document.getElementById('btn-nav-filter'),
+  navFilterDropdown: document.getElementById('nav-filter-dropdown'),
+  navFilterAllBtn: document.getElementById('btn-nav-filter-all'),
+  navFilterCatChks: Array.from(document.querySelectorAll('[data-filter-cat]')),
+  navFilterToolChks: Array.from(document.querySelectorAll('[data-filter-tool]')),
   devBranchPill: document.getElementById('dev-branch-pill'),
   branchSwitchLink: document.getElementById('branch-switch-link'),
   contactMenuWrap: document.getElementById('contact-menu-wrap'),
@@ -800,6 +807,7 @@ function setApiDropdownOpen(open) {
   if (open) {
     if (els.themeDropdown && !els.themeDropdown.hidden) setThemeDropdownOpen(false);
     if (els.contactDropdown && !els.contactDropdown.hidden) setContactDropdownOpen(false);
+    if (els.navFilterDropdown && !els.navFilterDropdown.hidden) setNavFilterDropdownOpen(false);
   }
   els.apiDropdown.hidden = !open;
   els.apiMenuToggle.setAttribute('aria-expanded', String(open));
@@ -1649,10 +1657,136 @@ function setThemeDropdownOpen(open) {
   if (open) {
     if (!els.apiDropdown.hidden) setApiDropdownOpen(false);
     if (els.contactDropdown && !els.contactDropdown.hidden) setContactDropdownOpen(false);
+    if (els.navFilterDropdown && !els.navFilterDropdown.hidden) setNavFilterDropdownOpen(false);
   }
   els.themeDropdown.hidden = !open;
   els.themeToggleBtn.setAttribute('aria-expanded', String(open));
 }
+
+// === Top-Left Topbar Tool Filter (War / Eco categories & individual tools) ===
+const navFilterState = {
+  visible: {
+    edging: true,
+    bounty: true,
+    giveaways: true,
+    employees: true,
+  },
+};
+
+function setNavFilterDropdownOpen(open) {
+  if (!els.navFilterDropdown || !els.navFilterBtn) return;
+  if (open) {
+    if (!els.apiDropdown.hidden) setApiDropdownOpen(false);
+    if (!els.themeDropdown.hidden) setThemeDropdownOpen(false);
+    if (els.contactDropdown && !els.contactDropdown.hidden) setContactDropdownOpen(false);
+  }
+  els.navFilterDropdown.hidden = !open;
+  els.navFilterBtn.setAttribute('aria-expanded', String(open));
+}
+
+function loadNavFilterPrefs() {
+  try {
+    const raw = JSON.parse(localStorage.getItem(STORAGE_KEYS.visibleTabs) || 'null');
+    if (raw && typeof raw === 'object') {
+      for (const k of Object.keys(navFilterState.visible)) {
+        if (k in raw) navFilterState.visible[k] = Boolean(raw[k]);
+      }
+    }
+  } catch (_) {}
+}
+
+function saveNavFilterPrefs() {
+  try {
+    localStorage.setItem(STORAGE_KEYS.visibleTabs, JSON.stringify(navFilterState.visible));
+  } catch (_) {}
+}
+
+function applyNavFilterUI() {
+  const tabMap = {
+    edging: els.tabEdging,
+    bounty: els.tabBounty,
+    giveaways: els.tabGiveaways,
+    employees: els.tabEmployees,
+  };
+  let anyHidden = false;
+  for (const [key, tabEl] of Object.entries(tabMap)) {
+    const show = Boolean(navFilterState.visible[key]);
+    if (tabEl) tabEl.hidden = !show;
+    if (!show) anyHidden = true;
+  }
+
+  els.navFilterToolChks.forEach((chk) => {
+    const k = chk.dataset.filterTool;
+    if (k in navFilterState.visible) chk.checked = Boolean(navFilterState.visible[k]);
+  });
+
+  els.navFilterCatChks.forEach((catChk) => {
+    const cat = catChk.dataset.filterCat;
+    const catTools = els.navFilterToolChks.filter((t) => t.dataset.toolCat === cat);
+    const checkedCount = catTools.filter((t) => navFilterState.visible[t.dataset.filterTool]).length;
+    catChk.checked = checkedCount === catTools.length && catTools.length > 0;
+    catChk.indeterminate = checkedCount > 0 && checkedCount < catTools.length;
+  });
+
+  if (els.navFilterBtn) {
+    els.navFilterBtn.classList.toggle('is-filtered', anyHidden);
+  }
+}
+
+if (els.navFilterBtn) {
+  els.navFilterBtn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    setNavFilterDropdownOpen(els.navFilterDropdown.hidden);
+  });
+}
+
+els.navFilterCatChks.forEach((catChk) => {
+  catChk.addEventListener('change', () => {
+    const cat = catChk.dataset.filterCat;
+    const checked = catChk.checked;
+    els.navFilterToolChks
+      .filter((t) => t.dataset.toolCat === cat)
+      .forEach((t) => {
+        navFilterState.visible[t.dataset.filterTool] = checked;
+      });
+    saveNavFilterPrefs();
+    applyNavFilterUI();
+  });
+});
+
+els.navFilterToolChks.forEach((toolChk) => {
+  toolChk.addEventListener('change', () => {
+    const k = toolChk.dataset.filterTool;
+    if (k in navFilterState.visible) {
+      navFilterState.visible[k] = toolChk.checked;
+      saveNavFilterPrefs();
+      applyNavFilterUI();
+    }
+  });
+});
+
+if (els.navFilterAllBtn) {
+  els.navFilterAllBtn.addEventListener('click', () => {
+    for (const k of Object.keys(navFilterState.visible)) {
+      navFilterState.visible[k] = true;
+    }
+    saveNavFilterPrefs();
+    applyNavFilterUI();
+  });
+}
+
+document.addEventListener('click', (e) => {
+  if (els.navFilterDropdown && !els.navFilterDropdown.hidden && !els.navFilterWrap.contains(e.target)) {
+    setNavFilterDropdownOpen(false);
+  }
+});
+
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && els.navFilterDropdown && !els.navFilterDropdown.hidden) {
+    setNavFilterDropdownOpen(false);
+    els.navFilterBtn.focus();
+  }
+});
 
 // === Contact / Bug & Suggestion Feedback Menu ===
 let contactType = 'suggestion'; // 'suggestion' | 'bug'
@@ -1662,6 +1796,7 @@ function setContactDropdownOpen(open) {
   if (open) {
     if (!els.apiDropdown.hidden) setApiDropdownOpen(false);
     if (!els.themeDropdown.hidden) setThemeDropdownOpen(false);
+    if (els.navFilterDropdown && !els.navFilterDropdown.hidden) setNavFilterDropdownOpen(false);
     if (els.contactStatus) els.contactStatus.hidden = true;
   }
   els.contactDropdown.hidden = !open;
@@ -3315,6 +3450,8 @@ async function init() {
   loadEmpCollapsedPanels();
   loadEdgingNotifyPrefs();
   loadBountyPrefs();
+  loadNavFilterPrefs();
+  applyNavFilterUI();
   applyEmpCollapsedUI();
   renderHammerTierControls();
   renderManualToolChips();

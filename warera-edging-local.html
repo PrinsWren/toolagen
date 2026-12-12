@@ -277,6 +277,75 @@ select {
   display: none;
 }
 
+.nav-filter-wrap {
+  position: relative;
+}
+
+.nav-filter-btn.is-filtered {
+  color: var(--accent);
+  border-color: var(--accent-border);
+  background: var(--accent-dim);
+}
+
+.nav-filter-dropdown {
+  position: absolute;
+  top: calc(100% + 8px);
+  left: 0;
+  width: 224px;
+  max-width: calc(100vw - 24px);
+  background: var(--surface);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-lg);
+  padding: 12px 13px;
+  box-shadow: var(--shadow);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  z-index: 45;
+}
+
+.nav-filter-dropdown[hidden] {
+  display: none;
+}
+
+.nav-filter-group {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border);
+}
+
+.nav-filter-cat-label {
+  font-size: 12.5px;
+  font-weight: 650;
+  color: var(--text);
+}
+
+.nav-filter-items {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  margin-left: 6px;
+  padding-left: 11px;
+  border-left: 2px solid var(--border-strong);
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.cat-icon {
+  flex-shrink: 0;
+  opacity: 0.9;
+}
+
+.cat-icon.is-war {
+  color: var(--health);
+}
+
+.cat-icon.is-eco {
+  color: var(--food);
+}
+
 .tool-tabs {
   display: flex;
   align-items: center;
@@ -284,6 +353,9 @@ select {
 }
 
 .tool-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
   background: transparent;
   border: 0;
   border-bottom: 2px solid transparent;
@@ -293,6 +365,10 @@ select {
   font-weight: 550;
   cursor: pointer;
   transition: color 140ms ease, border-color 140ms ease;
+}
+
+.tool-tab[hidden] {
+  display: none;
 }
 
 .tool-tab:hover {
@@ -730,7 +806,9 @@ select {
 }
 
 .home-tool-tag {
-  display: inline-block;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
   font-family: var(--font-mono);
   font-size: 11px;
   font-weight: 600;
@@ -2896,6 +2974,57 @@ select {
   <header class="topbar">
     <div class="topbar-inner">
       <div class="brand-group">
+        <div class="nav-filter-wrap" id="nav-filter-wrap">
+          <button type="button" class="theme-toggle-btn nav-filter-btn" id="btn-nav-filter" aria-expanded="false" aria-haspopup="true" aria-controls="nav-filter-dropdown" aria-label="Filter tools shown in top bar" title="Filter top bar tools">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"/>
+            </svg>
+          </button>
+
+          <div class="nav-filter-dropdown" id="nav-filter-dropdown" hidden role="dialog" aria-label="Filter top bar tools">
+            <div class="theme-dropdown-header">
+              <span class="api-dropdown-title">Top Bar Tools</span>
+              <button type="button" class="btn btn-ghost theme-reset-btn" id="btn-nav-filter-all">Show all</button>
+            </div>
+
+            <div class="nav-filter-group">
+              <label class="checkbox-label nav-filter-cat-label">
+                <input type="checkbox" data-filter-cat="war" checked />
+                <svg class="cat-icon is-war" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="14.5 17.5 3 6 3 3 6 3 17.5 14.5"/><line x1="13" x2="19" y1="19" y2="13"/><line x1="16" x2="20" y1="16" y2="20"/><line x1="19" x2="21" y1="21" y2="19"/></svg>
+                <span>War</span>
+              </label>
+              <div class="nav-filter-items">
+                <label class="checkbox-label">
+                  <input type="checkbox" data-filter-tool="edging" data-tool-cat="war" checked />
+                  <span>Edging Calculator</span>
+                </label>
+                <label class="checkbox-label">
+                  <input type="checkbox" data-filter-tool="bounty" data-tool-cat="war" checked />
+                  <span>Bounty Hunter</span>
+                </label>
+              </div>
+            </div>
+
+            <div class="nav-filter-group">
+              <label class="checkbox-label nav-filter-cat-label">
+                <input type="checkbox" data-filter-cat="eco" checked />
+                <svg class="cat-icon is-eco" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v10"/><path d="M14.8 9.5a2.5 2.5 0 0 0-2.8-1.5c-1.4 0-2.5.8-2.5 1.9 0 1.2 1 1.6 2.5 2s2.5.8 2.5 2.1c0 1.2-1.1 2-2.6 2a2.6 2.6 0 0 1-2.8-1.5"/></svg>
+                <span>Eco</span>
+              </label>
+              <div class="nav-filter-items">
+                <label class="checkbox-label">
+                  <input type="checkbox" data-filter-tool="giveaways" data-tool-cat="eco" checked />
+                  <span>Giveaway Finder</span>
+                </label>
+                <label class="checkbox-label">
+                  <input type="checkbox" data-filter-tool="employees" data-tool-cat="eco" checked />
+                  <span>Employee Manager</span>
+                </label>
+              </div>
+            </div>
+          </div>
+        </div>
+
         <button type="button" class="brand-btn" id="btn-go-home" title="Toolagen Home">
           <span class="brand-mark" aria-hidden="true">
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true">
@@ -2908,10 +3037,22 @@ select {
           <span class="dev-pill" id="dev-branch-pill" hidden>DEV</span>
         </button>
         <nav class="tool-tabs" aria-label="Tools">
-          <button type="button" class="tool-tab" id="tab-edging">Edging Calculator</button>
-          <button type="button" class="tool-tab" id="tab-giveaways">Giveaway Finder</button>
-          <button type="button" class="tool-tab" id="tab-employees">Employee Manager</button>
-          <button type="button" class="tool-tab" id="tab-bounty">Bounty Hunter</button>
+          <button type="button" class="tool-tab" id="tab-edging" data-tool-key="edging" data-tool-cat="war">
+            <svg class="cat-icon is-war" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="14.5 17.5 3 6 3 3 6 3 17.5 14.5"/><line x1="13" x2="19" y1="19" y2="13"/><line x1="16" x2="20" y1="16" y2="20"/><line x1="19" x2="21" y1="21" y2="19"/></svg>
+            <span>Edging Calculator</span>
+          </button>
+          <button type="button" class="tool-tab" id="tab-bounty" data-tool-key="bounty" data-tool-cat="war">
+            <svg class="cat-icon is-war" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="14.5 17.5 3 6 3 3 6 3 17.5 14.5"/><line x1="13" x2="19" y1="19" y2="13"/><line x1="16" x2="20" y1="16" y2="20"/><line x1="19" x2="21" y1="21" y2="19"/></svg>
+            <span>Bounty Hunter</span>
+          </button>
+          <button type="button" class="tool-tab" id="tab-giveaways" data-tool-key="giveaways" data-tool-cat="eco">
+            <svg class="cat-icon is-eco" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v10"/><path d="M14.8 9.5a2.5 2.5 0 0 0-2.8-1.5c-1.4 0-2.5.8-2.5 1.9 0 1.2 1 1.6 2.5 2s2.5.8 2.5 2.1c0 1.2-1.1 2-2.6 2a2.6 2.6 0 0 1-2.8-1.5"/></svg>
+            <span>Giveaway Finder</span>
+          </button>
+          <button type="button" class="tool-tab" id="tab-employees" data-tool-key="employees" data-tool-cat="eco">
+            <svg class="cat-icon is-eco" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v10"/><path d="M14.8 9.5a2.5 2.5 0 0 0-2.8-1.5c-1.4 0-2.5.8-2.5 1.9 0 1.2 1 1.6 2.5 2s2.5.8 2.5 2.1c0 1.2-1.1 2-2.6 2a2.6 2.6 0 0 1-2.8-1.5"/></svg>
+            <span>Employee Manager</span>
+          </button>
         </nav>
       </div>
 
@@ -3069,16 +3210,25 @@ select {
       <div class="home-tools-grid">
         <button type="button" class="home-tool-card" data-open-tool="edging">
           <div>
-            <span class="home-tool-tag">Regen Planner</span>
+            <span class="home-tool-tag"><svg class="cat-icon is-war" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="14.5 17.5 3 6 3 3 6 3 17.5 14.5"/><line x1="13" x2="19" y1="19" y2="13"/><line x1="16" x2="20" y1="16" y2="20"/><line x1="19" x2="21" y1="21" y2="19"/></svg> War · Regen Planner</span>
             <h2 class="home-tool-name">Edging Calculator</h2>
             <p class="home-tool-desc">Plan Health and Food spend before going AFK so hourly ticks don't overflow your bars.</p>
           </div>
           <span class="home-tool-cta">Open calculator →</span>
         </button>
 
+        <button type="button" class="home-tool-card" data-open-tool="bounty">
+          <div>
+            <span class="home-tool-tag"><svg class="cat-icon is-war" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="14.5 17.5 3 6 3 3 6 3 17.5 14.5"/><line x1="13" x2="19" y1="19" y2="13"/><line x1="16" x2="20" y1="16" y2="20"/><line x1="19" x2="21" y1="21" y2="19"/></svg> War · Battle &amp; Contract Alerts</span>
+            <h2 class="home-tool-name">Bounty Hunter</h2>
+            <p class="home-tool-desc">Watch for MU mercenary contracts and live bounties on fights with your orders, gated by buff and attack readiness.</p>
+          </div>
+          <span class="home-tool-cta">Open hunter →</span>
+        </button>
+
         <button type="button" class="home-tool-card" data-open-tool="giveaways">
           <div>
-            <span class="home-tool-tag">Article Scanner</span>
+            <span class="home-tool-tag"><svg class="cat-icon is-eco" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v10"/><path d="M14.8 9.5a2.5 2.5 0 0 0-2.8-1.5c-1.4 0-2.5.8-2.5 1.9 0 1.2 1 1.6 2.5 2s2.5.8 2.5 2.1c0 1.2-1.1 2-2.6 2a2.6 2.6 0 0 1-2.8-1.5"/></svg> Eco · Article Scanner</span>
             <h2 class="home-tool-name">Giveaway Finder</h2>
             <p class="home-tool-desc">Scan recent WarEra articles for embedded giveaways, filter by age or category, and track what you've joined.</p>
           </div>
@@ -3087,20 +3237,11 @@ select {
 
         <button type="button" class="home-tool-card" data-open-tool="employees">
           <div>
-            <span class="home-tool-tag">Workforce Optimizer</span>
+            <span class="home-tool-tag"><svg class="cat-icon is-eco" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v10"/><path d="M14.8 9.5a2.5 2.5 0 0 0-2.8-1.5c-1.4 0-2.5.8-2.5 1.9 0 1.2 1 1.6 2.5 2s2.5.8 2.5 2.1c0 1.2-1.1 2-2.6 2a2.6 2.6 0 0 1-2.8-1.5"/></svg> Eco · Workforce Optimizer</span>
             <h2 class="home-tool-name">Employee Manager</h2>
             <p class="home-tool-desc">Optimize tool assignments from your inventory and find better company placements across multi-day horizons.</p>
           </div>
           <span class="home-tool-cta">Open manager →</span>
-        </button>
-
-        <button type="button" class="home-tool-card" data-open-tool="bounty">
-          <div>
-            <span class="home-tool-tag">Battle &amp; Contract Alerts</span>
-            <h2 class="home-tool-name">Bounty Hunter</h2>
-            <p class="home-tool-desc">Watch for MU mercenary contracts and live bounties on fights with your orders, gated by buff and attack readiness.</p>
-          </div>
-          <span class="home-tool-cta">Open hunter →</span>
         </button>
       </div>
     </div>
@@ -6392,6 +6533,7 @@ const STORAGE_KEYS = {
   empCollapsedPanels: 'toolagen_emp_collapsed_panels_v1',
   bountyPrefs: 'toolagen_bounty_prefs_v1',
   edgingNotifyPrefs: 'toolagen_edging_notify_v1',
+  visibleTabs: 'toolagen_visible_tabs_v1',
 };
 
 // Tools that share the global top Player Selector & carry the selected player across views
@@ -6464,6 +6606,12 @@ const autofill = {
 // DOM References
 const els = {
   goHomeBtn: document.getElementById('btn-go-home'),
+  navFilterWrap: document.getElementById('nav-filter-wrap'),
+  navFilterBtn: document.getElementById('btn-nav-filter'),
+  navFilterDropdown: document.getElementById('nav-filter-dropdown'),
+  navFilterAllBtn: document.getElementById('btn-nav-filter-all'),
+  navFilterCatChks: Array.from(document.querySelectorAll('[data-filter-cat]')),
+  navFilterToolChks: Array.from(document.querySelectorAll('[data-filter-tool]')),
   devBranchPill: document.getElementById('dev-branch-pill'),
   branchSwitchLink: document.getElementById('branch-switch-link'),
   contactMenuWrap: document.getElementById('contact-menu-wrap'),
@@ -7147,6 +7295,7 @@ function setApiDropdownOpen(open) {
   if (open) {
     if (els.themeDropdown && !els.themeDropdown.hidden) setThemeDropdownOpen(false);
     if (els.contactDropdown && !els.contactDropdown.hidden) setContactDropdownOpen(false);
+    if (els.navFilterDropdown && !els.navFilterDropdown.hidden) setNavFilterDropdownOpen(false);
   }
   els.apiDropdown.hidden = !open;
   els.apiMenuToggle.setAttribute('aria-expanded', String(open));
@@ -7996,10 +8145,136 @@ function setThemeDropdownOpen(open) {
   if (open) {
     if (!els.apiDropdown.hidden) setApiDropdownOpen(false);
     if (els.contactDropdown && !els.contactDropdown.hidden) setContactDropdownOpen(false);
+    if (els.navFilterDropdown && !els.navFilterDropdown.hidden) setNavFilterDropdownOpen(false);
   }
   els.themeDropdown.hidden = !open;
   els.themeToggleBtn.setAttribute('aria-expanded', String(open));
 }
+
+// === Top-Left Topbar Tool Filter (War / Eco categories & individual tools) ===
+const navFilterState = {
+  visible: {
+    edging: true,
+    bounty: true,
+    giveaways: true,
+    employees: true,
+  },
+};
+
+function setNavFilterDropdownOpen(open) {
+  if (!els.navFilterDropdown || !els.navFilterBtn) return;
+  if (open) {
+    if (!els.apiDropdown.hidden) setApiDropdownOpen(false);
+    if (!els.themeDropdown.hidden) setThemeDropdownOpen(false);
+    if (els.contactDropdown && !els.contactDropdown.hidden) setContactDropdownOpen(false);
+  }
+  els.navFilterDropdown.hidden = !open;
+  els.navFilterBtn.setAttribute('aria-expanded', String(open));
+}
+
+function loadNavFilterPrefs() {
+  try {
+    const raw = JSON.parse(localStorage.getItem(STORAGE_KEYS.visibleTabs) || 'null');
+    if (raw && typeof raw === 'object') {
+      for (const k of Object.keys(navFilterState.visible)) {
+        if (k in raw) navFilterState.visible[k] = Boolean(raw[k]);
+      }
+    }
+  } catch (_) {}
+}
+
+function saveNavFilterPrefs() {
+  try {
+    localStorage.setItem(STORAGE_KEYS.visibleTabs, JSON.stringify(navFilterState.visible));
+  } catch (_) {}
+}
+
+function applyNavFilterUI() {
+  const tabMap = {
+    edging: els.tabEdging,
+    bounty: els.tabBounty,
+    giveaways: els.tabGiveaways,
+    employees: els.tabEmployees,
+  };
+  let anyHidden = false;
+  for (const [key, tabEl] of Object.entries(tabMap)) {
+    const show = Boolean(navFilterState.visible[key]);
+    if (tabEl) tabEl.hidden = !show;
+    if (!show) anyHidden = true;
+  }
+
+  els.navFilterToolChks.forEach((chk) => {
+    const k = chk.dataset.filterTool;
+    if (k in navFilterState.visible) chk.checked = Boolean(navFilterState.visible[k]);
+  });
+
+  els.navFilterCatChks.forEach((catChk) => {
+    const cat = catChk.dataset.filterCat;
+    const catTools = els.navFilterToolChks.filter((t) => t.dataset.toolCat === cat);
+    const checkedCount = catTools.filter((t) => navFilterState.visible[t.dataset.filterTool]).length;
+    catChk.checked = checkedCount === catTools.length && catTools.length > 0;
+    catChk.indeterminate = checkedCount > 0 && checkedCount < catTools.length;
+  });
+
+  if (els.navFilterBtn) {
+    els.navFilterBtn.classList.toggle('is-filtered', anyHidden);
+  }
+}
+
+if (els.navFilterBtn) {
+  els.navFilterBtn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    setNavFilterDropdownOpen(els.navFilterDropdown.hidden);
+  });
+}
+
+els.navFilterCatChks.forEach((catChk) => {
+  catChk.addEventListener('change', () => {
+    const cat = catChk.dataset.filterCat;
+    const checked = catChk.checked;
+    els.navFilterToolChks
+      .filter((t) => t.dataset.toolCat === cat)
+      .forEach((t) => {
+        navFilterState.visible[t.dataset.filterTool] = checked;
+      });
+    saveNavFilterPrefs();
+    applyNavFilterUI();
+  });
+});
+
+els.navFilterToolChks.forEach((toolChk) => {
+  toolChk.addEventListener('change', () => {
+    const k = toolChk.dataset.filterTool;
+    if (k in navFilterState.visible) {
+      navFilterState.visible[k] = toolChk.checked;
+      saveNavFilterPrefs();
+      applyNavFilterUI();
+    }
+  });
+});
+
+if (els.navFilterAllBtn) {
+  els.navFilterAllBtn.addEventListener('click', () => {
+    for (const k of Object.keys(navFilterState.visible)) {
+      navFilterState.visible[k] = true;
+    }
+    saveNavFilterPrefs();
+    applyNavFilterUI();
+  });
+}
+
+document.addEventListener('click', (e) => {
+  if (els.navFilterDropdown && !els.navFilterDropdown.hidden && !els.navFilterWrap.contains(e.target)) {
+    setNavFilterDropdownOpen(false);
+  }
+});
+
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && els.navFilterDropdown && !els.navFilterDropdown.hidden) {
+    setNavFilterDropdownOpen(false);
+    els.navFilterBtn.focus();
+  }
+});
 
 // === Contact / Bug & Suggestion Feedback Menu ===
 let contactType = 'suggestion'; // 'suggestion' | 'bug'
@@ -8009,6 +8284,7 @@ function setContactDropdownOpen(open) {
   if (open) {
     if (!els.apiDropdown.hidden) setApiDropdownOpen(false);
     if (!els.themeDropdown.hidden) setThemeDropdownOpen(false);
+    if (els.navFilterDropdown && !els.navFilterDropdown.hidden) setNavFilterDropdownOpen(false);
     if (els.contactStatus) els.contactStatus.hidden = true;
   }
   els.contactDropdown.hidden = !open;
@@ -9662,6 +9938,8 @@ async function init() {
   loadEmpCollapsedPanels();
   loadEdgingNotifyPrefs();
   loadBountyPrefs();
+  loadNavFilterPrefs();
+  applyNavFilterUI();
   applyEmpCollapsedUI();
   renderHammerTierControls();
   renderManualToolChips();
