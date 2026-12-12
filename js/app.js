@@ -13,7 +13,7 @@ import {
   searchPlayerSuggestions,
   rankPlayerSuggestions,
   extractUserIdFromInput,
-} from './warera-api.js?v=1.0.2-dev';
+} from './warera-api.js?v=1.0.3-dev';
 import {
   HOUR_MS,
   MIN_ATTACK_HP,
@@ -21,8 +21,8 @@ import {
   resolveClockTargetMs,
   calculateFullEdging,
   calculateFineTill,
-} from './edging.js?v=1.0.2-dev';
-import { ReturnClock } from './clock.js?v=1.0.2-dev';
+} from './edging.js?v=1.0.3-dev';
+import { ReturnClock } from './clock.js?v=1.0.3-dev';
 import {
   HAMMER_TIERS,
   formatTraitLabel,
@@ -30,7 +30,7 @@ import {
   computeCurrentRosterHourlyPP,
   optimizeToolAssignments,
   optimizeCompanyMoves,
-} from './employees.js?v=1.0.2-dev';
+} from './employees.js?v=1.0.3-dev';
 
 const STORAGE_KEYS = {
   token: 'warera_tools_api_key_v1',
@@ -1993,6 +1993,19 @@ function setActiveToolTab(tabKey, { skipAutoCarry = false } = {}) {
   els.tabGiveaways.classList.toggle('is-active', view === 'giveaways');
   els.tabEmployees.classList.toggle('is-active', view === 'employees');
   if (els.tabBounty) els.tabBounty.classList.toggle('is-active', view === 'bounty');
+  const activeTabEl =
+    view === 'edging'
+      ? els.tabEdging
+      : view === 'giveaways'
+        ? els.tabGiveaways
+        : view === 'employees'
+          ? els.tabEmployees
+          : view === 'bounty'
+            ? els.tabBounty
+            : null;
+  if (activeTabEl && !activeTabEl.hidden && activeTabEl.scrollIntoView) {
+    activeTabEl.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'nearest' });
+  }
   els.viewHome.hidden = view !== 'home';
   els.viewEdging.hidden = view !== 'edging';
   els.viewGiveaways.hidden = view !== 'giveaways';
@@ -2053,6 +2066,21 @@ if (els.tabBounty) els.tabBounty.addEventListener('click', () => setActiveToolTa
 els.homeToolCards.forEach((card) => {
   card.addEventListener('click', () => setActiveToolTab(card.dataset.openTool));
 });
+
+// Translate vertical mouse wheel into horizontal scroll on the topbar tool tabs when overflowing
+const toolTabsNav = document.querySelector('.tool-tabs');
+if (toolTabsNav) {
+  toolTabsNav.addEventListener(
+    'wheel',
+    (e) => {
+      if (toolTabsNav.scrollWidth > toolTabsNav.clientWidth && Math.abs(e.deltaY) > Math.abs(e.deltaX)) {
+        e.preventDefault();
+        toolTabsNav.scrollLeft += e.deltaY;
+      }
+    },
+    { passive: false }
+  );
+}
 
 // === Shared Browser Notification & Chime Helper ===
 function playAlertChime() {

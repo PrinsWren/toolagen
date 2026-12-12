@@ -186,6 +186,7 @@ body {
   font-family: var(--font-sans);
   font-size: 14px;
   line-height: 1.5;
+  overflow-x: clip;
   -webkit-font-smoothing: antialiased;
 }
 
@@ -213,26 +214,29 @@ select {
 }
 
 .topbar-inner {
-  max-width: 1040px;
+  max-width: 1100px;
   margin: 0 auto;
-  padding: 10px 20px;
+  padding: 10px clamp(12px, 2.5vw, 24px);
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
+  gap: 14px;
 }
 
 .brand-group {
   display: flex;
   align-items: center;
-  gap: 20px;
+  gap: 14px;
+  flex: 1 1 auto;
+  min-width: 0;
 }
 
 .brand-btn {
   display: inline-flex;
   align-items: center;
   gap: 9px;
+  flex-shrink: 0;
   background: transparent;
   border: 0;
   padding: 2px 4px 2px 0;
@@ -358,12 +362,28 @@ select {
   display: flex;
   align-items: center;
   gap: 4px;
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+  scroll-behavior: smooth;
+  padding-right: 12px;
+  -webkit-mask-image: linear-gradient(to right, #000 0, #000 calc(100% - 14px), transparent 100%);
+  mask-image: linear-gradient(to right, #000 0, #000 calc(100% - 14px), transparent 100%);
+}
+
+.tool-tabs::-webkit-scrollbar {
+  display: none;
 }
 
 .tool-tab {
   display: inline-flex;
   align-items: center;
   gap: 5px;
+  flex-shrink: 0;
+  white-space: nowrap;
   background: transparent;
   border: 0;
   border-bottom: 2px solid transparent;
@@ -392,6 +412,50 @@ select {
   display: flex;
   align-items: center;
   gap: 8px;
+  flex-shrink: 0;
+}
+
+@media (max-width: 680px) {
+  .topbar-inner {
+    flex-wrap: wrap;
+    row-gap: 8px;
+    padding: 8px 12px;
+  }
+
+  .brand-group {
+    display: contents;
+  }
+
+  .brand-btn {
+    order: 1;
+  }
+
+  .topbar-controls {
+    order: 2;
+    gap: 6px;
+  }
+
+  .tool-tabs {
+    order: 3;
+    flex: 1 0 100%;
+    padding-top: 6px;
+    border-top: 1px solid var(--border);
+  }
+}
+
+@media (max-width: 440px) {
+  .brand-title {
+    font-size: 14.5px;
+  }
+
+  .topbar-controls {
+    gap: 5px;
+  }
+
+  .compliance-btn {
+    padding: 5px 8px;
+    font-size: 11.5px;
+  }
 }
 
 .theme-menu-wrap,
@@ -790,7 +854,7 @@ select {
 
 .home-tools-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(290px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr));
   gap: 14px;
 }
 
@@ -848,12 +912,37 @@ select {
 
 /* Page Container */
 .page {
-  max-width: 1060px;
+  max-width: 1100px;
   margin: 0 auto;
-  padding: 22px 20px 56px;
+  padding: clamp(14px, 2.4vw, 22px) clamp(12px, 2.5vw, 24px) 56px;
   display: flex;
   flex-direction: column;
-  gap: 18px;
+  gap: 16px;
+}
+
+@media (max-width: 600px) {
+  .panel {
+    padding: 14px 14px;
+  }
+
+  .emp-settings-selects,
+  .emp-settings-selects .field,
+  .emp-metric-toggle {
+    width: 100%;
+  }
+
+  .emp-metric-toggle {
+    display: grid;
+  }
+
+  .bh-actions-bar {
+    width: 100%;
+  }
+
+  .bh-actions-bar .bh-interval-select,
+  .bh-actions-bar .btn {
+    flex: 1 1 auto;
+  }
 }
 
 /* Compliance Drawer */
@@ -1943,7 +2032,7 @@ select {
 
 .emp-roster-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(290px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr));
   gap: 12px;
 }
 
@@ -8621,6 +8710,19 @@ function setActiveToolTab(tabKey, { skipAutoCarry = false } = {}) {
   els.tabGiveaways.classList.toggle('is-active', view === 'giveaways');
   els.tabEmployees.classList.toggle('is-active', view === 'employees');
   if (els.tabBounty) els.tabBounty.classList.toggle('is-active', view === 'bounty');
+  const activeTabEl =
+    view === 'edging'
+      ? els.tabEdging
+      : view === 'giveaways'
+        ? els.tabGiveaways
+        : view === 'employees'
+          ? els.tabEmployees
+          : view === 'bounty'
+            ? els.tabBounty
+            : null;
+  if (activeTabEl && !activeTabEl.hidden && activeTabEl.scrollIntoView) {
+    activeTabEl.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'nearest' });
+  }
   els.viewHome.hidden = view !== 'home';
   els.viewEdging.hidden = view !== 'edging';
   els.viewGiveaways.hidden = view !== 'giveaways';
@@ -8681,6 +8783,21 @@ if (els.tabBounty) els.tabBounty.addEventListener('click', () => setActiveToolTa
 els.homeToolCards.forEach((card) => {
   card.addEventListener('click', () => setActiveToolTab(card.dataset.openTool));
 });
+
+// Translate vertical mouse wheel into horizontal scroll on the topbar tool tabs when overflowing
+const toolTabsNav = document.querySelector('.tool-tabs');
+if (toolTabsNav) {
+  toolTabsNav.addEventListener(
+    'wheel',
+    (e) => {
+      if (toolTabsNav.scrollWidth > toolTabsNav.clientWidth && Math.abs(e.deltaY) > Math.abs(e.deltaX)) {
+        e.preventDefault();
+        toolTabsNav.scrollLeft += e.deltaY;
+      }
+    },
+    { passive: false }
+  );
+}
 
 // === Shared Browser Notification & Chime Helper ===
 function playAlertChime() {
