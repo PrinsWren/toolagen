@@ -858,7 +858,7 @@ function normalizeEmployeeObject(raw, gameItems = {}) {
  * Loads the authenticated player's employees, inventory tools, companies,
  * region deposit bonuses, and live item prices for the Employee Manager.
  */
-export async function loadEmployeeManagerData(apiKey, { fallbackUserId = '' } = {}) {
+export async function loadEmployeeManagerData(apiKey, { playerIdentifier = '', fallbackUserId = '' } = {}) {
   const clean = (apiKey || '').trim();
   if (!clean) {
     const err = new Error('Add your WarEra Player API key in the top-right API menu to load your employees and tool inventory.');
@@ -866,19 +866,18 @@ export async function loadEmployeeManagerData(apiKey, { fallbackUserId = '' } = 
     throw err;
   }
 
-  const getWithFallback = async (proc) => {
+  const getWithFallback = async (proc, inputObj = undefined) => {
     try {
-      return await trpcGet(proc, undefined, clean, { authMode: 'apiKey' });
+      return await trpcGet(proc, inputObj, clean, { authMode: 'apiKey' });
     } catch (err) {
-      if (err.code === 'HTTP_ERROR' && /400/.test(err.message)) {
+      if (err.code === 'HTTP_ERROR' && /400/.test(err.message) && inputObj === undefined) {
         return await trpcGet(proc, {}, clean, { authMode: 'apiKey' });
       }
       if (err.code === 'AUTH_ERROR' && err.status === 401) {
-        // Fallback: some WarEra token procedures check Authorization: Bearer
         try {
-          return await trpcGet(proc, undefined, clean, { authMode: 'bearer' });
+          return await trpcGet(proc, inputObj, clean, { authMode: 'bearer' });
         } catch (bearerErr) {
-          if (bearerErr.code === 'HTTP_ERROR' && /400/.test(bearerErr.message)) {
+          if (bearerErr.code === 'HTTP_ERROR' && /400/.test(bearerErr.message) && inputObj === undefined) {
             return await trpcGet(proc, {}, clean, { authMode: 'bearer' });
           }
           throw err;
@@ -887,6 +886,16 @@ export async function loadEmployeeManagerData(apiKey, { fallbackUserId = '' } = 
       throw err;
     }
   };
+
+  // Resolve explicit player username / ID if supplied
+  let resolvedUserId = extractUserIdFromInput(playerIdentifier) || '';
+  if (!resolvedUserId && playerIdentifier && playerIdentifier.trim()) {
+    try {
+      const searchRes = await trpcGet('search.searchAnything', { searchText: playerIdentifier.trim() }, clean);
+      const ids = Array.isArray(searchRes?.userIds) ? searchRes.userIds : [];
+      if (ids.length > 0) resolvedUserId = String(ids[0]);
+    } catch (_) {}
+  }
 
   // Call employee.getMyEmployees FIRST so we fail fast on auth/rate-limit before fanning out
   const rawEmpRes = await getWithFallback('employee.getMyEmployees');
@@ -912,12 +921,30 @@ export async function loadEmployeeManagerData(apiKey, { fallbackUserId = '' } = 
         })
         .catch(() => ({}));
 
+  // Unwrap employees early so we also know ownerUserId for inventory & company queries
+  const rawEmpList = Array.isArray(rawEmpRes)
+    ? rawEmpRes
+    : rawEmpRes?.employees || rawEmpRes?.items || rawEmpRes?.data || [];
+
+  const firstEmpOwner = rawEmpList
+    .map((e) => (typeof e?.user === 'object' ? e.user?._id || e.user?.id : e?.user) || e?.owner || e?.ownerId || e?.userId || '')
+    .find(Boolean);
+  const ownerUserId = resolvedUserId || String(firstEmpOwner || '') || fallbackUserId || '';
+
   let inventoryApiBlocked = false;
   const fetchInventorySafe = async () => {
-    for (const proc of ['inventory.getMyInventory', 'inventory.getInventory']) {
+    const attempts = [
+      ['inventory.getMyInventory', ownerUserId ? { userId: ownerUserId } : undefined],
+      ['inventory.getMyInventory', undefined],
+      ['inventory.getInventory', ownerUserId ? { userId: ownerUserId } : undefined],
+      ...(ownerUserId ? [['inventory.fetchCurrentEquipment', { userId: ownerUserId }]] : []),
+    ];
+    for (const [proc, inp] of attempts) {
       try {
-        const res = await getWithFallback(proc);
-        if (res) return res;
+        const res = await getWithFallback(proc, inp);
+        if (res && (Array.isArray(res) ? res.length > 0 : Object.keys(res).length > 0)) {
+          return res;
+        }
       } catch (err) {
         if (err.code === 'AUTH_ERROR') inventoryApiBlocked = true;
       }
@@ -936,10 +963,6 @@ export async function loadEmployeeManagerData(apiKey, { fallbackUserId = '' } = 
   const prices = pricesRes && typeof pricesRes === 'object' ? pricesRes : {};
   const regions = regionsRes && typeof regionsRes === 'object' ? regionsRes : {};
 
-  // Unwrap employees array
-  const rawEmpList = Array.isArray(rawEmpRes)
-    ? rawEmpRes
-    : rawEmpRes?.employees || rawEmpRes?.items || rawEmpRes?.data || [];
   const employees = rawEmpList.map((e) => normalizeEmployeeObject(e, gameItems)).filter(Boolean);
 
   // Unwrap unequipped tools from BOTH inventory response AND any top-level tools array on employee.getMyEmployees
@@ -958,6 +981,9 @@ export async function loadEmployeeManagerData(apiKey, { fallbackUserId = '' } = 
           ...(Array.isArray(rawInvRes?.equipments) ? rawInvRes.equipments : []),
           ...(Array.isArray(rawInvRes?.items) ? rawInvRes.items : []),
           ...(Array.isArray(rawInvRes?.equipment) ? rawInvRes.equipment : []),
+          ...(rawInvRes && typeof rawInvRes === 'object'
+            ? Object.values(rawInvRes).filter((v) => v && typeof v === 'object' && !Array.isArray(v))
+            : []),
         ]),
   ];
   const seenToolIds = new Set();
@@ -971,7 +997,6 @@ export async function loadEmployeeManagerData(apiKey, { fallbackUserId = '' } = 
     });
 
   // Collect all company IDs from employees + owner's company list (to include empty companies!)
-  const ownerUserId = employees.find((e) => e.ownerId)?.ownerId || fallbackUserId || '';
   const companyIdSet = new Set(employees.map((e) => e.companyId).filter(Boolean));
 
   let ownerManagementLvl = 0;

@@ -1328,12 +1328,18 @@ select {
 /* Employee Manager */
 .emp-controls-grid {
   display: grid;
-  grid-template-columns: 180px 180px 1fr;
+  grid-template-columns: minmax(170px, 1.3fr) 130px 140px auto;
   gap: 12px;
   align-items: end;
 }
 
-@media (max-width: 720px) {
+@media (max-width: 820px) {
+  .emp-controls-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 520px) {
   .emp-controls-grid {
     grid-template-columns: 1fr;
   }
@@ -2952,6 +2958,13 @@ select {
 
         <div class="emp-controls-grid">
           <div class="field">
+            <label for="emp-player-input"><span>Player (Username / ID)</span></label>
+            <div class="input-wrap">
+              <input id="emp-player-input" type="text" placeholder="e.g. Bornagen or 6ac..." spellcheck="false" autocomplete="off" />
+            </div>
+          </div>
+
+          <div class="field">
             <label for="emp-horizon-select"><span>Move Horizon</span></label>
             <select id="emp-horizon-select" class="ga-select">
               <option value="7">7 days</option>
@@ -2973,7 +2986,7 @@ select {
           <div class="field emp-toggle-field">
             <label class="checkbox-label">
               <input type="checkbox" id="emp-chk-reassign-tools" checked />
-              <span>Include reassigning equipped tools</span>
+              <span>Reassign equipped tools</span>
             </label>
           </div>
         </div>
@@ -3908,7 +3921,7 @@ function normalizeEmployeeObject(raw, gameItems = {}) {
  * Loads the authenticated player's employees, inventory tools, companies,
  * region deposit bonuses, and live item prices for the Employee Manager.
  */
-async function loadEmployeeManagerData(apiKey, { fallbackUserId = '' } = {}) {
+async function loadEmployeeManagerData(apiKey, { playerIdentifier = '', fallbackUserId = '' } = {}) {
   const clean = (apiKey || '').trim();
   if (!clean) {
     const err = new Error('Add your WarEra Player API key in the top-right API menu to load your employees and tool inventory.');
@@ -3916,19 +3929,18 @@ async function loadEmployeeManagerData(apiKey, { fallbackUserId = '' } = {}) {
     throw err;
   }
 
-  const getWithFallback = async (proc) => {
+  const getWithFallback = async (proc, inputObj = undefined) => {
     try {
-      return await trpcGet(proc, undefined, clean, { authMode: 'apiKey' });
+      return await trpcGet(proc, inputObj, clean, { authMode: 'apiKey' });
     } catch (err) {
-      if (err.code === 'HTTP_ERROR' && /400/.test(err.message)) {
+      if (err.code === 'HTTP_ERROR' && /400/.test(err.message) && inputObj === undefined) {
         return await trpcGet(proc, {}, clean, { authMode: 'apiKey' });
       }
       if (err.code === 'AUTH_ERROR' && err.status === 401) {
-        // Fallback: some WarEra token procedures check Authorization: Bearer
         try {
-          return await trpcGet(proc, undefined, clean, { authMode: 'bearer' });
+          return await trpcGet(proc, inputObj, clean, { authMode: 'bearer' });
         } catch (bearerErr) {
-          if (bearerErr.code === 'HTTP_ERROR' && /400/.test(bearerErr.message)) {
+          if (bearerErr.code === 'HTTP_ERROR' && /400/.test(bearerErr.message) && inputObj === undefined) {
             return await trpcGet(proc, {}, clean, { authMode: 'bearer' });
           }
           throw err;
@@ -3937,6 +3949,16 @@ async function loadEmployeeManagerData(apiKey, { fallbackUserId = '' } = {}) {
       throw err;
     }
   };
+
+  // Resolve explicit player username / ID if supplied
+  let resolvedUserId = extractUserIdFromInput(playerIdentifier) || '';
+  if (!resolvedUserId && playerIdentifier && playerIdentifier.trim()) {
+    try {
+      const searchRes = await trpcGet('search.searchAnything', { searchText: playerIdentifier.trim() }, clean);
+      const ids = Array.isArray(searchRes?.userIds) ? searchRes.userIds : [];
+      if (ids.length > 0) resolvedUserId = String(ids[0]);
+    } catch (_) {}
+  }
 
   // Call employee.getMyEmployees FIRST so we fail fast on auth/rate-limit before fanning out
   const rawEmpRes = await getWithFallback('employee.getMyEmployees');
@@ -3962,12 +3984,30 @@ async function loadEmployeeManagerData(apiKey, { fallbackUserId = '' } = {}) {
         })
         .catch(() => ({}));
 
+  // Unwrap employees early so we also know ownerUserId for inventory & company queries
+  const rawEmpList = Array.isArray(rawEmpRes)
+    ? rawEmpRes
+    : rawEmpRes?.employees || rawEmpRes?.items || rawEmpRes?.data || [];
+
+  const firstEmpOwner = rawEmpList
+    .map((e) => (typeof e?.user === 'object' ? e.user?._id || e.user?.id : e?.user) || e?.owner || e?.ownerId || e?.userId || '')
+    .find(Boolean);
+  const ownerUserId = resolvedUserId || String(firstEmpOwner || '') || fallbackUserId || '';
+
   let inventoryApiBlocked = false;
   const fetchInventorySafe = async () => {
-    for (const proc of ['inventory.getMyInventory', 'inventory.getInventory']) {
+    const attempts = [
+      ['inventory.getMyInventory', ownerUserId ? { userId: ownerUserId } : undefined],
+      ['inventory.getMyInventory', undefined],
+      ['inventory.getInventory', ownerUserId ? { userId: ownerUserId } : undefined],
+      ...(ownerUserId ? [['inventory.fetchCurrentEquipment', { userId: ownerUserId }]] : []),
+    ];
+    for (const [proc, inp] of attempts) {
       try {
-        const res = await getWithFallback(proc);
-        if (res) return res;
+        const res = await getWithFallback(proc, inp);
+        if (res && (Array.isArray(res) ? res.length > 0 : Object.keys(res).length > 0)) {
+          return res;
+        }
       } catch (err) {
         if (err.code === 'AUTH_ERROR') inventoryApiBlocked = true;
       }
@@ -3986,10 +4026,6 @@ async function loadEmployeeManagerData(apiKey, { fallbackUserId = '' } = {}) {
   const prices = pricesRes && typeof pricesRes === 'object' ? pricesRes : {};
   const regions = regionsRes && typeof regionsRes === 'object' ? regionsRes : {};
 
-  // Unwrap employees array
-  const rawEmpList = Array.isArray(rawEmpRes)
-    ? rawEmpRes
-    : rawEmpRes?.employees || rawEmpRes?.items || rawEmpRes?.data || [];
   const employees = rawEmpList.map((e) => normalizeEmployeeObject(e, gameItems)).filter(Boolean);
 
   // Unwrap unequipped tools from BOTH inventory response AND any top-level tools array on employee.getMyEmployees
@@ -4008,6 +4044,9 @@ async function loadEmployeeManagerData(apiKey, { fallbackUserId = '' } = {}) {
           ...(Array.isArray(rawInvRes?.equipments) ? rawInvRes.equipments : []),
           ...(Array.isArray(rawInvRes?.items) ? rawInvRes.items : []),
           ...(Array.isArray(rawInvRes?.equipment) ? rawInvRes.equipment : []),
+          ...(rawInvRes && typeof rawInvRes === 'object'
+            ? Object.values(rawInvRes).filter((v) => v && typeof v === 'object' && !Array.isArray(v))
+            : []),
         ]),
   ];
   const seenToolIds = new Set();
@@ -4021,7 +4060,6 @@ async function loadEmployeeManagerData(apiKey, { fallbackUserId = '' } = {}) {
     });
 
   // Collect all company IDs from employees + owner's company list (to include empty companies!)
-  const ownerUserId = employees.find((e) => e.ownerId)?.ownerId || fallbackUserId || '';
   const companyIdSet = new Set(employees.map((e) => e.companyId).filter(Boolean));
 
   let ownerManagementLvl = 0;
@@ -5464,6 +5502,7 @@ const els = {
   viewEmployees: document.getElementById('tool-view-employees'),
   homeToolCards: Array.from(document.querySelectorAll('[data-open-tool]')),
 
+  empPlayerInput: document.getElementById('emp-player-input'),
   empHorizonSelect: document.getElementById('emp-horizon-select'),
   empMetricSelect: document.getElementById('emp-metric-select'),
   empChkReassignTools: document.getElementById('emp-chk-reassign-tools'),
@@ -7210,7 +7249,9 @@ async function handleLoadEmployees() {
   showEmpStatus('Loading your employees, inventory tools, and companies…', 'info');
 
   try {
+    const playerIdent = (els.empPlayerInput?.value || '').trim() || els.identifierInput.value.trim();
     const data = await loadEmployeeManagerData(apiKey, {
+      playerIdentifier: playerIdent,
       fallbackUserId: state.player.userId || '',
     });
     empState.data = data;
@@ -7230,6 +7271,12 @@ async function handleLoadEmployees() {
 }
 
 els.empLoadBtn.addEventListener('click', handleLoadEmployees);
+els.empPlayerInput.addEventListener('keydown', (e) => {
+  if (e.key === 'Enter') {
+    e.preventDefault();
+    handleLoadEmployees();
+  }
+});
 els.empHorizonSelect.addEventListener('change', renderEmployeeAnalysis);
 els.empMetricSelect.addEventListener('change', renderEmployeeAnalysis);
 els.empChkReassignTools.addEventListener('change', renderEmployeeAnalysis);
@@ -7478,7 +7525,10 @@ async function init() {
   try {
     savedTab = localStorage.getItem(STORAGE_KEYS.activeTab) || 'home';
     const savedId = localStorage.getItem(STORAGE_KEYS.identifier);
-    if (savedId) els.identifierInput.value = savedId;
+    if (savedId) {
+      els.identifierInput.value = savedId;
+      if (els.empPlayerInput) els.empPlayerInput.value = savedId;
+    }
 
     const remember = localStorage.getItem(STORAGE_KEYS.remember) === '1';
     els.rememberChk.checked = remember;

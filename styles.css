@@ -1302,12 +1302,18 @@ select {
 /* Employee Manager */
 .emp-controls-grid {
   display: grid;
-  grid-template-columns: 180px 180px 1fr;
+  grid-template-columns: minmax(170px, 1.3fr) 130px 140px auto;
   gap: 12px;
   align-items: end;
 }
 
-@media (max-width: 720px) {
+@media (max-width: 820px) {
+  .emp-controls-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 520px) {
   .emp-controls-grid {
     grid-template-columns: 1fr;
   }

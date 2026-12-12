@@ -12,7 +12,7 @@ import {
   searchPlayerSuggestions,
   rankPlayerSuggestions,
   extractUserIdFromInput,
-} from './warera-api.js?v=1.1.2-dev';
+} from './warera-api.js?v=1.1.3-dev';
 import {
   HOUR_MS,
   MIN_ATTACK_HP,
@@ -20,14 +20,14 @@ import {
   resolveClockTargetMs,
   calculateFullEdging,
   calculateFineTill,
-} from './edging.js?v=1.1.2-dev';
-import { ReturnClock } from './clock.js?v=1.1.2-dev';
+} from './edging.js?v=1.1.3-dev';
+import { ReturnClock } from './clock.js?v=1.1.3-dev';
 import {
   TOOL_FAMILY_LABELS,
   computeEmployeeHourlyPP,
   optimizeToolAssignments,
   optimizeCompanyMoves,
-} from './employees.js?v=1.1.2-dev';
+} from './employees.js?v=1.1.3-dev';
 
 const STORAGE_KEYS = {
   token: 'warera_tools_api_key_v1',
@@ -126,6 +126,7 @@ const els = {
   viewEmployees: document.getElementById('tool-view-employees'),
   homeToolCards: Array.from(document.querySelectorAll('[data-open-tool]')),
 
+  empPlayerInput: document.getElementById('emp-player-input'),
   empHorizonSelect: document.getElementById('emp-horizon-select'),
   empMetricSelect: document.getElementById('emp-metric-select'),
   empChkReassignTools: document.getElementById('emp-chk-reassign-tools'),
@@ -1872,7 +1873,9 @@ async function handleLoadEmployees() {
   showEmpStatus('Loading your employees, inventory tools, and companies…', 'info');
 
   try {
+    const playerIdent = (els.empPlayerInput?.value || '').trim() || els.identifierInput.value.trim();
     const data = await loadEmployeeManagerData(apiKey, {
+      playerIdentifier: playerIdent,
       fallbackUserId: state.player.userId || '',
     });
     empState.data = data;
@@ -1892,6 +1895,12 @@ async function handleLoadEmployees() {
 }
 
 els.empLoadBtn.addEventListener('click', handleLoadEmployees);
+els.empPlayerInput.addEventListener('keydown', (e) => {
+  if (e.key === 'Enter') {
+    e.preventDefault();
+    handleLoadEmployees();
+  }
+});
 els.empHorizonSelect.addEventListener('change', renderEmployeeAnalysis);
 els.empMetricSelect.addEventListener('change', renderEmployeeAnalysis);
 els.empChkReassignTools.addEventListener('change', renderEmployeeAnalysis);
@@ -2140,7 +2149,10 @@ async function init() {
   try {
     savedTab = localStorage.getItem(STORAGE_KEYS.activeTab) || 'home';
     const savedId = localStorage.getItem(STORAGE_KEYS.identifier);
-    if (savedId) els.identifierInput.value = savedId;
+    if (savedId) {
+      els.identifierInput.value = savedId;
+      if (els.empPlayerInput) els.empPlayerInput.value = savedId;
+    }
 
     const remember = localStorage.getItem(STORAGE_KEYS.remember) === '1';
     els.rememberChk.checked = remember;
