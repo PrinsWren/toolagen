@@ -4,45 +4,99 @@ WarEra companion tools by Bornagen — lightweight, zero-build, read-only web ut
 
 - **Live (Stable `main`):** https://prinswren.github.io/toolagen/
 - **Dev Preview (`dev`):** https://prinswren.github.io/toolagen/dev/
-- **Current Release:** `v1.0.0`
+- **Share Logo (`512×512` WebP, ~26 KB):** [`assets/toolagen-logo.webp`](./assets/toolagen-logo.webp)
+
+---
 
 ## Tools
 
-### Edging Calculator
+### War Tools
+
+#### Edging Calculator (`#edging`)
 Plan Health and Food spend before going AFK so hourly regeneration ticks don't overflow your bars.
 
-- **Player lookup & history:** Search by username, 24-char User ID, or profile URL, with top-5 autofill and a horizontal **Pinned (max 3) / Recent (max 3)** quick-switch bar.
-- **Time & tick controls:** Stepper, slider, presets, or interactive 24-hour SVG clock dial, plus live **Next tick** and **Full in** countdown timers.
-- **Visual target bars & combined plan:** Shows exact Health and Food spend targets, overflow warnings, and combined food-to-combat hit estimates using your Armor and Dodge stats.
+- **Time & tick controls:** Stepper, slider, quick presets, or interactive 24-hour SVG clock dial, plus live **Next tick** and **Full in** countdowns.
+- **Visual target bars & combined plan:** Exact Health and Food spend targets, overflow warnings, and combined food-to-combat hit estimates using your Armor and Dodge stats.
+- **Notifications:** Optional browser alerts + sound chime for:
+  - **Full / next tick overflows**
+  - **While buffed: last fill tick**
+  - **After Away Time (`X ticks`)**
 - **Manual mode:** Override any stat locally without making API calls.
 
-### Giveaway Finder
-Scan recent WarEra articles for embedded giveaways (`data-giveaway-id`) and optional text mentions.
+#### Bounty Hunter (`#bounty`)
+Monitor live WarEra battles for opportunities tied to your Military Unit and Country.
+
+- **Scan Targets (`What to show`):** Active MU mercenary contracts, bounties on fights with your MU or Country orders, optional upcoming bounties, and a collapsible list of other active bounties.
+- **Notification Rules (`When to alert`):** Manual **Scan Now** or polite **Watch** mode (`2m` / `5m` / `10m`) with browser alerts & chime, gated by optional **Only notify when buff is active** and **Only notify when I have HP (≥10) or Food (≥1)** toggles.
+
+### Eco Tools
+
+#### Giveaway Finder (`#giveaways`)
+Scan recent WarEra articles for embedded giveaways (`data-giveaway-id`) and optional keyword mentions.
 
 - **Filters:** Article age (`6h` to `7d`), category, language, positive score, and instant client-side search.
 - **Local tracking:** Mark giveaways as joined in `localStorage` and hide already-joined entries.
 
+#### Employee Manager (`#employees`)
+Optimize universal Hammer assignments and multi-day company placements using WarEra v0.28+ placement physics.
+
+- **Hammer Priority (`Best → Worst`):** Reads equipped hammers and exact rolled `%` bonuses automatically via your Player API key, combines them with locally saved spare inventory hammers (6 rarity steppers + exact `%` rolls), and models `Handy` (`+40%`) and `Improviser` (`+25%` bare — warns on `<25%` net losses).
+- **Company Moves & Swaps:** Multi-step optimizer across `7d`–`90d` horizons modeling all 53 traits, managers, taxes, home-country bonus, specialization ramp, `Creature of Habit`, and `Veteran` — showing Day 1 impact, Break-even day, and Net gain over the horizon.
+- **Collapsible Sections:** Collapse **Hammer Priority**, **Company Moves & Swaps**, or **Companies & Roster** independently (saved locally).
+
+---
+
 ## Site-Wide Features
 
-- **Public & Player API:** Runs out of the box on WarEra's public API; optionally add a personal `X-API-Key` in the top-right API menu for 200 req/min site-wide. Keys stay in your browser and are sent only to `api2.warera.io`.
-- **Custom Theme:** Click the paintbrush icon in the top bar to pick any Base and Accent color (or preset swatches), saved locally in your browser.
-- **Rules-Compliant:** Read-only `GET` queries to `https://api2.warera.io/trpc/` only (`credentials: 'omit'`). No automation, no scraping, no background polling.
+- **Global Player Selector:** Selecting a player in Edging Calculator, Bounty Hunter, or Employee Manager carries that player seamlessly across all player-based tools, with top-5 autofill and a horizontal **Pinned (max 3) / Recent (max 3)** quick-switch bar.
+- **Topbar Filter:** Filter visible top-bar tools by category (**War** / **Eco**) or individually.
+- **Custom Theme:** Click the paintbrush icon to pick any Base and Accent color (or presets). Both the UI and the Toolagen globe logo/favicon update live and persist in `localStorage`.
+- **Feedback Menu:** Click the mail icon to submit a **Suggestion** or **Bug** directly as a pre-filled GitHub Issue.
+- **Rules-Compliant & Local-Only:** Read-only `GET` queries to `https://api2.warera.io/trpc/` only (`credentials: 'omit'`). Optional personal `X-API-Key` stays in your browser and is sent only to `api2.warera.io`.
+
+---
+
+## Project Structure
+
+```text
+toolagen/
+├── index.html                  # Main app entry point (defaults to Home overview)
+├── README.md                   # Documentation
+├── CHANGELOG.md                # Release history
+├── assets/
+│   ├── toolagen-logo.svg       # Standalone vector logo
+│   └── toolagen-logo.webp      # External share image (512×512, ≤256 KB)
+├── css/
+│   └── styles.css              # Theme variables & component styles
+├── js/
+│   ├── app.js                  # Main UI controller & shared services
+│   ├── warera-api.js           # Read-only WarEra tRPC API client
+│   ├── edging.js               # Edging math & regen tick calculator
+│   ├── clock.js                # 24-hour interactive SVG return clock
+│   └── employees.js            # WarEra v0.28+ employee & hammer optimizer
+├── scripts/
+│   └── build-offline.py        # Builds dist/toolagen-offline.html & verifies DOM/ESM
+├── dist/
+│   └── toolagen-offline.html   # Standalone single-file offline bundle
+└── .github/workflows/
+    └── pages.yml               # GitHub Pages deploy for main (/) and dev (/dev/)
+```
 
 ## Running Locally
 
-No build step or dependencies required:
+No build step or external dependencies required:
 
 ```bash
 python3 -m http.server 8000
 ```
 
-Open http://localhost:8000 (or open `warera-edging-local.html` directly as a standalone single-file bundle).
+Open http://localhost:8000, or rebuild the standalone offline bundle anytime with:
+
+```bash
+python3 scripts/build-offline.py
+```
 
 ## Versioning & Branching
 
-Toolagen follows semantic versioning (`vMAJOR.MINOR.PATCH`):
-
-- **`main`** — Production release branch, deployed to https://prinswren.github.io/toolagen/ and tagged per release (starting at `v1.0.0`).
-- **`dev`** — Integration & testing branch, automatically deployed to https://prinswren.github.io/toolagen/dev/ via GitHub Actions so changes can be tested live before merging into `main`.
-
-> **GitHub Pages setup:** In repository **Settings → Pages**, set **Source** to **GitHub Actions** so `.github/workflows/pages.yml` publishes both `main` (`/`) and `dev` (`/dev/`).
+- **`main`** — Production release branch deployed to https://prinswren.github.io/toolagen/.
+- **`dev`** — Integration & testing branch deployed to https://prinswren.github.io/toolagen/dev/.

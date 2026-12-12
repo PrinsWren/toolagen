@@ -1,13 +1,18 @@
 # Changelog
 
-All notable changes to **Toolagen** are documented in this file.
+All notable changes to **Toolagen** are documented here.
 
-## [1.0.0] — 2026-12-11
+## v1.0.0 — Full Release
 
-### Added
-- **Home Overview:** Clickable Toolagen logo and home screen listing all available tools.
-- **Edging Calculator:** Live WarEra player lookup, top-5 autofill, pinned (max 3) & recent (max 3) horizontal player bar, interactive 24-hour clock dial, `Full in` bar-cap countdown, visual Health/Food target bars, combined food+combat plan, and manual stat override.
-- **Giveaway Finder:** Recent article scanner detecting embedded `data-giveaway-id` widgets and optional keyword mentions, with age, category, language, search filters, and local joined tracking.
-- **Site-Wide API Menu:** Top-right Public / Player API switcher with personal `X-API-Key` verification and optional local persistence.
-- **Custom Theme Picker:** Paintbrush menu to customize Base and Accent colors (with OLED Black to White presets), saved locally.
-- **Dual-Branch GitHub Pages Workflow:** Publishes `main` at `/` and `dev` at `/dev/` with automatic `DEV` indicator.
+### Tools
+- **Edging Calculator (War):** Visual Health & Food spend targets, interactive 24-hour return clock, combined food-to-combat plan, manual override mode, and one-shot browser + chime notifications (`Full / next tick overflows`, `While buffed: last fill tick`, and `After Away Time X ticks`).
+- **Bounty Hunter (War):** Scans active MU mercenary contracts and bounties on fights with your MU or Country orders, with manual scan, Watch mode (`2m` / `5m` / `10m`), separate **Scan Targets** vs **Notification Rules**, and buff / attack-readiness alert gates.
+- **Giveaway Finder (Eco):** Scans recent WarEra articles for embedded giveaways and optional keyword mentions, with age, category, language, score, search filters, and local joined tracking.
+- **Employee Manager (Eco):** WarEra v0.28+ universal Hammer priority list (`Best → Worst`) combining auto-detected equipped hammers with locally saved spare inventory hammers, multi-day (`7d`–`90d`) company move & swap optimizer across all 53 traits, and independently collapsible panels.
+
+### Platform & UX
+- **Global Player Selector:** Unified player search, top-5 autofill, horizontal Pinned (max 3) / Recent (max 3) bar, and automatic player carry-over across all player tools.
+- **Navigation & Categories:** Home overview as default landing page, direct `#tool` URL hash links, War (sword) / Eco (coin) category icons, and top-bar tool filter menu.
+- **Theming & Branding:** Custom Base + Accent color picker, tactical gray WarEra globe logo with theme-reactive accent wrench and black arrow, live favicon sync, and `512×512` WebP share asset (`assets/toolagen-logo.webp`).
+- **Feedback:** Top-bar mail menu opening pre-filled Bug/Suggestion GitHub Issues.
+- **Clean Structure:** Organized `assets/`, `css/`, `js/`, `scripts/`, and `dist/` layout with `scripts/build-offline.py` verification.

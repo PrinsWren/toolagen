@@ -1,5 +1,5 @@
 /**
- * WarEra Tools — Edging Calculator UI Controller
+ * Toolagen — Main UI Controller
  */
 
 import {
@@ -13,7 +13,7 @@ import {
   searchPlayerSuggestions,
   rankPlayerSuggestions,
   extractUserIdFromInput,
-} from './warera-api.js?v=1.1.13-dev';
+} from './warera-api.js?v=1.0.0';
 import {
   HOUR_MS,
   MIN_ATTACK_HP,
@@ -21,8 +21,8 @@ import {
   resolveClockTargetMs,
   calculateFullEdging,
   calculateFineTill,
-} from './edging.js?v=1.1.13-dev';
-import { ReturnClock } from './clock.js?v=1.1.13-dev';
+} from './edging.js?v=1.0.0';
+import { ReturnClock } from './clock.js?v=1.0.0';
 import {
   HAMMER_TIERS,
   formatTraitLabel,
@@ -30,7 +30,7 @@ import {
   computeCurrentRosterHourlyPP,
   optimizeToolAssignments,
   optimizeCompanyMoves,
-} from './employees.js?v=1.1.13-dev';
+} from './employees.js?v=1.0.0';
 
 const STORAGE_KEYS = {
   token: 'warera_tools_api_key_v1',
@@ -125,6 +125,7 @@ const els = {
   navFilterCatChks: Array.from(document.querySelectorAll('[data-filter-cat]')),
   navFilterToolChks: Array.from(document.querySelectorAll('[data-filter-tool]')),
   devBranchPill: document.getElementById('dev-branch-pill'),
+  footerVersion: document.getElementById('footer-version'),
   branchSwitchLink: document.getElementById('branch-switch-link'),
   contactMenuWrap: document.getElementById('contact-menu-wrap'),
   contactToggleBtn: document.getElementById('btn-contact-toggle'),
@@ -225,8 +226,6 @@ const els = {
   empRosterCount: document.getElementById('emp-roster-count'),
   empRosterList: document.getElementById('emp-roster-list'),
   empCollapsibleHeaders: Array.from(document.querySelectorAll('[data-collapse-panel]')),
-  empDebugBox: document.getElementById('emp-debug-box'),
-  empDebugPre: document.getElementById('emp-debug-pre'),
 
   gaAgeSelect: document.getElementById('ga-age-select'),
   gaCategorySelect: document.getElementById('ga-category-select'),
@@ -2010,6 +2009,13 @@ function setActiveToolTab(tabKey, { skipAutoCarry = false } = {}) {
     localStorage.setItem(STORAGE_KEYS.activeTab, view);
   } catch (_) {}
 
+  if (typeof history !== 'undefined' && history.replaceState) {
+    const targetHash = view === 'home' ? '' : `#${view}`;
+    if (window.location.hash !== targetHash) {
+      history.replaceState(null, '', targetHash || window.location.pathname + window.location.search);
+    }
+  }
+
   syncGlobalPlayerPanelForView();
   renderAll();
 
@@ -3144,11 +3150,6 @@ function renderEmployeeAnalysis() {
       `;
     })
     .join('');
-
-  if (data.rawSample) {
-    els.empDebugBox.hidden = false;
-    els.empDebugPre.textContent = JSON.stringify(data.rawSample, null, 2);
-  }
 }
 
 els.empHorizonSelect.addEventListener('change', renderEmployeeAnalysis);
@@ -3424,7 +3425,9 @@ async function init() {
   let savedToken = '';
   let savedTab = 'home';
   try {
-    savedTab = localStorage.getItem(STORAGE_KEYS.activeTab) || 'home';
+    const hashTab = (window.location.hash || '').replace(/^#/, '').toLowerCase();
+    const validTabs = new Set(['home', 'edging', 'bounty', 'giveaways', 'employees']);
+    savedTab = validTabs.has(hashTab) ? hashTab : localStorage.getItem(STORAGE_KEYS.activeTab) || 'home';
     const remember = localStorage.getItem(STORAGE_KEYS.remember) === '1';
     els.rememberChk.checked = remember;
     if (remember) {
@@ -3443,6 +3446,7 @@ async function init() {
   const isDevBuild = typeof window !== 'undefined' && /\/dev(\/|$)/.test(window.location.pathname || '');
   if (isDevBuild) {
     if (els.devBranchPill) els.devBranchPill.hidden = false;
+    if (els.footerVersion) els.footerVersion.textContent = 'v1.0.0-dev';
     if (els.branchSwitchLink) {
       els.branchSwitchLink.href = '../';
       els.branchSwitchLink.textContent = 'Stable (main)';
