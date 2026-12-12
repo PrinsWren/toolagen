@@ -2,17 +2,19 @@
  * Toolagen — WarEra Employee Manager Optimization Engine
  *
  * Pure client-side calculator for:
- * 1. Optimal tool assignment (inventory + equipped tools -> employees)
+ * 1. Universal tool assignment (inventory + equipped tools -> employees)
+ *    ranked best-to-worst, accounting for Handy (+40% with tool) and
+ *    Improviser (+25% without tool, loses if equipped with <25% tool).
  * 2. Optimal company placement & swaps (accounting for traits, break room slots,
- *    -10 happiness 7-day move penalty, same-good tenure reset/ramp, and X-day horizon)
+ *    -10 happiness 7-day move penalty, same-good tenure reset/ramp, and X-day horizon).
  */
 
-// WarEra v0.27+ constants
 export const MOVE_HAPPINESS_PENALTY = 10; // -10 happiness (-10% output) for 7 days
 export const MOVE_PENALTY_DAYS = 7;
 export const MAX_TENURE_BONUS_PCT = 20; // +1% per day on same good, capped at +20%
+export const HANDY_TOOL_BONUS_PCT = 40; // +40% production when equipped with a working tool
+export const IMPROVISER_NO_TOOL_BONUS_PCT = 25; // +25% production when without a working tool
 
-// Six tool families mapped to WarEra producible itemCodes
 export const TOOL_FAMILY_ITEMS = {
   sickle: ['grain', 'livestock', 'fish', 'coca', 'wood'],
   pickaxe: ['limestone', 'iron', 'lead', 'petroleum'],
@@ -22,11 +24,9 @@ export const TOOL_FAMILY_ITEMS = {
   caliper: ['lightAmmo', 'ammo', 'heavyAmmo'],
 };
 
-export const ITEM_TO_TOOL_FAMILY = Object.fromEntries(
-  Object.entries(TOOL_FAMILY_ITEMS).flatMap(([fam, items]) => items.map((item) => [item, fam]))
-);
-
 export const TOOL_FAMILY_LABELS = {
+  tool: 'Tool',
+  universal: 'Tool',
   sickle: 'Sickle',
   pickaxe: 'Pickaxe',
   skillet: 'Skillet',
@@ -44,9 +44,6 @@ export const RARITY_ORDER = {
   mythic: 6,
 };
 
-/**
- * Normalizes a trait string/object into a lowercase key.
- */
 export function normalizeTraitKey(trait) {
   if (!trait) return '';
   if (typeof trait === 'string') return trait.trim().toLowerCase().replace(/[^a-z0-9]/g, '');
@@ -63,30 +60,34 @@ export function hasTrait(emp, key) {
   return getEmployeeTraitKeys(emp).includes(key);
 }
 
-/**
- * Returns the tool family ('sickle', 'pickaxe', etc.) for a tool code like 'pickaxe3'.
- */
 export function getToolFamily(toolCode) {
-  const m = /^(sickle|pickaxe|skillet|hammer|flask|caliper)/i.exec(String(toolCode || '').trim());
-  return m ? m[1].toLowerCase() : '';
+  const m = /^(sickle|pickaxe|skillet|hammer|flask|caliper|tool|universal)/i.exec(String(toolCode || '').trim());
+  return m ? m[1].toLowerCase() : 'tool';
+}
+
+export function isWorkingTool(tool) {
+  if (!tool) return false;
+  if (tool.isBroken) return false;
+  if (tool.durability !== null && tool.durability !== undefined && Number(tool.durability) <= 0) {
+    return false;
+  }
+  return (Number(tool.bonusPct) || 0) > 0;
 }
 
 /**
- * Checks whether a tool can be used by an employee in a company producing `itemCode`.
+ * WarEra unified tools into a single universal tool usable in any company.
+ * Only restrict if the API explicitly supplies a non-empty `allowedItems` array.
  */
 export function isToolCompatibleWithItem(tool, itemCode) {
-  if (!tool || !itemCode) return false;
-  if (Array.isArray(tool.allowedItems) && tool.allowedItems.length > 0) {
+  if (!isWorkingTool(tool)) return false;
+  if (Array.isArray(tool.allowedItems) && tool.allowedItems.length > 0 && itemCode) {
     return tool.allowedItems.includes(itemCode);
   }
-  const fam = tool.family || getToolFamily(tool.code);
-  const allowed = TOOL_FAMILY_ITEMS[fam];
-  return Array.isArray(allowed) ? allowed.includes(itemCode) : true;
+  return true;
 }
 
 /**
- * Computes net market value (in cc) per 1 Production Point (PP) for an item,
- * accounting for input material costs for processed products.
+ * Computes net market value (in cc) per 1 Production Point (PP) for an item.
  */
 export function computeValuePerPP(itemCode, gameItems = {}, prices = {}) {
   const itemCfg = gameItems?.[itemCode];
@@ -112,18 +113,22 @@ export function computeValuePerPP(itemCode, gameItems = {}, prices = {}) {
 }
 
 /**
- * Computes effective tool bonus percentage for an employee (accounting for Handy trait +40% tool efficiency).
+ * Computes net production % contribution from tool + tool-related traits (Handy & Improviser).
+ * - Working tool: +tool.bonusPct (+40% extra if Handy; Improviser loses its +25% bare bonus)
+ * - No working tool: +25% if Improviser, 0% otherwise
  */
-export function computeEffectiveToolBonusPct(emp, tool) {
-  if (!tool) return 0;
-  const rawPct = Math.max(0, Number(tool.bonusPct) || 0);
-  if (rawPct <= 0) return 0;
-  const handyMult = hasTrait(emp, 'handy') ? 1.4 : 1.0;
-  return rawPct * handyMult;
+export function computeToolAndTraitBonusPct(emp, tool, itemCode) {
+  const working = Boolean(tool && isToolCompatibleWithItem(tool, itemCode));
+  if (working) {
+    const toolPct = Math.max(0, Number(tool.bonusPct) || 0);
+    const handyBonus = hasTrait(emp, 'handy') ? HANDY_TOOL_BONUS_PCT : 0;
+    return toolPct + handyBonus;
+  }
+  return hasTrait(emp, 'improviser') ? IMPROVISER_NO_TOOL_BONUS_PCT : 0;
 }
 
 /**
- * Computes trait-based production modifier (%) for an employee given coworker count and company itemCode.
+ * Computes non-tool trait production modifiers (%) for an employee.
  */
 export function computeTraitProductionPct(emp, coworkerCount, itemCode) {
   let pct = 0;
@@ -138,7 +143,6 @@ export function computeTraitProductionPct(emp, coworkerCount, itemCode) {
     } else if (t === 'lazy' || t === 'slacker') {
       pct -= 10;
     }
-    // Check item-specific specialist traits if present (e.g. 'miner', 'farmer')
     if (t === 'miner' && TOOL_FAMILY_ITEMS.pickaxe.includes(itemCode)) pct += 15;
     if (t === 'farmer' && TOOL_FAMILY_ITEMS.sickle.includes(itemCode)) pct += 15;
     if (t === 'chef' && TOOL_FAMILY_ITEMS.skillet.includes(itemCode)) pct += 15;
@@ -148,15 +152,6 @@ export function computeTraitProductionPct(emp, coworkerCount, itemCode) {
 
 /**
  * Computes hourly PP for an employee on a specific day given environment parameters.
- *
- * WarEra v0.27+ formula:
- * - Base hourly PP = productionStat / 4
- * - Happiness modifier = (happiness - 50)%
- * - Management bonus = ownerManagementSkill * 2%
- * - Tenure bonus = min(20, tenureDays)%
- * - Tool bonus = toolBonusPct * (Handy ? 1.4 : 1.0)
- * - Trait bonus = Loner (+100% alone), Sociable (+25% / coworker), etc.
- * - Deposit bonus = +30% if company region has matching deposit
  */
 export function computeEmployeeHourlyPP({
   emp,
@@ -174,19 +169,16 @@ export function computeEmployeeHourlyPP({
   const happinessPct = effHappiness - 50;
   const mgmtPct = Math.max(0, Number(ownerManagementLvl) || 0) * 2;
   const tenurePct = Math.max(0, Math.min(MAX_TENURE_BONUS_PCT, Math.floor(Number(tenureDays) || 0)));
-  const toolPct = tool && isToolCompatibleWithItem(tool, company?.itemCode)
-    ? computeEffectiveToolBonusPct(emp, tool)
-    : 0;
+  const toolAndTraitPct = computeToolAndTraitBonusPct(emp, tool, company?.itemCode);
   const traitPct = computeTraitProductionPct(emp, coworkerCount, company?.itemCode);
   const depositPct = company?.hasDeposit ? 30 : 0;
 
-  const totalMult = Math.max(0.1, 1 + (happinessPct + mgmtPct + tenurePct + toolPct + traitPct + depositPct) / 100);
+  const totalMult = Math.max(0.1, 1 + (happinessPct + mgmtPct + tenurePct + toolAndTraitPct + traitPct + depositPct) / 100);
   return basePP * totalMult;
 }
 
 /**
- * Simulates an employee's total PP and cc output over `horizonDays` days,
- * either staying in their current company or after moving to a target company.
+ * Simulates an employee's total PP and cc output over `horizonDays` days.
  */
 export function simulateEmployeeHorizon({
   emp,
@@ -239,8 +231,9 @@ export function simulateEmployeeHorizon({
 }
 
 /**
- * Optimizes tool assignments from `availableTools` (inventory + optionally currently equipped)
- * to `employees` across their companies to maximize total daily value (`cc` or `pp`).
+ * Optimizes universal tool assignments from ALL available tools (inventory + equipped)
+ * and produces a full ranked list (Best -> Worst employee to give a tool) along with
+ * exact recommendations (including unequipping tools from Improvisers who lose value).
  */
 export function optimizeToolAssignments({
   employees = [],
@@ -252,43 +245,44 @@ export function optimizeToolAssignments({
   prices = {},
   ownerManagementLvl = 0,
 }) {
-  // Build pool of candidate tools
-  const toolPool = [];
+  // Build pool of all working tools
+  const allTools = [];
   for (const t of inventoryTools) {
-    toolPool.push({ ...t, source: 'inventory', currentOwnerId: null, currentOwnerName: null });
+    if (isWorkingTool(t)) {
+      allTools.push({ ...t, source: 'inventory', currentOwnerId: null, currentOwnerName: null });
+    }
   }
-  if (includeEquippedReassign) {
-    for (const emp of employees) {
-      if (emp.tool) {
-        toolPool.push({
-          ...emp.tool,
-          source: 'equipped',
-          currentOwnerId: emp.id,
-          currentOwnerName: emp.name,
-        });
-      }
+  for (const emp of employees) {
+    if (emp.tool && isWorkingTool(emp.tool)) {
+      allTools.push({
+        ...emp.tool,
+        source: 'equipped',
+        currentOwnerId: emp.id,
+        currentOwnerName: emp.name,
+      });
     }
   }
 
-  // Group coworkers per company
+  // Sort tools from strongest to weakest
+  allTools.sort((a, b) => (Number(b.bonusPct) || 0) - (Number(a.bonusPct) || 0));
+  const bestTool = allTools[0] || { bonusPct: 20, family: 'tool', rarity: 'rare' };
+
   const countByCompany = new Map();
   for (const emp of employees) {
     countByCompany.set(emp.companyId, (countByCompany.get(emp.companyId) || 0) + 1);
   }
 
-  // Precompute value/PP per company
   const valueByCompany = new Map();
   for (const [cid, comp] of companiesById.entries()) {
     valueByCompany.set(cid, computeValuePerPP(comp.itemCode, gameItems, prices).ccPerPP);
   }
 
-  // Compute baseline (no tool) and delta for each (tool, emp) pair
-  const empBase = new Map();
-  for (const emp of employees) {
-    const comp = companiesById.get(emp.companyId);
+  // Precompute bare (no tool), current, and "with best tool" metrics for every employee
+  const empStats = employees.map((emp) => {
+    const comp = companiesById.get(emp.companyId) || null;
     const coworkers = Math.max(0, (countByCompany.get(emp.companyId) || 1) - 1);
-    const ccPerPP = valueByCompany.get(emp.companyId) || 0;
-    const noToolPP = computeEmployeeHourlyPP({
+    const ccPerPP = comp ? valueByCompany.get(comp.id) || 0 : 0;
+    const bareHourlyPP = computeEmployeeHourlyPP({
       emp,
       company: comp,
       coworkerCount: coworkers,
@@ -296,110 +290,201 @@ export function optimizeToolAssignments({
       tenureDays: emp.tenureDays,
       ownerManagementLvl,
     });
-    const curToolPP = emp.tool
-      ? computeEmployeeHourlyPP({
-          emp,
-          company: comp,
-          coworkerCount: coworkers,
-          tool: emp.tool,
-          tenureDays: emp.tenureDays,
-          ownerManagementLvl,
-        })
-      : noToolPP;
-    empBase.set(emp.id, { comp, coworkers, ccPerPP, noToolPP, curToolPP });
-  }
-
-  // Score every compatible (toolIdx, empIdx) pair
-  const scorePair = (tool, emp) => {
-    const info = empBase.get(emp.id);
-    if (!info?.comp || !isToolCompatibleWithItem(tool, info.comp.itemCode)) return null;
-    const withToolPP = computeEmployeeHourlyPP({
+    const currentHourlyPP = computeEmployeeHourlyPP({
       emp,
-      company: info.comp,
-      coworkerCount: info.coworkers,
-      tool,
+      company: comp,
+      coworkerCount: coworkers,
+      tool: emp.tool,
       tenureDays: emp.tenureDays,
       ownerManagementLvl,
     });
-    const gainFromBarePP = Math.max(0, withToolPP - info.noToolPP);
-    const gainFromCurrentPP = withToolPP - info.curToolPP;
-    const gainFromBareCC = gainFromBarePP * 24 * info.ccPerPP;
-    const gainFromCurrentCC = gainFromCurrentPP * 24 * info.ccPerPP;
-    const score = metric === 'cc' && info.ccPerPP > 0 ? gainFromBareCC : gainFromBarePP;
+    const bestToolHourlyPP = computeEmployeeHourlyPP({
+      emp,
+      company: comp,
+      coworkerCount: coworkers,
+      tool: bestTool,
+      tenureDays: emp.tenureDays,
+      ownerManagementLvl,
+    });
+
+    const isHandy = hasTrait(emp, 'handy');
+    const isImproviser = hasTrait(emp, 'improviser');
+    const basePP = Math.max(0, Number(emp.production) || 0) / 4;
+    const valuePerPct = metric === 'cc' && ccPerPP > 0 ? (basePP * 24 * ccPerPP) / 100 : basePP / 100;
+
+    // Score for "who benefits most from having the best tool"
+    const gainWithBestPP = bestToolHourlyPP - bareHourlyPP;
+    const gainWithBestCC = gainWithBestPP * 24 * ccPerPP;
+    const bestToolScore = metric === 'cc' && ccPerPP > 0 ? gainWithBestCC : gainWithBestPP;
+
+    // Flag if currently equipped tool is actively hurting this employee (e.g. Improviser with <25% tool)
+    const currentToolHurts = Boolean(emp.tool && isWorkingTool(emp.tool) && currentHourlyPP < bareHourlyPP - 1e-6);
+
     return {
-      score,
-      withToolPP,
-      gainFromBarePP,
-      gainFromCurrentPP,
-      gainFromBareCC,
-      gainFromCurrentCC,
+      emp,
+      comp,
+      coworkers,
+      ccPerPP,
+      bareHourlyPP,
+      currentHourlyPP,
+      gainWithBestPP,
+      gainWithBestCC,
+      bestToolScore,
+      valuePerPct,
+      isHandy,
+      isImproviser,
+      currentToolHurts,
     };
-  };
-
-  // Greedy max-marginal matching (when includeEquippedReassign=false, only assign to employees
-  // where new tool beats their current tool; when true, optimally redistribute all tools by family)
-  const assignments = [];
-  const usedTools = new Set();
-  const assignedEmps = new Set();
-
-  // Group tools by family (since tool families have disjoint item sets, solving per-family is exact & fast!)
-  const candidates = [];
-  toolPool.forEach((tool, ti) => {
-    employees.forEach((emp, ei) => {
-      const s = scorePair(tool, emp);
-      if (!s || s.score <= 1e-6) return;
-      if (!includeEquippedReassign && s.gainFromCurrentPP <= 1e-6) return;
-      candidates.push({ ti, ei, tool, emp, ...s });
-    });
   });
 
-  // Sort by highest marginal score (tie-break: keeping current owner avoids needless swaps)
-  candidates.sort((a, b) => {
-    const diff = b.score - a.score;
-    if (Math.abs(diff) > 1e-6) return diff;
-    const aSame = a.tool.currentOwnerId === a.emp.id ? 1 : 0;
-    const bSame = b.tool.currentOwnerId === b.emp.id ? 1 : 0;
-    return bSame - aSame;
-  });
+  // Assign available tools optimally:
+  // If includeEquippedReassign is true, redistribute ALL tools (inventory + equipped) from best to worst.
+  // If false, keep current equipped tools locked (unless they hurt an Improviser!) and only assign inventory tools.
+  const assignedToolByEmpId = new Map();
+  const poolToAssign = includeEquippedReassign
+    ? [...allTools]
+    : allTools.filter((t) => t.source === 'inventory');
 
-  for (const c of candidates) {
-    if (usedTools.has(c.ti) || assignedEmps.has(c.ei)) continue;
-    usedTools.add(c.ti);
-    assignedEmps.add(c.ei);
-
-    // Skip no-op where employee already holds this exact tool
-    if (c.tool.currentOwnerId === c.emp.id) continue;
-
-    const info = empBase.get(c.emp.id);
-    assignments.push({
-      tool: c.tool,
-      employee: c.emp,
-      company: info.comp,
-      fromInventory: c.tool.source === 'inventory',
-      fromEmployeeName: c.tool.currentOwnerName,
-      replacesTool: c.emp.tool || null,
-      deltaHourlyPP: c.gainFromCurrentPP,
-      deltaDailyCC: c.gainFromCurrentCC,
-      withToolPP: c.withToolPP,
-    });
+  if (!includeEquippedReassign) {
+    for (const s of empStats) {
+      if (s.emp.tool && isWorkingTool(s.emp.tool) && !s.currentToolHurts) {
+        assignedToolByEmpId.set(s.emp.id, {
+          ...s.emp.tool,
+          source: 'equipped',
+          currentOwnerId: s.emp.id,
+          currentOwnerName: s.emp.name,
+        });
+      }
+    }
   }
 
+  // Exact greedy assignment from strongest tool to weakest tool:
+  // Because tool bonus is additive on basePP, for each tool pick the unassigned employee
+  // with the maximum positive net gain (accounting for Handy +40% and Improviser -25%).
+  const usedToolIds = new Set();
+  for (const tool of poolToAssign) {
+    let bestPick = null;
+    for (const s of empStats) {
+      if (!s.comp) continue;
+      if (!isToolCompatibleWithItem(tool, s.comp.itemCode)) continue;
+
+      const existingAssigned = assignedToolByEmpId.get(s.emp.id);
+      if (includeEquippedReassign && existingAssigned) continue;
+
+      const withToolPP = computeEmployeeHourlyPP({
+        emp: s.emp,
+        company: s.comp,
+        coworkerCount: s.coworkers,
+        tool,
+        tenureDays: s.emp.tenureDays,
+        ownerManagementLvl,
+      });
+
+      const refPP = existingAssigned
+        ? computeEmployeeHourlyPP({
+            emp: s.emp,
+            company: s.comp,
+            coworkerCount: s.coworkers,
+            tool: existingAssigned,
+            tenureDays: s.emp.tenureDays,
+            ownerManagementLvl,
+          })
+        : s.bareHourlyPP;
+
+      const deltaPP = withToolPP - refPP;
+      if (deltaPP <= 1e-6) continue; // Never assign a tool that hurts or gives 0 gain (e.g. Improviser with <25% tool)
+
+      const deltaMetric = metric === 'cc' && s.ccPerPP > 0 ? deltaPP * 24 * s.ccPerPP : deltaPP;
+      const keepBonus = tool.currentOwnerId === s.emp.id ? 1e-5 : 0; // Tie-break: avoid unnecessary swap
+      if (!bestPick || deltaMetric + keepBonus > bestPick.score) {
+        bestPick = { s, deltaPP, score: deltaMetric + keepBonus };
+      }
+    }
+
+    if (bestPick) {
+      usedToolIds.add(tool.id);
+      assignedToolByEmpId.set(bestPick.s.emp.id, tool);
+    }
+  }
+
+  // Build full ranked list (Best -> Worst employee to receive a tool)
+  const rankedEmployees = empStats
+    .map((s) => {
+      const recTool = assignedToolByEmpId.get(s.emp.id) || null;
+      const recHourlyPP = computeEmployeeHourlyPP({
+        emp: s.emp,
+        company: s.comp,
+        coworkerCount: s.coworkers,
+        tool: recTool,
+        tenureDays: s.emp.tenureDays,
+        ownerManagementLvl,
+      });
+      const deltaFromCurrentPP = recHourlyPP - s.currentHourlyPP;
+      const deltaFromCurrentCC = deltaFromCurrentPP * 24 * s.ccPerPP;
+      const deltaFromBarePP = recHourlyPP - s.bareHourlyPP;
+      const deltaFromBareCC = deltaFromBarePP * 24 * s.ccPerPP;
+
+      let action = 'none';
+      if (!recTool && s.emp.tool && isWorkingTool(s.emp.tool)) {
+        action = s.currentToolHurts ? 'unequip_loss' : 'unequip';
+      } else if (recTool && recTool.currentOwnerId === s.emp.id) {
+        action = 'keep';
+      } else if (recTool && recTool.source === 'inventory') {
+        action = 'equip_inventory';
+      } else if (recTool && recTool.source === 'equipped') {
+        action = 'move_from_employee';
+      }
+
+      let traitNote = '';
+      if (s.isHandy) traitNote = 'Needs tool (Handy +40%)';
+      else if (s.isImproviser) traitNote = 'Improviser (+25% bare — loses with <25% tool)';
+
+      return {
+        employee: s.emp,
+        company: s.comp,
+        isHandy: s.isHandy,
+        isImproviser: s.isImproviser,
+        traitNote,
+        currentTool: s.emp.tool || null,
+        recommendedTool: recTool,
+        action,
+        currentToolHurts: s.currentToolHurts,
+        bareHourlyPP: s.bareHourlyPP,
+        currentHourlyPP: s.currentHourlyPP,
+        recommendedHourlyPP: recHourlyPP,
+        deltaFromCurrentPP,
+        deltaFromCurrentCC,
+        deltaFromBarePP,
+        deltaFromBareCC,
+        bestToolScore: s.bestToolScore,
+        gainWithBestPP: s.gainWithBestPP,
+        gainWithBestCC: s.gainWithBestCC,
+      };
+    })
+    .sort((a, b) => {
+      // Rank best -> worst employee to give a tool:
+      // 1. Assigned tool benefit (or potential gain with best tool) descending
+      // 2. Improvisers who lose with a tool sink to the bottom
+      return b.bestToolScore - a.bestToolScore;
+    });
+
+  const changes = rankedEmployees.filter(
+    (r) => r.action === 'equip_inventory' || r.action === 'move_from_employee' || r.action === 'unequip_loss' || r.action === 'unequip'
+  );
+
   return {
-    totalToolsScanned: toolPool.length,
-    inventoryToolCount: inventoryTools.length,
-    recommendations: assignments,
+    totalToolsScanned: allTools.length,
+    inventoryToolCount: allTools.filter((t) => t.source === 'inventory').length,
+    equippedToolCount: allTools.filter((t) => t.source === 'equipped').length,
+    changesCount: changes.length,
+    rankedEmployees,
+    recommendations: changes,
   };
 }
 
 /**
  * Evaluates all valid single-employee moves (to open Break Room slots) and 2-way swaps
  * between companies over `horizonDays`, returning net-positive recommendations sorted by gain.
- *
- * Explicitly computes:
- * - Immediate (Day 1) delta (often negative due to -10 happiness for 7d + tenure reset)
- * - Steady-state daily delta (after penalty expires & tenure ramps)
- * - Break-even day (the day cumulative gain turns positive)
- * - Total net gain over `horizonDays`
  */
 export function optimizeCompanyMoves({
   employees = [],
@@ -455,7 +540,6 @@ export function optimizeCompanyMoves({
     return { dailyMetric, dailyPP, day1HourlyPP, steadyHourlyPP };
   };
 
-  // Precompute baseline per company
   const baseByComp = new Map();
   for (const c of companies) {
     baseByComp.set(c.id, evalCompanyDaySeries(c, rosterByCompany.get(c.id) || [], new Map()));
@@ -495,7 +579,6 @@ export function optimizeCompanyMoves({
 
   const recommendations = [];
 
-  // 1. Single moves into companies with available Break Room slots
   for (const emp of employees) {
     const fromComp = companiesById.get(emp.companyId);
     if (!fromComp) continue;
@@ -547,7 +630,6 @@ export function optimizeCompanyMoves({
     }
   }
 
-  // 2. Pairwise swaps between two employees in different companies
   for (let i = 0; i < employees.length; i++) {
     for (let j = i + 1; j < employees.length; j++) {
       const empA = employees[i];

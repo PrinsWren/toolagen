@@ -712,42 +712,74 @@ export async function scanArticlesForGiveaways(
 
 function normalizeToolObject(raw, gameItems = {}) {
   if (!raw || typeof raw !== 'object') return null;
-  const code = String(raw.code || raw.itemCode || raw.item?.code || raw.templateCode || '').trim();
-  const famMatch = /^(sickle|pickaxe|skillet|hammer|flask|caliper)([1-6])?$/i.exec(code);
+  const code = String(
+    raw.code ||
+    raw.itemCode ||
+    raw.item?.code ||
+    raw.templateCode ||
+    raw.name ||
+    ''
+  ).trim();
+  const famMatch = /^(sickle|pickaxe|skillet|hammer|flask|caliper|tool|universalTool|employeeTool|workTool)([1-6])?$/i.exec(code);
   const itemCfg = gameItems?.[code] || {};
+  const stats = raw.stats || raw.dynamicStats || raw.modifiers || raw.bonuses || {};
+
+  // Recognize universal tools, legacy 6 tool families, or any item with type/slot/usage === 'tool'
   const isTool =
     Boolean(famMatch) ||
-    raw.type === 'tool' ||
-    itemCfg.type === 'tool' ||
-    Boolean(raw.toolType);
+    /tool/i.test(String(raw.type || '')) ||
+    /tool/i.test(String(raw.slot || '')) ||
+    /tool/i.test(String(raw.usage || '')) ||
+    /tool/i.test(String(raw.category || '')) ||
+    /tool/i.test(String(itemCfg.type || '')) ||
+    Boolean(raw.toolType) ||
+    (raw.isTool === true);
+
   if (!isTool) return null;
 
-  const family = (raw.family || raw.toolType || (famMatch ? famMatch[1] : '')).toLowerCase();
-  const tier = famMatch && famMatch[2] ? Number(famMatch[2]) : Number(raw.tier) || 1;
-  const rarity = String(raw.rarity || itemCfg.rarity || ['common', 'uncommon', 'rare', 'epic', 'legendary', 'mythic'][Math.max(0, tier - 1)] || 'common').toLowerCase();
+  const rawFam = (raw.family || raw.toolType || (famMatch ? famMatch[1] : 'tool')).toLowerCase();
+  const family = /tool/i.test(rawFam) ? 'tool' : rawFam;
+  const tier = famMatch && famMatch[2] ? Number(famMatch[2]) : Number(raw.tier || raw.level) || 1;
+  const rarity = String(
+    raw.rarity ||
+    itemCfg.rarity ||
+    ['common', 'uncommon', 'rare', 'epic', 'legendary', 'mythic'][Math.max(0, tier - 1)] ||
+    'common'
+  ).toLowerCase();
 
-  // Extract rolled production bonus % from common WarEra tool shapes
-  const stats = raw.stats || raw.dynamicStats || raw.modifiers || {};
   let bonusPct =
     Number(stats.production) ||
+    Number(stats.productionBonus) ||
+    Number(stats.efficiency) ||
     Number(raw.production) ||
     Number(raw.productionBonus) ||
     Number(raw.bonusPct) ||
     Number(raw.bonus) ||
+    Number(raw.value) ||
     0;
+
+  // Handle decimal fractions like 0.15 -> 15%
+  if (bonusPct > 0 && bonusPct < 1) {
+    bonusPct = bonusPct * 100;
+  }
+
   if (!bonusPct && Array.isArray(itemCfg.dynamicStats?.production)) {
     const [lo, hi] = itemCfg.dynamicStats.production;
     bonusPct = (Number(lo) + Number(hi)) / 2;
   }
 
+  const durability = raw.durability ?? raw.currentDurability ?? raw.usesLeft ?? null;
+  const isBroken = Boolean(raw.isBroken || raw.broken || (durability !== null && Number(durability) <= 0));
+
   return {
-    id: String(raw._id || raw.id || `${code}_${bonusPct}_${Math.random().toString(36).slice(2, 7)}`),
+    id: String(raw._id || raw.id || `${code || 'tool'}_${bonusPct}_${Math.random().toString(36).slice(2, 7)}`),
     code: code || `${family}${tier}`,
     family,
     rarity,
     bonusPct: Math.max(0, Number(bonusPct) || 0),
-    durability: raw.durability ?? raw.currentDurability ?? null,
+    durability,
     maxDurability: raw.maxDurability ?? null,
+    isBroken,
     allowedItems: Array.isArray(raw.allowedItems) ? raw.allowedItems : null,
   };
 }
@@ -793,7 +825,16 @@ function normalizeEmployeeObject(raw, gameItems = {}) {
     ? rawTraits.map((t) => (typeof t === 'string' ? t : t?.name || t?.code || t?.id || '')).filter(Boolean)
     : [];
 
-  const rawTool = raw.tool || raw.equippedTool || raw.equipment?.tool || null;
+  let rawTool = raw.tool || raw.equippedTool || raw.equipment?.tool || raw.toolItem || raw.equippedItem || null;
+  if (!rawTool && (raw.toolCode || raw.toolBonus || raw.toolProduction)) {
+    rawTool = {
+      type: 'tool',
+      code: raw.toolCode || 'tool1',
+      rarity: raw.toolRarity || 'common',
+      bonusPct: raw.toolBonus ?? raw.toolProduction ?? 0,
+      durability: raw.toolDurability ?? null,
+    };
+  }
   const tool = normalizeToolObject(rawTool, gameItems);
 
   return {
@@ -871,8 +912,21 @@ export async function loadEmployeeManagerData(apiKey, { fallbackUserId = '' } = 
         })
         .catch(() => ({}));
 
+  let inventoryApiBlocked = false;
+  const fetchInventorySafe = async () => {
+    for (const proc of ['inventory.getMyInventory', 'inventory.getInventory']) {
+      try {
+        const res = await getWithFallback(proc);
+        if (res) return res;
+      } catch (err) {
+        if (err.code === 'AUTH_ERROR') inventoryApiBlocked = true;
+      }
+    }
+    return null;
+  };
+
   const [rawInvRes, gameConfig, pricesRes, regionsRes] = await Promise.all([
-    getWithFallback('inventory.getMyInventory').catch(() => null),
+    fetchInventorySafe(),
     fetchGameConfig(clean).catch(() => null),
     pricesPromise,
     regionsPromise,
@@ -888,19 +942,33 @@ export async function loadEmployeeManagerData(apiKey, { fallbackUserId = '' } = 
     : rawEmpRes?.employees || rawEmpRes?.items || rawEmpRes?.data || [];
   const employees = rawEmpList.map((e) => normalizeEmployeeObject(e, gameItems)).filter(Boolean);
 
-  // Unwrap unequipped tools from inventory
-  const rawInvList = Array.isArray(rawInvRes)
-    ? rawInvRes
-    : [
-        ...(Array.isArray(rawInvRes?.tools) ? rawInvRes.tools : []),
-        ...(Array.isArray(rawInvRes?.equipments) ? rawInvRes.equipments : []),
-        ...(Array.isArray(rawInvRes?.items) ? rawInvRes.items : []),
-        ...(Array.isArray(rawInvRes?.equipment) ? rawInvRes.equipment : []),
-      ];
+  // Unwrap unequipped tools from BOTH inventory response AND any top-level tools array on employee.getMyEmployees
+  const empTopLevelTools = [
+    ...(Array.isArray(rawEmpRes?.tools) ? rawEmpRes.tools : []),
+    ...(Array.isArray(rawEmpRes?.availableTools) ? rawEmpRes.availableTools : []),
+    ...(Array.isArray(rawEmpRes?.inventoryTools) ? rawEmpRes.inventoryTools : []),
+    ...(Array.isArray(rawEmpRes?.unequippedTools) ? rawEmpRes.unequippedTools : []),
+  ];
+  const rawInvList = [
+    ...empTopLevelTools,
+    ...(Array.isArray(rawInvRes)
+      ? rawInvRes
+      : [
+          ...(Array.isArray(rawInvRes?.tools) ? rawInvRes.tools : []),
+          ...(Array.isArray(rawInvRes?.equipments) ? rawInvRes.equipments : []),
+          ...(Array.isArray(rawInvRes?.items) ? rawInvRes.items : []),
+          ...(Array.isArray(rawInvRes?.equipment) ? rawInvRes.equipment : []),
+        ]),
+  ];
+  const seenToolIds = new Set();
   const inventoryTools = rawInvList
     .filter((item) => !item?.equipped && !item?.employee && !item?.employeeId)
     .map((item) => normalizeToolObject(item, gameItems))
-    .filter(Boolean);
+    .filter((t) => {
+      if (!t || seenToolIds.has(t.id)) return false;
+      seenToolIds.add(t.id);
+      return true;
+    });
 
   // Collect all company IDs from employees + owner's company list (to include empty companies!)
   const ownerUserId = employees.find((e) => e.ownerId)?.ownerId || fallbackUserId || '';
@@ -964,8 +1032,11 @@ export async function loadEmployeeManagerData(apiKey, { fallbackUserId = '' } = 
     prices,
     ownerManagementLvl,
     ownerUserId,
+    inventoryApiBlocked: inventoryApiBlocked && inventoryTools.length === 0,
     rawSample: {
+      employeeResponseKeys: rawEmpRes && !Array.isArray(rawEmpRes) ? Object.keys(rawEmpRes) : ['(array)'],
       employeeSample: rawEmpList[0] || null,
+      inventoryApiBlocked,
       inventoryCount: rawInvList.length,
       inventorySample: rawInvList[0] || null,
     },

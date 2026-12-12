@@ -12,7 +12,7 @@ import {
   searchPlayerSuggestions,
   rankPlayerSuggestions,
   extractUserIdFromInput,
-} from './warera-api.js?v=1.1.1-dev';
+} from './warera-api.js?v=1.1.2-dev';
 import {
   HOUR_MS,
   MIN_ATTACK_HP,
@@ -20,14 +20,14 @@ import {
   resolveClockTargetMs,
   calculateFullEdging,
   calculateFineTill,
-} from './edging.js?v=1.1.1-dev';
-import { ReturnClock } from './clock.js?v=1.1.1-dev';
+} from './edging.js?v=1.1.2-dev';
+import { ReturnClock } from './clock.js?v=1.1.2-dev';
 import {
   TOOL_FAMILY_LABELS,
   computeEmployeeHourlyPP,
   optimizeToolAssignments,
   optimizeCompanyMoves,
-} from './employees.js?v=1.1.1-dev';
+} from './employees.js?v=1.1.2-dev';
 
 const STORAGE_KEYS = {
   token: 'warera_tools_api_key_v1',
@@ -138,6 +138,10 @@ const els = {
   empStatMgmt: document.getElementById('emp-stat-mgmt'),
   empToolsPanel: document.getElementById('emp-tools-panel'),
   empToolsCount: document.getElementById('emp-tools-count'),
+  empInvNote: document.getElementById('emp-inv-note'),
+  empManualToolForm: document.getElementById('emp-manual-tool-form'),
+  empToolBonusInput: document.getElementById('emp-tool-bonus-input'),
+  empManualToolChips: document.getElementById('emp-manual-tool-chips'),
   empToolRecs: document.getElementById('emp-tool-recs'),
   empMovesPanel: document.getElementById('emp-moves-panel'),
   empMovesCount: document.getElementById('emp-moves-count'),
@@ -1582,6 +1586,7 @@ els.homeToolCards.forEach((card) => {
 const empState = {
   data: null,
   loading: false,
+  manualTools: [],
 };
 
 function showEmpStatus(message, type = 'info') {
@@ -1597,9 +1602,24 @@ function fmtSigned(val, decimals = 2, suffix = '') {
 
 function fmtToolLabel(tool) {
   if (!tool) return 'No tool';
-  const fam = TOOL_FAMILY_LABELS[tool.family] || tool.code || 'Tool';
+  const fam = TOOL_FAMILY_LABELS[tool.family] || 'Tool';
   const rar = tool.rarity ? tool.rarity.charAt(0).toUpperCase() + tool.rarity.slice(1) : '';
-  return `${rar ? rar + ' ' : ''}${fam} (+${fmtNum(tool.bonusPct, 0)}%)`;
+  const brokenTag = tool.isBroken ? ' [Broken]' : '';
+  return `${rar ? rar + ' ' : ''}${fam} (+${fmtNum(tool.bonusPct, 0)}%)${brokenTag}`;
+}
+
+function renderManualToolChips() {
+  if (!els.empManualToolChips) return;
+  els.empManualToolChips.innerHTML = empState.manualTools
+    .map(
+      (t) => `
+      <span class="player-chip is-pinned">
+        <span class="player-chip-load mono" style="cursor:default;">+${fmtNum(t.bonusPct, 0)}% Tool</span>
+        <button type="button" class="player-chip-pin" data-remove-manual-tool="${escapeHtml(t.id)}" title="Remove tool">×</button>
+      </span>
+    `
+    )
+    .join('');
 }
 
 function renderEmployeeAnalysis() {
@@ -1610,18 +1630,19 @@ function renderEmployeeAnalysis() {
   const metric = els.empMetricSelect.value === 'pp' ? 'pp' : 'cc';
   const includeEquippedReassign = els.empChkReassignTools.checked;
   const companiesById = new Map(data.companies.map((c) => [c.id, c]));
+  const combinedInventoryTools = [...data.inventoryTools, ...empState.manualTools];
 
   els.empSummaryStrip.hidden = false;
   els.empStatCompanies.textContent = String(data.companies.length);
   els.empStatEmployees.textContent = String(data.employees.length);
-  els.empStatTools.textContent = String(data.inventoryTools.length);
+  els.empStatTools.textContent = String(combinedInventoryTools.length);
   els.empStatMgmt.textContent = `Lvl ${data.ownerManagementLvl}`;
 
-  // 1. Tool assignment recommendations
+  // 1. Universal Tool Priority (Best -> Worst employee) & Assignments
   const toolOpt = optimizeToolAssignments({
     employees: data.employees,
     companiesById,
-    inventoryTools: data.inventoryTools,
+    inventoryTools: combinedInventoryTools,
     includeEquippedReassign,
     metric,
     gameItems: data.gameItems,
@@ -1630,31 +1651,74 @@ function renderEmployeeAnalysis() {
   });
 
   els.empToolsPanel.hidden = false;
-  els.empToolsCount.textContent = `${toolOpt.recommendations.length} ${toolOpt.recommendations.length === 1 ? 'change' : 'changes'}`;
+  els.empToolsCount.textContent = `${toolOpt.totalToolsScanned} tools · ${toolOpt.changesCount} ${toolOpt.changesCount === 1 ? 'change' : 'changes'}`;
 
-  if (toolOpt.recommendations.length === 0) {
-    els.empToolRecs.innerHTML = `<div class="ga-empty-state"><p>${
-      toolOpt.totalToolsScanned === 0
-        ? 'No compatible tools found in your inventory or equipped on employees.'
-        : 'Your current tool assignments are already optimal.'
-    }</p></div>`;
+  if (data.inventoryApiBlocked && empState.manualTools.length === 0) {
+    els.empInvNote.textContent =
+      'WarEra’s API does not expose unequipped inventory to API keys yet — equipped tools are loaded automatically, and you can add any spare inventory tools below.';
+    els.empInvNote.hidden = false;
   } else {
-    els.empToolRecs.innerHTML = toolOpt.recommendations
-      .map((rec) => {
-        const srcText = rec.fromInventory
-          ? 'From Inventory'
-          : `Move from ${escapeHtml(rec.fromEmployeeName || 'coworker')}`;
-        const replaceNote = rec.replacesTool ? ` · replaces ${escapeHtml(fmtToolLabel(rec.replacesTool))}` : '';
+    els.empInvNote.hidden = true;
+  }
+
+  renderManualToolChips();
+
+  if (toolOpt.rankedEmployees.length === 0) {
+    els.empToolRecs.innerHTML = '<div class="ga-empty-state"><p>No employees found.</p></div>';
+  } else {
+    els.empToolRecs.innerHTML = toolOpt.rankedEmployees
+      .map((row, idx) => {
+        const rank = idx + 1;
+        const emp = row.employee;
+        const comp = row.company;
+        const curLabel = row.currentTool ? fmtToolLabel(row.currentTool) : 'None';
+        const recLabel = row.recommendedTool ? fmtToolLabel(row.recommendedTool) : 'None';
+
+        let actionBadge = '<span class="ga-badge">No tool</span>';
+        let detailLine = `Current: ${escapeHtml(curLabel)}`;
+
+        if (row.action === 'keep') {
+          actionBadge = `<span class="ga-badge is-embedded">Keep ${escapeHtml(recLabel)}</span>`;
+          detailLine = `Already has optimal tool · ${fmtSigned(row.deltaFromBarePP, 2, ' PP/hr')} vs bare`;
+        } else if (row.action === 'equip_inventory') {
+          actionBadge = `<span class="ga-badge is-embedded">Give ${escapeHtml(recLabel)} (Inventory)</span>`;
+          detailLine = `Current: ${escapeHtml(curLabel)} → ${fmtSigned(row.deltaFromCurrentPP, 2, ' PP/hr')}${row.deltaFromCurrentCC > 0 ? ` (${fmtSigned(row.deltaFromCurrentCC, 2, ' cc/d')})` : ''}`;
+        } else if (row.action === 'move_from_employee') {
+          const fromWho = row.recommendedTool?.currentOwnerName || 'coworker';
+          actionBadge = `<span class="ga-badge is-embedded">Give ${escapeHtml(recLabel)} (from ${escapeHtml(fromWho)})</span>`;
+          detailLine = `Current: ${escapeHtml(curLabel)} → ${fmtSigned(row.deltaFromCurrentPP, 2, ' PP/hr')}${row.deltaFromCurrentCC > 0 ? ` (${fmtSigned(row.deltaFromCurrentCC, 2, ' cc/d')})` : ''}`;
+        } else if (row.action === 'unequip_loss') {
+          actionBadge = '<span class="ga-badge is-danger">Unequip tool (net loss!)</span>';
+          detailLine = `Current ${escapeHtml(curLabel)} hurts output — unequipping gains ${fmtSigned(row.deltaFromCurrentPP, 2, ' PP/hr')}`;
+        } else if (row.action === 'unequip') {
+          actionBadge = '<span class="ga-badge is-keyword">Move tool to higher-priority employee</span>';
+          detailLine = `Current: ${escapeHtml(curLabel)} → Better used higher on this list`;
+        } else if (row.isImproviser && row.gainWithBestPP <= 0) {
+          actionBadge = '<span class="ga-badge is-danger">Do not equip (loses -25% Improviser)</span>';
+          detailLine = `Best available tool would still lose ${fmtNum(Math.abs(row.gainWithBestPP), 2)} PP/hr`;
+        } else if (toolOpt.totalToolsScanned === 0) {
+          detailLine = `Potential with +20% tool: ${fmtSigned(row.gainWithBestPP, 2, ' PP/hr')}${row.gainWithBestCC > 0 ? ` (${fmtSigned(row.gainWithBestCC, 2, ' cc/d')})` : ''}`;
+        }
+
+        const traitBadge = row.isHandy
+          ? '<span class="ga-badge is-embedded">Needs tool (Handy +40%)</span>'
+          : row.isImproviser
+            ? '<span class="ga-badge is-keyword">Improviser (+25% bare)</span>'
+            : '';
+
         return `
-          <div class="emp-rec-card">
+          <div class="emp-rec-card${row.action === 'unequip_loss' ? ' is-loss' : ''}">
             <div class="emp-rec-top">
-              <div>
-                <div class="emp-rec-title">${escapeHtml(fmtToolLabel(rec.tool))} → ${escapeHtml(rec.employee.name)}</div>
-                <div class="emp-rec-sub">${srcText} · ${escapeHtml(rec.company?.name || 'Company')} (${escapeHtml(rec.company?.itemCode || '—')})${replaceNote}</div>
+              <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+                <span class="emp-rank-badge mono">#${rank}</span>
+                <div>
+                  <div class="emp-rec-title">${escapeHtml(emp.name)} <span style="font-weight:400; color:var(--text-muted);">· ${escapeHtml(comp?.name || 'Unassigned')} (${escapeHtml(comp?.itemCode || '—')})</span></div>
+                  <div class="emp-rec-sub">${detailLine}</div>
+                </div>
               </div>
               <div class="ga-badges">
-                <span class="ga-badge is-embedded mono">${fmtSigned(rec.deltaHourlyPP, 2, ' PP/hr')}</span>
-                ${rec.deltaDailyCC > 0 ? `<span class="ga-badge mono">${fmtSigned(rec.deltaDailyCC, 2, ' cc/d')}</span>` : ''}
+                ${traitBadge}
+                ${actionBadge}
               </div>
             </div>
           </div>
@@ -1831,6 +1895,32 @@ els.empLoadBtn.addEventListener('click', handleLoadEmployees);
 els.empHorizonSelect.addEventListener('change', renderEmployeeAnalysis);
 els.empMetricSelect.addEventListener('change', renderEmployeeAnalysis);
 els.empChkReassignTools.addEventListener('change', renderEmployeeAnalysis);
+
+els.empManualToolForm.addEventListener('submit', (e) => {
+  e.preventDefault();
+  const pct = Number(els.empToolBonusInput.value);
+  if (!Number.isFinite(pct) || pct <= 0) return;
+  const rarity = pct >= 55 ? 'mythic' : pct >= 40 ? 'legendary' : pct >= 28 ? 'epic' : pct >= 16 ? 'rare' : pct >= 7 ? 'uncommon' : 'common';
+  empState.manualTools.push({
+    id: `manual_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+    code: 'tool',
+    family: 'tool',
+    rarity,
+    bonusPct: pct,
+    durability: null,
+    isBroken: false,
+  });
+  els.empToolBonusInput.value = '';
+  renderEmployeeAnalysis();
+});
+
+els.empManualToolChips.addEventListener('click', (e) => {
+  const btn = e.target.closest('[data-remove-manual-tool]');
+  if (!btn) return;
+  const id = btn.dataset.removeManualTool;
+  empState.manualTools = empState.manualTools.filter((t) => t.id !== id);
+  renderEmployeeAnalysis();
+});
 
 // === Giveaway Finder Controller ===
 const giveawayState = {

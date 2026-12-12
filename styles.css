@@ -1452,6 +1452,74 @@ select {
   border-radius: var(--radius-sm);
 }
 
+.emp-inv-note {
+  margin-bottom: 10px;
+  font-size: 12px;
+  color: var(--text-muted);
+  background: var(--surface-inset);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 7px 10px;
+}
+
+.emp-inv-note[hidden] {
+  display: none;
+}
+
+.emp-manual-tool-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.emp-manual-tool-label {
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.emp-tool-pct-wrap {
+  width: 96px;
+}
+
+.emp-tool-pct-wrap input {
+  padding: 5px 8px;
+  font-size: 12.5px;
+}
+
+.emp-manual-tool-chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.emp-rank-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 26px;
+  height: 22px;
+  padding: 0 6px;
+  border-radius: var(--radius-sm);
+  background: var(--surface-elevated);
+  border: 1px solid var(--border-strong);
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--text-muted);
+}
+
+.emp-rec-card.is-loss {
+  border-color: var(--health-border);
+}
+
+.ga-badge.is-danger {
+  background: var(--health-dim);
+  border-color: var(--health-border);
+  color: var(--health-text);
+}
+
 .status-banner[hidden] {
   display: none;
 }

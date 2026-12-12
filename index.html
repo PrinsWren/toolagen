@@ -23,7 +23,7 @@
       }
     })();
   </script>
-  <link rel="stylesheet" href="./styles.css?v=1.1.1-dev" />
+  <link rel="stylesheet" href="./styles.css?v=1.1.2-dev" />
 </head>
 <body>
   <header class="topbar">
@@ -638,14 +638,26 @@
         <span class="meta-chip">Management <strong class="mono" id="emp-stat-mgmt">Lvl 0</strong></span>
       </div>
 
-      <!-- Tool Assignment Recommendations -->
+      <!-- Tool Assignment Recommendations (Ranked Best -> Worst) -->
       <section class="panel" id="emp-tools-panel" hidden aria-labelledby="emp-tools-heading">
         <div class="panel-header">
           <div>
-            <h3 class="panel-title" id="emp-tools-heading">Tool Assignments</h3>
+            <h3 class="panel-title" id="emp-tools-heading">Tool Priority (Best → Worst)</h3>
           </div>
           <span class="ga-badge" id="emp-tools-count">0 changes</span>
         </div>
+
+        <div class="emp-inv-note" id="emp-inv-note" hidden></div>
+
+        <form class="emp-manual-tool-bar" id="emp-manual-tool-form" autocomplete="off">
+          <span class="emp-manual-tool-label">Add spare inventory tool:</span>
+          <div class="input-wrap emp-tool-pct-wrap">
+            <input id="emp-tool-bonus-input" type="number" min="1" max="100" step="1" placeholder="Bonus %" />
+          </div>
+          <button type="submit" class="btn btn-ghost" id="btn-add-manual-tool">+ Add</button>
+          <div class="emp-manual-tool-chips" id="emp-manual-tool-chips"></div>
+        </form>
+
         <div class="emp-rec-list" id="emp-tool-recs"></div>
       </section>
 
@@ -683,6 +695,6 @@
     </p>
   </main>
 
-  <script type="module" src="./js/app.js?v=1.1.1-dev"></script>
+  <script type="module" src="./js/app.js?v=1.1.2-dev"></script>
 </body>
 </html>
