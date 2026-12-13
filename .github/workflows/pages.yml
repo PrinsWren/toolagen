@@ -38,7 +38,7 @@ jobs:
 
       - name: Strip repo metadata from published artifact
         run: |
-          rm -rf _site/.git _site/.github _site/dev/.git _site/dev/.github
+          rm -rf _site/.git _site/.github _site/android _site/dev/.git _site/dev/.github _site/dev/android
 
       - name: Setup Pages
         uses: actions/configure-pages@v5

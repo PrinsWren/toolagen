@@ -180,6 +180,7 @@ select {
   background: var(--topbar-bg);
   backdrop-filter: blur(8px);
   border-bottom: 1px solid var(--border);
+  padding-top: env(safe-area-inset-top, 0px);
 }
 
 .topbar-inner {
@@ -922,7 +923,7 @@ select {
 .page {
   max-width: 1100px;
   margin: 0 auto;
-  padding: clamp(14px, 2.4vw, 22px) clamp(12px, 2.5vw, 24px) 56px;
+  padding: clamp(14px, 2.4vw, 22px) clamp(12px, 2.5vw, 24px) calc(56px + env(safe-area-inset-bottom, 0px));
   display: flex;
   flex-direction: column;
   gap: 16px;

@@ -3,6 +3,17 @@
  */
 
 import {
+  isAndroidApp,
+  getAndroidPermissionStatus,
+  requestAndroidNotificationPermission,
+  onAndroidPermissionChange,
+  sendNativeNotification,
+  pullNativeFiredState,
+  syncNativeAlertConfig,
+  syncNativeTheme,
+  registerNativeBackHandler,
+} from './native-bridge.js?v=1.0.9-dev';
+import {
   loadPlayerProfile,
   refreshPlayerStats,
   verifyApiKey,
@@ -14,7 +25,7 @@ import {
   searchPlayerSuggestions,
   rankPlayerSuggestions,
   extractUserIdFromInput,
-} from './warera-api.js?v=1.0.8-dev';
+} from './warera-api.js?v=1.0.9-dev';
 import {
   HOUR_MS,
   MIN_ATTACK_HP,
@@ -22,8 +33,8 @@ import {
   resolveClockTargetMs,
   calculateFullEdging,
   calculateFineTill,
-} from './edging.js?v=1.0.8-dev';
-import { ReturnClock } from './clock.js?v=1.0.8-dev';
+} from './edging.js?v=1.0.9-dev';
+import { ReturnClock } from './clock.js?v=1.0.9-dev';
 import {
   HAMMER_TIERS,
   formatTraitLabel,
@@ -31,7 +42,7 @@ import {
   computeCurrentRosterHourlyPP,
   optimizeToolAssignments,
   optimizeCompanyMoves,
-} from './employees.js?v=1.0.8-dev';
+} from './employees.js?v=1.0.9-dev';
 
 const STORAGE_KEYS = {
   token: 'warera_tools_api_key_v1',
@@ -1684,6 +1695,8 @@ function applyCustomTheme(baseHex, accentHex, { persist = false } = {}) {
       localStorage.setItem(STORAGE_KEYS.customTheme, JSON.stringify({ base: cleanBase, accent: cleanAccent }));
     } catch (_) {}
   }
+
+  syncNativeTheme(cleanBase, isDark);
 }
 
 function setThemeDropdownOpen(open) {
@@ -2198,6 +2211,9 @@ function playAlertChime() {
 }
 
 async function ensureNotifPermission() {
+  if (isAndroidApp()) {
+    return (await requestAndroidNotificationPermission()) || 'default';
+  }
   if (typeof window === 'undefined' || !('Notification' in window)) return 'unsupported';
   if (Notification.permission === 'granted') return 'granted';
   if (Notification.permission === 'denied') return 'denied';
@@ -2211,6 +2227,13 @@ async function ensureNotifPermission() {
 function updateNotifPermissionLabel() {
   if (!els.edgeNotifyPerm) return;
   const autoSyncActive = state.mode === 'live' && Boolean(state.player.userId) && (edgeNotifyState.full || edgeNotifyState.buff);
+  if (isAndroidApp()) {
+    const p = getAndroidPermissionStatus() || 'default';
+    const base =
+      p === 'granted' ? 'Android alerts: allowed' : p === 'denied' ? 'Android alerts: blocked' : 'Android alerts: prompt on enable';
+    els.edgeNotifyPerm.textContent = `${base}${autoSyncActive ? ' · Background sync on' : ''}`;
+    return;
+  }
   const syncSuffix = autoSyncActive ? ' · Auto-sync on' : '';
   if (typeof window === 'undefined' || !('Notification' in window)) {
     els.edgeNotifyPerm.textContent = `In-tab alerts only${syncSuffix}`;
@@ -2222,7 +2245,11 @@ function updateNotifPermissionLabel() {
   els.edgeNotifyPerm.textContent = `${base}${syncSuffix}`;
 }
 
-function sendToolagenAlert({ title, body, playSound = true, tag = 'toolagen-alert' }) {
+function sendToolagenAlert({ title, body, playSound = true, tag = 'toolagen-alert', channel = 'edging', url = '' }) {
+  if (isAndroidApp()) {
+    sendNativeNotification({ title, body, channel, tag, url });
+    return;
+  }
   if (playSound) playAlertChime();
   if (typeof window !== 'undefined' && 'Notification' in window && Notification.permission === 'granted') {
     try {
@@ -2234,6 +2261,8 @@ function sendToolagenAlert({ title, body, playSound = true, tag = 'toolagen-aler
     } catch (_) {}
   }
 }
+
+onAndroidPermissionChange(() => updateNotifPermissionLabel());
 
 // === Edging Calculator Notifications Controller (Set-and-Forget) ===
 const EDGE_AUTOSYNC_INTERVAL_MS = 5 * 60_000;
@@ -2405,6 +2434,11 @@ function evaluateEdgingNotifications(nowMs, timing) {
   const uid = state.mode === 'live' && p.userId ? p.userId : 'manual';
   const projPlayer = getProjectedPlayer(p, nowMs);
   const ft = calculateFineTill(projPlayer, nowMs, state.nextRegenAtMs);
+  let nextFullAlarmMs = 0;
+  let nextBuffAlarmMs = 0;
+  let nextBuffSessionKey = '';
+  let nextTicksAlarmMs = 0;
+  let nextTicksKey = '';
 
   // 1. Full / next tick overflows (fires once per fill cycle; auto-rearms once you spend HP & Food)
   const fullCycleKey = `${uid}:full`;
@@ -2437,6 +2471,7 @@ function evaluateEdgingNotifications(nowMs, timing) {
       saveEdgingNotifyPrefs();
     }
     const alertAtMs = ft.fineTillMs - HOUR_MS;
+    nextFullAlarmMs = alertAtMs;
     els.edgeNotifyFullEta.textContent = `in ${fmtCountdownLong(alertAtMs - nowMs)}`;
     els.edgeNotifyFullEta.className = 'mono edge-notify-eta is-armed';
   } else {
@@ -2490,6 +2525,8 @@ function evaluateEdgingNotifications(nowMs, timing) {
     } else {
       els.edgeNotifyBuffEta.textContent = `in ${fmtCountdownLong(targetMs - nowMs)} (${fmtHHMM(targetMs)})`;
       els.edgeNotifyBuffEta.className = 'mono edge-notify-eta is-armed';
+      nextBuffAlarmMs = targetMs;
+      nextBuffSessionKey = buffSessionKey;
     }
   }
 
@@ -2519,10 +2556,57 @@ function evaluateEdgingNotifications(nowMs, timing) {
         });
       }
     } else {
+      nextTicksAlarmMs = edgeNotifyState.ticksTargetMs || 0;
+      nextTicksKey = ticksKey;
       els.edgeNotifyTicksEta.textContent = `in ${fmtCountdownLong(remMs)} (${fmtHHMM(edgeNotifyState.ticksTargetMs)})`;
       els.edgeNotifyTicksEta.className = 'mono edge-notify-eta is-armed';
     }
   }
+
+  pushNativeAlertSnapshot({
+    fullAlarmMs: nextFullAlarmMs,
+    fullCycleKey,
+    buffAlarmMs: nextBuffAlarmMs,
+    buffSessionKey: nextBuffSessionKey,
+    ticksAlarmMs: nextTicksAlarmMs,
+    ticksKey: nextTicksKey,
+    ticksArmedCount: edgeNotifyState.ticksArmedCount,
+  });
+}
+
+function pushNativeAlertSnapshot(schedule = {}) {
+  if (!isAndroidApp()) return;
+  const isLive = state.mode === 'live' && Boolean(state.player.userId);
+  syncNativeAlertConfig({
+    userId: isLive ? state.player.userId : '',
+    username: state.player.username || 'Player',
+    apiKey: getActiveApiKey(),
+    nextRegenAtMs: state.nextRegenAtMs || 0,
+    edging: {
+      full: edgeNotifyState.full,
+      buff: edgeNotifyState.buff,
+      ticks: edgeNotifyState.ticks,
+      firedFull: edgeNotifyState.firedKeys.full || '',
+      firedBuff: edgeNotifyState.firedKeys.buff || '',
+      firedTicks: edgeNotifyState.firedKeys.ticks || '',
+      fullAlarmMs: schedule.fullAlarmMs || 0,
+      fullCycleKey: schedule.fullCycleKey || '',
+      buffAlarmMs: schedule.buffAlarmMs || 0,
+      buffSessionKey: schedule.buffSessionKey || '',
+      ticksAlarmMs: schedule.ticksAlarmMs || 0,
+      ticksKey: schedule.ticksKey || '',
+      ticksArmedCount: schedule.ticksArmedCount || edgeNotifyState.ticksArmedCount || 0,
+    },
+    bounty: {
+      enabled: Boolean(bhState.prefs.notify && isLive),
+      contracts: Boolean(bhState.prefs.contracts),
+      orders: Boolean(bhState.prefs.orders),
+      upcoming: Boolean(bhState.prefs.upcoming),
+      buffOnly: Boolean(bhState.prefs.buffOnly),
+      readyOnly: Boolean(bhState.prefs.readyOnly),
+      notifiedKeys: Array.from(bhState.notifiedKeys).slice(-60),
+    },
+  });
 }
 
 [
@@ -2815,7 +2899,14 @@ async function runBountyScan({ refreshPlayer = false, isManual = false } = {}) {
           freshLive.length > 1
             ? `${freshLive.length} live contracts/bounties match your orders! Click to open Toolagen.`
             : `${first.forCountryName} (${first.side}) · Pool ${fmtNum(first.moneyPool ?? first.payout, 1)} cc.`;
-        sendToolagenAlert({ title, body, playSound: true, tag: first.key });
+        sendToolagenAlert({
+          title,
+          body,
+          playSound: true,
+          tag: first.key,
+          channel: 'bounty',
+          url: first.url || '',
+        });
       }
     }
 
@@ -2908,6 +2999,7 @@ if (els.bhIntervalSelect) {
     saveBountyPrefs();
     renderBountyHunter();
     updateBountyWatchStatusText();
+    renderAll();
   });
 });
 
@@ -2919,6 +3011,7 @@ if (els.bhTestAlertBtn) {
       body: 'Alerts are armed! You will be notified when an MU contract or ordered bounty goes live.',
       playSound: true,
       tag: 'toolagen-bh-test',
+      channel: 'bounty',
     });
   });
 }
@@ -2927,6 +3020,7 @@ if (els.bhResetSeenBtn) {
   els.bhResetSeenBtn.addEventListener('click', () => {
     bhState.notifiedKeys.clear();
     renderBountyHunter();
+    renderAll();
   });
 }
 
@@ -3811,7 +3905,15 @@ async function init() {
   } catch (_) {}
 
   const isDevBuild = typeof window !== 'undefined' && /\/dev(\/|$)/.test(window.location.pathname || '');
-  if (isDevBuild) {
+  if (isAndroidApp()) {
+    if (els.footerVersion) els.footerVersion.textContent = 'v1.0.0 Android';
+    if (els.branchSwitchLink) {
+      els.branchSwitchLink.href = 'https://prinswren.github.io/toolagen/';
+      els.branchSwitchLink.target = '_blank';
+      els.branchSwitchLink.rel = 'noopener noreferrer';
+      els.branchSwitchLink.textContent = 'Web version ↗';
+    }
+  } else if (isDevBuild) {
     if (els.devBranchPill) els.devBranchPill.hidden = false;
     if (els.footerVersion) els.footerVersion.textContent = 'v1.0.0-dev';
     if (els.branchSwitchLink) {
@@ -3829,6 +3931,44 @@ async function init() {
   loadEmpCollapsedPanels();
   loadEdgingNotifyPrefs();
   loadBountyPrefs();
+
+  // Merge any notifications fired natively by Android while the app was closed
+  const nativeFired = pullNativeFiredState();
+  if (nativeFired && typeof nativeFired === 'object') {
+    if (nativeFired.full) edgeNotifyState.firedKeys.full = String(nativeFired.full);
+    if (nativeFired.buff) edgeNotifyState.firedKeys.buff = String(nativeFired.buff);
+    if (nativeFired.ticks) edgeNotifyState.firedKeys.ticks = String(nativeFired.ticks);
+    if (Array.isArray(nativeFired.bountyKeys)) {
+      nativeFired.bountyKeys.forEach((k) => {
+        if (k) bhState.notifiedKeys.add(String(k));
+      });
+    }
+    saveEdgingNotifyPrefs();
+  }
+
+  registerNativeBackHandler(() => {
+    if (!els.apiDropdown.hidden) {
+      setApiDropdownOpen(false);
+      return true;
+    }
+    if (!els.themeDropdown.hidden) {
+      setThemeDropdownOpen(false);
+      return true;
+    }
+    if (els.contactDropdown && !els.contactDropdown.hidden) {
+      setContactDropdownOpen(false);
+      return true;
+    }
+    if (els.navFilterDropdown && !els.navFilterDropdown.hidden) {
+      setNavFilterDropdownOpen(false);
+      return true;
+    }
+    if (state.activeView !== 'home') {
+      setActiveToolTab('home');
+      return true;
+    }
+    return false;
+  });
   loadNavFilterPrefs();
   applyNavFilterUI();
   applyEmpCollapsedUI();

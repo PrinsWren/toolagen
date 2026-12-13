@@ -70,16 +70,19 @@ toolagen/
 │   └── styles.css              # Theme variables & component styles
 ├── js/
 │   ├── app.js                  # Main UI controller & shared services
+│   ├── native-bridge.js        # Optional Android bridge (no-op on web)
 │   ├── warera-api.js           # Read-only WarEra tRPC API client
 │   ├── edging.js               # Edging math & regen tick calculator
 │   ├── clock.js                # 24-hour interactive SVG return clock
 │   └── employees.js            # WarEra v0.28+ employee & hammer optimizer
+├── android/                    # Native Android app wrapper (WebView + AlarmManager + WorkManager)
 ├── scripts/
 │   └── build-offline.py        # Builds dist/toolagen-offline.html & verifies DOM/ESM
 ├── dist/
 │   └── toolagen-offline.html   # Standalone single-file offline bundle
 └── .github/workflows/
-    └── pages.yml               # GitHub Pages deploy for main (/) and dev (/dev/)
+    ├── pages.yml               # GitHub Pages deploy for main (/) and dev (/dev/)
+    └── android-apk.yml         # Builds downloadable Android APK artifact & release asset
 ```
 
 ## Running Locally
@@ -94,6 +97,20 @@ Open http://localhost:8000, or rebuild the standalone offline bundle anytime wit
 
 ```bash
 python3 scripts/build-offline.py
+```
+
+## Android App
+
+Toolagen includes a lightweight native Android shell in [`android/`](./android) (~3 MB APK) that bundles the exact same web UI and adds true background notifications without any backend server:
+
+- **Native Notification Channels:** Separate high-priority channels for **Edging & Regen Alerts** and **Bounty & MU Contract Alerts**, with runtime Android 13+ permission prompts.
+- **Exact OS Scheduling (`AlarmManager`) + Background Sync (`WorkManager`):** Schedules Edging overflow, buffed last-fill-tick, and away-tick alerts directly with Android (surviving app close & phone reboot), and runs a 15-minute background `WorkManager` check for new buffs, refilled bars, MU contracts, and live ordered bounties.
+- **Automated APK Builds:** Pushing to `dev`/`main` builds a downloadable `toolagen-android-apk` artifact via GitHub Actions; publishing a GitHub Release automatically attaches the APK to the release.
+
+Build locally with JDK 21 and Android SDK 35:
+
+```bash
+cd android && ./gradlew assembleDebug
 ```
 
 ## Versioning & Branching

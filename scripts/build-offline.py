@@ -10,7 +10,7 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 index_html = (ROOT / 'index.html').read_text(encoding='utf-8')
 styles_css = (ROOT / 'css' / 'styles.css').read_text(encoding='utf-8')
 
-MODULE_ORDER = ['warera-api.js', 'edging.js', 'clock.js', 'employees.js', 'app.js']
+MODULE_ORDER = ['native-bridge.js', 'warera-api.js', 'edging.js', 'clock.js', 'employees.js', 'app.js']
 
 # 1. Verify ES module imports & exports match 1:1
 exports_by_mod = {}

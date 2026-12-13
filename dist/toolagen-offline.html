@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>Toolagen — WarEra Tools by Bornagen</title>
   <meta name="description" content="WarEra companion tools by Bornagen: Edging Calculator, Bounty Hunter, Giveaway Finder, and Employee Manager." />
   <meta property="og:title" content="Toolagen — WarEra Tools by Bornagen" />
@@ -215,6 +215,7 @@ select {
   background: var(--topbar-bg);
   backdrop-filter: blur(8px);
   border-bottom: 1px solid var(--border);
+  padding-top: env(safe-area-inset-top, 0px);
 }
 
 .topbar-inner {
@@ -957,7 +958,7 @@ select {
 .page {
   max-width: 1100px;
   margin: 0 auto;
-  padding: clamp(14px, 2.4vw, 22px) clamp(12px, 2.5vw, 24px) 56px;
+  padding: clamp(14px, 2.4vw, 22px) clamp(12px, 2.5vw, 24px) calc(56px + env(safe-area-inset-bottom, 0px));
   display: flex;
   flex-direction: column;
   gap: 16px;
@@ -4178,6 +4179,122 @@ select {
 
   <script>
 (function () {
+// === native-bridge.js ===
+/**
+ * Toolagen — Native Android Bridge
+ *
+ * Completely inert on web browsers (zero overhead, zero dependencies).
+ * When running inside the Toolagen Android app shell (`window.ToolagenAndroid`),
+ * routes notifications, OS-level scheduled alarms, WorkManager background sync,
+ * theme status-bar colors, and hardware Back navigation to native Android APIs.
+ */
+
+let lastSyncedConfigHash = '';
+let nativePermissionChangeListener = null;
+
+function getAndroidBridge() {
+  if (typeof window === 'undefined') return null;
+  return window.ToolagenAndroid || null;
+}
+function isAndroidApp() {
+  return Boolean(getAndroidBridge());
+}
+function getAndroidPermissionStatus() {
+  const bridge = getAndroidBridge();
+  if (!bridge || typeof bridge.getNotificationPermission !== 'function') return null;
+  try {
+    return String(bridge.getNotificationPermission() || 'default');
+  } catch (_) {
+    return 'default';
+  }
+}
+function requestAndroidNotificationPermission() {
+  const bridge = getAndroidBridge();
+  if (!bridge || typeof bridge.requestNotificationPermission !== 'function') {
+    return Promise.resolve(null);
+  }
+  return new Promise((resolve) => {
+    const prev = window.__toolagenOnPermissionResult;
+    let settled = false;
+    const finish = (status) => {
+      if (settled) return;
+      settled = true;
+      window.__toolagenOnPermissionResult = prev;
+      if (nativePermissionChangeListener) nativePermissionChangeListener(status);
+      resolve(status);
+    };
+    window.__toolagenOnPermissionResult = (status) => finish(String(status || 'default'));
+    try {
+      bridge.requestNotificationPermission();
+    } catch (_) {
+      finish('default');
+      return;
+    }
+    setTimeout(() => finish(getAndroidPermissionStatus() || 'default'), 15000);
+  });
+}
+function onAndroidPermissionChange(cb) {
+  nativePermissionChangeListener = cb;
+  if (typeof window !== 'undefined') {
+    window.__toolagenPermissionUpdated = (status) => {
+      if (nativePermissionChangeListener) nativePermissionChangeListener(String(status || 'default'));
+    };
+  }
+}
+function sendNativeNotification({ title, body, channel = 'edging', tag = 'toolagen-alert', url = '' }) {
+  const bridge = getAndroidBridge();
+  if (!bridge || typeof bridge.showNotification !== 'function') return false;
+  try {
+    bridge.showNotification(
+      String(channel || 'edging'),
+      String(title || 'Toolagen'),
+      String(body || ''),
+      String(tag || 'toolagen-alert'),
+      String(url || '')
+    );
+    return true;
+  } catch (_) {
+    return false;
+  }
+}
+function pullNativeFiredState() {
+  const bridge = getAndroidBridge();
+  if (!bridge || typeof bridge.getBackgroundFiredState !== 'function') return null;
+  try {
+    const raw = bridge.getBackgroundFiredState();
+    return raw ? JSON.parse(raw) : null;
+  } catch (_) {
+    return null;
+  }
+}
+function syncNativeAlertConfig(config) {
+  const bridge = getAndroidBridge();
+  if (!bridge || typeof bridge.syncAlertConfig !== 'function') return;
+  try {
+    const json = JSON.stringify(config);
+    if (json === lastSyncedConfigHash) return;
+    lastSyncedConfigHash = json;
+    bridge.syncAlertConfig(json);
+  } catch (_) {}
+}
+function syncNativeTheme(baseHex, isDark) {
+  const bridge = getAndroidBridge();
+  if (!bridge || typeof bridge.setSystemBarTheme !== 'function') return;
+  try {
+    bridge.setSystemBarTheme(String(baseHex || '#111315'), Boolean(isDark));
+  } catch (_) {}
+}
+function registerNativeBackHandler(handler) {
+  if (typeof window === 'undefined') return;
+  window.__toolagenHandleBack = () => {
+    try {
+      return Boolean(handler());
+    } catch (_) {
+      return false;
+    }
+  };
+}
+
 // === warera-api.js ===
 /**
  * WarEra Official Public API Client (Read-Only, Rules-Compliant)
@@ -6860,6 +6977,7 @@ function optimizeToolAssignments({
 
 
 
+
 const STORAGE_KEYS = {
   token: 'warera_tools_api_key_v1',
   identifier: 'warera_tools_player_id_v1',
@@ -8511,6 +8629,8 @@ function applyCustomTheme(baseHex, accentHex, { persist = false } = {}) {
       localStorage.setItem(STORAGE_KEYS.customTheme, JSON.stringify({ base: cleanBase, accent: cleanAccent }));
     } catch (_) {}
   }
+
+  syncNativeTheme(cleanBase, isDark);
 }
 
 function setThemeDropdownOpen(open) {
@@ -9025,6 +9145,9 @@ function playAlertChime() {
 }
 
 async function ensureNotifPermission() {
+  if (isAndroidApp()) {
+    return (await requestAndroidNotificationPermission()) || 'default';
+  }
   if (typeof window === 'undefined' || !('Notification' in window)) return 'unsupported';
   if (Notification.permission === 'granted') return 'granted';
   if (Notification.permission === 'denied') return 'denied';
@@ -9038,6 +9161,13 @@ async function ensureNotifPermission() {
 function updateNotifPermissionLabel() {
   if (!els.edgeNotifyPerm) return;
   const autoSyncActive = state.mode === 'live' && Boolean(state.player.userId) && (edgeNotifyState.full || edgeNotifyState.buff);
+  if (isAndroidApp()) {
+    const p = getAndroidPermissionStatus() || 'default';
+    const base =
+      p === 'granted' ? 'Android alerts: allowed' : p === 'denied' ? 'Android alerts: blocked' : 'Android alerts: prompt on enable';
+    els.edgeNotifyPerm.textContent = `${base}${autoSyncActive ? ' · Background sync on' : ''}`;
+    return;
+  }
   const syncSuffix = autoSyncActive ? ' · Auto-sync on' : '';
   if (typeof window === 'undefined' || !('Notification' in window)) {
     els.edgeNotifyPerm.textContent = `In-tab alerts only${syncSuffix}`;
@@ -9049,7 +9179,11 @@ function updateNotifPermissionLabel() {
   els.edgeNotifyPerm.textContent = `${base}${syncSuffix}`;
 }
 
-function sendToolagenAlert({ title, body, playSound = true, tag = 'toolagen-alert' }) {
+function sendToolagenAlert({ title, body, playSound = true, tag = 'toolagen-alert', channel = 'edging', url = '' }) {
+  if (isAndroidApp()) {
+    sendNativeNotification({ title, body, channel, tag, url });
+    return;
+  }
   if (playSound) playAlertChime();
   if (typeof window !== 'undefined' && 'Notification' in window && Notification.permission === 'granted') {
     try {
@@ -9061,6 +9195,8 @@ function sendToolagenAlert({ title, body, playSound = true, tag = 'toolagen-aler
     } catch (_) {}
   }
 }
+
+onAndroidPermissionChange(() => updateNotifPermissionLabel());
 
 // === Edging Calculator Notifications Controller (Set-and-Forget) ===
 const EDGE_AUTOSYNC_INTERVAL_MS = 5 * 60_000;
@@ -9232,6 +9368,11 @@ function evaluateEdgingNotifications(nowMs, timing) {
   const uid = state.mode === 'live' && p.userId ? p.userId : 'manual';
   const projPlayer = getProjectedPlayer(p, nowMs);
   const ft = calculateFineTill(projPlayer, nowMs, state.nextRegenAtMs);
+  let nextFullAlarmMs = 0;
+  let nextBuffAlarmMs = 0;
+  let nextBuffSessionKey = '';
+  let nextTicksAlarmMs = 0;
+  let nextTicksKey = '';
 
   // 1. Full / next tick overflows (fires once per fill cycle; auto-rearms once you spend HP & Food)
   const fullCycleKey = `${uid}:full`;
@@ -9264,6 +9405,7 @@ function evaluateEdgingNotifications(nowMs, timing) {
       saveEdgingNotifyPrefs();
     }
     const alertAtMs = ft.fineTillMs - HOUR_MS;
+    nextFullAlarmMs = alertAtMs;
     els.edgeNotifyFullEta.textContent = `in ${fmtCountdownLong(alertAtMs - nowMs)}`;
     els.edgeNotifyFullEta.className = 'mono edge-notify-eta is-armed';
   } else {
@@ -9317,6 +9459,8 @@ function evaluateEdgingNotifications(nowMs, timing) {
     } else {
       els.edgeNotifyBuffEta.textContent = `in ${fmtCountdownLong(targetMs - nowMs)} (${fmtHHMM(targetMs)})`;
       els.edgeNotifyBuffEta.className = 'mono edge-notify-eta is-armed';
+      nextBuffAlarmMs = targetMs;
+      nextBuffSessionKey = buffSessionKey;
     }
   }
 
@@ -9346,10 +9490,57 @@ function evaluateEdgingNotifications(nowMs, timing) {
         });
       }
     } else {
+      nextTicksAlarmMs = edgeNotifyState.ticksTargetMs || 0;
+      nextTicksKey = ticksKey;
       els.edgeNotifyTicksEta.textContent = `in ${fmtCountdownLong(remMs)} (${fmtHHMM(edgeNotifyState.ticksTargetMs)})`;
       els.edgeNotifyTicksEta.className = 'mono edge-notify-eta is-armed';
     }
   }
+
+  pushNativeAlertSnapshot({
+    fullAlarmMs: nextFullAlarmMs,
+    fullCycleKey,
+    buffAlarmMs: nextBuffAlarmMs,
+    buffSessionKey: nextBuffSessionKey,
+    ticksAlarmMs: nextTicksAlarmMs,
+    ticksKey: nextTicksKey,
+    ticksArmedCount: edgeNotifyState.ticksArmedCount,
+  });
+}
+
+function pushNativeAlertSnapshot(schedule = {}) {
+  if (!isAndroidApp()) return;
+  const isLive = state.mode === 'live' && Boolean(state.player.userId);
+  syncNativeAlertConfig({
+    userId: isLive ? state.player.userId : '',
+    username: state.player.username || 'Player',
+    apiKey: getActiveApiKey(),
+    nextRegenAtMs: state.nextRegenAtMs || 0,
+    edging: {
+      full: edgeNotifyState.full,
+      buff: edgeNotifyState.buff,
+      ticks: edgeNotifyState.ticks,
+      firedFull: edgeNotifyState.firedKeys.full || '',
+      firedBuff: edgeNotifyState.firedKeys.buff || '',
+      firedTicks: edgeNotifyState.firedKeys.ticks || '',
+      fullAlarmMs: schedule.fullAlarmMs || 0,
+      fullCycleKey: schedule.fullCycleKey || '',
+      buffAlarmMs: schedule.buffAlarmMs || 0,
+      buffSessionKey: schedule.buffSessionKey || '',
+      ticksAlarmMs: schedule.ticksAlarmMs || 0,
+      ticksKey: schedule.ticksKey || '',
+      ticksArmedCount: schedule.ticksArmedCount || edgeNotifyState.ticksArmedCount || 0,
+    },
+    bounty: {
+      enabled: Boolean(bhState.prefs.notify && isLive),
+      contracts: Boolean(bhState.prefs.contracts),
+      orders: Boolean(bhState.prefs.orders),
+      upcoming: Boolean(bhState.prefs.upcoming),
+      buffOnly: Boolean(bhState.prefs.buffOnly),
+      readyOnly: Boolean(bhState.prefs.readyOnly),
+      notifiedKeys: Array.from(bhState.notifiedKeys).slice(-60),
+    },
+  });
 }
 
 [
@@ -9642,7 +9833,14 @@ async function runBountyScan({ refreshPlayer = false, isManual = false } = {}) {
           freshLive.length > 1
             ? `${freshLive.length} live contracts/bounties match your orders! Click to open Toolagen.`
             : `${first.forCountryName} (${first.side}) · Pool ${fmtNum(first.moneyPool ?? first.payout, 1)} cc.`;
-        sendToolagenAlert({ title, body, playSound: true, tag: first.key });
+        sendToolagenAlert({
+          title,
+          body,
+          playSound: true,
+          tag: first.key,
+          channel: 'bounty',
+          url: first.url || '',
+        });
       }
     }
 
@@ -9735,6 +9933,7 @@ if (els.bhIntervalSelect) {
     saveBountyPrefs();
     renderBountyHunter();
     updateBountyWatchStatusText();
+    renderAll();
   });
 });
 
@@ -9746,6 +9945,7 @@ if (els.bhTestAlertBtn) {
       body: 'Alerts are armed! You will be notified when an MU contract or ordered bounty goes live.',
       playSound: true,
       tag: 'toolagen-bh-test',
+      channel: 'bounty',
     });
   });
 }
@@ -9754,6 +9954,7 @@ if (els.bhResetSeenBtn) {
   els.bhResetSeenBtn.addEventListener('click', () => {
     bhState.notifiedKeys.clear();
     renderBountyHunter();
+    renderAll();
   });
 }
 
@@ -10638,7 +10839,15 @@ async function init() {
   } catch (_) {}
 
   const isDevBuild = typeof window !== 'undefined' && /\/dev(\/|$)/.test(window.location.pathname || '');
-  if (isDevBuild) {
+  if (isAndroidApp()) {
+    if (els.footerVersion) els.footerVersion.textContent = 'v1.0.0 Android';
+    if (els.branchSwitchLink) {
+      els.branchSwitchLink.href = 'https://prinswren.github.io/toolagen/';
+      els.branchSwitchLink.target = '_blank';
+      els.branchSwitchLink.rel = 'noopener noreferrer';
+      els.branchSwitchLink.textContent = 'Web version ↗';
+    }
+  } else if (isDevBuild) {
     if (els.devBranchPill) els.devBranchPill.hidden = false;
     if (els.footerVersion) els.footerVersion.textContent = 'v1.0.0-dev';
     if (els.branchSwitchLink) {
@@ -10656,6 +10865,44 @@ async function init() {
   loadEmpCollapsedPanels();
   loadEdgingNotifyPrefs();
   loadBountyPrefs();
+
+  // Merge any notifications fired natively by Android while the app was closed
+  const nativeFired = pullNativeFiredState();
+  if (nativeFired && typeof nativeFired === 'object') {
+    if (nativeFired.full) edgeNotifyState.firedKeys.full = String(nativeFired.full);
+    if (nativeFired.buff) edgeNotifyState.firedKeys.buff = String(nativeFired.buff);
+    if (nativeFired.ticks) edgeNotifyState.firedKeys.ticks = String(nativeFired.ticks);
+    if (Array.isArray(nativeFired.bountyKeys)) {
+      nativeFired.bountyKeys.forEach((k) => {
+        if (k) bhState.notifiedKeys.add(String(k));
+      });
+    }
+    saveEdgingNotifyPrefs();
+  }
+
+  registerNativeBackHandler(() => {
+    if (!els.apiDropdown.hidden) {
+      setApiDropdownOpen(false);
+      return true;
+    }
+    if (!els.themeDropdown.hidden) {
+      setThemeDropdownOpen(false);
+      return true;
+    }
+    if (els.contactDropdown && !els.contactDropdown.hidden) {
+      setContactDropdownOpen(false);
+      return true;
+    }
+    if (els.navFilterDropdown && !els.navFilterDropdown.hidden) {
+      setNavFilterDropdownOpen(false);
+      return true;
+    }
+    if (state.activeView !== 'home') {
+      setActiveToolTab('home');
+      return true;
+    }
+    return false;
+  });
   loadNavFilterPrefs();
   applyNavFilterUI();
   applyEmpCollapsedUI();

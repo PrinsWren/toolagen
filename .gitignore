@@ -3,3 +3,14 @@ Thumbs.db
 node_modules/
 .env
 .env.local
+
+# Android local & build outputs
+android/local.properties
+android/.gradle/
+android/.idea/
+android/build/
+android/app/build/
+android/app/src/main/assets/www/
+android/*.iml
+android/**/*.keystore
+android/**/*.jks
