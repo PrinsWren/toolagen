@@ -512,6 +512,21 @@ export async function verifyApiKey(apiKey) {
 }
 
 /**
+ * Lightweight 1-call background refresh of a player's live HP, Food, and buff state.
+ * Used by set-and-forget Edging notifications without tripping the manual refresh cooldown.
+ */
+export async function refreshPlayerStats(userId, apiKey = '') {
+  const cleanId = String(userId || '').trim();
+  if (!cleanId) return null;
+  const user = await trpcGet('user.getUserById', { userId: cleanId }, (apiKey || '').trim());
+  if (!user) return null;
+  return {
+    player: normalizePlayer(user),
+    fetchedAt: Date.now(),
+  };
+}
+
+/**
  * Uses the provided WarEra API token directly to pull the token owner's username and stats
  * via `user.getMe` (void input, falling back to `{}`), then hydrates full skills + server dates.
  */

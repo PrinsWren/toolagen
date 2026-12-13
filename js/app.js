@@ -4,6 +4,7 @@
 
 import {
   loadPlayerProfile,
+  refreshPlayerStats,
   verifyApiKey,
   scanArticlesForGiveaways,
   loadEmployeeManagerData,
@@ -13,7 +14,7 @@ import {
   searchPlayerSuggestions,
   rankPlayerSuggestions,
   extractUserIdFromInput,
-} from './warera-api.js?v=1.0.7-dev';
+} from './warera-api.js?v=1.0.8-dev';
 import {
   HOUR_MS,
   MIN_ATTACK_HP,
@@ -21,8 +22,8 @@ import {
   resolveClockTargetMs,
   calculateFullEdging,
   calculateFineTill,
-} from './edging.js?v=1.0.7-dev';
-import { ReturnClock } from './clock.js?v=1.0.7-dev';
+} from './edging.js?v=1.0.8-dev';
+import { ReturnClock } from './clock.js?v=1.0.8-dev';
 import {
   HAMMER_TIERS,
   formatTraitLabel,
@@ -30,7 +31,7 @@ import {
   computeCurrentRosterHourlyPP,
   optimizeToolAssignments,
   optimizeCompanyMoves,
-} from './employees.js?v=1.0.7-dev';
+} from './employees.js?v=1.0.8-dev';
 
 const STORAGE_KEYS = {
   token: 'warera_tools_api_key_v1',
@@ -427,7 +428,7 @@ function updateApiModeUI() {
 }
 
 function renderFineTill(nowMs) {
-  const ft = calculateFineTill(state.player, nowMs, state.nextRegenAtMs);
+  const ft = calculateFineTill(getProjectedPlayer(state.player, nowMs), nowMs, state.nextRegenAtMs);
   els.fineTillCountdown.classList.toggle('is-full', ft.isAlreadyFull);
 
   const hpNote = ft.hpTicks === 0 ? 'HP full now' : ft.hpFullAtMs ? `HP full at ${fmtHHMM(ft.hpFullAtMs)}` : 'HP: —';
@@ -1250,9 +1251,11 @@ function applyLoadedPlayerResult(result, apiKey, statusPrefix = 'Loaded live sta
     renderBountyHunter();
   }
   if (switchedPlayer) {
-    edgeNotifyState.fired.full = false;
-    edgeNotifyState.fired.buff = false;
+    edgeNotifyState.firedKeys.full = '';
+    edgeNotifyState.firedKeys.buff = '';
+    saveEdgingNotifyPrefs();
   }
+  updateNotifPermissionLabel();
 
   els.identifierInput.value = result.player.username;
   autofill.selectedUserId = result.player.userId;
@@ -2207,13 +2210,16 @@ async function ensureNotifPermission() {
 
 function updateNotifPermissionLabel() {
   if (!els.edgeNotifyPerm) return;
+  const autoSyncActive = state.mode === 'live' && Boolean(state.player.userId) && (edgeNotifyState.full || edgeNotifyState.buff);
+  const syncSuffix = autoSyncActive ? ' · Auto-sync on' : '';
   if (typeof window === 'undefined' || !('Notification' in window)) {
-    els.edgeNotifyPerm.textContent = 'In-tab alerts only';
+    els.edgeNotifyPerm.textContent = `In-tab alerts only${syncSuffix}`;
     return;
   }
   const p = Notification.permission;
-  els.edgeNotifyPerm.textContent =
+  const base =
     p === 'granted' ? 'Browser alerts: allowed' : p === 'denied' ? 'Browser alerts: blocked' : 'Browser alerts: prompt on enable';
+  els.edgeNotifyPerm.textContent = `${base}${syncSuffix}`;
 }
 
 function sendToolagenAlert({ title, body, playSound = true, tag = 'toolagen-alert' }) {
@@ -2229,7 +2235,12 @@ function sendToolagenAlert({ title, body, playSound = true, tag = 'toolagen-aler
   }
 }
 
-// === Edging Calculator Notifications Controller ===
+// === Edging Calculator Notifications Controller (Set-and-Forget) ===
+const EDGE_AUTOSYNC_INTERVAL_MS = 5 * 60_000;
+const EDGE_POST_TICK_DELAY_MS = 15_000;
+let edgeAutoSyncInFlight = false;
+let edgeLastAutoSyncAttemptMs = 0;
+
 const edgeNotifyState = {
   full: false,
   buff: false,
@@ -2237,12 +2248,31 @@ const edgeNotifyState = {
   sound: true,
   ticksTargetMs: null,
   ticksArmedCount: 0,
-  fired: {
-    full: false,
-    buff: false,
-    ticks: false,
+  firedKeys: {
+    full: '',
+    buff: '',
+    ticks: '',
   },
 };
+
+function isPlayerBuffActive(p, nowMs = Date.now()) {
+  if (!p || !p.hasBuff) return false;
+  if (p.buffEndAtMs && p.buffEndAtMs <= nowMs) return false;
+  return true;
+}
+
+function getProjectedPlayer(p, nowMs = Date.now()) {
+  if (!p || state.mode !== 'live' || !state.lastFetchedAt || nowMs <= state.lastFetchedAt) {
+    return p;
+  }
+  const elapsedTicks = countRegenTicks(state.lastFetchedAt, nowMs, state.nextRegenAtMs).ticks;
+  if (elapsedTicks <= 0) return p;
+  return {
+    ...p,
+    hpCur: Math.min(p.hpMax, p.hpCur + elapsedTicks * p.hpRegen),
+    foodCur: Math.min(p.foodMax, p.foodCur + elapsedTicks * p.foodRegen),
+  };
+}
 
 function loadEdgingNotifyPrefs() {
   try {
@@ -2252,6 +2282,18 @@ function loadEdgingNotifyPrefs() {
       edgeNotifyState.buff = Boolean(raw.buff);
       edgeNotifyState.ticks = Boolean(raw.ticks);
       edgeNotifyState.sound = raw.sound !== false;
+      if (raw.firedKeys && typeof raw.firedKeys === 'object') {
+        edgeNotifyState.firedKeys.full = String(raw.firedKeys.full || '');
+        edgeNotifyState.firedKeys.buff = String(raw.firedKeys.buff || '');
+        edgeNotifyState.firedKeys.ticks = String(raw.firedKeys.ticks || '');
+      }
+      if (Number.isFinite(raw.ticksTargetMs)) {
+        // Keep an active or recently-fired (<1h) target across reloads; auto-rearm if stale from an earlier day
+        if (raw.ticksTargetMs > Date.now() - HOUR_MS) {
+          edgeNotifyState.ticksTargetMs = raw.ticksTargetMs;
+          edgeNotifyState.ticksArmedCount = Number(raw.ticksArmedCount) || 0;
+        }
+      }
     }
   } catch (_) {}
   if (els.chkEdgeNotifyFull) els.chkEdgeNotifyFull.checked = edgeNotifyState.full;
@@ -2270,6 +2312,9 @@ function saveEdgingNotifyPrefs() {
         buff: edgeNotifyState.buff,
         ticks: edgeNotifyState.ticks,
         sound: edgeNotifyState.sound,
+        ticksTargetMs: edgeNotifyState.ticksTargetMs,
+        ticksArmedCount: edgeNotifyState.ticksArmedCount,
+        firedKeys: edgeNotifyState.firedKeys,
       })
     );
   } catch (_) {}
@@ -2280,8 +2325,61 @@ function rearmEdgingTicksTarget() {
   const timing = computeCurrentTiming(nowMs);
   edgeNotifyState.ticksTargetMs = timing.targetMs;
   edgeNotifyState.ticksArmedCount = timing.ticks;
-  edgeNotifyState.fired.ticks = false;
+  edgeNotifyState.firedKeys.ticks = '';
+  saveEdgingNotifyPrefs();
 }
+
+async function maybeBackgroundSyncForEdgingAlerts(nowMs = Date.now(), { force = false } = {}) {
+  if (edgeAutoSyncInFlight || bhState.scanning) return;
+  if (state.mode !== 'live' || !state.player.userId) return;
+  if (!edgeNotifyState.full && !edgeNotifyState.buff) return;
+
+  const rate = getRateState();
+  if (rate.cooldownUntilMs && nowMs < rate.cooldownUntilMs) return;
+
+  const lastFetch = state.lastFetchedAt || 0;
+  const ageMs = nowMs - lastFetch;
+  const tickJustPassed =
+    lastFetch > 0 &&
+    nowMs - EDGE_POST_TICK_DELAY_MS > lastFetch &&
+    countRegenTicks(lastFetch, nowMs - EDGE_POST_TICK_DELAY_MS, state.nextRegenAtMs).ticks > 0;
+
+  if (!force) {
+    if (ageMs < EDGE_AUTOSYNC_INTERVAL_MS && !(tickJustPassed && nowMs - edgeLastAutoSyncAttemptMs >= 60_000)) {
+      return;
+    }
+    if (nowMs - edgeLastAutoSyncAttemptMs < 60_000) return;
+  } else if (ageMs < 2 * 60_000 || nowMs - edgeLastAutoSyncAttemptMs < 30_000) {
+    return;
+  }
+
+  const targetUserId = state.player.userId;
+  edgeAutoSyncInFlight = true;
+  edgeLastAutoSyncAttemptMs = nowMs;
+  try {
+    const apiKey = getActiveApiKey();
+    const fresh = await refreshPlayerStats(targetUserId, apiKey);
+    if (fresh && state.mode === 'live' && state.player.userId === targetUserId) {
+      state.player = fresh.player;
+      state.lastFetchedAt = fresh.fetchedAt;
+      syncManualInputsFromPlayer();
+      els.lastSyncLabel.textContent = `Synced ${fmtHHMM(fresh.fetchedAt)} · ${apiKey ? 'Player API' : 'Public API'}`;
+      els.sessionApiCounter.textContent = `Calls: ${getRateState().requestCountThisSession}`;
+      renderAll();
+      if (state.activeView === 'bounty') renderBountySummaryChips();
+    }
+  } catch (_) {
+    // Silent background sync — never interrupt user UI on transient errors
+  } finally {
+    edgeAutoSyncInFlight = false;
+  }
+}
+
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible') {
+    maybeBackgroundSyncForEdgingAlerts(Date.now(), { force: true });
+  }
+});
 
 function evaluateEdgingNotifications(nowMs, timing) {
   if (!els.edgeNotifyFullEta) return;
@@ -2304,97 +2402,123 @@ function evaluateEdgingNotifications(nowMs, timing) {
     return;
   }
 
-  const ft = calculateFineTill(p, nowMs, state.nextRegenAtMs);
+  const uid = state.mode === 'live' && p.userId ? p.userId : 'manual';
+  const projPlayer = getProjectedPlayer(p, nowMs);
+  const ft = calculateFineTill(projPlayer, nowMs, state.nextRegenAtMs);
 
-  // 1. Full / next tick overflows (fires strictly once until cleared or re-armed)
+  // 1. Full / next tick overflows (fires once per fill cycle; auto-rearms once you spend HP & Food)
+  const fullCycleKey = `${uid}:full`;
   if (!edgeNotifyState.full) {
-    edgeNotifyState.fired.full = false;
+    if (edgeNotifyState.firedKeys.full) {
+      edgeNotifyState.firedKeys.full = '';
+      saveEdgingNotifyPrefs();
+    }
     els.edgeNotifyFullEta.textContent = 'Off';
     els.edgeNotifyFullEta.className = 'mono edge-notify-eta';
   } else if (ft.isAlreadyFull || (ft.fineTillMs && ft.fineTillMs - nowMs <= HOUR_MS)) {
     const isFullNow = ft.isAlreadyFull;
-    els.edgeNotifyFullEta.textContent = isFullNow ? 'Full now!' : `Next tick fills (${fmtHHMM(ft.fineTillMs)})`;
+    els.edgeNotifyFullEta.textContent = isFullNow ? 'Full now (sent)' : `Next tick fills (${fmtHHMM(ft.fineTillMs)})`;
     els.edgeNotifyFullEta.className = 'mono edge-notify-eta is-fired';
-    if (!edgeNotifyState.fired.full) {
-      edgeNotifyState.fired.full = true;
+    if (edgeNotifyState.firedKeys.full !== fullCycleKey) {
+      edgeNotifyState.firedKeys.full = fullCycleKey;
+      saveEdgingNotifyPrefs();
       sendToolagenAlert({
         title: isFullNow ? 'Toolagen — Bars Full!' : 'Toolagen — Next Tick Will Overflow',
         body: isFullNow
-          ? `${p.username}: Health (${fmtNum(p.hpCur, 0)}/${fmtNum(p.hpMax, 0)}) or Food (${fmtNum(p.foodCur, 1)}/${fmtNum(p.foodMax, 0)}) is already full.`
+          ? `${p.username}: Health (${fmtNum(projPlayer.hpCur, 0)}/${fmtNum(projPlayer.hpMax, 0)}) or Food (${fmtNum(projPlayer.foodCur, 1)}/${fmtNum(projPlayer.foodMax, 0)}) is already full.`
           : `${p.username}: Next regen tick at ${fmtHHMM(ft.fineTillMs)} will cap your Health or Food. Spend now to avoid waste!`,
         playSound: edgeNotifyState.sound,
         tag: 'toolagen-edge-full',
       });
     }
   } else if (ft.fineTillMs) {
-    edgeNotifyState.fired.full = false;
+    if (edgeNotifyState.firedKeys.full === fullCycleKey) {
+      edgeNotifyState.firedKeys.full = '';
+      saveEdgingNotifyPrefs();
+    }
     const alertAtMs = ft.fineTillMs - HOUR_MS;
     els.edgeNotifyFullEta.textContent = `in ${fmtCountdownLong(alertAtMs - nowMs)}`;
     els.edgeNotifyFullEta.className = 'mono edge-notify-eta is-armed';
   } else {
-    edgeNotifyState.fired.full = false;
+    if (edgeNotifyState.firedKeys.full === fullCycleKey) {
+      edgeNotifyState.firedKeys.full = '';
+      saveEdgingNotifyPrefs();
+    }
     els.edgeNotifyFullEta.textContent = '—';
     els.edgeNotifyFullEta.className = 'mono edge-notify-eta';
   }
 
-  // 2. While buffed: after last fill tick (fires strictly once until cleared or re-armed)
+  // 2. While buffed: after last fill tick (fires strictly once per buff session; auto-arms again on next buff / next day)
+  const buffActive = isPlayerBuffActive(p, nowMs);
   if (!edgeNotifyState.buff) {
-    edgeNotifyState.fired.buff = false;
+    if (edgeNotifyState.firedKeys.buff) {
+      edgeNotifyState.firedKeys.buff = '';
+      saveEdgingNotifyPrefs();
+    }
     els.edgeNotifyBuffEta.textContent = 'Off';
     els.edgeNotifyBuffEta.className = 'mono edge-notify-eta';
-  } else if (!p.hasBuff) {
-    edgeNotifyState.fired.buff = false;
+  } else if (!buffActive) {
     els.edgeNotifyBuffEta.textContent = 'Waiting for buff';
     els.edgeNotifyBuffEta.className = 'mono edge-notify-eta';
   } else {
-    let targetMs = ft.fineTillMs || null;
+    const buffSessionKey = p.buffEndAtMs
+      ? `${uid}:buff:${Math.round(p.buffEndAtMs / 60_000)}`
+      : `${uid}:buff:${new Date(nowMs).toISOString().slice(0, 10)}`;
+
+    let targetMs = ft.isAlreadyFull ? nowMs : ft.fineTillMs || null;
     if (p.buffEndAtMs && p.buffEndAtMs > nowMs && timing?.nextTickMs) {
       const ticksBeforeBuffEnd = Math.floor((p.buffEndAtMs - timing.nextTickMs) / HOUR_MS);
       const lastBuffTickMs =
         ticksBeforeBuffEnd >= 0 ? timing.nextTickMs + ticksBeforeBuffEnd * HOUR_MS : 0;
       targetMs = targetMs ? Math.min(targetMs, lastBuffTickMs) : lastBuffTickMs;
     }
-    if (!targetMs || targetMs <= nowMs) {
-      els.edgeNotifyBuffEta.textContent = 'Ready (sent)';
+
+    if (edgeNotifyState.firedKeys.buff === buffSessionKey) {
+      els.edgeNotifyBuffEta.textContent = 'Sent (next buff armed)';
       els.edgeNotifyBuffEta.className = 'mono edge-notify-eta is-fired';
-      if (!edgeNotifyState.fired.buff) {
-        edgeNotifyState.fired.buff = true;
-        sendToolagenAlert({
-          title: 'Toolagen — Buffed Fill Tick Reached!',
-          body: `${p.username}: Your buff is active and your last fill tick has landed — dump hits now!`,
-          playSound: edgeNotifyState.sound,
-          tag: 'toolagen-edge-buff',
-        });
-      }
+    } else if (!targetMs || targetMs <= nowMs) {
+      edgeNotifyState.firedKeys.buff = buffSessionKey;
+      saveEdgingNotifyPrefs();
+      els.edgeNotifyBuffEta.textContent = 'Sent (next buff armed)';
+      els.edgeNotifyBuffEta.className = 'mono edge-notify-eta is-fired';
+      sendToolagenAlert({
+        title: 'Toolagen — Buffed Fill Tick Reached!',
+        body: `${p.username}: Your buff is active and your last fill tick has landed — dump hits now!`,
+        playSound: edgeNotifyState.sound,
+        tag: `toolagen-edge-buff-${buffSessionKey}`,
+      });
     } else {
-      edgeNotifyState.fired.buff = false;
       els.edgeNotifyBuffEta.textContent = `in ${fmtCountdownLong(targetMs - nowMs)} (${fmtHHMM(targetMs)})`;
       els.edgeNotifyBuffEta.className = 'mono edge-notify-eta is-armed';
     }
   }
 
-  // 3. After X ticks have passed (linked to Away Time; fires strictly once)
+  // 3. After X ticks have passed (linked to Away Time; fires once per armed window)
   if (!edgeNotifyState.ticks) {
-    edgeNotifyState.fired.ticks = false;
+    if (edgeNotifyState.firedKeys.ticks) {
+      edgeNotifyState.firedKeys.ticks = '';
+      saveEdgingNotifyPrefs();
+    }
     els.edgeNotifyTicksEta.textContent = 'Off';
     els.edgeNotifyTicksEta.className = 'mono edge-notify-eta';
   } else {
     if (!edgeNotifyState.ticksTargetMs) rearmEdgingTicksTarget();
+    const ticksKey = `${uid}:ticks:${Math.round((edgeNotifyState.ticksTargetMs || nowMs) / 60_000)}`;
     const remMs = (edgeNotifyState.ticksTargetMs || nowMs) - nowMs;
     if (remMs <= 0) {
       els.edgeNotifyTicksEta.textContent = 'Time reached!';
       els.edgeNotifyTicksEta.className = 'mono edge-notify-eta is-fired';
-      if (!edgeNotifyState.fired.ticks) {
-        edgeNotifyState.fired.ticks = true;
+      if (edgeNotifyState.firedKeys.ticks !== ticksKey) {
+        edgeNotifyState.firedKeys.ticks = ticksKey;
+        saveEdgingNotifyPrefs();
         sendToolagenAlert({
           title: `Toolagen — ${edgeNotifyState.ticksArmedCount} Ticks Passed!`,
           body: `${p.username}: Your ${edgeNotifyState.ticksArmedCount}-tick away window (${fmtHHMM(edgeNotifyState.ticksTargetMs)}) is complete.`,
           playSound: edgeNotifyState.sound,
-          tag: 'toolagen-edge-ticks',
+          tag: `toolagen-edge-ticks-${ticksKey}`,
         });
       }
     } else {
-      edgeNotifyState.fired.ticks = false;
       els.edgeNotifyTicksEta.textContent = `in ${fmtCountdownLong(remMs)} (${fmtHHMM(edgeNotifyState.ticksTargetMs)})`;
       els.edgeNotifyTicksEta.className = 'mono edge-notify-eta is-armed';
     }
@@ -2410,14 +2534,14 @@ function evaluateEdgingNotifications(nowMs, timing) {
   if (!chk) return;
   chk.addEventListener('change', async () => {
     edgeNotifyState[key] = chk.checked;
-    if (key in edgeNotifyState.fired) {
-      edgeNotifyState.fired[key] = false;
+    if (key in edgeNotifyState.firedKeys) {
+      edgeNotifyState.firedKeys[key] = '';
     }
     if (key === 'ticks' && chk.checked) rearmEdgingTicksTarget();
     if (chk.checked && key !== 'sound') {
       await ensureNotifPermission();
-      updateNotifPermissionLabel();
     }
+    updateNotifPermissionLabel();
     saveEdgingNotifyPrefs();
     renderAll();
   });
@@ -2513,7 +2637,8 @@ function renderBountySummaryChips() {
   const data = bhState.data;
   if (els.bhStatMu) els.bhStatMu.textContent = data?.muName || (p.muId ? `MU ${p.muId.slice(-4)}` : 'No MU');
   if (els.bhStatBuff) {
-    els.bhStatBuff.textContent = p.hasBuff
+    const buffActive = isPlayerBuffActive(p);
+    els.bhStatBuff.textContent = buffActive
       ? p.buffEndAtMs && p.buffEndAtMs > Date.now()
         ? `Active (${fmtCountdownLong(p.buffEndAtMs - Date.now())})`
         : 'Active'
@@ -2638,7 +2763,7 @@ function updateBountyWatchStatusText() {
   }
   const rem = Math.max(0, bhState.nextScanAtMs - Date.now());
   const gateNotes = [];
-  if (bhState.prefs.buffOnly) gateNotes.push(state.player.hasBuff ? 'Buff ✓' : 'Waiting for buff');
+  if (bhState.prefs.buffOnly) gateNotes.push(isPlayerBuffActive(state.player) ? 'Buff ✓' : 'Waiting for buff');
   if (bhState.prefs.readyOnly) gateNotes.push(isPlayerAttackReady(state.player) ? 'HP/Food ✓' : 'Low HP/Food');
   const gateStr = gateNotes.length ? ` · ${gateNotes.join(', ')}` : '';
   els.bhWatchStatus.textContent = `Watching · Next scan in ${fmtCountdown(rem)}${gateStr}`;
@@ -2674,7 +2799,7 @@ async function runBountyScan({ refreshPlayer = false, isManual = false } = {}) {
 
     // Check notification gates & alert on any newly live MU contract or ordered bounty
     const matches = getFilteredBountyMatches().filter((m) => isBountyLive(m));
-    const buffOk = !bhState.prefs.buffOnly || state.player.hasBuff;
+    const buffOk = !bhState.prefs.buffOnly || isPlayerBuffActive(state.player);
     const readyOk = !bhState.prefs.readyOnly || isPlayerAttackReady(state.player);
 
     if (bhState.prefs.notify && buffOk && readyOk && matches.length > 0) {
@@ -3732,11 +3857,13 @@ async function init() {
     if (minuteBucket !== lastMinuteBucket) {
       lastMinuteBucket = minuteBucket;
       renderAll();
+      maybeBackgroundSyncForEdgingAlerts(nowMs);
     } else {
       const timing = computeCurrentTiming(nowMs);
       els.nextTickCountdown.textContent = `${fmtCountdown(timing.nextTickMs - nowMs)} (${fmtHHMM(timing.nextTickMs)})`;
       renderFineTill(nowMs);
       evaluateEdgingNotifications(nowMs, timing);
+      maybeBackgroundSyncForEdgingAlerts(nowMs);
       if (bhState.watching) updateBountyWatchStatusText();
     }
   }, 1000);
