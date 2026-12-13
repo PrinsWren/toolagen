@@ -380,6 +380,7 @@ export function optimizeCompanyMoves({
   for (const c of companies) {
     ccPerPPByComp.set(c.id, computeValuePerPP(c.itemCode, gameItems, prices).ccPerPP);
   }
+  const useCurrency = metric === 'cc' && Object.keys(prices || {}).length > 0;
 
   // Baseline home placement effects for each employee at their actual current company
   const assign = Object.fromEntries(validEmps.map((e) => [e.id, e.companyId]));
@@ -408,7 +409,7 @@ export function optimizeCompanyMoves({
         dayPP += out.totalHourlyPP * 24;
       }
       dailyPP[d - 1] = dayPP;
-      dailyMetric[d - 1] = metric === 'cc' && ccPerPP > 0 ? dayPP * ccPerPP : dayPP;
+      dailyMetric[d - 1] = useCurrency ? dayPP * ccPerPP : dayPP;
     }
     return { dailyMetric, dailyPP };
   };
@@ -583,6 +584,7 @@ export function optimizeToolAssignments({
   for (const [cid, comp] of companiesById.entries()) {
     valueByComp.set(cid, computeValuePerPP(comp.itemCode, gameItems, prices).ccPerPP);
   }
+  const useCurrency = metric === 'cc' && Object.keys(prices || {}).length > 0;
 
   // Pool all working hammers (unequipped inventory + equipped on employees)
   const allTools = [];
@@ -621,7 +623,7 @@ export function optimizeToolAssignments({
     const isImproviser = hasTrait(emp, 'improviser');
     const gainWithBestPP = bestOut.ptsH - bareOut.ptsH;
     const gainWithBestCC = gainWithBestPP * 24 * ccPerPP;
-    const bestToolScore = metric === 'cc' && ccPerPP > 0 ? gainWithBestCC : gainWithBestPP;
+    const bestToolScore = useCurrency ? gainWithBestCC : gainWithBestPP;
     const currentToolHurts = Boolean(emp.tool && isWorkingTool(emp.tool) && curOut.ptsH < bareOut.ptsH - 1e-5);
 
     return {
@@ -677,7 +679,7 @@ export function optimizeToolAssignments({
       const deltaPP = withOut.ptsH - refHourlyPP;
       if (deltaPP <= 1e-5) continue; // Never assign a tool that hurts (e.g. Improviser with <=25% hammer)
 
-      const deltaMetric = metric === 'cc' && p.ccPerPP > 0 ? deltaPP * 24 * p.ccPerPP : deltaPP;
+      const deltaMetric = useCurrency ? deltaPP * 24 * p.ccPerPP : deltaPP;
       const keepTieBreak = tool.currentOwnerId === p.emp.id ? 1e-4 : 0;
       if (!bestPick || deltaMetric + keepTieBreak > bestPick.score) {
         bestPick = { p, score: deltaMetric + keepTieBreak };

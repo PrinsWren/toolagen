@@ -199,6 +199,7 @@ export class ReturnClock {
     this.svg.addEventListener('pointerdown', onDown);
     window.addEventListener('pointermove', onMove);
     window.addEventListener('pointerup', onUp);
+    window.addEventListener('pointercancel', onUp);
 
     // Keyboard arrow support (±30m per press)
     this.svg.addEventListener('keydown', (e) => {
