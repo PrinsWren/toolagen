@@ -111,6 +111,35 @@ export function syncNativeTheme(baseHex, isDark) {
   } catch (_) {}
 }
 
+export function clearNativeFiredKey(kind) {
+  const bridge = getAndroidBridge();
+  if (!bridge || typeof bridge.clearFiredKey !== 'function') return;
+  try {
+    bridge.clearFiredKey(String(kind || ''));
+    lastSyncedConfigHash = '';
+  } catch (_) {}
+}
+
+export function openNativeExternalUrl(url) {
+  const bridge = getAndroidBridge();
+  if (!bridge || typeof bridge.openExternalUrl !== 'function') return false;
+  try {
+    bridge.openExternalUrl(String(url || ''));
+    return true;
+  } catch (_) {
+    return false;
+  }
+}
+
+export function onAndroidResume(cb) {
+  if (typeof window === 'undefined') return;
+  window.__toolagenOnResume = () => {
+    try {
+      cb();
+    } catch (_) {}
+  };
+}
+
 export function registerNativeBackHandler(handler) {
   if (typeof window === 'undefined') return;
   window.__toolagenHandleBack = () => {

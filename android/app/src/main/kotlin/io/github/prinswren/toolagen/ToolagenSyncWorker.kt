@@ -40,8 +40,11 @@ class ToolagenSyncWorker(
         val wantBounty = bounty?.optBoolean("enabled", false) == true
         if (!wantEdgingFull && !wantEdgingBuff && !wantBounty) return Result.success()
 
-        val user = trpcGet("user.getUserById", JSONObject().put("userId", userId), apiKey) as? JSONObject
-            ?: return Result.retry()
+        val userRes = trpcGet("user.getUserById", JSONObject().put("userId", userId), apiKey)
+        val user = userRes.data as? JSONObject
+        if (user == null) {
+            return if (userRes.retryable) Result.retry() else Result.success()
+        }
 
         val nowMs = System.currentTimeMillis()
         val username = user.optString("username", cfg.optString("username", "Player"))
@@ -203,7 +206,7 @@ class ToolagenSyncWorker(
             "battle.getBattles",
             JSONObject().put("isActive", true).put("limit", 100),
             apiKey
-        ) ?: return
+        ).data ?: return
 
         val battlesArr: JSONArray = when (battlesRaw) {
             is JSONArray -> battlesRaw
@@ -228,7 +231,7 @@ class ToolagenSyncWorker(
                 "mercenaryContractAuction.getPaginatedAuctions",
                 JSONObject().put("status", "won").put("limit", 50),
                 apiKey
-            ) as? JSONObject
+            ).data as? JSONObject
             val wonItems = wonRaw?.optJSONArray("items") ?: JSONArray()
             for (i in 0 until wonItems.length()) {
                 val c = wonItems.optJSONObject(i) ?: continue
@@ -307,7 +310,18 @@ class ToolagenSyncWorker(
         }
     }
 
-    private fun trpcGet(procedure: String, input: JSONObject?, apiKey: String): Any? {
+    private data class TrpcResult(val data: Any?, val retryable: Boolean)
+
+    private fun trpcGet(procedure: String, input: JSONObject?, apiKey: String): TrpcResult {
+        val first = trpcGetSingle(procedure, input, apiKey)
+        // If an optional API key expired/failed auth on a public endpoint, fall back to Public API
+        if (first.data == null && apiKey.isNotEmpty() && !first.retryable) {
+            return trpcGetSingle(procedure, input, "")
+        }
+        return first
+    }
+
+    private fun trpcGetSingle(procedure: String, input: JSONObject?, apiKey: String): TrpcResult {
         val urlStr = if (input != null) {
             val enc = URLEncoder.encode(input.toString(), "UTF-8")
             "$API_BASE/$procedure?input=$enc"
@@ -326,13 +340,17 @@ class ToolagenSyncWorker(
                     setRequestProperty("X-API-Key", apiKey)
                 }
             }
-            if (conn.responseCode !in 200..299) return null
+            val code = conn.responseCode
+            if (code !in 200..299) {
+                val retryable = code == 429 || code >= 500
+                return TrpcResult(null, retryable)
+            }
             val text = conn.inputStream.bufferedReader().use { it.readText() }
             val root = JSONObject(text)
-            val result = root.optJSONObject("result") ?: return null
-            result.opt("data")
+            val result = root.optJSONObject("result") ?: return TrpcResult(null, false)
+            TrpcResult(result.opt("data"), false)
         } catch (_: Exception) {
-            null
+            TrpcResult(null, true)
         } finally {
             conn?.disconnect()
         }

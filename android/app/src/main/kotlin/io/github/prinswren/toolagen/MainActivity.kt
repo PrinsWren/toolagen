@@ -121,6 +121,9 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         dispatchPermissionStatusToWeb(NotificationHelper.getPermissionStatus(this))
+        webView.post {
+            webView.evaluateJavascript("window.__toolagenOnResume && window.__toolagenOnResume();", null)
+        }
     }
 
     private fun openExternalUrl(uri: Uri) {
@@ -200,6 +203,18 @@ class MainActivity : ComponentActivity() {
         @JavascriptInterface
         fun getBackgroundFiredState(): String {
             return AlertStorage.getBackgroundFiredStateJson(this@MainActivity)
+        }
+
+        @JavascriptInterface
+        fun clearFiredKey(kind: String) {
+            AlertStorage.clearFiredKey(this@MainActivity, kind)
+        }
+
+        @JavascriptInterface
+        fun openExternalUrl(url: String) {
+            if (url.startsWith("https://") || url.startsWith("http://")) {
+                runOnUiThread { openExternalUrl(Uri.parse(url)) }
+            }
         }
 
         @JavascriptInterface

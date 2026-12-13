@@ -29,18 +29,32 @@ object AlertStorage {
         editor.putString(KEY_CONFIG_JSON, jsonStr)
 
         if (edging != null) {
-            // Respect explicit web-side clears (e.g. toggling off or spending bars) while preserving background fires
+            // Only write non-empty web fires or clear when toggle is explicitly disabled;
+            // explicit user re-arms use clearFiredKey() so stale pre-resume snapshots never clobber background fires.
             val webFull = edging.optString("firedFull", "")
             val webBuff = edging.optString("firedBuff", "")
             val webTicks = edging.optString("firedTicks", "")
-            editor.putString(KEY_FIRED_FULL, webFull)
-            editor.putString(KEY_FIRED_BUFF, webBuff)
-            editor.putString(KEY_FIRED_TICKS, webTicks)
+            if (!edging.optBoolean("full", false)) {
+                editor.putString(KEY_FIRED_FULL, "")
+            } else if (webFull.isNotEmpty()) {
+                editor.putString(KEY_FIRED_FULL, webFull)
+            }
+            if (!edging.optBoolean("buff", false)) {
+                editor.putString(KEY_FIRED_BUFF, "")
+            } else if (webBuff.isNotEmpty()) {
+                editor.putString(KEY_FIRED_BUFF, webBuff)
+            }
+            if (!edging.optBoolean("ticks", false)) {
+                editor.putString(KEY_FIRED_TICKS, "")
+            } else if (webTicks.isNotEmpty()) {
+                editor.putString(KEY_FIRED_TICKS, webTicks)
+            }
         }
 
         if (bounty != null) {
+            // Union existing background-fired keys with web keys (explicit Reset uses clearFiredKey("bounty"))
+            val merged = getFiredBountyKeys(context)
             val arr = bounty.optJSONArray("notifiedKeys")
-            val merged = LinkedHashSet<String>()
             if (arr != null) {
                 for (i in 0 until arr.length()) {
                     val v = arr.optString(i, "")
@@ -52,6 +66,17 @@ object AlertStorage {
 
         editor.apply()
         return obj
+    }
+
+    fun clearFiredKey(context: Context, kind: String) {
+        val editor = prefs(context).edit()
+        when (kind) {
+            "full" -> editor.putString(KEY_FIRED_FULL, "")
+            "buff" -> editor.putString(KEY_FIRED_BUFF, "")
+            "ticks" -> editor.putString(KEY_FIRED_TICKS, "")
+            "bounty" -> editor.putString(KEY_FIRED_BOUNTY, "[]")
+        }
+        editor.apply()
     }
 
     fun getConfig(context: Context): JSONObject? {
