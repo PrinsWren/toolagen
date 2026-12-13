@@ -3960,7 +3960,7 @@ async function init() {
   if (isAndroidApp()) {
     if (els.footerVersion) els.footerVersion.textContent = 'v1.0.0 Android';
     if (els.branchSwitchLink) {
-      els.branchSwitchLink.href = 'https://prinswren.github.io/toolagen/';
+      els.branchSwitchLink.href = 'https://toolagen.warera.tools/';
       els.branchSwitchLink.target = '_blank';
       els.branchSwitchLink.rel = 'noopener noreferrer';
       els.branchSwitchLink.textContent = 'Web version ↗';

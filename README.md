@@ -2,8 +2,8 @@
 
 WarEra companion tools by Bornagen — lightweight, zero-build, read-only web utilities for [WarEra](https://warera.io).
 
-- **Live (Stable `main`):** https://prinswren.github.io/toolagen/
-- **Dev Preview (`dev`):** https://prinswren.github.io/toolagen/dev/
+- **Live (Stable `main`):** https://toolagen.warera.tools/
+- **Dev Preview (`dev`):** https://toolagen.warera.tools/dev/
 - **Share Logo (`512×512` WebP, ~26 KB):** [`assets/toolagen-logo.webp`](./assets/toolagen-logo.webp)
 
 ---
@@ -115,5 +115,5 @@ cd android && ./gradlew assembleDebug
 
 ## Versioning & Branching
 
-- **`main`** — Production release branch deployed to https://prinswren.github.io/toolagen/.
-- **`dev`** — Integration & testing branch deployed to https://prinswren.github.io/toolagen/dev/.
+- **`main`** — Production release branch deployed to https://toolagen.warera.tools/.
+- **`dev`** — Integration & testing branch deployed to https://toolagen.warera.tools/dev/.

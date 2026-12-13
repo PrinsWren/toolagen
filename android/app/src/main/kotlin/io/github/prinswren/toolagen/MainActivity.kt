@@ -14,6 +14,7 @@ import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import android.widget.FrameLayout
 import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
@@ -24,6 +25,7 @@ import androidx.webkit.WebViewAssetLoader
 
 class MainActivity : ComponentActivity() {
 
+    private lateinit var rootContainer: FrameLayout
     private lateinit var webView: WebView
 
     private val requestNotificationPermLauncher =
@@ -82,14 +84,31 @@ class MainActivity : ComponentActivity() {
             }
         }
 
-        // Apply system-bar insets so status bar & navigation gesture bar never overlap content
-        ViewCompat.setOnApplyWindowInsetsListener(webView) { v, insets ->
-            val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.ime())
+        // Wrap WebView in a FrameLayout so system bar, notch/cutout, and keyboard insets
+        // cleanly push the WebView below the status bar and above the gesture bar on Android 15/16.
+        rootContainer = FrameLayout(this).apply {
+            setBackgroundColor(Color.parseColor("#111315"))
+            addView(
+                webView,
+                FrameLayout.LayoutParams(
+                    FrameLayout.LayoutParams.MATCH_PARENT,
+                    FrameLayout.LayoutParams.MATCH_PARENT
+                )
+            )
+        }
+
+        ViewCompat.setOnApplyWindowInsetsListener(rootContainer) { v, insets ->
+            val bars = insets.getInsets(
+                WindowInsetsCompat.Type.systemBars() or
+                    WindowInsetsCompat.Type.displayCutout() or
+                    WindowInsetsCompat.Type.ime()
+            )
             v.setPadding(bars.left, bars.top, bars.right, bars.bottom)
             WindowInsetsCompat.CONSUMED
         }
 
-        setContentView(webView)
+        setContentView(rootContainer)
+        ViewCompat.requestApplyInsets(rootContainer)
 
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
@@ -142,6 +161,9 @@ class MainActivity : ComponentActivity() {
                 @Suppress("DEPRECATION")
                 window.navigationBarColor = color
                 window.decorView.setBackgroundColor(color)
+                if (::rootContainer.isInitialized) {
+                    rootContainer.setBackgroundColor(color)
+                }
                 val controller = WindowCompat.getInsetsController(window, window.decorView)
                 controller.isAppearanceLightStatusBars = !isDark
                 controller.isAppearanceLightNavigationBars = !isDark

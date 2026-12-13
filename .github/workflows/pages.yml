@@ -36,9 +36,10 @@ jobs:
           ref: dev
           path: _site/dev
 
-      - name: Strip repo metadata from published artifact
+      - name: Strip repo metadata & keep root CNAME
         run: |
-          rm -rf _site/.git _site/.github _site/android _site/dev/.git _site/dev/.github _site/dev/android
+          rm -rf _site/.git _site/.github _site/android _site/dev/.git _site/dev/.github _site/dev/android _site/dev/CNAME
+          echo "toolagen.warera.tools" > _site/CNAME
 
       - name: Setup Pages
         uses: actions/configure-pages@v5
