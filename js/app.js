@@ -15,7 +15,7 @@ import {
   openNativeExternalUrl,
   onAndroidResume,
   registerNativeBackHandler,
-} from './native-bridge.js?v=1.0.16';
+} from './native-bridge.js?v=1.0.17';
 import {
   loadPlayerProfile,
   refreshPlayerStats,
@@ -28,7 +28,7 @@ import {
   searchPlayerSuggestions,
   rankPlayerSuggestions,
   extractUserIdFromInput,
-} from './warera-api.js?v=1.0.16';
+} from './warera-api.js?v=1.0.17';
 import {
   HOUR_MS,
   MIN_ATTACK_HP,
@@ -36,8 +36,8 @@ import {
   resolveClockTargetMs,
   calculateFullEdging,
   calculateFineTill,
-} from './edging.js?v=1.0.16';
-import { ReturnClock } from './clock.js?v=1.0.16';
+} from './edging.js?v=1.0.17';
+import { ReturnClock } from './clock.js?v=1.0.17';
 import {
   HAMMER_TIERS,
   formatTraitLabel,
@@ -45,7 +45,7 @@ import {
   computeCurrentRosterHourlyPP,
   optimizeToolAssignments,
   optimizeCompanyMoves,
-} from './employees.js?v=1.0.16';
+} from './employees.js?v=1.0.17';
 
 const STORAGE_KEYS = {
   token: 'warera_tools_api_key_v1',
@@ -216,6 +216,7 @@ const els = {
   chkEdgeNotifySound: document.getElementById('chk-edge-notify-sound'),
   edgeNotifyFullEta: document.getElementById('edge-notify-full-eta'),
   edgeNotifyBuffEta: document.getElementById('edge-notify-buff-eta'),
+  edgeNotifyBuffWarn: document.getElementById('edge-notify-buff-warn'),
   edgeNotifyTicksLabel: document.getElementById('edge-notify-ticks-label'),
   edgeNotifyTicksEta: document.getElementById('edge-notify-ticks-eta'),
   edgeNotifyPerm: document.getElementById('edge-notify-perm'),
@@ -2680,6 +2681,7 @@ function evaluateEdgingNotifications(nowMs, timing) {
     setDemoRow(els.edgeNotifyFullEta, edgeNotifyState.full);
     setDemoRow(els.edgeNotifyBuffEta, edgeNotifyState.buff);
     setDemoRow(els.edgeNotifyTicksEta, edgeNotifyState.ticks);
+    if (els.edgeNotifyBuffWarn) els.edgeNotifyBuffWarn.hidden = true;
     return;
   }
 
@@ -2739,6 +2741,11 @@ function evaluateEdgingNotifications(nowMs, timing) {
 
   // 2. While buffed: after last fill tick (fires strictly once per buff session; auto-arms again on next buff / next day)
   const buffActive = isPlayerBuffActive(p, nowMs);
+  if (els.edgeNotifyBuffWarn) {
+    els.edgeNotifyBuffWarn.hidden = true;
+    els.edgeNotifyBuffWarn.textContent = '';
+    els.edgeNotifyBuffWarn.className = 'mono edge-notify-subwarn';
+  }
   if (!edgeNotifyState.buff) {
     if (edgeNotifyState.firedKeys.buff) {
       edgeNotifyState.firedKeys.buff = '';
@@ -2788,13 +2795,16 @@ function evaluateEdgingNotifications(nowMs, timing) {
         tag: `toolagen-edge-buff-${buffSessionKey}`,
       });
     } else {
-      const etaText = `in ${fmtCountdownLong(targetMs - nowMs)} (${fmtHHMM(targetMs)})`;
-      els.edgeNotifyBuffEta.textContent = isTightBuffWindow
-        ? `${etaText} · ⚡ ${fmtCountdown(buffMarginAfterTargetMs)} buff`
-        : etaText;
-      els.edgeNotifyBuffEta.className = isTightBuffWindow
-        ? 'mono edge-notify-eta is-fired'
-        : 'mono edge-notify-eta is-armed';
+      els.edgeNotifyBuffEta.textContent = `in ${fmtCountdownLong(targetMs - nowMs)} (${fmtHHMM(targetMs)})`;
+      els.edgeNotifyBuffEta.className = 'mono edge-notify-eta is-armed';
+      if (isTightBuffWindow && els.edgeNotifyBuffWarn) {
+        els.edgeNotifyBuffWarn.textContent = `${fmtCountdown(buffMarginAfterTargetMs)} left after tick`;
+        els.edgeNotifyBuffWarn.className =
+          buffMarginAfterTargetMs < 2 * 60_000
+            ? 'mono edge-notify-subwarn is-urgent'
+            : 'mono edge-notify-subwarn';
+        els.edgeNotifyBuffWarn.hidden = false;
+      }
       nextBuffAlarmMs = targetMs;
       nextBuffSessionKey = buffSessionKey;
     }
@@ -3373,8 +3383,10 @@ function getActiveNotificationsList() {
   }
 
   if (edgeNotifyState.buff) {
-    const statusText = els.edgeNotifyBuffEta?.textContent || 'Waiting for buff';
-    const isFired = els.edgeNotifyBuffEta?.classList.contains('is-fired');
+    const baseStatus = els.edgeNotifyBuffEta?.textContent || 'Waiting for buff';
+    const warnSub = els.edgeNotifyBuffWarn && !els.edgeNotifyBuffWarn.hidden ? els.edgeNotifyBuffWarn.textContent : '';
+    const statusText = warnSub ? `${baseStatus} · ${warnSub}` : baseStatus;
+    const isFired = els.edgeNotifyBuffEta?.classList.contains('is-fired') || Boolean(warnSub);
     const isArmed = els.edgeNotifyBuffEta?.classList.contains('is-armed');
     items.push({
       id: 'edge:buff',
