@@ -1224,22 +1224,12 @@ export async function scanBountyHunterData(player, apiKey = '', { refreshPlayer 
   const muContracts = [];
   const orderedBounties = [];
   const otherBounties = [];
-  let contractsVerified = false;
 
-  const isContractRecordActive = (c, battle) => {
-    if (!c || !battle) return false;
-    const status = String(c.status || '').toLowerCase();
-    if (status && status !== 'active') return false;
-    if (c.moneyPool != null && Number(c.moneyPool) <= 0) return false;
-    const minDmg = Number(c.minimumDamage ?? 0) || 0;
-    const curDmg = Number(c.currentDamages ?? 0) || 0;
-    if (minDmg > 0 && c.currentDamages != null && curDmg >= minDmg) return false;
-    const battleRoundNum = Number(battle.currentRound?.number ?? battle.rounds?.length ?? 0) || 0;
-    if (c.roundNumber != null && battleRoundNum > 0 && Number(c.roundNumber) !== battleRoundNum) return false;
-    return true;
-  };
-
-  const pushContractItem = (c, battle, { verifiedActive = true, canNotify = true } = {}) => {
+  const pushContractItem = (
+    c,
+    battle,
+    { verifiedActive = true, canNotify = true, currentDamages = null, roundMuDamages = null, settledAtMs = null } = {}
+  ) => {
     const bid = String(battle._id || c.battle || '');
     const attCid = String(battle.attacker?.country || '');
     const defCid = String(battle.defender?.country || '');
@@ -1250,10 +1240,9 @@ export async function scanBountyHunterData(player, apiKey = '', { refreshPlayer 
         : 'attacker';
     const defReg = regionName(battle.defender?.region);
     const minDmg = Number(c.minimumDamage ?? 0) || 0;
-    const curDmg = c.currentDamages != null ? Math.max(0, Number(c.currentDamages) || 0) : null;
     const payout = Number(c.moneyPool ?? c.currentPayout ?? c.budget ?? 0) || 0;
     const perK = Number(c.moneyPer1kDamages ?? c.currentPerK ?? c.initialPerK ?? 0) || 0;
-    const settledAtMs = Date.parse(c.updatedAt || c.expiresAt || c.createdAt || '') || nowMs;
+    const settledMs = settledAtMs ?? (Date.parse(c.expiresAt || c.updatedAt || c.createdAt || '') || nowMs);
 
     muContracts.push({
       key: `contract:${c._id}`,
@@ -1270,111 +1259,143 @@ export async function scanBountyHunterData(player, apiKey = '', { refreshPlayer 
       perK,
       payout,
       minimumDamage: minDmg,
-      currentDamages: curDmg,
+      currentDamages,
+      roundMuDamages,
       verifiedActive,
       canNotify,
       isLive: true,
-      effectiveAtMs: settledAtMs,
+      effectiveAtMs: settledMs,
     });
   };
 
-  // 1. Check genuinely ACTIVE mercenary contracts for this player's MU.
-  // Primary: mercenaryContract.getContracts({ muId, status: 'active' }) — authoritative live status & fulfillment.
+  // 1. Check active MU mercenary contracts using WarEra's supported API endpoints:
+  //    - mercenaryContractAuction.getPaginatedAuctions({ status: 'won' })
+  //    - round.getById({ roundId }) to exclude auctions from earlier finished rounds
+  //    - battleRanking.getRanking({ roundId, dataType: 'damage', type: 'mu', side }) to verify
+  //      whether the MU has already fulfilled the contract's minimumDamage in the current round.
+  //    (Note: WarEra's mercenaryContract.* endpoints are browser-session-only and reject X-API-Key.)
   if (muId) {
-    let activeListRes = null;
-    if (clean) {
-      try {
-        activeListRes = await trpcGet('mercenaryContract.getContracts', { muId, status: 'active', limit: 20 }, clean);
-        contractsVerified = true;
-      } catch (_) {
-        activeListRes = null;
-      }
-    }
+    const wonContractsRes = await trpcGet(
+      'mercenaryContractAuction.getPaginatedAuctions',
+      { status: 'won', limit: 50 },
+      clean
+    ).catch(() => ({ items: [] }));
+    const wonContracts = Array.isArray(wonContractsRes?.items) ? wonContractsRes.items : [];
+    const matchingWon = wonContracts.filter(
+      (c) => c && String(c.currentWinner || '') === muId && battlesById.has(String(c.battle || ''))
+    );
 
-    if (contractsVerified) {
-      const items = Array.isArray(activeListRes?.items)
-        ? activeListRes.items
-        : Array.isArray(activeListRes)
-          ? activeListRes
-          : [];
-      for (const c of items) {
-        const bid = String(c?.battle || '');
+    if (matchingWon.length > 0) {
+      sessionCache.roundCreatedAtById ||= {};
+      sessionCache.contractDmgBaseline ||= {};
+      const roundRankingCache = new Map(); // `${roundId}:${side}` -> items[]
+
+      for (const c of matchingWon) {
+        const bid = String(c.battle || '');
         const battle = battlesById.get(bid);
-        if (!isContractRecordActive(c, battle)) continue;
-        pushContractItem(c, battle, { verifiedActive: true, canNotify: true });
-      }
-    } else {
-      // Fallback when mercenaryContract.getContracts is unavailable (Public API / no key):
-      // Inspect won auctions on active battles, verify via getActiveForBattle when keyed,
-      // and filter out auctions from previous rounds via round.getById.
-      const wonContractsRes = await trpcGet(
-        'mercenaryContractAuction.getPaginatedAuctions',
-        { status: 'won', limit: 50 },
-        clean
-      ).catch(() => ({ items: [] }));
-      const wonContracts = Array.isArray(wonContractsRes?.items) ? wonContractsRes.items : [];
-      const matchingWon = wonContracts.filter(
-        (c) => c && String(c.currentWinner || '') === muId && battlesById.has(String(c.battle || ''))
-      );
+        if (!battle) continue;
 
-      if (matchingWon.length > 0) {
-        sessionCache.roundCreatedAtById ||= {};
-        const seenBattleIds = new Set();
+        const attCid = String(battle.attacker?.country || '');
+        const defCid = String(battle.defender?.country || '');
+        const forCid = String(c.forCountry || '');
+        const targetSide =
+          c.forCountrySide === 'defender' || (forCid && forCid === defCid && forCid !== attCid)
+            ? 'defender'
+            : 'attacker';
 
-        for (const c of matchingWon) {
-          const bid = String(c.battle || '');
-          const battle = battlesById.get(bid);
-          if (!battle) continue;
+        // Filter out won auctions that settled before the current round started
+        const curRoundId =
+          typeof battle.currentRound === 'string'
+            ? battle.currentRound
+            : String(battle.currentRound?._id || battle.rounds?.[battle.rounds.length - 1] || '');
+        let roundCreatedAtMs = 0;
+        if (curRoundId) {
+          if (sessionCache.roundCreatedAtById[curRoundId] != null) {
+            roundCreatedAtMs = sessionCache.roundCreatedAtById[curRoundId];
+          } else {
+            const rd = await trpcGet('round.getById', { roundId: curRoundId }, clean).catch(() => null);
+            roundCreatedAtMs = rd?.createdAt ? Date.parse(rd.createdAt) || 0 : 0;
+            sessionCache.roundCreatedAtById[curRoundId] = roundCreatedAtMs;
+          }
+        }
 
-          // If keyed, verify directly against getActiveForBattle once per battle
-          if (clean && !seenBattleIds.has(bid)) {
-            seenBattleIds.add(bid);
-            try {
-              const liveContract = await trpcGet(
-                'mercenaryContract.getActiveForBattle',
-                { muId, battleId: bid },
-                clean
-              );
-              contractsVerified = true;
-              if (isContractRecordActive(liveContract, battle)) {
-                pushContractItem(liveContract, battle, { verifiedActive: true, canNotify: true });
-              }
-              continue;
-            } catch (_) {
-              // Fall through to round-boundary check below
-            }
-          } else if (contractsVerified && seenBattleIds.has(bid)) {
+        const settledAtMs = Date.parse(c.expiresAt || c.updatedAt || c.createdAt || '') || 0;
+        if (roundCreatedAtMs > 0 && settledAtMs > 0 && settledAtMs < roundCreatedAtMs) {
+          continue; // Auction belonged to an earlier finished round
+        }
+
+        // Check live MU damage in the current round via battleRanking.getRanking
+        const minDmg = Number(c.minimumDamage ?? 0) || 0;
+        let muRoundDmg = null;
+        let muEntryCreatedMs = 0;
+        if (curRoundId) {
+          const rkKey = `${curRoundId}:${targetSide}`;
+          let rkItems = roundRankingCache.get(rkKey);
+          if (rkItems === undefined) {
+            const rkRes = await trpcGet(
+              'battleRanking.getRanking',
+              { roundId: curRoundId, dataType: 'damage', type: 'mu', side: targetSide, limit: 100 },
+              clean
+            ).catch(() => null);
+            rkItems = Array.isArray(rkRes?.items) ? rkRes.items : null;
+            roundRankingCache.set(rkKey, rkItems);
+          }
+          if (Array.isArray(rkItems)) {
+            const muEntry = rkItems.find((it) => String(it?.mu || '') === muId);
+            muRoundDmg = muEntry ? Math.max(0, Number(muEntry.value) || 0) : 0;
+            muEntryCreatedMs = muEntry?.createdAt ? Date.parse(muEntry.createdAt) || 0 : 0;
+          }
+        }
+
+        if (minDmg > 0 && muRoundDmg != null) {
+          // Case 1: MU's entire round damage is still below minimumDamage -> provably active/unfulfilled
+          if (muRoundDmg < minDmg) {
+            const exact = muRoundDmg === 0 || (muEntryCreatedMs > 0 && settledAtMs > 0 && muEntryCreatedMs >= settledAtMs - 15_000);
+            pushContractItem(c, battle, {
+              verifiedActive: true,
+              canNotify: true,
+              currentDamages: exact ? muRoundDmg : null,
+              roundMuDamages: muRoundDmg,
+              settledAtMs,
+            });
             continue;
           }
 
-          // Filter out won auctions that settled before the current round started
-          const curRoundId =
-            typeof battle.currentRound === 'string'
-              ? battle.currentRound
-              : String(battle.currentRound?._id || battle.rounds?.[battle.rounds.length - 1] || '');
-          let roundCreatedAtMs = 0;
-          if (curRoundId) {
-            if (sessionCache.roundCreatedAtById[curRoundId] != null) {
-              roundCreatedAtMs = sessionCache.roundCreatedAtById[curRoundId];
-            } else {
-              const rd = await trpcGet('round.getById', { roundId: curRoundId }, clean).catch(() => null);
-              roundCreatedAtMs = rd?.createdAt ? Date.parse(rd.createdAt) || 0 : 0;
-              sessionCache.roundCreatedAtById[curRoundId] = roundCreatedAtMs;
-            }
+          // Case 2: MU had 0 damage before contract settled (first hit after settle) and reached minimumDamage -> provably fulfilled
+          if (muEntryCreatedMs > 0 && settledAtMs > 0 && muEntryCreatedMs >= settledAtMs - 15_000 && muRoundDmg >= minDmg) {
+            continue; // Already fulfilled!
           }
 
-          const settledAtMs = Date.parse(c.expiresAt || c.updatedAt || c.createdAt || '') || 0;
-          if (roundCreatedAtMs > 0 && settledAtMs > 0 && settledAtMs < roundCreatedAtMs) {
-            continue; // Auction belonged to an earlier finished round
+          // Case 3: MU already had damage earlier in the same round before winning this contract.
+          // If Watch mode captured a baseline near settle time, compute exact post-settle delta.
+          const cid = String(c._id || '');
+          if (cid && sessionCache.contractDmgBaseline[cid] == null && settledAtMs > 0 && nowMs - settledAtMs <= 3 * 60_000) {
+            sessionCache.contractDmgBaseline[cid] = muRoundDmg;
           }
-
-          // Without live fulfillment verification, only allow notifications for freshly-won auctions (<= 10 min old)
-          const ageMs = settledAtMs > 0 ? Math.max(0, nowMs - settledAtMs) : Infinity;
-          pushContractItem(c, battle, {
-            verifiedActive: false,
-            canNotify: ageMs <= 10 * 60_000,
-          });
+          if (cid && sessionCache.contractDmgBaseline[cid] != null) {
+            const delta = Math.max(0, muRoundDmg - sessionCache.contractDmgBaseline[cid]);
+            if (delta >= minDmg) continue; // Fulfilled since baseline
+            pushContractItem(c, battle, {
+              verifiedActive: true,
+              canNotify: true,
+              currentDamages: delta,
+              roundMuDamages: muRoundDmg,
+              settledAtMs,
+            });
+            continue;
+          }
         }
+
+        // Case 4: Could not prove fulfillment (MU had prior damage in this round before contract settled).
+        // Only allow alerts for freshly-won auctions (<= 10 min old) so old fulfilled contracts never ping.
+        const ageMs = settledAtMs > 0 ? Math.max(0, nowMs - settledAtMs) : Infinity;
+        pushContractItem(c, battle, {
+          verifiedActive: false,
+          canNotify: ageMs <= 10 * 60_000,
+          currentDamages: null,
+          roundMuDamages: muRoundDmg,
+          settledAtMs,
+        });
       }
     }
   }

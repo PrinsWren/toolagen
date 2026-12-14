@@ -184,9 +184,8 @@ select {
 }
 
 .topbar-inner {
-  max-width: 1100px;
-  margin: 0 auto;
-  padding: 10px clamp(12px, 2.5vw, 24px);
+  width: 100%;
+  padding: 10px clamp(12px, 2vw, 24px);
   display: flex;
   flex-wrap: nowrap;
   align-items: center;
@@ -339,9 +338,12 @@ select {
   scrollbar-width: none;
   -webkit-overflow-scrolling: touch;
   scroll-behavior: smooth;
-  cursor: grab;
   user-select: none;
-  padding-right: 12px;
+}
+
+.tool-tabs.has-overflow {
+  cursor: grab;
+  padding-right: 14px;
   -webkit-mask-image: linear-gradient(to right, #000 0, #000 calc(100% - 14px), transparent 100%);
   mask-image: linear-gradient(to right, #000 0, #000 calc(100% - 14px), transparent 100%);
 }
@@ -1093,7 +1095,8 @@ select {
 
 /* Page Container */
 .page {
-  max-width: 1100px;
+  width: 100%;
+  max-width: 1200px;
   margin: 0 auto;
   padding: clamp(14px, 2.4vw, 22px) clamp(12px, 2.5vw, 24px) calc(56px + env(safe-area-inset-bottom, 0px));
   display: flex;
