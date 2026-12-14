@@ -15,7 +15,7 @@ import {
   openNativeExternalUrl,
   onAndroidResume,
   registerNativeBackHandler,
-} from './native-bridge.js?v=1.0.15';
+} from './native-bridge.js?v=1.0.16';
 import {
   loadPlayerProfile,
   refreshPlayerStats,
@@ -28,7 +28,7 @@ import {
   searchPlayerSuggestions,
   rankPlayerSuggestions,
   extractUserIdFromInput,
-} from './warera-api.js?v=1.0.15';
+} from './warera-api.js?v=1.0.16';
 import {
   HOUR_MS,
   MIN_ATTACK_HP,
@@ -36,8 +36,8 @@ import {
   resolveClockTargetMs,
   calculateFullEdging,
   calculateFineTill,
-} from './edging.js?v=1.0.15';
-import { ReturnClock } from './clock.js?v=1.0.15';
+} from './edging.js?v=1.0.16';
+import { ReturnClock } from './clock.js?v=1.0.16';
 import {
   HAMMER_TIERS,
   formatTraitLabel,
@@ -45,7 +45,7 @@ import {
   computeCurrentRosterHourlyPP,
   optimizeToolAssignments,
   optimizeCompanyMoves,
-} from './employees.js?v=1.0.15';
+} from './employees.js?v=1.0.16';
 
 const STORAGE_KEYS = {
   token: 'warera_tools_api_key_v1',
@@ -152,6 +152,7 @@ const els = {
   notifEnableBtn: document.getElementById('btn-notif-enable'),
   devBranchPill: document.getElementById('dev-branch-pill'),
   footerVersion: document.getElementById('footer-version'),
+  branchSwitchSep: document.getElementById('branch-switch-sep'),
   branchSwitchLink: document.getElementById('branch-switch-link'),
   contactMenuWrap: document.getElementById('contact-menu-wrap'),
   contactToggleBtn: document.getElementById('btn-contact-toggle'),
@@ -219,6 +220,7 @@ const els = {
   edgeNotifyTicksEta: document.getElementById('edge-notify-ticks-eta'),
   edgeNotifyPerm: document.getElementById('edge-notify-perm'),
   btnEdgeNotifyTest: document.getElementById('btn-edge-notify-test'),
+  edgeBuffWarning: document.getElementById('edge-buff-warning'),
 
   empHorizonSelect: document.getElementById('emp-horizon-select'),
   empMetricBtns: Array.from(document.querySelectorAll('[data-emp-metric]')),
@@ -2608,7 +2610,59 @@ document.addEventListener('visibilitychange', () => {
   }
 });
 
+const BUFF_TIGHT_WINDOW_MS = 5 * 60_000;
+
+function computeBuffTightWindow(p, nowMs, nextTickMs) {
+  if (!isPlayerBuffActive(p, nowMs) || !p?.buffEndAtMs || p.buffEndAtMs <= nowMs || !nextTickMs) {
+    return null;
+  }
+  const ticksBeforeBuffEnd = Math.floor((p.buffEndAtMs - nextTickMs) / HOUR_MS);
+  if (ticksBeforeBuffEnd >= 0) {
+    const lastBuffTickMs = nextTickMs + ticksBeforeBuffEnd * HOUR_MS;
+    const marginMs = p.buffEndAtMs - lastBuffTickMs;
+    if (marginMs >= 0 && marginMs < BUFF_TIGHT_WINDOW_MS) {
+      return {
+        alreadyPastLastTick: false,
+        lastBuffTickMs,
+        buffEndAtMs: p.buffEndAtMs,
+        marginMs,
+      };
+    }
+    return null;
+  }
+  const remMs = p.buffEndAtMs - nowMs;
+  if (remMs > 0 && remMs < BUFF_TIGHT_WINDOW_MS) {
+    return {
+      alreadyPastLastTick: true,
+      lastBuffTickMs: 0,
+      buffEndAtMs: p.buffEndAtMs,
+      marginMs: remMs,
+    };
+  }
+  return null;
+}
+
+function renderEdgingBuffWarning(nowMs, timing) {
+  if (!els.edgeBuffWarning) return;
+  if (state.mode === 'demo') {
+    els.edgeBuffWarning.hidden = true;
+    return;
+  }
+  const tight = computeBuffTightWindow(state.player, nowMs, timing?.nextTickMs);
+  if (!tight) {
+    els.edgeBuffWarning.hidden = true;
+    return;
+  }
+  els.edgeBuffWarning.hidden = false;
+  if (tight.alreadyPastLastTick) {
+    els.edgeBuffWarning.innerHTML = `<strong>Tight buff window:</strong> Only <strong class="mono">${fmtCountdown(tight.marginMs)}</strong> left on your buff (ends <span class="mono">${fmtHHMM(tight.buffEndAtMs)}</span>) — dump hits fast!`;
+  } else {
+    els.edgeBuffWarning.innerHTML = `<strong>Tight buff window:</strong> Your buff ends <strong class="mono">${fmtCountdown(tight.marginMs)}</strong> after its last tick (<span class="mono">${fmtHHMM(tight.lastBuffTickMs)} → ${fmtHHMM(tight.buffEndAtMs)}</span>) — be ready to dump hits fast!`;
+  }
+}
+
 function evaluateEdgingNotifications(nowMs, timing) {
+  renderEdgingBuffWarning(nowMs, timing);
   if (!els.edgeNotifyFullEta) return;
   const p = state.player;
   const displayTicks = timing?.ticks ?? 0;
@@ -2708,6 +2762,13 @@ function evaluateEdgingNotifications(nowMs, timing) {
       targetMs = targetMs ? Math.min(targetMs, lastBuffTickMs) : lastBuffTickMs;
     }
 
+    const buffMarginAfterTargetMs =
+      p.buffEndAtMs && targetMs ? p.buffEndAtMs - targetMs : p.buffEndAtMs ? p.buffEndAtMs - nowMs : null;
+    const isTightBuffWindow =
+      buffMarginAfterTargetMs !== null &&
+      buffMarginAfterTargetMs >= 0 &&
+      buffMarginAfterTargetMs < BUFF_TIGHT_WINDOW_MS;
+
     if (edgeNotifyState.firedKeys.buff === buffSessionKey) {
       els.edgeNotifyBuffEta.textContent = 'Sent (next buff armed)';
       els.edgeNotifyBuffEta.className = 'mono edge-notify-eta is-fired';
@@ -2716,15 +2777,24 @@ function evaluateEdgingNotifications(nowMs, timing) {
       saveEdgingNotifyPrefs();
       els.edgeNotifyBuffEta.textContent = 'Sent (next buff armed)';
       els.edgeNotifyBuffEta.className = 'mono edge-notify-eta is-fired';
+      const remAfterFireMs = p.buffEndAtMs ? Math.max(0, p.buffEndAtMs - nowMs) : null;
+      const fireTight = remAfterFireMs !== null && remAfterFireMs < BUFF_TIGHT_WINDOW_MS;
       sendToolagenAlert({
-        title: 'Toolagen — Buffed Fill Tick Reached!',
-        body: `${p.username}: Your buff is active and your last fill tick has landed — dump hits now!`,
+        title: fireTight ? 'Toolagen — Buffed Fill Tick (Be Fast!)' : 'Toolagen — Buffed Fill Tick Reached!',
+        body: fireTight
+          ? `${p.username}: Last fill tick landed — buff ends in ${fmtCountdown(remAfterFireMs)} (${fmtHHMM(p.buffEndAtMs)}), dump hits fast!`
+          : `${p.username}: Your buff is active and your last fill tick has landed — dump hits now!`,
         playSound: edgeNotifyState.sound,
         tag: `toolagen-edge-buff-${buffSessionKey}`,
       });
     } else {
-      els.edgeNotifyBuffEta.textContent = `in ${fmtCountdownLong(targetMs - nowMs)} (${fmtHHMM(targetMs)})`;
-      els.edgeNotifyBuffEta.className = 'mono edge-notify-eta is-armed';
+      const etaText = `in ${fmtCountdownLong(targetMs - nowMs)} (${fmtHHMM(targetMs)})`;
+      els.edgeNotifyBuffEta.textContent = isTightBuffWindow
+        ? `${etaText} · ⚡ ${fmtCountdown(buffMarginAfterTargetMs)} buff`
+        : etaText;
+      els.edgeNotifyBuffEta.className = isTightBuffWindow
+        ? 'mono edge-notify-eta is-fired'
+        : 'mono edge-notify-eta is-armed';
       nextBuffAlarmMs = targetMs;
       nextBuffSessionKey = buffSessionKey;
     }
@@ -3411,7 +3481,12 @@ function renderNotificationsDropdown() {
             <span class="notif-item-title">${escapeHtml(item.title)}</span>
             <span class="notif-item-meta mono${toneClass}">${escapeHtml(item.meta)}</span>
           </button>
-          <button type="button" class="btn btn-ghost notif-item-stop" data-notif-stop="${escapeHtml(item.id)}" aria-label="Turn off ${escapeHtml(item.title)}">${escapeHtml(item.stopLabel)}</button>
+          <button type="button" class="notif-item-stop" data-notif-stop="${escapeHtml(item.id)}" aria-label="Disable ${escapeHtml(item.title)}" title="Disable">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <line x1="18" y1="6" x2="6" y2="18"/>
+              <line x1="6" y1="6" x2="18" y2="18"/>
+            </svg>
+          </button>
         </div>
       `;
     })
@@ -4369,7 +4444,9 @@ async function init() {
   const isDevBuild = typeof window !== 'undefined' && /\/dev(\/|$)/.test(window.location.pathname || '');
   if (isAndroidApp()) {
     if (els.footerVersion) els.footerVersion.textContent = 'v1.0.0 Android';
+    if (els.branchSwitchSep) els.branchSwitchSep.hidden = false;
     if (els.branchSwitchLink) {
+      els.branchSwitchLink.hidden = false;
       els.branchSwitchLink.href = 'https://toolagen.warera.tools/';
       els.branchSwitchLink.target = '_blank';
       els.branchSwitchLink.rel = 'noopener noreferrer';
@@ -4378,10 +4455,15 @@ async function init() {
   } else if (isDevBuild) {
     if (els.devBranchPill) els.devBranchPill.hidden = false;
     if (els.footerVersion) els.footerVersion.textContent = 'v1.0.0-dev';
+    if (els.branchSwitchSep) els.branchSwitchSep.hidden = false;
     if (els.branchSwitchLink) {
+      els.branchSwitchLink.hidden = false;
       els.branchSwitchLink.href = '../';
       els.branchSwitchLink.textContent = 'Stable (main)';
     }
+  } else {
+    if (els.branchSwitchSep) els.branchSwitchSep.hidden = true;
+    if (els.branchSwitchLink) els.branchSwitchLink.hidden = true;
   }
 
   const savedTheme = loadSavedTheme();

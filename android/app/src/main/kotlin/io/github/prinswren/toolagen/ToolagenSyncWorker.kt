@@ -144,14 +144,35 @@ class ToolagenSyncWorker(
                             targetMs = if (targetMs != null) min(targetMs, lastBuffTickMs) else lastBuffTickMs
                         }
 
+                        val tightWindowMs = 5L * 60_000L
+                        val remainingAtTriggerMs = if (buffEndAtMs != null) {
+                            val triggerRef = if (targetMs == null || targetMs <= nowMs) nowMs else targetMs
+                            buffEndAtMs - triggerRef
+                        } else {
+                            Long.MAX_VALUE
+                        }
+                        val isTightBuff = remainingAtTriggerMs in 0L until tightWindowMs
+                        val remMins = (remainingAtTriggerMs.coerceAtLeast(0L) / 60_000L)
+                        val remSecs = ((remainingAtTriggerMs.coerceAtLeast(0L) % 60_000L) / 1_000L)
+                        val tightTitle = if (isTightBuff) {
+                            "Toolagen — Buffed Fill Tick (Be Fast!)"
+                        } else {
+                            "Toolagen — Buffed Fill Tick Reached!"
+                        }
+                        val tightBody = if (isTightBuff) {
+                            "$username: Last fill tick landed — buff ends in ${remMins}m ${remSecs}s, dump hits fast!"
+                        } else {
+                            "$username: Your buff is active and your last fill tick has landed — dump hits now!"
+                        }
+
                         if (targetMs == null || targetMs <= nowMs) {
                             AlertScheduler.cancelAlarm(applicationContext, AlertScheduler.REQ_BUFF)
                             AlertStorage.setFiredBuff(applicationContext, buffSessionKey)
                             NotificationHelper.showNotification(
                                 context = applicationContext,
                                 channelKey = "edging",
-                                title = "Toolagen — Buffed Fill Tick Reached!",
-                                body = "$username: Your buff is active and your last fill tick has landed — dump hits now!",
+                                title = tightTitle,
+                                body = tightBody,
                                 tag = "toolagen-edge-buff-$buffSessionKey"
                             )
                         } else {
@@ -161,8 +182,8 @@ class ToolagenSyncWorker(
                                 triggerAtMs = targetMs,
                                 kind = "buff",
                                 dedupKey = buffSessionKey,
-                                title = "Toolagen — Buffed Fill Tick Reached!",
-                                body = "$username: Your buff is active and your last fill tick has landed — dump hits now!"
+                                title = tightTitle,
+                                body = tightBody
                             )
                         }
                     }
