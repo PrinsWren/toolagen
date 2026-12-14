@@ -15,7 +15,7 @@ import {
   openNativeExternalUrl,
   onAndroidResume,
   registerNativeBackHandler,
-} from './native-bridge.js?v=1.0.17-dev';
+} from './native-bridge.js?v=1.0.18-dev';
 import {
   loadPlayerProfile,
   refreshPlayerStats,
@@ -29,7 +29,7 @@ import {
   searchPlayerSuggestions,
   rankPlayerSuggestions,
   extractUserIdFromInput,
-} from './warera-api.js?v=1.0.17-dev';
+} from './warera-api.js?v=1.0.18-dev';
 import {
   HOUR_MS,
   MIN_ATTACK_HP,
@@ -37,8 +37,8 @@ import {
   resolveClockTargetMs,
   calculateFullEdging,
   calculateFineTill,
-} from './edging.js?v=1.0.17-dev';
-import { ReturnClock } from './clock.js?v=1.0.17-dev';
+} from './edging.js?v=1.0.18-dev';
+import { ReturnClock } from './clock.js?v=1.0.18-dev';
 import {
   HAMMER_TIERS,
   formatTraitLabel,
@@ -46,7 +46,7 @@ import {
   computeCurrentRosterHourlyPP,
   optimizeToolAssignments,
   optimizeCompanyMoves,
-} from './employees.js?v=1.0.17-dev';
+} from './employees.js?v=1.0.18-dev';
 
 const STORAGE_KEYS = {
   token: 'warera_tools_api_key_v1',

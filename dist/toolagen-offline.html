@@ -1165,8 +1165,14 @@ select {
 
 .home-tools-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr));
   gap: 14px;
+}
+
+@media (min-width: 720px) and (max-width: 1359px) {
+  .home-tools-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
 
 .home-tool-card {
@@ -1224,12 +1230,12 @@ select {
 /* Page Container */
 .page {
   width: 100%;
-  max-width: 1200px;
+  max-width: 1440px;
   margin: 0 auto;
-  padding: clamp(14px, 2.4vw, 22px) clamp(12px, 2.5vw, 24px) calc(56px + env(safe-area-inset-bottom, 0px));
+  padding: clamp(14px, 2vw, 24px) clamp(12px, 2.5vw, 32px) calc(56px + env(safe-area-inset-bottom, 0px));
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: clamp(14px, 1.5vw, 18px);
 }
 
 @media (max-width: 600px) {
@@ -1775,6 +1781,18 @@ select {
   display: flex;
   flex-direction: column;
   gap: 10px;
+}
+
+@media (min-width: 1120px) {
+  .ga-results-list {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+  }
+
+  .ga-results-list > .ga-empty-state {
+    grid-column: 1 / -1;
+  }
 }
 
 .ga-empty-state {
@@ -2818,12 +2836,12 @@ select {
 /* Main Workspace Grid: Time Controls + Target Bars */
 .workspace-grid {
   display: grid;
-  grid-template-columns: 330px 1fr;
-  gap: 18px;
+  grid-template-columns: clamp(375px, 31vw, 440px) minmax(0, 1fr);
+  gap: clamp(16px, 1.8vw, 22px);
   align-items: start;
 }
 
-@media (max-width: 860px) {
+@media (max-width: 960px) {
   .workspace-grid {
     grid-template-columns: 1fr;
   }
@@ -2928,8 +2946,8 @@ select {
 }
 
 .clock-mount {
-  width: 244px;
-  height: 244px;
+  width: clamp(224px, 20vw, 268px);
+  height: clamp(224px, 20vw, 268px);
   max-width: 100%;
   user-select: none;
   touch-action: none;
