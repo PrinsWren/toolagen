@@ -15,7 +15,7 @@ WarEra companion tools by Bornagen — lightweight, zero-build, read-only web ut
 #### Edging Calculator (`#edging`)
 Plan Health and Food spend before going AFK so hourly regeneration ticks don't overflow your bars.
 
-- **Time & tick controls:** Stepper, slider, quick presets, or interactive 24-hour SVG clock dial, plus live **Next tick** and **Full in** countdowns.
+- **Time & tick controls:** Stepper, slider, quick presets, or interactive 12-hour dual-ring SVG clock dial (outer AM / inner PM), plus live **Next tick**, **Full in**, and `< 5 min` tight buff-window warnings.
 - **Visual target bars & combined plan:** Exact Health and Food spend targets, overflow warnings, and combined food-to-combat hit estimates using your Armor and Dodge stats.
 - **Notifications:** Optional browser alerts + sound chime for:
   - **Full / next tick overflows**
@@ -27,7 +27,7 @@ Plan Health and Food spend before going AFK so hourly regeneration ticks don't o
 Monitor live WarEra battles for opportunities tied to your Military Unit and Country.
 
 - **Scan Targets (`What to show`):** Active MU mercenary contracts, bounties on fights with your MU or Country orders, optional upcoming bounties, and a collapsible list of other active bounties.
-- **Notification Rules (`When to alert`):** Manual **Scan Now** or polite **Watch** mode (`2m` / `5m` / `10m`) with browser alerts & chime, gated by optional **Only notify when buff is active** and **Only notify when I have HP (≥10) or Food (≥1)** toggles.
+- **Notification Rules (`When to alert`):** Manual **Scan Now** or polite **Watch** mode (`1m` / `2m` / `5m` / `10m`) with browser alerts & chime, gated by optional **Only notify when buff is active** and **Only notify when I have HP (≥10) or Food (≥1)** toggles.
 
 ### Eco Tools
 
@@ -71,19 +71,16 @@ toolagen/
 │   └── styles.css              # Theme variables & component styles
 ├── js/
 │   ├── app.js                  # Main UI controller & shared services
-│   ├── native-bridge.js        # Optional Android bridge (no-op on web)
 │   ├── warera-api.js           # Read-only WarEra tRPC API client
 │   ├── edging.js               # Edging math & regen tick calculator
-│   ├── clock.js                # 24-hour interactive SVG return clock
+│   ├── clock.js                # 12-hour dual-ring interactive SVG return clock
 │   └── employees.js            # WarEra v0.28+ employee & hammer optimizer
-├── android/                    # Native Android app wrapper (WebView + AlarmManager + WorkManager)
 ├── scripts/
 │   └── build-offline.py        # Builds dist/toolagen-offline.html & verifies DOM/ESM
 ├── dist/
 │   └── toolagen-offline.html   # Standalone single-file offline bundle
 └── .github/workflows/
-    ├── pages.yml               # GitHub Pages deploy for main (/) and dev (/dev/)
-    └── android-apk.yml         # Builds downloadable Android APK artifact & release asset
+    └── pages.yml               # GitHub Pages deploy for main (/) and dev (/dev/)
 ```
 
 ## Running Locally
@@ -98,20 +95,6 @@ Open http://localhost:8000, or rebuild the standalone offline bundle anytime wit
 
 ```bash
 python3 scripts/build-offline.py
-```
-
-## Android App
-
-Toolagen includes a lightweight native Android shell in [`android/`](./android) (~3 MB APK) that bundles the exact same web UI and adds true background notifications without any backend server:
-
-- **Native Notification Channels:** Separate high-priority channels for **Edging & Regen Alerts** and **Bounty & MU Contract Alerts**, with runtime Android 13+ permission prompts.
-- **Exact OS Scheduling (`AlarmManager`) + Background Sync (`WorkManager`):** Schedules Edging overflow, buffed last-fill-tick, and away-tick alerts directly with Android (surviving app close & phone reboot), and runs a 15-minute background `WorkManager` check for new buffs, refilled bars, MU contracts, and live ordered bounties.
-- **Automated APK Builds:** Pushing to `dev`/`main` builds a downloadable `toolagen-android-apk` artifact via GitHub Actions; publishing a GitHub Release automatically attaches the APK to the release.
-
-Build locally with JDK 21 and Android SDK 35:
-
-```bash
-cd android && ./gradlew assembleDebug
 ```
 
 ## Versioning & Branching
