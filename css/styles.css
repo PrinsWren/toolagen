@@ -196,9 +196,16 @@ select {
 .brand-group {
   display: flex;
   align-items: center;
-  gap: 14px;
+  gap: 8px;
   flex: 1 1 auto;
   min-width: 0;
+}
+
+.brand-cluster {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
 }
 
 .brand-btn {
@@ -260,18 +267,42 @@ select {
 
 .nav-filter-wrap {
   position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+
+.nav-filter-btn {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: transparent;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  padding: 6px 6px;
+  color: var(--text-muted);
+  cursor: pointer;
+  transition: color 140ms ease, border-color 140ms ease;
+}
+
+.nav-filter-btn:hover,
+.nav-filter-btn[aria-expanded="true"] {
+  color: var(--text);
+}
+
+.nav-filter-btn[aria-expanded="true"] {
+  border-bottom-color: var(--accent);
 }
 
 .nav-filter-btn.is-filtered {
   color: var(--accent);
-  border-color: var(--accent-border);
-  background: var(--accent-dim);
+  border-bottom-color: var(--accent);
 }
 
 .nav-filter-dropdown {
   position: absolute;
   top: calc(100% + 8px);
-  right: 0;
+  left: 0;
   width: 224px;
   max-width: calc(100vw - 24px);
   background: var(--surface);
@@ -409,7 +440,7 @@ select {
     display: contents;
   }
 
-  .brand-btn {
+  .brand-cluster {
     order: 1;
   }
 
@@ -451,10 +482,11 @@ select {
   position: relative;
 }
 
-.notif-toggle-btn.has-active {
+.notif-toggle-btn.has-unread {
   color: var(--accent);
   border-color: var(--accent-border);
   background: var(--accent-dim);
+  box-shadow: 0 0 0 2px var(--accent-dim);
 }
 
 .notif-badge-count {
@@ -522,6 +554,22 @@ select {
 
 .notif-item:hover {
   border-color: var(--border-strong);
+}
+
+.notif-item.is-new {
+  border-color: var(--accent-border);
+  background: var(--accent-dim);
+}
+
+.notif-new-pill {
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  font-weight: 700;
+  padding: 1px 5px;
+  border-radius: 999px;
+  background: var(--accent);
+  color: var(--on-accent);
+  letter-spacing: 0.03em;
 }
 
 .notif-item-main {
@@ -2792,10 +2840,18 @@ select {
 }
 
 .clock-mount {
-  width: 224px;
-  height: 224px;
+  width: 244px;
+  height: 244px;
+  max-width: 100%;
   user-select: none;
   touch-action: none;
+}
+
+.clock-ring-legend {
+  font-size: 11px;
+  color: var(--text-dim);
+  letter-spacing: 0.02em;
+  text-align: center;
 }
 
 .clock-svg {
@@ -2823,42 +2879,57 @@ select {
 .clock-track {
   fill: none;
   stroke: var(--clock-track);
-  stroke-width: 10;
 }
 
-.clock-tick-major {
-  stroke: var(--clock-tick-major);
-  stroke-width: 1.5;
-}
-
-.clock-tick-minor {
-  stroke: var(--clock-tick-minor);
-  stroke-width: 1;
+.clock-track-inner {
+  opacity: 0.72;
 }
 
 .clock-label {
   fill: var(--text-muted);
-  font-size: 10.5px;
   font-family: var(--font-mono);
   font-weight: 600;
+  pointer-events: none;
+  transition: fill 120ms ease, opacity 120ms ease;
+}
+
+.clock-label-am {
+  font-size: 11px;
+  opacity: 0.78;
+}
+
+.clock-label-pm {
+  font-size: 9.5px;
+  opacity: 0.68;
+}
+
+.clock-label.is-active-ring {
+  fill: var(--text);
+  opacity: 0.92;
+}
+
+.clock-label.is-selected {
+  fill: var(--on-accent);
+  font-weight: 700;
+  opacity: 1;
 }
 
 .clock-arc-normal {
   stroke: var(--clock-arc-normal);
-  stroke-width: 10;
   stroke-linecap: butt;
+  opacity: 0.55;
 }
 
 .clock-arc-overflow {
   stroke: var(--clock-arc-overflow);
-  stroke-width: 10;
   stroke-linecap: butt;
+  opacity: 0.58;
 }
 
 .clock-regen-dot {
   fill: var(--clock-dot-fill);
   stroke: var(--clock-dot-stroke);
-  stroke-width: 1.2;
+  stroke-width: 1.1;
 }
 
 .clock-regen-dot.is-overflow {
@@ -2868,39 +2939,60 @@ select {
 
 .clock-hand-now {
   stroke: var(--text-muted);
-  stroke-width: 2;
+  stroke-width: 1.75;
   stroke-linecap: round;
+  opacity: 0.48;
+}
+
+.clock-now-dot {
+  fill: var(--text-muted);
+  opacity: 0.7;
 }
 
 .clock-hand-target {
   stroke: var(--accent);
-  stroke-width: 2.5;
+  stroke-width: 2.25;
   stroke-linecap: round;
 }
 
 .clock-knob {
   fill: var(--accent);
   stroke: var(--bg);
-  stroke-width: 2.5;
+  stroke-width: 1.5;
+}
+
+.clock-knob-pip {
+  fill: var(--on-accent);
+  pointer-events: none;
 }
 
 .clock-hub {
-  fill: var(--text);
+  fill: var(--accent);
 }
 
 .clock-center-time {
   fill: var(--text);
   font-family: var(--font-mono);
-  font-size: 19px;
+  font-size: 18px;
   font-weight: 700;
+  paint-order: stroke;
+  stroke: var(--surface-inset);
+  stroke-width: 5px;
+  stroke-linejoin: round;
+  pointer-events: none;
 }
 
 .clock-center-sub {
   fill: var(--text-muted);
   font-family: var(--font-mono);
-  font-size: 10px;
+  font-size: 9.5px;
   font-weight: 600;
-  letter-spacing: 0.08em;
+  letter-spacing: 0.06em;
+  paint-order: stroke;
+  stroke: var(--surface-inset);
+  stroke-width: 4px;
+  stroke-linejoin: round;
+  pointer-events: none;
 }
 
 .clock-time-row {

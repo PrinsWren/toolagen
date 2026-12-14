@@ -15,7 +15,7 @@ import {
   openNativeExternalUrl,
   onAndroidResume,
   registerNativeBackHandler,
-} from './native-bridge.js?v=1.0.14-dev';
+} from './native-bridge.js?v=1.0.15-dev';
 import {
   loadPlayerProfile,
   refreshPlayerStats,
@@ -29,7 +29,7 @@ import {
   searchPlayerSuggestions,
   rankPlayerSuggestions,
   extractUserIdFromInput,
-} from './warera-api.js?v=1.0.14-dev';
+} from './warera-api.js?v=1.0.15-dev';
 import {
   HOUR_MS,
   MIN_ATTACK_HP,
@@ -37,8 +37,8 @@ import {
   resolveClockTargetMs,
   calculateFullEdging,
   calculateFineTill,
-} from './edging.js?v=1.0.14-dev';
-import { ReturnClock } from './clock.js?v=1.0.14-dev';
+} from './edging.js?v=1.0.15-dev';
+import { ReturnClock } from './clock.js?v=1.0.15-dev';
 import {
   HAMMER_TIERS,
   formatTraitLabel,
@@ -46,7 +46,7 @@ import {
   computeCurrentRosterHourlyPP,
   optimizeToolAssignments,
   optimizeCompanyMoves,
-} from './employees.js?v=1.0.14-dev';
+} from './employees.js?v=1.0.15-dev';
 
 const STORAGE_KEYS = {
   token: 'warera_tools_api_key_v1',
@@ -65,6 +65,7 @@ const STORAGE_KEYS = {
   muHelperPrefs: 'toolagen_muhelper_prefs_v1',
   edgingNotifyPrefs: 'toolagen_edging_notify_v1',
   visibleTabs: 'toolagen_visible_tabs_v1',
+  unreadNotifs: 'toolagen_unread_notifs_v1',
 };
 
 // Tools that share the global top Player Selector & carry the selected player across views
@@ -2373,7 +2374,83 @@ function updateNotifPermissionLabel() {
   }
 }
 
-function sendToolagenAlert({ title, body, playSound = true, tag = 'toolagen-alert', channel = 'edging', url = '' }) {
+let unreadNotifs = [];
+let dropdownSeenNotifs = [];
+
+function loadUnreadNotifs() {
+  try {
+    const raw = JSON.parse(localStorage.getItem(STORAGE_KEYS.unreadNotifs) || '[]');
+    if (Array.isArray(raw)) {
+      unreadNotifs = raw
+        .filter((x) => x && typeof x === 'object' && x.title)
+        .slice(-10);
+    }
+  } catch (_) {
+    unreadNotifs = [];
+  }
+}
+
+function saveUnreadNotifs() {
+  try {
+    localStorage.setItem(STORAGE_KEYS.unreadNotifs, JSON.stringify(unreadNotifs.slice(-10)));
+  } catch (_) {}
+}
+
+function resolveNotifToolMeta(channel) {
+  if (channel === 'bounty') return { tool: 'bounty', toolLabel: 'Bounty Hunter' };
+  if (channel === 'muhelper') return { tool: 'muhelper', toolLabel: 'MU Helper' };
+  return { tool: 'edging', toolLabel: 'Edging' };
+}
+
+function syncNotifBellState() {
+  if (!els.notifToggleBtn) return;
+  const unreadCount = unreadNotifs.length;
+  els.notifToggleBtn.classList.toggle('has-unread', unreadCount > 0);
+  if (els.notifBadgeCount) {
+    els.notifBadgeCount.textContent = unreadCount > 9 ? '9+' : String(unreadCount);
+    els.notifBadgeCount.hidden = unreadCount === 0;
+  }
+}
+
+function recordFiredNotification({ title, body, tag = '', channel = 'edging' }) {
+  const nowMs = Date.now();
+  const { tool, toolLabel } = resolveNotifToolMeta(channel);
+  const entry = {
+    id: `${tag || channel}:${nowMs}`,
+    tool,
+    toolLabel,
+    title: String(title || 'Toolagen alert'),
+    body: String(body || ''),
+    firedAtMs: nowMs,
+  };
+  const isDropdownOpen = Boolean(els.notifDropdown && !els.notifDropdown.hidden);
+  if (isDropdownOpen) {
+    dropdownSeenNotifs = [entry, ...dropdownSeenNotifs].slice(0, 10);
+    renderNotificationsDropdown();
+    return;
+  }
+  const dup = unreadNotifs.find(
+    (n) => n.title === entry.title && n.body === entry.body && nowMs - (n.firedAtMs || 0) < 10_000
+  );
+  if (!dup) {
+    unreadNotifs = [entry, ...unreadNotifs].slice(0, 10);
+    saveUnreadNotifs();
+  }
+  syncNotifBellState();
+}
+
+function sendToolagenAlert({
+  title,
+  body,
+  playSound = true,
+  tag = 'toolagen-alert',
+  channel = 'edging',
+  url = '',
+  markUnread = true,
+}) {
+  if (markUnread) {
+    recordFiredNotification({ title, body, tag, channel });
+  }
   if (isAndroidApp()) {
     sendNativeNotification({ title, body, channel, tag, url });
     return;
@@ -2544,31 +2621,69 @@ function mergeNativeFiredState() {
   let changed = false;
   if (nativeFired.full && edgeNotifyState.firedKeys.full !== String(nativeFired.full)) {
     edgeNotifyState.firedKeys.full = String(nativeFired.full);
+    recordFiredNotification({
+      title: 'Edging alert triggered',
+      body: 'Full / next tick overflow alert fired in background.',
+      tag: `native-full-${nativeFired.full}`,
+      channel: 'edging',
+    });
     changed = true;
   }
   if (nativeFired.buff && edgeNotifyState.firedKeys.buff !== String(nativeFired.buff)) {
     edgeNotifyState.firedKeys.buff = String(nativeFired.buff);
+    recordFiredNotification({
+      title: 'Buffed last fill tick',
+      body: 'Buffed last fill tick alert fired in background.',
+      tag: `native-buff-${nativeFired.buff}`,
+      channel: 'edging',
+    });
     changed = true;
   }
   if (nativeFired.ticks && edgeNotifyState.firedKeys.ticks !== String(nativeFired.ticks)) {
     edgeNotifyState.firedKeys.ticks = String(nativeFired.ticks);
+    recordFiredNotification({
+      title: 'Away-time ticks reached',
+      body: 'Scheduled away-time tick alert fired in background.',
+      tag: `native-ticks-${nativeFired.ticks}`,
+      channel: 'edging',
+    });
     changed = true;
   }
   if (Array.isArray(nativeFired.bountyKeys)) {
+    let addedBounty = 0;
     nativeFired.bountyKeys.forEach((k) => {
       if (k && !bhState.notifiedKeys.has(String(k))) {
         bhState.notifiedKeys.add(String(k));
+        addedBounty += 1;
         changed = true;
       }
     });
+    if (addedBounty > 0) {
+      recordFiredNotification({
+        title: addedBounty === 1 ? 'New Bounty Hunter alert' : `${addedBounty} new Bounty Hunter alerts`,
+        body: 'An active MU contract or ordered bounty triggered while in background.',
+        tag: `native-bounty-${Date.now()}`,
+        channel: 'bounty',
+      });
+    }
   }
   if (Array.isArray(nativeFired.muHelpKeys)) {
+    let addedMu = 0;
     nativeFired.muHelpKeys.forEach((k) => {
       if (k && !muhState.notifiedKeys.has(String(k))) {
         muhState.notifiedKeys.add(String(k));
+        addedMu += 1;
         changed = true;
       }
     });
+    if (addedMu > 0) {
+      recordFiredNotification({
+        title: addedMu === 1 ? 'New MU Help request' : `${addedMu} new MU Help requests`,
+        body: 'A teammate posted a matching MU help request while in background.',
+        tag: `native-muh-${Date.now()}`,
+        channel: 'muhelper',
+      });
+    }
   }
   if (changed) saveEdgingNotifyPrefs();
   return changed;
@@ -3672,10 +3787,18 @@ function setNotifDropdownOpen(open) {
     if (!els.themeDropdown.hidden) setThemeDropdownOpen(false);
     if (els.contactDropdown && !els.contactDropdown.hidden) setContactDropdownOpen(false);
     if (els.navFilterDropdown && !els.navFilterDropdown.hidden) setNavFilterDropdownOpen(false);
+    if (unreadNotifs.length > 0) {
+      dropdownSeenNotifs = [...unreadNotifs, ...dropdownSeenNotifs].slice(0, 10);
+      unreadNotifs = [];
+      saveUnreadNotifs();
+    }
     renderNotificationsDropdown();
+  } else {
+    dropdownSeenNotifs = [];
   }
   els.notifDropdown.hidden = !open;
   els.notifToggleBtn.setAttribute('aria-expanded', String(open));
+  syncNotifBellState();
 }
 
 function getActiveNotificationsList() {
@@ -3784,16 +3907,30 @@ function renderNotificationsDropdown() {
   const items = getActiveNotificationsList();
   const count = items.length;
 
-  els.notifToggleBtn.classList.toggle('has-active', count > 0);
-  if (els.notifBadgeCount) {
-    els.notifBadgeCount.textContent = count > 9 ? '9+' : String(count);
-    els.notifBadgeCount.hidden = count === 0;
-  }
+  syncNotifBellState();
   if (els.notifDropdownCount) {
     els.notifDropdownCount.textContent = `${count} active`;
   }
 
-  if (count === 0) {
+  const triggeredHtml = dropdownSeenNotifs
+    .map((n) => {
+      const timeStr = n.firedAtMs ? fmtHHMM(n.firedAtMs) : '';
+      return `
+        <div class="notif-item is-new">
+          <button type="button" class="notif-item-main" data-notif-jump="${escapeHtml(n.tool)}">
+            <span class="notif-item-head">
+              <span class="notif-item-tool">${escapeHtml(n.toolLabel)}</span>
+              <span class="notif-new-pill">New${timeStr ? ` · ${escapeHtml(timeStr)}` : ''}</span>
+            </span>
+            <span class="notif-item-title">${escapeHtml(n.title)}</span>
+            ${n.body ? `<span class="notif-item-meta">${escapeHtml(n.body)}</span>` : ''}
+          </button>
+        </div>
+      `;
+    })
+    .join('');
+
+  if (count === 0 && !triggeredHtml) {
     els.notifDropdownList.innerHTML = `
       <div class="notif-empty">
         <div>No active notifications right now.</div>
@@ -3807,7 +3944,7 @@ function renderNotificationsDropdown() {
     return;
   }
 
-  els.notifDropdownList.innerHTML = items
+  const activeHtml = items
     .map((item) => {
       const toneClass = item.tone === 'fired' ? ' is-fired' : item.tone === 'armed' ? ' is-armed' : '';
       return `
@@ -3824,6 +3961,8 @@ function renderNotificationsDropdown() {
       `;
     })
     .join('');
+
+  els.notifDropdownList.innerHTML = `${triggeredHtml}${activeHtml}`;
 }
 
 if (els.notifToggleBtn) {
@@ -4841,6 +4980,7 @@ async function init() {
     }
     return false;
   });
+  loadUnreadNotifs();
   loadNavFilterPrefs();
   applyNavFilterUI();
   applyEmpCollapsedUI();
