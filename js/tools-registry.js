@@ -1,0 +1,24 @@
+/**
+ * Toolagen — Enabled Tools Registry
+ *
+ * This is the ONLY file you need to edit to enable, disable, or reorder tools
+ * on a branch (e.g. promoting a tool from `dev` to `main`, or keeping an
+ * experimental tool on `dev` only).
+ *
+ * You can also manage this file via:
+ *   python3 scripts/manage-tool.py list
+ *   python3 scripts/manage-tool.py enable <toolId>
+ *   python3 scripts/manage-tool.py disable <toolId>
+ */
+
+import edgingTool from '../tools/edging/index.js?v=1.0.20';
+import bountyTool from '../tools/bounty/index.js?v=1.0.20';
+import giveawaysTool from '../tools/giveaways/index.js?v=1.0.20';
+import employeesTool from '../tools/employees/index.js?v=1.0.20';
+
+export const REGISTERED_TOOLS = [
+  edgingTool,
+  bountyTool,
+  giveawaysTool,
+  employeesTool,
+];

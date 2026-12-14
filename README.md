@@ -70,13 +70,17 @@ toolagen/
 ├── css/
 │   └── styles.css              # Theme variables & component styles
 ├── js/
-│   ├── app.js                  # Main UI controller & shared services
-│   ├── warera-api.js           # Read-only WarEra tRPC API client
-│   ├── edging.js               # Edging math & regen tick calculator
-│   ├── clock.js                # 12-hour dual-ring interactive SVG return clock
-│   └── employees.js            # WarEra v0.28+ employee & hammer optimizer
+│   ├── app.js                  # Dynamic shell host & shared services
+│   ├── tools-registry.js       # Single manifest of enabled tools
+│   └── warera-api.js           # Read-only WarEra tRPC API client
+├── tools/
+│   ├── edging/                 # Edging Calculator (index.js, edging.js, clock.js)
+│   ├── bounty/                 # Bounty Hunter (index.js, api.js)
+│   ├── giveaways/              # Giveaway Finder (index.js, api.js)
+│   └── employees/              # Employee Manager (index.js, api.js, engine.js)
 ├── scripts/
-│   └── build-offline.py        # Builds dist/toolagen-offline.html & verifies DOM/ESM
+│   ├── build-offline.py        # Auto-discovers enabled tools & builds dist/toolagen-offline.html
+│   └── manage-tool.py          # Enable, disable, or list modular tools in js/tools-registry.js
 ├── dist/
 │   └── toolagen-offline.html   # Standalone single-file offline bundle
 └── .github/workflows/

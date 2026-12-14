@@ -7,6 +7,7 @@ on:
       - 'index.html'
       - 'css/**'
       - 'js/**'
+      - 'tools/**'
       - 'assets/**'
       - 'android/**'
       - '.github/workflows/android-apk.yml'
