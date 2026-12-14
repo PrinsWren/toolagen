@@ -15,7 +15,7 @@ import {
   openNativeExternalUrl,
   onAndroidResume,
   registerNativeBackHandler,
-} from './native-bridge.js?v=1.0.18';
+} from './native-bridge.js?v=1.0.19';
 import {
   loadPlayerProfile,
   refreshPlayerStats,
@@ -28,7 +28,7 @@ import {
   searchPlayerSuggestions,
   rankPlayerSuggestions,
   extractUserIdFromInput,
-} from './warera-api.js?v=1.0.18';
+} from './warera-api.js?v=1.0.19';
 import {
   HOUR_MS,
   MIN_ATTACK_HP,
@@ -36,8 +36,8 @@ import {
   resolveClockTargetMs,
   calculateFullEdging,
   calculateFineTill,
-} from './edging.js?v=1.0.18';
-import { ReturnClock } from './clock.js?v=1.0.18';
+} from './edging.js?v=1.0.19';
+import { ReturnClock } from './clock.js?v=1.0.19';
 import {
   HAMMER_TIERS,
   formatTraitLabel,
@@ -45,7 +45,7 @@ import {
   computeCurrentRosterHourlyPP,
   optimizeToolAssignments,
   optimizeCompanyMoves,
-} from './employees.js?v=1.0.18';
+} from './employees.js?v=1.0.19';
 
 const STORAGE_KEYS = {
   token: 'warera_tools_api_key_v1',
@@ -61,6 +61,7 @@ const STORAGE_KEYS = {
   empMetric: 'toolagen_emp_metric_v1',
   empLockedIds: 'toolagen_emp_locked_v1',
   bountyPrefs: 'toolagen_bounty_prefs_v1',
+  dismissedContracts: 'toolagen_dismissed_contracts_v1',
   edgingNotifyPrefs: 'toolagen_edging_notify_v1',
   visibleTabs: 'toolagen_visible_tabs_v1',
   unreadNotifs: 'toolagen_unread_notifs_v1',
@@ -2934,6 +2935,7 @@ const bhState = {
   watchTimer: null,
   nextScanAtMs: 0,
   notifiedKeys: new Set(),
+  dismissedContracts: {},
   otherCollapsed: true,
   prefs: {
     contracts: true,
@@ -2953,6 +2955,19 @@ function loadBountyPrefs() {
       bhState.prefs = { ...bhState.prefs, ...raw };
     }
   } catch (_) {}
+  try {
+    const rawDismissed = JSON.parse(localStorage.getItem(STORAGE_KEYS.dismissedContracts) || 'null');
+    const nowMs = Date.now();
+    const cleaned = {};
+    if (rawDismissed && typeof rawDismissed === 'object') {
+      for (const [k, ts] of Object.entries(rawDismissed)) {
+        if (nowMs - (Number(ts) || 0) <= 48 * 3600_000) cleaned[k] = Number(ts) || nowMs;
+      }
+    }
+    bhState.dismissedContracts = cleaned;
+  } catch (_) {
+    bhState.dismissedContracts = {};
+  }
   if (els.bhChkContracts) els.bhChkContracts.checked = bhState.prefs.contracts;
   if (els.bhChkOrders) els.bhChkOrders.checked = bhState.prefs.orders;
   if (els.bhChkUpcoming) els.bhChkUpcoming.checked = bhState.prefs.upcoming;
@@ -2971,6 +2986,15 @@ function saveBountyPrefs() {
   } catch (_) {}
 }
 
+function dismissBountyContract(contractId) {
+  if (!contractId) return;
+  bhState.dismissedContracts[String(contractId)] = Date.now();
+  try {
+    localStorage.setItem(STORAGE_KEYS.dismissedContracts, JSON.stringify(bhState.dismissedContracts));
+  } catch (_) {}
+  renderBountyHunter();
+}
+
 function isPlayerAttackReady(p) {
   if (!p) return false;
   return (Number(p.hpCur) || 0) >= MIN_ATTACK_HP || (Number(p.foodCur) || 0) >= 1;
@@ -2986,7 +3010,10 @@ function getFilteredBountyMatches() {
   const nowMs = Date.now();
   const list = [];
   if (bhState.prefs.contracts) {
-    list.push(...data.muContracts);
+    for (const c of data.muContracts) {
+      if (c.contractId && bhState.dismissedContracts[c.contractId]) continue;
+      list.push(c);
+    }
   }
   if (bhState.prefs.orders) {
     for (const b of data.orderedBounties) {
@@ -3027,21 +3054,28 @@ function renderBountyCard(item) {
   const roundPart = ` · Round ${item.roundNumber}`;
 
   if (item.kind === 'contract') {
+    const dmgScopeLabel = item.carriedOver ? 'MU battle dmg' : 'MU round dmg';
     const progressPart =
       item.currentDamages != null && item.minimumDamage > 0
         ? ` · Progress: ${fmtNum(item.currentDamages, 0)} / ${fmtNum(item.minimumDamage, 0)} dmg`
         : item.roundMuDamages != null && item.minimumDamage > 0
-          ? ` · Min dmg: ${fmtNum(item.minimumDamage, 0)} (MU round dmg: ${fmtNum(item.roundMuDamages, 0)})`
+          ? ` · Min dmg: ${fmtNum(item.minimumDamage, 0)} (${dmgScopeLabel}: ${fmtNum(item.roundMuDamages, 0)})`
           : ` · Min dmg: ${fmtNum(item.minimumDamage, 0)}`;
     const badgeHtml =
       item.verifiedActive === false
-        ? '<span class="ga-badge is-keyword">Won This Round</span>'
+        ? '<span class="ga-badge is-keyword">Won Recently</span>'
         : '<span class="ga-badge is-embedded">MU Contract · Active</span>';
-    const wonAgePart = item.effectiveAtMs ? `Won ${fmtRelativeAge(item.effectiveAtMs)}` : 'Won this round';
+    const wonAgePart = item.effectiveAtMs ? `Won ${fmtRelativeAge(item.effectiveAtMs)}` : 'Won recently';
     const footerNote =
       item.verifiedActive === false
-        ? `${wonAgePart} · Prior round hits exist — verify fulfillment in-game (WarEra API doesn't expose contract progress)`
-        : 'Active mercenary contract for your MU (unfulfilled in current round)';
+        ? `${wonAgePart} · Prior hits exist — verify fulfillment in-game`
+        : item.carriedOver
+          ? 'Active mercenary contract for your MU (carried over across rounds)'
+          : 'Active mercenary contract for your MU';
+    const dismissBtnHtml =
+      item.verifiedActive === false && item.contractId
+        ? `<button type="button" class="btn btn-ghost btn-sm bh-dismiss-contract-btn" data-contract-id="${escapeHtml(item.contractId)}" title="Hide this unverified contract if already completed">Dismiss</button>`
+        : '';
     return `
       <div class="emp-rec-card">
         <div class="emp-rec-top">
@@ -3057,7 +3091,10 @@ function renderBountyCard(item) {
         </div>
         <div class="bh-card-actions">
           <span class="emp-rec-sub">${footerNote}</span>
-          <a class="btn btn-primary ga-open-link" href="${escapeHtml(item.url)}" target="_blank" rel="noopener noreferrer">Open Battle ↗</a>
+          <div style="display:flex; align-items:center; gap:8px;">
+            ${dismissBtnHtml}
+            <a class="btn btn-primary ga-open-link" href="${escapeHtml(item.url)}" target="_blank" rel="noopener noreferrer">Open Battle ↗</a>
+          </div>
         </div>
       </div>
     `;
@@ -3259,6 +3296,13 @@ function setBountyWatching(enabled) {
 
 if (els.bhScanBtn) {
   els.bhScanBtn.addEventListener('click', () => runBountyScan({ refreshPlayer: true, isManual: true }));
+}
+if (els.bhMatchesList) {
+  els.bhMatchesList.addEventListener('click', (e) => {
+    const btn = e.target.closest?.('.bh-dismiss-contract-btn');
+    if (!btn) return;
+    dismissBountyContract(btn.getAttribute('data-contract-id') || '');
+  });
 }
 if (els.bhWatchBtn) {
   els.bhWatchBtn.addEventListener('click', async () => {
