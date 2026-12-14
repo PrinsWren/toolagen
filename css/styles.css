@@ -614,36 +614,6 @@ select {
   color: var(--text-dim);
 }
 
-/* MU Helper progress bar */
-.muh-progress-row {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  margin-top: 4px;
-}
-
-.muh-progress-track {
-  flex: 1 1 auto;
-  height: 7px;
-  border-radius: 999px;
-  background: var(--surface-inset);
-  border: 1px solid var(--border);
-  overflow: hidden;
-}
-
-.muh-progress-fill {
-  height: 100%;
-  background: var(--accent);
-  border-radius: 999px;
-  transition: width 160ms ease;
-}
-
-.muh-progress-text {
-  font-size: 11.5px;
-  color: var(--text-muted);
-  white-space: nowrap;
-}
-
 .contact-dropdown {
   position: absolute;
   top: calc(100% + 8px);

@@ -16,7 +16,6 @@ import androidx.core.content.ContextCompat
 object NotificationHelper {
     const val CHANNEL_EDGING = "toolagen_edging"
     const val CHANNEL_BOUNTY = "toolagen_bounty"
-    const val CHANNEL_MU_HELPER = "toolagen_mu_helper"
 
     fun ensureChannels(context: Context) {
         val mgr = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
@@ -39,18 +38,8 @@ object NotificationHelper {
             enableVibration(true)
         }
 
-        val muHelper = NotificationChannel(
-            CHANNEL_MU_HELPER,
-            "MU Helper Alerts",
-            NotificationManager.IMPORTANCE_HIGH
-        ).apply {
-            description = "Alerts when MU teammates post help requests you haven't helped yet."
-            enableVibration(true)
-        }
-
         mgr.createNotificationChannel(edging)
         mgr.createNotificationChannel(bounty)
-        mgr.createNotificationChannel(muHelper)
     }
 
     fun getPermissionStatus(context: Context): String {
@@ -88,25 +77,16 @@ object NotificationHelper {
         ensureChannels(context)
         if (!canPostNotifications(context)) return
 
-        val channelId = when (channelKey) {
-            "bounty" -> CHANNEL_BOUNTY
-            "muhelper" -> CHANNEL_MU_HELPER
-            else -> CHANNEL_EDGING
-        }
+        val channelId = if (channelKey == "bounty") CHANNEL_BOUNTY else CHANNEL_EDGING
 
         val tapIntent = if (openUrl.startsWith("https://")) {
             Intent(Intent.ACTION_VIEW, Uri.parse(openUrl)).apply {
                 flags = Intent.FLAG_ACTIVITY_NEW_TASK
             }
         } else {
-            val tabName = when (channelKey) {
-                "bounty" -> "bounty"
-                "muhelper" -> "muhelper"
-                else -> "edging"
-            }
             Intent(context, MainActivity::class.java).apply {
                 flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
-                putExtra("open_tab", tabName)
+                putExtra("open_tab", if (channelKey == "bounty") "bounty" else "edging")
             }
         }
 

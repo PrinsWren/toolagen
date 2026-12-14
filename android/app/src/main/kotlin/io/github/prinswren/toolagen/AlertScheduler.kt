@@ -24,7 +24,6 @@ object AlertScheduler {
         val username = config.optString("username", "Player")
         val edging = config.optJSONObject("edging")
         val bounty = config.optJSONObject("bounty")
-        val muHelper = config.optJSONObject("muHelper")
 
         val nowMs = System.currentTimeMillis()
 
@@ -91,8 +90,7 @@ object AlertScheduler {
         val needsPolling = userId.isNotEmpty() && (
             (edging?.optBoolean("full", false) == true) ||
             (edging?.optBoolean("buff", false) == true) ||
-            (bounty?.optBoolean("enabled", false) == true) ||
-            (muHelper?.optBoolean("enabled", false) == true)
+            (bounty?.optBoolean("enabled", false) == true)
         )
 
         val workManager = WorkManager.getInstance(context)

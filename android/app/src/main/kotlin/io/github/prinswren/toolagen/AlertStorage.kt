@@ -11,7 +11,6 @@ object AlertStorage {
     private const val KEY_FIRED_BUFF = "fired_buff"
     private const val KEY_FIRED_TICKS = "fired_ticks"
     private const val KEY_FIRED_BOUNTY = "fired_bounty_keys"
-    private const val KEY_FIRED_MUHELP = "fired_muhelp_keys"
 
     private fun prefs(context: Context) =
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -25,7 +24,6 @@ object AlertStorage {
 
         val edging = obj.optJSONObject("edging")
         val bounty = obj.optJSONObject("bounty")
-        val muHelper = obj.optJSONObject("muHelper")
 
         val editor = prefs(context).edit()
         editor.putString(KEY_CONFIG_JSON, jsonStr)
@@ -66,18 +64,6 @@ object AlertStorage {
             editor.putString(KEY_FIRED_BOUNTY, JSONArray(merged.toList().takeLast(80)).toString())
         }
 
-        if (muHelper != null) {
-            val merged = getFiredMuHelpKeys(context)
-            val arr = muHelper.optJSONArray("notifiedKeys")
-            if (arr != null) {
-                for (i in 0 until arr.length()) {
-                    val v = arr.optString(i, "")
-                    if (v.isNotEmpty()) merged.add(v)
-                }
-            }
-            editor.putString(KEY_FIRED_MUHELP, JSONArray(merged.toList().takeLast(80)).toString())
-        }
-
         editor.apply()
         return obj
     }
@@ -89,7 +75,6 @@ object AlertStorage {
             "buff" -> editor.putString(KEY_FIRED_BUFF, "")
             "ticks" -> editor.putString(KEY_FIRED_TICKS, "")
             "bounty" -> editor.putString(KEY_FIRED_BOUNTY, "[]")
-            "muhelper" -> editor.putString(KEY_FIRED_MUHELP, "[]")
         }
         editor.apply()
     }
@@ -146,35 +131,12 @@ object AlertStorage {
         prefs(context).edit().putString(KEY_FIRED_BOUNTY, JSONArray(trimmed).toString()).apply()
     }
 
-    fun getFiredMuHelpKeys(context: Context): MutableSet<String> {
-        val out = LinkedHashSet<String>()
-        val raw = prefs(context).getString(KEY_FIRED_MUHELP, null) ?: return out
-        try {
-            val arr = JSONArray(raw)
-            for (i in 0 until arr.length()) {
-                val k = arr.optString(i, "")
-                if (k.isNotEmpty()) out.add(k)
-            }
-        } catch (_: Exception) {
-        }
-        return out
-    }
-
-    fun addFiredMuHelpKeys(context: Context, keys: Collection<String>) {
-        if (keys.isEmpty()) return
-        val existing = getFiredMuHelpKeys(context)
-        existing.addAll(keys)
-        val trimmed = existing.toList().takeLast(80)
-        prefs(context).edit().putString(KEY_FIRED_MUHELP, JSONArray(trimmed).toString()).apply()
-    }
-
     fun getBackgroundFiredStateJson(context: Context): String {
         val obj = JSONObject()
         obj.put("full", getFiredFull(context))
         obj.put("buff", getFiredBuff(context))
         obj.put("ticks", getFiredTicks(context))
         obj.put("bountyKeys", JSONArray(getFiredBountyKeys(context).toList()))
-        obj.put("muHelpKeys", JSONArray(getFiredMuHelpKeys(context).toList()))
         return obj.toString()
     }
 }
