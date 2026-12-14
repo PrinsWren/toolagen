@@ -4,16 +4,16 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>Toolagen — WarEra Tools by Bornagen</title>
-  <meta name="description" content="WarEra companion tools by Bornagen: Edging Calculator, Bounty Hunter, Giveaway Finder, and Employee Manager." />
+  <meta name="description" content="WarEra companion tools by Bornagen: Edging Calculator, Bounty Hunter, MU Helper, Giveaway Finder, and Employee Manager." />
   <meta property="og:title" content="Toolagen — WarEra Tools by Bornagen" />
-  <meta property="og:description" content="Read-only WarEra companion tools for edging, bounty & MU contract alerts, giveaway discovery, and employee optimization." />
+  <meta property="og:description" content="Read-only WarEra companion tools for edging, bounty & MU contract alerts, MU help requests, giveaway discovery, and employee optimization." />
   <meta property="og:type" content="website" />
   <meta property="og:url" content="https://toolagen.warera.tools/" />
   <meta property="og:image" content="https://toolagen.warera.tools/assets/toolagen-logo.webp" />
   <link rel="canonical" href="https://toolagen.warera.tools/" />
   <meta name="twitter:card" content="summary" />
   <meta name="twitter:title" content="Toolagen — WarEra Tools by Bornagen" />
-  <meta name="twitter:description" content="Read-only WarEra companion tools for edging, bounty & MU contract alerts, giveaway discovery, and employee optimization." />
+  <meta name="twitter:description" content="Read-only WarEra companion tools for edging, bounty & MU contract alerts, MU help requests, giveaway discovery, and employee optimization." />
   <meta name="twitter:image" content="https://toolagen.warera.tools/assets/toolagen-logo.webp" />
   <link id="site-favicon" rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cdefs%3E%3CclipPath id='g'%3E%3Ccircle cx='32' cy='32' r='26'/%3E%3C/clipPath%3E%3C/defs%3E%3Ccircle cx='32' cy='32' r='26' fill='%234a5058'/%3E%3Cg clip-path='url(%23g)'%3E%3Ccircle cx='26' cy='24' r='21' fill='%23606872' opacity='.55'/%3E%3Cpath d='M12 18c4-3 9-2 11 2 1 3-1 6 1 9 2 3 5 4 4 9-1 4-4 8-7 9-3 0-5-4-4-8 0-3-3-5-5-8-2-4-2-9 0-13Z' fill='%238a929c'/%3E%3Cpath d='M32 11c5-1 11 1 14 5 2 3 1 7-2 9-2 1-4 1-5 3-1 3 3 5 3 9 0 5-3 10-7 11-3 1-6-2-6-6 0-4 2-7 1-10-1-3-4-4-4-8 0-5 2-11 6-13Z' fill='%238a929c'/%3E%3Cpath d='M48 16c5 3 8 9 8 15 0 4-2 8-4 11-2-3-3-7-2-11 1-4-2-6-3-9-1-3 0-5 1-6Z' fill='%23767e88'/%3E%3C/g%3E%3Ccircle cx='32' cy='32' r='26' fill='none' stroke='%239ca3af' stroke-width='1.8'/%3E%3Cpath d='M10 23C10 14 18 9 27 12C30 10 34 9 38 9.5C49.5 11 57 21 56.5 33C56 43 47 50 35 50C43 47.5 47.5 40.5 47.5 32.5C47.5 23 41 17 32.5 17.5C30 17.7 28 18.5 26.5 19.5C27.5 25.5 23.5 31 17 31.5C15.2 31.6 14.5 30.2 15.8 29.2L21 25.2L20.5 20.5L15.8 18.8L11.4 23.2C10.6 24 10 23.8 10 23Z' fill='%2322c55e' stroke='%23111315' stroke-width='2' stroke-linejoin='round' paint-order='stroke'/%3E%3Cpath d='M56.5 32C57.5 44.5 47.5 55.5 34 55.5C25.5 55.5 19 52 14.8 47.2L10.8 49.6L13 35.5L26.5 40.2L22.2 42.6C25.5 46.2 30 48.2 35.5 48C46 47.5 54 41 56.5 32Z' fill='%230b0d10' stroke='%23e5e7eb' stroke-opacity='.35' stroke-width='1.4' stroke-linejoin='round' paint-order='stroke'/%3E%3C/svg%3E" />
   <script>
@@ -475,9 +475,209 @@ select {
   }
 }
 
+.notif-menu-wrap,
 .theme-menu-wrap,
 .contact-menu-wrap {
   position: relative;
+}
+
+.notif-toggle-btn {
+  position: relative;
+}
+
+.notif-toggle-btn.has-active {
+  color: var(--accent);
+  border-color: var(--accent-border);
+  background: var(--accent-dim);
+}
+
+.notif-badge-count {
+  position: absolute;
+  top: -5px;
+  right: -5px;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  border-radius: 999px;
+  background: var(--accent);
+  color: var(--on-accent);
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 16px;
+  text-align: center;
+  border: 1.5px solid var(--bg);
+  pointer-events: none;
+}
+
+.notif-badge-count[hidden] {
+  display: none;
+}
+
+.notif-dropdown {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  width: 326px;
+  max-width: calc(100vw - 24px);
+  background: var(--surface);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-lg);
+  padding: 13px 14px;
+  box-shadow: var(--shadow);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  z-index: 60;
+}
+
+.notif-dropdown[hidden] {
+  display: none;
+}
+
+.notif-list {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  max-height: 320px;
+  overflow-y: auto;
+}
+
+.notif-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 10px;
+  background: var(--surface-inset);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  transition: border-color 140ms ease;
+}
+
+.notif-item:hover {
+  border-color: var(--border-strong);
+}
+
+.notif-item-main {
+  flex: 1 1 auto;
+  min-width: 0;
+  background: transparent;
+  border: 0;
+  padding: 0;
+  text-align: left;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.notif-item-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.notif-item-tool {
+  font-size: 10.5px;
+  font-weight: 650;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--accent-text);
+}
+
+.notif-item-title {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--text);
+  line-height: 1.3;
+}
+
+.notif-item-meta {
+  font-size: 11.5px;
+  color: var(--text-muted);
+  line-height: 1.35;
+}
+
+.notif-item-meta.is-armed {
+  color: var(--safe-text);
+}
+
+.notif-item-meta.is-fired {
+  color: var(--warn-text);
+}
+
+.notif-item-stop {
+  flex-shrink: 0;
+  padding: 3px 8px;
+  font-size: 11px;
+  line-height: 1.3;
+}
+
+.notif-empty {
+  padding: 12px 10px;
+  text-align: center;
+  font-size: 12px;
+  color: var(--text-muted);
+  background: var(--surface-inset);
+  border: 1px dashed var(--border-strong);
+  border-radius: var(--radius-md);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.notif-quick-links {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px;
+}
+
+.notif-quick-btn {
+  padding: 3px 8px;
+  font-size: 11px;
+}
+
+.notif-dropdown-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border);
+  font-size: 11px;
+  color: var(--text-dim);
+}
+
+/* MU Helper progress bar */
+.muh-progress-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 4px;
+}
+
+.muh-progress-track {
+  flex: 1 1 auto;
+  height: 7px;
+  border-radius: 999px;
+  background: var(--surface-inset);
+  border: 1px solid var(--border);
+  overflow: hidden;
+}
+
+.muh-progress-fill {
+  height: 100%;
+  background: var(--accent);
+  border-radius: 999px;
+  transition: width 160ms ease;
+}
+
+.muh-progress-text {
+  font-size: 11.5px;
+  color: var(--text-muted);
+  white-space: nowrap;
 }
 
 .contact-dropdown {
@@ -792,6 +992,7 @@ select {
 
   .topbar-controls,
   .nav-filter-wrap,
+  .notif-menu-wrap,
   .theme-menu-wrap,
   .contact-menu-wrap,
   .api-menu-wrap {
@@ -799,6 +1000,7 @@ select {
   }
 
   .nav-filter-dropdown,
+  .notif-dropdown,
   .theme-dropdown,
   .contact-dropdown,
   .api-dropdown {
@@ -3248,6 +3450,10 @@ select {
             <svg class="cat-icon is-war" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="14.5 17.5 3 6 3 3 6 3 17.5 14.5"/><line x1="13" x2="19" y1="19" y2="13"/><line x1="16" x2="20" y1="16" y2="20"/><line x1="19" x2="21" y1="21" y2="19"/></svg>
             <span>Bounty Hunter</span>
           </button>
+          <button type="button" class="tool-tab" id="tab-muhelper" data-tool-key="muhelper" data-tool-cat="war">
+            <svg class="cat-icon is-war" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="14.5 17.5 3 6 3 3 6 3 17.5 14.5"/><line x1="13" x2="19" y1="19" y2="13"/><line x1="16" x2="20" y1="16" y2="20"/><line x1="19" x2="21" y1="21" y2="19"/></svg>
+            <span>MU Helper</span>
+          </button>
           <button type="button" class="tool-tab" id="tab-giveaways" data-tool-key="giveaways" data-tool-cat="eco">
             <svg class="cat-icon is-eco" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v10"/><path d="M14.8 9.5a2.5 2.5 0 0 0-2.8-1.5c-1.4 0-2.5.8-2.5 1.9 0 1.2 1 1.6 2.5 2s2.5.8 2.5 2.1c0 1.2-1.1 2-2.6 2a2.6 2.6 0 0 1-2.8-1.5"/></svg>
             <span>Giveaway Finder</span>
@@ -3288,6 +3494,10 @@ select {
                   <input type="checkbox" data-filter-tool="bounty" data-tool-cat="war" checked />
                   <span>Bounty Hunter</span>
                 </label>
+                <label class="checkbox-label">
+                  <input type="checkbox" data-filter-tool="muhelper" data-tool-cat="war" checked />
+                  <span>MU Helper</span>
+                </label>
               </div>
             </div>
 
@@ -3307,6 +3517,30 @@ select {
                   <span>Employee Manager</span>
                 </label>
               </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="notif-menu-wrap" id="notif-menu-wrap">
+          <button type="button" class="theme-toggle-btn notif-toggle-btn" id="btn-notif-toggle" aria-expanded="false" aria-haspopup="true" aria-controls="notif-dropdown" aria-label="View active notifications" title="Active notifications">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/>
+              <path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/>
+            </svg>
+            <span class="notif-badge-count mono" id="notif-badge-count" hidden>0</span>
+          </button>
+
+          <div class="notif-dropdown" id="notif-dropdown" hidden role="dialog" aria-label="Active notifications">
+            <div class="theme-dropdown-header">
+              <span class="api-dropdown-title">Active Notifications</span>
+              <span class="ga-badge mono" id="notif-dropdown-count">0 active</span>
+            </div>
+
+            <div class="notif-list" id="notif-dropdown-list"></div>
+
+            <div class="notif-dropdown-footer">
+              <span class="mono" id="notif-dropdown-perm">Browser alerts</span>
+              <button type="button" class="btn btn-ghost theme-reset-btn" id="btn-notif-enable" hidden>Enable</button>
             </div>
           </div>
         </div>
@@ -3480,6 +3714,15 @@ select {
           <span class="home-tool-cta">Open hunter →</span>
         </button>
 
+        <button type="button" class="home-tool-card" data-open-tool="muhelper">
+          <div>
+            <span class="home-tool-tag"><svg class="cat-icon is-war" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="14.5 17.5 3 6 3 3 6 3 17.5 14.5"/><line x1="13" x2="19" y1="19" y2="13"/><line x1="16" x2="20" y1="16" y2="20"/><line x1="19" x2="21" y1="21" y2="19"/></svg> War · MU Help Alerts</span>
+            <h2 class="home-tool-name">MU Helper</h2>
+            <p class="home-tool-desc">Scan your MU's help requests and ping when teammates need help, with buffed and not-debuffed filters.</p>
+          </div>
+          <span class="home-tool-cta">Open helper →</span>
+        </button>
+
         <button type="button" class="home-tool-card" data-open-tool="giveaways">
           <div>
             <span class="home-tool-tag"><svg class="cat-icon is-eco" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v10"/><path d="M14.8 9.5a2.5 2.5 0 0 0-2.8-1.5c-1.4 0-2.5.8-2.5 1.9 0 1.2 1 1.6 2.5 2s2.5.8 2.5 2.1c0 1.2-1.1 2-2.6 2a2.6 2.6 0 0 1-2.8-1.5"/></svg> Eco · Article Scanner</span>
@@ -3611,6 +3854,12 @@ select {
             <span class="meta-chip">Buff <strong id="bh-stat-buff">Inactive</strong></span>
             <span class="meta-chip">Attack Ready <strong id="bh-stat-ready">—</strong></span>
             <span class="meta-chip">Matches <strong class="mono" id="bh-stat-matches">0</strong></span>
+          </span>
+          <span class="player-meta-group" id="player-meta-muhelper" hidden>
+            <span class="meta-chip">MU <strong id="muh-stat-mu">—</strong></span>
+            <span class="meta-chip">Buff <strong id="muh-stat-buff">Inactive</strong></span>
+            <span class="meta-chip">Debuff <strong id="muh-stat-debuff">None</strong></span>
+            <span class="meta-chip">Unhelped <strong class="mono" id="muh-stat-unhelped">0</strong></span>
           </span>
         </div>
         <div class="player-actions">
@@ -4171,6 +4420,97 @@ select {
       </section>
     </div>
 
+    <!-- MU Helper Tool View -->
+    <div class="tool-view" id="tool-view-muhelper" hidden>
+      <section class="panel" aria-labelledby="muh-heading">
+        <div class="panel-header">
+          <div>
+            <h2 class="panel-title" id="muh-heading">MU Helper</h2>
+          </div>
+          <div class="bh-actions-bar">
+            <select id="muh-interval-select" class="ga-select bh-interval-select" aria-label="MU Helper watch interval">
+              <option value="120" selected>Every 2 min</option>
+              <option value="300">Every 5 min</option>
+              <option value="600">Every 10 min</option>
+            </select>
+            <button type="button" class="btn btn-ghost" id="btn-muh-watch" aria-pressed="false">Watch: Off</button>
+            <button type="button" class="btn btn-primary" id="btn-muh-scan">Scan Now</button>
+          </div>
+        </div>
+
+        <div class="bh-config-split">
+          <div class="bh-config-group">
+            <div class="bh-group-head">
+              <span class="bh-group-title">Request Filters</span>
+              <span class="bh-group-tag">Who to show &amp; ping</span>
+            </div>
+            <div class="bh-group-list">
+              <label class="checkbox-label">
+                <input type="checkbox" id="muh-chk-unhelped-only" checked />
+                <span>Only requests I haven't helped yet</span>
+              </label>
+              <label class="checkbox-label">
+                <input type="checkbox" id="muh-chk-req-buffed" />
+                <span>Requester is buffed</span>
+              </label>
+              <label class="checkbox-label">
+                <input type="checkbox" id="muh-chk-req-not-debuffed" />
+                <span>Requester is not debuffed</span>
+              </label>
+            </div>
+          </div>
+
+          <div class="bh-config-group" id="muh-notify-group">
+            <div class="bh-group-head">
+              <span class="bh-group-title">Notification Rules</span>
+              <span class="bh-group-tag">When to alert</span>
+            </div>
+            <div class="bh-group-list">
+              <label class="checkbox-label bh-notify-master">
+                <input type="checkbox" id="muh-chk-notify" checked />
+                <span>Send browser alerts &amp; chime</span>
+              </label>
+              <div class="bh-notify-conditions" id="muh-notify-conditions">
+                <label class="checkbox-label">
+                  <input type="checkbox" id="muh-chk-self-buffed" />
+                  <span>Only notify when I am buffed</span>
+                </label>
+                <label class="checkbox-label">
+                  <input type="checkbox" id="muh-chk-self-not-debuffed" />
+                  <span>Only notify when I am not debuffed</span>
+                </label>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="bh-meta-footer">
+          <span class="mono" id="muh-watch-status">Idle · Click Scan Now or turn Watch On</span>
+          <div class="bh-footer-btns">
+            <button type="button" class="btn btn-ghost edge-notify-mini-btn" id="btn-muh-test-alert">Test alert</button>
+            <button type="button" class="btn btn-ghost edge-notify-mini-btn" id="btn-muh-reset-seen" hidden>Reset seen</button>
+          </div>
+        </div>
+      </section>
+
+      <div class="ga-empty-state" id="muh-empty-prompt">
+        <p>Select a player above and add your Private API key (top-right API menu) to scan your MU's help requests.</p>
+      </div>
+
+      <section class="panel" id="muh-requests-panel" hidden aria-labelledby="muh-requests-heading">
+        <div class="panel-header">
+          <div>
+            <h3 class="panel-title" id="muh-requests-heading">MU Help Requests</h3>
+          </div>
+          <div class="emp-header-actions">
+            <span class="ga-badge" id="muh-requests-count">0 requests</span>
+            <a class="btn btn-ghost edge-notify-mini-btn ga-open-link" id="muh-open-mu-link" href="https://app.warera.io/" target="_blank" rel="noopener noreferrer" hidden>Open MU ↗</a>
+          </div>
+        </div>
+        <div class="emp-rec-list" id="muh-requests-list"></div>
+      </section>
+    </div>
+
     <p class="footer-note">
       <span>Toolagen <span class="mono" id="footer-version">v1.0.0</span> · WarEra tools by Bornagen</span>
       <span class="footer-sep" aria-hidden="true">·</span>
@@ -4655,10 +4995,15 @@ function normalizePlayer(user) {
   const debuffEndAtMs = buffsObj.debuffEndAt ? Date.parse(buffsObj.debuffEndAt) : null;
   const buffsPercent = Number(skills.attack?.buffsPercent ?? 0) || 0;
   const debuffsPercent = Number(skills.attack?.debuffsPercent ?? 0) || 0;
+  const nowMs = Date.now();
   const hasActiveBuff =
-    buffsPercent > 0 || (buffCodes.length > 0 && (!buffEndAtMs || buffEndAtMs > Date.now()));
+    buffsPercent > 0 ||
+    (buffCodes.length > 0 && (!buffEndAtMs || buffEndAtMs > nowMs)) ||
+    (Number.isFinite(buffEndAtMs) && buffEndAtMs > nowMs);
   const hasActiveDebuff =
-    debuffsPercent > 0 || (debuffCodes.length > 0 && (!debuffEndAtMs || debuffEndAtMs > Date.now()));
+    Math.abs(debuffsPercent) > 0 ||
+    (debuffCodes.length > 0 && (!debuffEndAtMs || debuffEndAtMs > nowMs)) ||
+    (Number.isFinite(debuffEndAtMs) && debuffEndAtMs > nowMs);
 
   return {
     userId: user?._id || '',
@@ -5768,6 +6113,212 @@ async function scanBountyHunterData(player, apiKey = '', { refreshPlayer = false
     muContracts,
     orderedBounties,
     otherBounties,
+    fetchedAt: Date.now(),
+  };
+}
+
+const muHelpUserCache = new Map(); // userId -> { ts, profile }
+const MU_HELP_USER_CACHE_TTL_MS = 60_000;
+const MU_HELP_EXPIRY_MS = 24 * 3_600_000;
+
+/**
+ * Scans MU help requests (`muHelp.getManyPaginated`) for a player's Military Unit,
+ * resolves requester usernames + live buff/debuff state via `user.getUserById`,
+ * and flags which active requests the player has not helped yet.
+ */
+async function scanMuHelpRequests(player, apiKey = '', { refreshPlayer = false } = {}) {
+  const clean = (apiKey || '').trim();
+  if (!clean) {
+    const err = new Error(
+      'MU Helper requires your WarEra Private API key (open the top-right API menu) because WarEra authenticates MU help requests.'
+    );
+    err.code = 'API_KEY_REQUIRED';
+    throw err;
+  }
+
+  const userId = String(player?.userId || '');
+  const freshPlayer =
+    refreshPlayer && userId
+      ? await trpcGet('user.getUserById', { userId }, clean)
+          .then((u) => (u ? normalizePlayer(u) : null))
+          .catch(() => null)
+      : null;
+
+  const activePlayer = freshPlayer || player || {};
+  const muId = String(activePlayer.muId || '');
+  const activeUserId = String(activePlayer.userId || userId);
+
+  if (!muId) {
+    return {
+      player: freshPlayer,
+      muId: '',
+      muName: 'No MU',
+      muUrl: 'https://app.warera.io/',
+      requests: [],
+      fetchedAt: Date.now(),
+    };
+  }
+
+  let muInfo = sessionCache.muById[muId] || null;
+  const muPromise = muInfo
+    ? Promise.resolve(muInfo)
+    : trpcGet('mu.getById', { muId }, clean)
+        .then((m) => {
+          if (m) sessionCache.muById[muId] = m;
+          return m;
+        })
+        .catch(() => null);
+
+  // Fetch up to 3 pages (max 150 requests), stopping early once requests are older than 24h
+  const nowMs = Date.now();
+  const rawItems = [];
+  const seenIds = new Set();
+  let cursor = undefined;
+
+  for (let page = 0; page < 3; page++) {
+    const input = { muId, limit: 50 };
+    if (cursor) input.cursor = cursor;
+    const res = await trpcGet('muHelp.getManyPaginated', input, clean);
+    const items = Array.isArray(res?.items) ? res.items : Array.isArray(res) ? res : [];
+    if (items.length === 0) break;
+
+    let anyWithin24h = false;
+    for (const item of items) {
+      const id = String(item?._id || item?.id || '');
+      if (!id || seenIds.has(id)) continue;
+      seenIds.add(id);
+      rawItems.push(item);
+      const createdMs = item?.createdAt ? Date.parse(item.createdAt) : 0;
+      if (!createdMs || createdMs + MU_HELP_EXPIRY_MS > nowMs) {
+        anyWithin24h = true;
+      }
+    }
+
+    cursor = res?.nextCursor || undefined;
+    if (!cursor || !anyWithin24h) break;
+  }
+
+  muInfo = await muPromise;
+
+  const parsed = rawItems.map((item) => {
+    const id = String(item._id || item.id || '');
+    const requesterId = String(
+      typeof item.user === 'object' ? item.user?._id || item.user?.id || '' : item.user || ''
+    );
+    const helpedBy = Array.isArray(item.helpedBy)
+      ? item.helpedBy.map((u) => String(typeof u === 'object' ? u?._id || u?.id || '' : u)).filter(Boolean)
+      : [];
+    const askFor = Math.max(0, Number(item.askFor ?? 0) || 0);
+    const received = Math.max(helpedBy.length, Number(item.received ?? helpedBy.length) || 0);
+    const createdAtMs = item.createdAt ? Date.parse(item.createdAt) : 0;
+    const expiresAtMs = createdAtMs > 0 ? createdAtMs + MU_HELP_EXPIRY_MS : 0;
+    const isExpired = Boolean(expiresAtMs > 0 && expiresAtMs <= nowMs);
+    const isCompleted = Boolean(item.isCompleted) || (askFor > 0 && (helpedBy.length >= askFor || received >= askFor));
+    const isOwnRequest = Boolean(activeUserId && requesterId === activeUserId);
+    const alreadyHelped = Boolean(activeUserId && helpedBy.includes(activeUserId));
+    const canHelp = !isOwnRequest && !isExpired && !isCompleted && !alreadyHelped;
+
+    return {
+      key: `muhelp:${id}`,
+      id,
+      muId,
+      url: `https://app.warera.io/mu/${muId}`,
+      requesterId,
+      requesterName:
+        typeof item.user === 'object' && item.user?.username
+          ? String(item.user.username)
+          : requesterId
+            ? `Player ${requesterId.slice(-4)}`
+            : 'Unknown',
+      requesterLevel: null,
+      requesterHasBuff: false,
+      requesterHasDebuff: false,
+      requesterBuffEndAtMs: null,
+      requesterDebuffEndAtMs: null,
+      requesterProfileLoaded: false,
+      helpedBy,
+      helpedCount: helpedBy.length,
+      received,
+      askFor,
+      createdAtMs,
+      expiresAtMs,
+      isExpired,
+      isCompleted,
+      isOwnRequest,
+      alreadyHelped,
+      canHelp,
+    };
+  });
+
+  // Sort: needs your help first, then active requests, then newest first
+  parsed.sort((a, b) => {
+    if (a.canHelp !== b.canHelp) return a.canHelp ? -1 : 1;
+    const aActive = !a.isExpired && !a.isCompleted;
+    const bActive = !b.isExpired && !b.isCompleted;
+    if (aActive !== bActive) return aActive ? -1 : 1;
+    return (b.createdAtMs || 0) - (a.createdAtMs || 0);
+  });
+
+  // Hydrate requesters via user.getUserById (prioritizing unhelped & active requests, capped at 25)
+  const requesterIds = [];
+  const seenReqIds = new Set();
+  for (const r of parsed) {
+    if (!r.requesterId || seenReqIds.has(r.requesterId)) continue;
+    if (r.isExpired && requesterIds.length >= 15) continue;
+    seenReqIds.add(r.requesterId);
+    requesterIds.push(r.requesterId);
+    if (requesterIds.length >= 25) break;
+  }
+
+  // Apply cached/self profiles immediately, fetch stale/missing in batches of 5
+  const toFetch = [];
+  for (const rid of requesterIds) {
+    if (rid === activeUserId && activePlayer.username) {
+      muHelpUserCache.set(rid, { ts: nowMs, profile: activePlayer });
+      continue;
+    }
+    const cached = muHelpUserCache.get(rid);
+    if (!cached || nowMs - cached.ts >= MU_HELP_USER_CACHE_TTL_MS) {
+      toFetch.push(rid);
+    }
+  }
+
+  for (let i = 0; i < toFetch.length; i += 5) {
+    const batch = toFetch.slice(i, i + 5);
+    await Promise.all(
+      batch.map(async (rid) => {
+        try {
+          const u = await trpcGet('user.getUserById', { userId: rid }, clean);
+          if (u) {
+            muHelpUserCache.set(rid, { ts: Date.now(), profile: normalizePlayer(u) });
+          }
+        } catch (_) {
+          // Ignore individual requester lookup failures
+        }
+      })
+    );
+  }
+
+  for (const req of parsed) {
+    const cached = muHelpUserCache.get(req.requesterId);
+    if (cached?.profile) {
+      const prof = cached.profile;
+      req.requesterName = prof.username || req.requesterName;
+      req.requesterLevel = prof.level ?? null;
+      req.requesterHasBuff = Boolean(prof.hasBuff && (!prof.buffEndAtMs || prof.buffEndAtMs > nowMs));
+      req.requesterHasDebuff = Boolean(prof.hasDebuff && (!prof.debuffEndAtMs || prof.debuffEndAtMs > nowMs));
+      req.requesterBuffEndAtMs = prof.buffEndAtMs || null;
+      req.requesterDebuffEndAtMs = prof.debuffEndAtMs || null;
+      req.requesterProfileLoaded = true;
+    }
+  }
+
+  return {
+    player: freshPlayer,
+    muId,
+    muName: muInfo?.name || `MU ${muId.slice(-4)}`,
+    muUrl: `https://app.warera.io/mu/${muId}`,
+    requests: parsed,
     fetchedAt: Date.now(),
   };
 }
@@ -7139,12 +7690,13 @@ const STORAGE_KEYS = {
   empMetric: 'toolagen_emp_metric_v1',
   empLockedIds: 'toolagen_emp_locked_v1',
   bountyPrefs: 'toolagen_bounty_prefs_v1',
+  muHelperPrefs: 'toolagen_muhelper_prefs_v1',
   edgingNotifyPrefs: 'toolagen_edging_notify_v1',
   visibleTabs: 'toolagen_visible_tabs_v1',
 };
 
 // Tools that share the global top Player Selector & carry the selected player across views
-const PLAYER_TOOLS = new Set(['edging', 'employees', 'bounty']);
+const PLAYER_TOOLS = new Set(['edging', 'employees', 'bounty', 'muhelper']);
 
 const DEFAULT_THEME = {
   base: '#111315',
@@ -7219,6 +7771,14 @@ const els = {
   navFilterAllBtn: document.getElementById('btn-nav-filter-all'),
   navFilterCatChks: Array.from(document.querySelectorAll('[data-filter-cat]')),
   navFilterToolChks: Array.from(document.querySelectorAll('[data-filter-tool]')),
+  notifMenuWrap: document.getElementById('notif-menu-wrap'),
+  notifToggleBtn: document.getElementById('btn-notif-toggle'),
+  notifBadgeCount: document.getElementById('notif-badge-count'),
+  notifDropdown: document.getElementById('notif-dropdown'),
+  notifDropdownCount: document.getElementById('notif-dropdown-count'),
+  notifDropdownList: document.getElementById('notif-dropdown-list'),
+  notifDropdownPerm: document.getElementById('notif-dropdown-perm'),
+  notifEnableBtn: document.getElementById('btn-notif-enable'),
   devBranchPill: document.getElementById('dev-branch-pill'),
   footerVersion: document.getElementById('footer-version'),
   branchSwitchLink: document.getElementById('branch-switch-link'),
@@ -7242,12 +7802,38 @@ const els = {
   tabGiveaways: document.getElementById('tab-giveaways'),
   tabEmployees: document.getElementById('tab-employees'),
   tabBounty: document.getElementById('tab-bounty'),
+  tabMuHelper: document.getElementById('tab-muhelper'),
   viewHome: document.getElementById('tool-view-home'),
   viewEdging: document.getElementById('tool-view-edging'),
   viewGiveaways: document.getElementById('tool-view-giveaways'),
   viewEmployees: document.getElementById('tool-view-employees'),
   viewBounty: document.getElementById('tool-view-bounty'),
+  viewMuHelper: document.getElementById('tool-view-muhelper'),
   homeToolCards: Array.from(document.querySelectorAll('[data-open-tool]')),
+
+  playerMetaMuHelper: document.getElementById('player-meta-muhelper'),
+  muhStatMu: document.getElementById('muh-stat-mu'),
+  muhStatBuff: document.getElementById('muh-stat-buff'),
+  muhStatDebuff: document.getElementById('muh-stat-debuff'),
+  muhStatUnhelped: document.getElementById('muh-stat-unhelped'),
+  muhIntervalSelect: document.getElementById('muh-interval-select'),
+  muhWatchBtn: document.getElementById('btn-muh-watch'),
+  muhScanBtn: document.getElementById('btn-muh-scan'),
+  muhChkUnhelpedOnly: document.getElementById('muh-chk-unhelped-only'),
+  muhChkReqBuffed: document.getElementById('muh-chk-req-buffed'),
+  muhChkReqNotDebuffed: document.getElementById('muh-chk-req-not-debuffed'),
+  muhChkSelfBuffed: document.getElementById('muh-chk-self-buffed'),
+  muhChkSelfNotDebuffed: document.getElementById('muh-chk-self-not-debuffed'),
+  muhChkNotify: document.getElementById('muh-chk-notify'),
+  muhNotifyConditions: document.getElementById('muh-notify-conditions'),
+  muhWatchStatus: document.getElementById('muh-watch-status'),
+  muhTestAlertBtn: document.getElementById('btn-muh-test-alert'),
+  muhResetSeenBtn: document.getElementById('btn-muh-reset-seen'),
+  muhEmptyPrompt: document.getElementById('muh-empty-prompt'),
+  muhRequestsPanel: document.getElementById('muh-requests-panel'),
+  muhRequestsCount: document.getElementById('muh-requests-count'),
+  muhOpenMuLink: document.getElementById('muh-open-mu-link'),
+  muhRequestsList: document.getElementById('muh-requests-list'),
 
   playerMetaBounty: document.getElementById('player-meta-bounty'),
   bhStatMu: document.getElementById('bh-stat-mu'),
@@ -7614,7 +8200,11 @@ function renderAll() {
   els.sessionApiCounter.textContent = `Calls: ${rl.requestCountThisSession}`;
 
   // Player summary strip
-  if ((state.activeView === 'employees' || state.activeView === 'bounty') && state.mode !== 'live' && !empState.data) {
+  if (
+    (state.activeView === 'employees' || state.activeView === 'bounty' || state.activeView === 'muhelper') &&
+    state.mode !== 'live' &&
+    !empState.data
+  ) {
     els.displayUsername.textContent = 'Select a player';
   } else {
     els.displayUsername.textContent =
@@ -7663,6 +8253,8 @@ function renderAll() {
   renderFineTill(nowMs);
   evaluateEdgingNotifications(nowMs, timing);
   renderBountySummaryChips();
+  renderMuHelperSummaryChips();
+  renderNotificationsDropdown();
 
   // === HEALTH BAR RENDERING ===
   const h = calc.health;
@@ -7902,6 +8494,7 @@ function setApiDropdownOpen(open) {
     if (els.themeDropdown && !els.themeDropdown.hidden) setThemeDropdownOpen(false);
     if (els.contactDropdown && !els.contactDropdown.hidden) setContactDropdownOpen(false);
     if (els.navFilterDropdown && !els.navFilterDropdown.hidden) setNavFilterDropdownOpen(false);
+    if (els.notifDropdown && !els.notifDropdown.hidden) setNotifDropdownOpen(false);
   }
   els.apiDropdown.hidden = !open;
   els.apiMenuToggle.setAttribute('aria-expanded', String(open));
@@ -8342,12 +8935,19 @@ function applyLoadedPlayerResult(result, apiKey, statusPrefix = 'Loaded live sta
     bhState.notifiedKeys.clear();
     renderBountyHunter();
   }
+  if (nextUserId && muhState.loadedUserId && muhState.loadedUserId !== nextUserId) {
+    muhState.data = null;
+    muhState.loadedUserId = '';
+    muhState.notifiedKeys.clear();
+    renderMuHelper();
+  }
   if (switchedPlayer) {
     edgeNotifyState.firedKeys.full = '';
     edgeNotifyState.firedKeys.buff = '';
     clearNativeFiredKey('full');
     clearNativeFiredKey('buff');
     clearNativeFiredKey('bounty');
+    clearNativeFiredKey('muhelper');
     saveEdgingNotifyPrefs();
   }
   updateNotifPermissionLabel();
@@ -8413,13 +9013,19 @@ async function verifyAndApplyApiKey(apiKey, { isInitialRestore = false } = {}) {
 
     if (isInitialRestore) {
       const existingId = els.identifierInput.value.trim();
-      if (existingId || state.activeView === 'employees' || state.activeView === 'bounty') {
+      if (existingId || state.activeView === 'employees' || state.activeView === 'bounty' || state.activeView === 'muhelper') {
         handleLoadPlayer(null, { forcedIdentifier: existingId });
       }
     } else if (state.activeView === 'employees' && (!empState.data || empState.loadedApiKey !== clean)) {
       handleLoadPlayer(null, { forcedIdentifier: state.mode === 'live' ? state.player.userId : '' });
     } else if (state.activeView === 'bounty' && state.mode !== 'live') {
       handleLoadPlayer(null, { forcedIdentifier: '' });
+    } else if (state.activeView === 'muhelper') {
+      if (state.mode === 'live' && state.player.userId) {
+        runMuHelperScan({ refreshPlayer: false, isManual: true });
+      } else {
+        handleLoadPlayer(null, { forcedIdentifier: '' });
+      }
     }
   } catch (err) {
     if (seq !== tokenLoadSeq) return;
@@ -8528,7 +9134,7 @@ async function handleLoadPlayer(e, opts = {}) {
           },
           apiKey,
           'Loaded live stats for',
-          { showStatus: state.activeView !== 'employees' && state.activeView !== 'bounty' }
+          { showStatus: state.activeView !== 'employees' && state.activeView !== 'bounty' && state.activeView !== 'muhelper' }
         );
       } else {
         setConnectionCollapsed(true);
@@ -8549,14 +9155,18 @@ async function handleLoadPlayer(e, opts = {}) {
       renderAll();
       if (state.activeView === 'bounty' && data.normalizedPlayer) {
         await runBountyScan({ refreshPlayer: false, isManual: true });
+      } else if (state.activeView === 'muhelper' && data.normalizedPlayer) {
+        await runMuHelperScan({ refreshPlayer: false, isManual: true });
       }
     } else {
       const result = await loadPlayerProfile(identifier, apiKey);
       applyLoadedPlayerResult(result, apiKey, 'Loaded live stats for', {
-        showStatus: state.activeView !== 'bounty',
+        showStatus: state.activeView !== 'bounty' && state.activeView !== 'muhelper',
       });
       if (state.activeView === 'bounty') {
         await runBountyScan({ refreshPlayer: false, isManual: true });
+      } else if (state.activeView === 'muhelper') {
+        await runMuHelperScan({ refreshPlayer: false, isManual: true });
       }
     }
   } catch (err) {
@@ -8788,6 +9398,7 @@ function setThemeDropdownOpen(open) {
     if (!els.apiDropdown.hidden) setApiDropdownOpen(false);
     if (els.contactDropdown && !els.contactDropdown.hidden) setContactDropdownOpen(false);
     if (els.navFilterDropdown && !els.navFilterDropdown.hidden) setNavFilterDropdownOpen(false);
+    if (els.notifDropdown && !els.notifDropdown.hidden) setNotifDropdownOpen(false);
   }
   els.themeDropdown.hidden = !open;
   els.themeToggleBtn.setAttribute('aria-expanded', String(open));
@@ -8798,6 +9409,7 @@ const navFilterState = {
   visible: {
     edging: true,
     bounty: true,
+    muhelper: true,
     giveaways: true,
     employees: true,
   },
@@ -8809,6 +9421,7 @@ function setNavFilterDropdownOpen(open) {
     if (!els.apiDropdown.hidden) setApiDropdownOpen(false);
     if (!els.themeDropdown.hidden) setThemeDropdownOpen(false);
     if (els.contactDropdown && !els.contactDropdown.hidden) setContactDropdownOpen(false);
+    if (els.notifDropdown && !els.notifDropdown.hidden) setNotifDropdownOpen(false);
   }
   els.navFilterDropdown.hidden = !open;
   els.navFilterBtn.setAttribute('aria-expanded', String(open));
@@ -8835,6 +9448,7 @@ function applyNavFilterUI() {
   const tabMap = {
     edging: els.tabEdging,
     bounty: els.tabBounty,
+    muhelper: els.tabMuHelper,
     giveaways: els.tabGiveaways,
     employees: els.tabEmployees,
   };
@@ -8927,6 +9541,7 @@ function setContactDropdownOpen(open) {
     if (!els.apiDropdown.hidden) setApiDropdownOpen(false);
     if (!els.themeDropdown.hidden) setThemeDropdownOpen(false);
     if (els.navFilterDropdown && !els.navFilterDropdown.hidden) setNavFilterDropdownOpen(false);
+    if (els.notifDropdown && !els.notifDropdown.hidden) setNotifDropdownOpen(false);
     if (els.contactStatus) els.contactStatus.hidden = true;
   }
   els.contactDropdown.hidden = !open;
@@ -9003,7 +9618,9 @@ if (els.contactForm) {
             ? 'Employee Manager'
             : state.activeView === 'bounty'
               ? 'Bounty Hunter'
-              : 'Home';
+              : state.activeView === 'muhelper'
+                ? 'MU Helper'
+                : 'Home';
 
     const body = [
       `### ${isBug ? 'Bug Report' : 'Suggestion'}`,
@@ -9088,6 +9705,7 @@ function syncGlobalPlayerPanelForView() {
   const isEdging = view === 'edging';
   const isEmployees = view === 'employees';
   const isBounty = view === 'bounty';
+  const isMuHelper = view === 'muhelper';
   els.toggleManualBtn.hidden = !isEdging;
   if (!isEdging) {
     els.manualEditor.hidden = true;
@@ -9096,6 +9714,7 @@ function syncGlobalPlayerPanelForView() {
   if (els.playerMetaEdging) els.playerMetaEdging.hidden = !isEdging;
   if (els.playerMetaEmployees) els.playerMetaEmployees.hidden = !isEmployees;
   if (els.playerMetaBounty) els.playerMetaBounty.hidden = !isBounty;
+  if (els.playerMetaMuHelper) els.playerMetaMuHelper.hidden = !isMuHelper;
   if (els.connectKeyHint) els.connectKeyHint.hidden = !Boolean(getActiveApiKey());
   if (state.mode !== 'live') {
     els.lastSyncLabel.textContent = isEdging
@@ -9117,12 +9736,15 @@ function setActiveToolTab(tabKey, { skipAutoCarry = false } = {}) {
           ? 'employees'
           : tabKey === 'bounty'
             ? 'bounty'
-            : 'home';
+            : tabKey === 'muhelper'
+              ? 'muhelper'
+              : 'home';
   state.activeView = view;
   els.tabEdging.classList.toggle('is-active', view === 'edging');
   els.tabGiveaways.classList.toggle('is-active', view === 'giveaways');
   els.tabEmployees.classList.toggle('is-active', view === 'employees');
   if (els.tabBounty) els.tabBounty.classList.toggle('is-active', view === 'bounty');
+  if (els.tabMuHelper) els.tabMuHelper.classList.toggle('is-active', view === 'muhelper');
   const activeTabEl =
     view === 'edging'
       ? els.tabEdging
@@ -9132,7 +9754,9 @@ function setActiveToolTab(tabKey, { skipAutoCarry = false } = {}) {
           ? els.tabEmployees
           : view === 'bounty'
             ? els.tabBounty
-            : null;
+            : view === 'muhelper'
+              ? els.tabMuHelper
+              : null;
   if (activeTabEl && !activeTabEl.hidden && activeTabEl.scrollIntoView) {
     activeTabEl.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'nearest' });
   }
@@ -9141,6 +9765,7 @@ function setActiveToolTab(tabKey, { skipAutoCarry = false } = {}) {
   els.viewGiveaways.hidden = view !== 'giveaways';
   els.viewEmployees.hidden = view !== 'employees';
   if (els.viewBounty) els.viewBounty.hidden = view !== 'bounty';
+  if (els.viewMuHelper) els.viewMuHelper.hidden = view !== 'muhelper';
   document.title =
     view === 'giveaways'
       ? 'Toolagen — Giveaway Finder'
@@ -9150,7 +9775,9 @@ function setActiveToolTab(tabKey, { skipAutoCarry = false } = {}) {
           ? 'Toolagen — Employee Manager'
           : view === 'bounty'
             ? 'Toolagen — Bounty Hunter'
-            : 'Toolagen';
+            : view === 'muhelper'
+              ? 'Toolagen — MU Helper'
+              : 'Toolagen';
   try {
     localStorage.setItem(STORAGE_KEYS.activeTab, view);
   } catch (_) {}
@@ -9165,7 +9792,7 @@ function setActiveToolTab(tabKey, { skipAutoCarry = false } = {}) {
   syncGlobalPlayerPanelForView();
   renderAll();
 
-  // Carry the active global player seamlessly into Employee Manager or Bounty Hunter
+  // Carry the active global player seamlessly into Employee Manager, Bounty Hunter, or MU Helper
   if (!skipAutoCarry && view === 'employees' && !empState.loading) {
     const apiKey = getActiveApiKey();
     if (
@@ -9188,12 +9815,21 @@ function setActiveToolTab(tabKey, { skipAutoCarry = false } = {}) {
     } else if (state.mode !== 'live' && !bhState.data) {
       setConnectionCollapsed(false);
     }
+  } else if (!skipAutoCarry && view === 'muhelper' && !muhState.scanning) {
+    const apiKey = getActiveApiKey();
+    if (state.mode === 'live' && state.player.userId && apiKey && muhState.loadedUserId !== state.player.userId) {
+      runMuHelperScan({ refreshPlayer: false, isManual: true });
+    } else if (state.mode !== 'live' && !muhState.data && apiKey) {
+      handleLoadPlayer(null, { forcedIdentifier: '' });
+    } else if (state.mode !== 'live' && !muhState.data) {
+      setConnectionCollapsed(false);
+    }
   }
 }
 
 window.addEventListener('hashchange', () => {
   const hashTab = (window.location.hash || '').replace(/^#/, '').toLowerCase();
-  const validTabs = new Set(['home', 'edging', 'bounty', 'giveaways', 'employees']);
+  const validTabs = new Set(['home', 'edging', 'bounty', 'muhelper', 'giveaways', 'employees']);
   const nextView = validTabs.has(hashTab) ? hashTab : 'home';
   if (nextView !== state.activeView) {
     setActiveToolTab(nextView);
@@ -9205,6 +9841,7 @@ els.tabEdging.addEventListener('click', () => setActiveToolTab('edging'));
 els.tabGiveaways.addEventListener('click', () => setActiveToolTab('giveaways'));
 els.tabEmployees.addEventListener('click', () => setActiveToolTab('employees'));
 if (els.tabBounty) els.tabBounty.addEventListener('click', () => setActiveToolTab('bounty'));
+if (els.tabMuHelper) els.tabMuHelper.addEventListener('click', () => setActiveToolTab('muhelper'));
 els.homeToolCards.forEach((card) => {
   card.addEventListener('click', () => setActiveToolTab(card.dataset.openTool));
 });
@@ -9315,24 +9952,42 @@ async function ensureNotifPermission() {
 }
 
 function updateNotifPermissionLabel() {
-  if (!els.edgeNotifyPerm) return;
   const autoSyncActive = state.mode === 'live' && Boolean(state.player.userId) && (edgeNotifyState.full || edgeNotifyState.buff);
+  let permState = 'unsupported';
+  let labelText = 'In-tab alerts only';
+
   if (isAndroidApp()) {
-    const p = getAndroidPermissionStatus() || 'default';
-    const base =
-      p === 'granted' ? 'Android alerts: allowed' : p === 'denied' ? 'Android alerts: blocked' : 'Android alerts: prompt on enable';
-    els.edgeNotifyPerm.textContent = `${base}${autoSyncActive ? ' · Background sync on' : ''}`;
-    return;
+    permState = getAndroidPermissionStatus() || 'default';
+    labelText =
+      permState === 'granted'
+        ? 'Android alerts: allowed'
+        : permState === 'denied'
+          ? 'Android alerts: blocked'
+          : 'Android alerts: prompt on enable';
+    if (els.edgeNotifyPerm) {
+      els.edgeNotifyPerm.textContent = `${labelText}${autoSyncActive ? ' · Background sync on' : ''}`;
+    }
+  } else if (typeof window !== 'undefined' && 'Notification' in window) {
+    permState = Notification.permission;
+    labelText =
+      permState === 'granted'
+        ? 'Browser alerts: allowed'
+        : permState === 'denied'
+          ? 'Browser alerts: blocked'
+          : 'Browser alerts: prompt on enable';
+    if (els.edgeNotifyPerm) {
+      els.edgeNotifyPerm.textContent = `${labelText}${autoSyncActive ? ' · Auto-sync on' : ''}`;
+    }
+  } else if (els.edgeNotifyPerm) {
+    els.edgeNotifyPerm.textContent = `In-tab alerts only${autoSyncActive ? ' · Auto-sync on' : ''}`;
   }
-  const syncSuffix = autoSyncActive ? ' · Auto-sync on' : '';
-  if (typeof window === 'undefined' || !('Notification' in window)) {
-    els.edgeNotifyPerm.textContent = `In-tab alerts only${syncSuffix}`;
-    return;
+
+  if (els.notifDropdownPerm) {
+    els.notifDropdownPerm.textContent = labelText;
   }
-  const p = Notification.permission;
-  const base =
-    p === 'granted' ? 'Browser alerts: allowed' : p === 'denied' ? 'Browser alerts: blocked' : 'Browser alerts: prompt on enable';
-  els.edgeNotifyPerm.textContent = `${base}${syncSuffix}`;
+  if (els.notifEnableBtn) {
+    els.notifEnableBtn.hidden = permState !== 'default';
+  }
 }
 
 function sendToolagenAlert({ title, body, playSound = true, tag = 'toolagen-alert', channel = 'edging', url = '' }) {
@@ -9377,6 +10032,12 @@ const edgeNotifyState = {
 function isPlayerBuffActive(p, nowMs = Date.now()) {
   if (!p || !p.hasBuff) return false;
   if (p.buffEndAtMs && p.buffEndAtMs <= nowMs) return false;
+  return true;
+}
+
+function isPlayerDebuffActive(p, nowMs = Date.now()) {
+  if (!p || !p.hasDebuff) return false;
+  if (p.debuffEndAtMs && p.debuffEndAtMs <= nowMs) return false;
   return true;
 }
 
@@ -9514,6 +10175,14 @@ function mergeNativeFiredState() {
     nativeFired.bountyKeys.forEach((k) => {
       if (k && !bhState.notifiedKeys.has(String(k))) {
         bhState.notifiedKeys.add(String(k));
+        changed = true;
+      }
+    });
+  }
+  if (Array.isArray(nativeFired.muHelpKeys)) {
+    nativeFired.muHelpKeys.forEach((k) => {
+      if (k && !muhState.notifiedKeys.has(String(k))) {
+        muhState.notifiedKeys.add(String(k));
         changed = true;
       }
     });
@@ -9733,6 +10402,14 @@ function pushNativeAlertSnapshot(schedule = {}) {
       buffOnly: Boolean(bhState.prefs.buffOnly),
       readyOnly: Boolean(bhState.prefs.readyOnly),
       notifiedKeys: Array.from(bhState.notifiedKeys).slice(-60),
+    },
+    muHelper: {
+      enabled: Boolean(muhState.prefs.notify && isLive && Boolean(getActiveApiKey())),
+      reqBuffOnly: Boolean(muhState.prefs.reqBuffOnly),
+      reqNotDebuffed: Boolean(muhState.prefs.reqNotDebuffed),
+      selfBuffOnly: Boolean(muhState.prefs.selfBuffOnly),
+      selfNotDebuffed: Boolean(muhState.prefs.selfNotDebuffed),
+      notifiedKeys: Array.from(muhState.notifiedKeys).slice(-60),
     },
   });
 }
@@ -10099,6 +10776,7 @@ function setBountyWatching(enabled) {
     runBountyScan({ refreshPlayer: true, isManual: true });
   }
   updateBountyWatchStatusText();
+  renderNotificationsDropdown();
 }
 
 if (els.bhScanBtn) {
@@ -10182,6 +10860,678 @@ if (els.bhOtherHeader) {
     }
   });
 }
+
+// === MU Helper Controller ===
+const muhState = {
+  data: null,
+  scanning: false,
+  loadedUserId: '',
+  watching: false,
+  watchTimer: null,
+  nextScanAtMs: 0,
+  notifiedKeys: new Set(),
+  prefs: {
+    unhelpedOnly: true,
+    reqBuffOnly: false,
+    reqNotDebuffed: false,
+    selfBuffOnly: false,
+    selfNotDebuffed: false,
+    notify: true,
+    intervalSec: 120,
+  },
+};
+
+function loadMuHelperPrefs() {
+  try {
+    const raw = JSON.parse(localStorage.getItem(STORAGE_KEYS.muHelperPrefs) || 'null');
+    if (raw && typeof raw === 'object') {
+      muhState.prefs = { ...muhState.prefs, ...raw };
+    }
+  } catch (_) {}
+  if (els.muhChkUnhelpedOnly) els.muhChkUnhelpedOnly.checked = muhState.prefs.unhelpedOnly;
+  if (els.muhChkReqBuffed) els.muhChkReqBuffed.checked = muhState.prefs.reqBuffOnly;
+  if (els.muhChkReqNotDebuffed) els.muhChkReqNotDebuffed.checked = muhState.prefs.reqNotDebuffed;
+  if (els.muhChkSelfBuffed) els.muhChkSelfBuffed.checked = muhState.prefs.selfBuffOnly;
+  if (els.muhChkSelfNotDebuffed) els.muhChkSelfNotDebuffed.checked = muhState.prefs.selfNotDebuffed;
+  if (els.muhChkNotify) els.muhChkNotify.checked = muhState.prefs.notify;
+  if (els.muhNotifyConditions) {
+    els.muhNotifyConditions.classList.toggle('is-muted', !muhState.prefs.notify);
+  }
+  if (els.muhIntervalSelect) els.muhIntervalSelect.value = String(muhState.prefs.intervalSec || 120);
+}
+
+function saveMuHelperPrefs() {
+  try {
+    localStorage.setItem(STORAGE_KEYS.muHelperPrefs, JSON.stringify(muhState.prefs));
+  } catch (_) {}
+}
+
+function isMuHelpRequesterBuffed(req, nowMs = Date.now()) {
+  if (!req || !req.requesterHasBuff) return false;
+  if (req.requesterBuffEndAtMs && req.requesterBuffEndAtMs <= nowMs) return false;
+  return true;
+}
+
+function isMuHelpRequesterDebuffed(req, nowMs = Date.now()) {
+  if (!req || !req.requesterHasDebuff) return false;
+  if (req.requesterDebuffEndAtMs && req.requesterDebuffEndAtMs <= nowMs) return false;
+  return true;
+}
+
+function getFilteredMuHelpRequests({ onlyUnhelped = muhState.prefs.unhelpedOnly } = {}) {
+  const data = muhState.data;
+  if (!data || !Array.isArray(data.requests)) return [];
+  const nowMs = Date.now();
+  return data.requests.filter((req) => {
+    const expired = Boolean(req.isExpired || (req.expiresAtMs && req.expiresAtMs <= nowMs));
+    const canHelpNow = req.canHelp && !expired;
+    if (onlyUnhelped && !canHelpNow) return false;
+    if (muhState.prefs.reqBuffOnly && !isMuHelpRequesterBuffed(req, nowMs)) return false;
+    if (muhState.prefs.reqNotDebuffed && isMuHelpRequesterDebuffed(req, nowMs)) return false;
+    return true;
+  });
+}
+
+function renderMuHelperSummaryChips() {
+  const p = state.player;
+  const data = muhState.data;
+  const nowMs = Date.now();
+  if (els.muhStatMu) {
+    els.muhStatMu.textContent = data?.muName || (p.muId ? `MU ${p.muId.slice(-4)}` : 'No MU');
+  }
+  if (els.muhStatBuff) {
+    const buffActive = isPlayerBuffActive(p, nowMs);
+    els.muhStatBuff.textContent = buffActive
+      ? p.buffEndAtMs && p.buffEndAtMs > nowMs
+        ? `Active (${fmtCountdownLong(p.buffEndAtMs - nowMs)})`
+        : 'Active'
+      : 'Inactive';
+  }
+  if (els.muhStatDebuff) {
+    const debuffActive = isPlayerDebuffActive(p, nowMs);
+    els.muhStatDebuff.textContent = debuffActive
+      ? p.debuffEndAtMs && p.debuffEndAtMs > nowMs
+        ? `Active (${fmtCountdownLong(p.debuffEndAtMs - nowMs)})`
+        : 'Active'
+      : 'None';
+  }
+  if (els.muhStatUnhelped) {
+    const count = getFilteredMuHelpRequests({ onlyUnhelped: true }).length;
+    els.muhStatUnhelped.textContent = String(count);
+  }
+}
+
+function renderMuHelpCard(req) {
+  const nowMs = Date.now();
+  const expired = Boolean(req.isExpired || (req.expiresAtMs && req.expiresAtMs <= nowMs));
+  const canHelpNow = req.canHelp && !expired;
+  const buffed = isMuHelpRequesterBuffed(req, nowMs);
+  const debuffed = isMuHelpRequesterDebuffed(req, nowMs);
+
+  let statusBadge = '<span class="ga-badge">Active</span>';
+  if (canHelpNow) {
+    statusBadge = '<span class="ga-badge is-embedded">Needs your help</span>';
+  } else if (req.isOwnRequest) {
+    statusBadge = '<span class="ga-badge">Your request</span>';
+  } else if (req.alreadyHelped) {
+    statusBadge = '<span class="ga-badge is-embedded">Helped ✓</span>';
+  } else if (req.isCompleted) {
+    statusBadge = '<span class="ga-badge">Completed</span>';
+  } else if (expired) {
+    statusBadge = '<span class="ga-badge is-keyword">Expired</span>';
+  }
+
+  const buffBadge = buffed
+    ? `<span class="ga-badge is-embedded">Buffed${req.requesterBuffEndAtMs && req.requesterBuffEndAtMs > nowMs ? ` · ${fmtCountdownLong(req.requesterBuffEndAtMs - nowMs)}` : ''}</span>`
+    : '';
+  const debuffBadge = debuffed
+    ? `<span class="ga-badge is-danger">Debuffed${req.requesterDebuffEndAtMs && req.requesterDebuffEndAtMs > nowMs ? ` · ${fmtCountdownLong(req.requesterDebuffEndAtMs - nowMs)}` : ''}</span>`
+    : '';
+
+  const askFor = Math.max(1, req.askFor || 1);
+  const received = Math.min(askFor, req.received || req.helpedCount || 0);
+  const pct = Math.max(0, Math.min(100, (received / askFor) * 100));
+  const lvlPart = req.requesterLevel ? ` · Lvl ${req.requesterLevel}` : '';
+  const agePart = req.createdAtMs ? `Asked ${fmtRelativeAge(req.createdAtMs)}` : 'Active request';
+  const leftPart =
+    !expired && !req.isCompleted && req.expiresAtMs && req.expiresAtMs > nowMs
+      ? ` · ${fmtCountdownLong(req.expiresAtMs - nowMs)} left`
+      : '';
+
+  return `
+    <div class="emp-rec-card">
+      <div class="emp-rec-top">
+        <div>
+          <div class="emp-rec-title">${escapeHtml(req.requesterName)}<span style="font-weight:400; color:var(--text-muted);">${lvlPart}</span></div>
+          <div class="emp-rec-sub">${agePart}${leftPart}</div>
+        </div>
+        <div class="ga-badges">
+          ${statusBadge}
+          ${buffBadge}
+          ${debuffBadge}
+        </div>
+      </div>
+      <div class="muh-progress-row">
+        <div class="muh-progress-track">
+          <div class="muh-progress-fill" style="width:${pct}%"></div>
+        </div>
+        <span class="muh-progress-text mono">${received} / ${req.askFor || 0} helped</span>
+      </div>
+      <div class="bh-card-actions">
+        <span class="emp-rec-sub">${canHelpNow ? 'Helps give +2 HP to teammate & +1 HP to you' : 'No action needed'}</span>
+        <a class="btn ${canHelpNow ? 'btn-primary' : 'btn-ghost'} ga-open-link" href="${escapeHtml(req.url)}" target="_blank" rel="noopener noreferrer">Open MU ↗</a>
+      </div>
+    </div>
+  `;
+}
+
+function renderMuHelper() {
+  renderMuHelperSummaryChips();
+  const data = muhState.data;
+  if (els.muhResetSeenBtn) {
+    els.muhResetSeenBtn.hidden = muhState.notifiedKeys.size === 0;
+  }
+
+  if (!data) {
+    if (els.muhEmptyPrompt) els.muhEmptyPrompt.hidden = false;
+    if (els.muhRequestsPanel) els.muhRequestsPanel.hidden = true;
+    return;
+  }
+
+  if (els.muhEmptyPrompt) els.muhEmptyPrompt.hidden = true;
+  if (els.muhRequestsPanel) els.muhRequestsPanel.hidden = false;
+
+  if (els.muhOpenMuLink) {
+    if (data.muId) {
+      els.muhOpenMuLink.href = data.muUrl || `https://app.warera.io/mu/${data.muId}`;
+      els.muhOpenMuLink.hidden = false;
+    } else {
+      els.muhOpenMuLink.hidden = true;
+    }
+  }
+
+  const filtered = getFilteredMuHelpRequests();
+  const unhelpedCount = getFilteredMuHelpRequests({ onlyUnhelped: true }).length;
+  if (els.muhRequestsCount) {
+    els.muhRequestsCount.textContent = muhState.prefs.unhelpedOnly
+      ? `${unhelpedCount} need help`
+      : `${filtered.length} ${filtered.length === 1 ? 'request' : 'requests'} · ${unhelpedCount} need help`;
+  }
+
+  if (!data.muId) {
+    els.muhRequestsList.innerHTML =
+      '<div class="ga-empty-state"><p>This player is not currently in a Military Unit (MU).</p></div>';
+    return;
+  }
+
+  if (filtered.length === 0) {
+    const hasFilter = muhState.prefs.reqBuffOnly || muhState.prefs.reqNotDebuffed;
+    const totalUnhelpedRaw = data.requests.filter((r) => r.canHelp && (!r.expiresAtMs || r.expiresAtMs > Date.now())).length;
+    els.muhRequestsList.innerHTML = `<div class="ga-empty-state"><p>${
+      hasFilter && totalUnhelpedRaw > 0
+        ? `No unhelped requests match your current requester filters (${totalUnhelpedRaw} other unhelped ${totalUnhelpedRaw === 1 ? 'request' : 'requests'} in ${escapeHtml(data.muName)}).`
+        : `No unhelped MU help requests in ${escapeHtml(data.muName)} right now.`
+    }</p></div>`;
+    return;
+  }
+
+  els.muhRequestsList.innerHTML = filtered.map(renderMuHelpCard).join('');
+}
+
+function updateMuHelperWatchStatusText() {
+  if (!els.muhWatchStatus) return;
+  if (!muhState.watching) {
+    els.muhWatchStatus.textContent = muhState.data
+      ? `Last scan ${fmtHHMM(muhState.data.fetchedAt)} · Watch Off`
+      : 'Idle · Click Scan Now or turn Watch On';
+    return;
+  }
+  const rem = Math.max(0, muhState.nextScanAtMs - Date.now());
+  const gateNotes = [];
+  if (muhState.prefs.reqBuffOnly) gateNotes.push('Req buffed');
+  if (muhState.prefs.reqNotDebuffed) gateNotes.push('Req not debuffed');
+  if (muhState.prefs.selfBuffOnly) gateNotes.push(isPlayerBuffActive(state.player) ? 'Buff ✓' : 'Waiting for buff');
+  if (muhState.prefs.selfNotDebuffed) gateNotes.push(!isPlayerDebuffActive(state.player) ? 'No debuff ✓' : 'Debuffed');
+  const gateStr = gateNotes.length ? ` · ${gateNotes.join(', ')}` : '';
+  els.muhWatchStatus.textContent = `Watching · Next scan in ${fmtCountdown(rem)}${gateStr}`;
+}
+
+async function runMuHelperScan({ refreshPlayer = false, isManual = false } = {}) {
+  if (muhState.scanning) return;
+  if (state.mode !== 'live' || !state.player.userId) {
+    if (isManual) {
+      setConnectionCollapsed(false);
+      showBanner('Select and load a player above first so MU Helper knows your MU and buff/debuff status.', 'error');
+    }
+    return;
+  }
+  const apiKey = getActiveApiKey();
+  if (!apiKey) {
+    if (isManual || state.activeView === 'muhelper') {
+      showBanner(
+        'MU Helper requires your WarEra Private API key (open the top-right API menu) because WarEra authenticates MU help requests.',
+        'error'
+      );
+    }
+    return;
+  }
+
+  muhState.scanning = true;
+  if (els.muhScanBtn) {
+    els.muhScanBtn.disabled = true;
+    els.muhScanBtn.textContent = 'Scanning…';
+  }
+
+  try {
+    const data = await scanMuHelpRequests(state.player, apiKey, { refreshPlayer });
+    if (data.player) {
+      state.player = data.player;
+      state.lastFetchedAt = data.fetchedAt;
+      syncManualInputsFromPlayer();
+    }
+    muhState.data = data;
+    muhState.loadedUserId = state.player.userId;
+    els.sessionApiCounter.textContent = `Calls: ${getRateState().requestCountThisSession}`;
+
+    // Notify on any newly discovered unhelped requests matching filters + self gates
+    const matchingUnhelped = getFilteredMuHelpRequests({ onlyUnhelped: true });
+    const nowMs = Date.now();
+    const selfBuffOk = !muhState.prefs.selfBuffOnly || isPlayerBuffActive(state.player, nowMs);
+    const selfNotDebuffedOk = !muhState.prefs.selfNotDebuffed || !isPlayerDebuffActive(state.player, nowMs);
+
+    if (muhState.prefs.notify && selfBuffOk && selfNotDebuffedOk && matchingUnhelped.length > 0) {
+      const fresh = matchingUnhelped.filter((r) => !muhState.notifiedKeys.has(r.key));
+      if (fresh.length > 0) {
+        fresh.forEach((r) => muhState.notifiedKeys.add(r.key));
+        const first = fresh[0];
+        const title =
+          fresh.length === 1
+            ? `MU Help Needed — ${first.requesterName}`
+            : `${fresh.length} MU Help Requests Waiting`;
+        const body =
+          fresh.length === 1
+            ? `${first.requesterName} asked for help in ${data.muName} (${first.received}/${first.askFor}). Open MU to help (+1 HP)!`
+            : `${fresh.map((r) => r.requesterName).slice(0, 3).join(', ')}${fresh.length > 3 ? ` +${fresh.length - 3} more` : ''} in ${data.muName}.`;
+        sendToolagenAlert({
+          title,
+          body,
+          playSound: true,
+          tag: first.key,
+          channel: 'muhelper',
+          url: data.muUrl || '',
+        });
+      }
+    }
+
+    if (isManual) {
+      showBanner(
+        `Scanned ${data.muName} — ${matchingUnhelped.length} unhelped ${matchingUnhelped.length === 1 ? 'request' : 'requests'} matching your filters.`,
+        'ok'
+      );
+    }
+
+    renderMuHelper();
+    updateMuHelperWatchStatusText();
+    renderAll();
+  } catch (err) {
+    if ((err.code === 'RATE_LIMITED' || err.code === 'AUTH_ERROR' || err.code === 'API_KEY_REQUIRED') && muhState.watching) {
+      setMuHelperWatching(false);
+    }
+    if (isManual || state.activeView === 'muhelper') {
+      showBanner(err.message || 'Failed to scan MU help requests.', 'error');
+    }
+  } finally {
+    muhState.scanning = false;
+    if (els.muhScanBtn) {
+      els.muhScanBtn.disabled = false;
+      els.muhScanBtn.textContent = 'Scan Now';
+    }
+  }
+}
+
+function setMuHelperWatching(enabled) {
+  muhState.watching = Boolean(enabled);
+  if (muhState.watchTimer) {
+    clearInterval(muhState.watchTimer);
+    muhState.watchTimer = null;
+  }
+  if (els.muhWatchBtn) {
+    els.muhWatchBtn.classList.toggle('is-watching', muhState.watching);
+    els.muhWatchBtn.setAttribute('aria-pressed', String(muhState.watching));
+    els.muhWatchBtn.textContent = muhState.watching ? 'Watch: On' : 'Watch: Off';
+  }
+  if (muhState.watching) {
+    const intervalMs = Math.max(60, Number(muhState.prefs.intervalSec) || 120) * 1000;
+    muhState.nextScanAtMs = Date.now() + intervalMs;
+    muhState.watchTimer = setInterval(() => {
+      muhState.nextScanAtMs = Date.now() + intervalMs;
+      runMuHelperScan({ refreshPlayer: true, isManual: false });
+    }, intervalMs);
+    runMuHelperScan({ refreshPlayer: true, isManual: true });
+  }
+  updateMuHelperWatchStatusText();
+  renderNotificationsDropdown();
+}
+
+if (els.muhScanBtn) {
+  els.muhScanBtn.addEventListener('click', () => runMuHelperScan({ refreshPlayer: true, isManual: true }));
+}
+if (els.muhWatchBtn) {
+  els.muhWatchBtn.addEventListener('click', async () => {
+    if (!muhState.watching) {
+      if (muhState.prefs.notify) await ensureNotifPermission();
+      setMuHelperWatching(true);
+    } else {
+      setMuHelperWatching(false);
+    }
+  });
+}
+if (els.muhIntervalSelect) {
+  els.muhIntervalSelect.addEventListener('change', () => {
+    muhState.prefs.intervalSec = Number(els.muhIntervalSelect.value) || 120;
+    saveMuHelperPrefs();
+    if (muhState.watching) setMuHelperWatching(true);
+  });
+}
+
+[
+  [els.muhChkUnhelpedOnly, 'unhelpedOnly'],
+  [els.muhChkReqBuffed, 'reqBuffOnly'],
+  [els.muhChkReqNotDebuffed, 'reqNotDebuffed'],
+  [els.muhChkSelfBuffed, 'selfBuffOnly'],
+  [els.muhChkSelfNotDebuffed, 'selfNotDebuffed'],
+  [els.muhChkNotify, 'notify'],
+].forEach(([chk, key]) => {
+  if (!chk) return;
+  chk.addEventListener('change', async () => {
+    muhState.prefs[key] = chk.checked;
+    if (key === 'notify' && chk.checked) await ensureNotifPermission();
+    if (els.muhNotifyConditions) {
+      els.muhNotifyConditions.classList.toggle('is-muted', !muhState.prefs.notify);
+    }
+    saveMuHelperPrefs();
+    renderMuHelper();
+    updateMuHelperWatchStatusText();
+    renderAll();
+  });
+});
+
+if (els.muhTestAlertBtn) {
+  els.muhTestAlertBtn.addEventListener('click', async () => {
+    await ensureNotifPermission();
+    sendToolagenAlert({
+      title: 'Toolagen — MU Helper Test Alert',
+      body: 'Alerts are armed! You will be notified when an MU teammate posts a help request matching your filters.',
+      playSound: true,
+      tag: 'toolagen-muh-test',
+      channel: 'muhelper',
+    });
+  });
+}
+
+if (els.muhResetSeenBtn) {
+  els.muhResetSeenBtn.addEventListener('click', () => {
+    muhState.notifiedKeys.clear();
+    clearNativeFiredKey('muhelper');
+    renderMuHelper();
+    renderAll();
+  });
+}
+
+// === Topbar Active Notifications Dropdown ===
+function setNotifDropdownOpen(open) {
+  if (!els.notifDropdown || !els.notifToggleBtn) return;
+  if (open) {
+    if (!els.apiDropdown.hidden) setApiDropdownOpen(false);
+    if (!els.themeDropdown.hidden) setThemeDropdownOpen(false);
+    if (els.contactDropdown && !els.contactDropdown.hidden) setContactDropdownOpen(false);
+    if (els.navFilterDropdown && !els.navFilterDropdown.hidden) setNavFilterDropdownOpen(false);
+    renderNotificationsDropdown();
+  }
+  els.notifDropdown.hidden = !open;
+  els.notifToggleBtn.setAttribute('aria-expanded', String(open));
+}
+
+function getActiveNotificationsList() {
+  const items = [];
+  const nowMs = Date.now();
+  const isLive = state.mode === 'live' && Boolean(state.player.userId);
+  const onAndroid = isAndroidApp();
+
+  if (edgeNotifyState.full) {
+    const statusText = els.edgeNotifyFullEta?.textContent || 'Armed';
+    const isFired = els.edgeNotifyFullEta?.classList.contains('is-fired');
+    const isArmed = els.edgeNotifyFullEta?.classList.contains('is-armed');
+    items.push({
+      id: 'edge:full',
+      tool: 'edging',
+      toolLabel: 'Edging',
+      title: 'Full / next tick overflows',
+      meta: statusText,
+      tone: isFired ? 'fired' : isArmed ? 'armed' : '',
+      stopLabel: 'Off',
+    });
+  }
+
+  if (edgeNotifyState.buff) {
+    const statusText = els.edgeNotifyBuffEta?.textContent || 'Waiting for buff';
+    const isFired = els.edgeNotifyBuffEta?.classList.contains('is-fired');
+    const isArmed = els.edgeNotifyBuffEta?.classList.contains('is-armed');
+    items.push({
+      id: 'edge:buff',
+      tool: 'edging',
+      toolLabel: 'Edging',
+      title: 'Buffed last fill tick',
+      meta: statusText,
+      tone: isFired ? 'fired' : isArmed ? 'armed' : '',
+      stopLabel: 'Off',
+    });
+  }
+
+  if (edgeNotifyState.ticks) {
+    const ticksLbl = els.edgeNotifyTicksLabel?.textContent || `${edgeNotifyState.ticksArmedCount || 0} ticks`;
+    const statusText = els.edgeNotifyTicksEta?.textContent || 'Armed';
+    const isFired = els.edgeNotifyTicksEta?.classList.contains('is-fired');
+    const isArmed = els.edgeNotifyTicksEta?.classList.contains('is-armed');
+    items.push({
+      id: 'edge:ticks',
+      tool: 'edging',
+      toolLabel: 'Edging',
+      title: `After ${ticksLbl}`,
+      meta: statusText,
+      tone: isFired ? 'fired' : isArmed ? 'armed' : '',
+      stopLabel: 'Off',
+    });
+  }
+
+  const bountyActive = bhState.prefs.notify && (bhState.watching || (onAndroid && isLive));
+  if (bountyActive) {
+    const targets = [];
+    if (bhState.prefs.contracts) targets.push('MU contracts');
+    if (bhState.prefs.orders) targets.push('Ordered bounties');
+    const gates = [];
+    if (bhState.prefs.buffOnly) gates.push('Buffed');
+    if (bhState.prefs.readyOnly) gates.push('HP/Food ready');
+    const timingStr = bhState.watching
+      ? `Next scan in ${fmtCountdown(Math.max(0, bhState.nextScanAtMs - nowMs))}`
+      : 'Background sync (15m)';
+    items.push({
+      id: 'bounty:watch',
+      tool: 'bounty',
+      toolLabel: 'Bounty Hunter',
+      title: targets.length ? targets.join(' & ') : 'Bounty alerts',
+      meta: `${timingStr}${gates.length ? ` · ${gates.join(', ')}` : ''}`,
+      tone: 'armed',
+      stopLabel: bhState.watching ? 'Stop' : 'Off',
+    });
+  }
+
+  const muHelperActive =
+    muhState.prefs.notify && (muhState.watching || (onAndroid && isLive && Boolean(getActiveApiKey())));
+  if (muHelperActive) {
+    const filters = [];
+    if (muhState.prefs.reqBuffOnly) filters.push('Req buffed');
+    if (muhState.prefs.reqNotDebuffed) filters.push('Req not debuffed');
+    if (muhState.prefs.selfBuffOnly) filters.push('I am buffed');
+    if (muhState.prefs.selfNotDebuffed) filters.push('I am not debuffed');
+    const timingStr = muhState.watching
+      ? `Next scan in ${fmtCountdown(Math.max(0, muhState.nextScanAtMs - nowMs))}`
+      : 'Background sync (15m)';
+    const unhelpedCount = muhState.data ? getFilteredMuHelpRequests({ onlyUnhelped: true }).length : null;
+    const countStr = unhelpedCount != null ? ` · ${unhelpedCount} waiting` : '';
+    items.push({
+      id: 'muhelper:watch',
+      tool: 'muhelper',
+      toolLabel: 'MU Helper',
+      title: muhState.data?.muName ? `${muhState.data.muName} help requests` : 'MU help requests',
+      meta: `${timingStr}${countStr}${filters.length ? ` · ${filters.join(', ')}` : ''}`,
+      tone: unhelpedCount && unhelpedCount > 0 ? 'fired' : 'armed',
+      stopLabel: muhState.watching ? 'Stop' : 'Off',
+    });
+  }
+
+  return items;
+}
+
+function renderNotificationsDropdown() {
+  if (!els.notifToggleBtn || !els.notifDropdownList) return;
+  const items = getActiveNotificationsList();
+  const count = items.length;
+
+  els.notifToggleBtn.classList.toggle('has-active', count > 0);
+  if (els.notifBadgeCount) {
+    els.notifBadgeCount.textContent = count > 9 ? '9+' : String(count);
+    els.notifBadgeCount.hidden = count === 0;
+  }
+  if (els.notifDropdownCount) {
+    els.notifDropdownCount.textContent = `${count} active`;
+  }
+
+  if (count === 0) {
+    els.notifDropdownList.innerHTML = `
+      <div class="notif-empty">
+        <div>No active notifications right now.</div>
+        <div class="notif-quick-links">
+          <button type="button" class="btn btn-ghost notif-quick-btn" data-notif-jump="edging">Edging</button>
+          <button type="button" class="btn btn-ghost notif-quick-btn" data-notif-jump="bounty">Bounty Hunter</button>
+          <button type="button" class="btn btn-ghost notif-quick-btn" data-notif-jump="muhelper">MU Helper</button>
+        </div>
+      </div>
+    `;
+    return;
+  }
+
+  els.notifDropdownList.innerHTML = items
+    .map((item) => {
+      const toneClass = item.tone === 'fired' ? ' is-fired' : item.tone === 'armed' ? ' is-armed' : '';
+      return `
+        <div class="notif-item">
+          <button type="button" class="notif-item-main" data-notif-jump="${escapeHtml(item.tool)}">
+            <span class="notif-item-head">
+              <span class="notif-item-tool">${escapeHtml(item.toolLabel)}</span>
+            </span>
+            <span class="notif-item-title">${escapeHtml(item.title)}</span>
+            <span class="notif-item-meta mono${toneClass}">${escapeHtml(item.meta)}</span>
+          </button>
+          <button type="button" class="btn btn-ghost notif-item-stop" data-notif-stop="${escapeHtml(item.id)}" aria-label="Turn off ${escapeHtml(item.title)}">${escapeHtml(item.stopLabel)}</button>
+        </div>
+      `;
+    })
+    .join('');
+}
+
+if (els.notifToggleBtn) {
+  els.notifToggleBtn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    setNotifDropdownOpen(els.notifDropdown.hidden);
+  });
+}
+
+if (els.notifEnableBtn) {
+  els.notifEnableBtn.addEventListener('click', async () => {
+    await ensureNotifPermission();
+    updateNotifPermissionLabel();
+  });
+}
+
+if (els.notifDropdownList) {
+  els.notifDropdownList.addEventListener('click', (e) => {
+    const stopBtn = e.target.closest('[data-notif-stop]');
+    if (stopBtn) {
+      e.stopPropagation();
+      const id = stopBtn.dataset.notifStop || '';
+      if (id === 'edge:full') {
+        edgeNotifyState.full = false;
+        edgeNotifyState.firedKeys.full = '';
+        if (els.chkEdgeNotifyFull) els.chkEdgeNotifyFull.checked = false;
+        clearNativeFiredKey('full');
+        saveEdgingNotifyPrefs();
+        updateNotifPermissionLabel();
+        renderAll();
+      } else if (id === 'edge:buff') {
+        edgeNotifyState.buff = false;
+        edgeNotifyState.firedKeys.buff = '';
+        if (els.chkEdgeNotifyBuff) els.chkEdgeNotifyBuff.checked = false;
+        clearNativeFiredKey('buff');
+        saveEdgingNotifyPrefs();
+        updateNotifPermissionLabel();
+        renderAll();
+      } else if (id === 'edge:ticks') {
+        edgeNotifyState.ticks = false;
+        edgeNotifyState.firedKeys.ticks = '';
+        if (els.chkEdgeNotifyTicks) els.chkEdgeNotifyTicks.checked = false;
+        clearNativeFiredKey('ticks');
+        saveEdgingNotifyPrefs();
+        updateNotifPermissionLabel();
+        renderAll();
+      } else if (id === 'bounty:watch') {
+        if (bhState.watching) {
+          setBountyWatching(false);
+        } else {
+          bhState.prefs.notify = false;
+          if (els.bhChkNotify) els.bhChkNotify.checked = false;
+          if (els.bhNotifyConditions) els.bhNotifyConditions.classList.add('is-muted');
+          saveBountyPrefs();
+          renderAll();
+        }
+      } else if (id === 'muhelper:watch') {
+        if (muhState.watching) {
+          setMuHelperWatching(false);
+        } else {
+          muhState.prefs.notify = false;
+          if (els.muhChkNotify) els.muhChkNotify.checked = false;
+          if (els.muhNotifyConditions) els.muhNotifyConditions.classList.add('is-muted');
+          saveMuHelperPrefs();
+          renderAll();
+        }
+      }
+      renderNotificationsDropdown();
+      return;
+    }
+
+    const jumpBtn = e.target.closest('[data-notif-jump]');
+    if (jumpBtn) {
+      const tool = jumpBtn.dataset.notifJump;
+      if (tool) {
+        setNotifDropdownOpen(false);
+        setActiveToolTab(tool);
+      }
+    }
+  });
+}
+
+document.addEventListener('click', (e) => {
+  if (els.notifDropdown && !els.notifDropdown.hidden && !els.notifMenuWrap.contains(e.target)) {
+    setNotifDropdownOpen(false);
+  }
+});
+
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && els.notifDropdown && !els.notifDropdown.hidden) {
+    setNotifDropdownOpen(false);
+    els.notifToggleBtn.focus();
+  }
+});
 
 // === Employee Manager Controller ===
 const empState = {
@@ -11029,7 +12379,7 @@ async function init() {
   let savedTab = 'home';
   try {
     const hashTab = (window.location.hash || '').replace(/^#/, '').toLowerCase();
-    const validTabs = new Set(['home', 'edging', 'bounty', 'giveaways', 'employees']);
+    const validTabs = new Set(['home', 'edging', 'bounty', 'muhelper', 'giveaways', 'employees']);
     savedTab = validTabs.has(hashTab) ? hashTab : localStorage.getItem(STORAGE_KEYS.activeTab) || 'home';
     const remember = localStorage.getItem(STORAGE_KEYS.remember) === '1';
     els.rememberChk.checked = remember;
@@ -11073,6 +12423,7 @@ async function init() {
   loadEmpCollapsedPanels();
   loadEdgingNotifyPrefs();
   loadBountyPrefs();
+  loadMuHelperPrefs();
 
   // Merge any notifications fired natively by Android while the app was closed
   mergeNativeFiredState();
@@ -11094,6 +12445,10 @@ async function init() {
       setNavFilterDropdownOpen(false);
       return true;
     }
+    if (els.notifDropdown && !els.notifDropdown.hidden) {
+      setNotifDropdownOpen(false);
+      return true;
+    }
     if (state.activeView !== 'home') {
       setActiveToolTab('home');
       return true;
@@ -11112,6 +12467,8 @@ async function init() {
   renderGiveawayResults();
   renderBountyHunter();
   updateBountyWatchStatusText();
+  renderMuHelper();
+  updateMuHelperWatchStatusText();
   renderAll();
 
   if (savedToken) {
@@ -11136,6 +12493,8 @@ async function init() {
       evaluateEdgingNotifications(nowMs, timing);
       maybeBackgroundSyncForEdgingAlerts(nowMs);
       if (bhState.watching) updateBountyWatchStatusText();
+      if (muhState.watching) updateMuHelperWatchStatusText();
+      if (els.notifDropdown && !els.notifDropdown.hidden) renderNotificationsDropdown();
     }
   }, 1000);
 }

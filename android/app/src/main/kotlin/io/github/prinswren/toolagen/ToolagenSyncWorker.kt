@@ -10,6 +10,7 @@ import java.net.URL
 import java.net.URLEncoder
 import java.time.Instant
 import java.util.Locale
+import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.floor
 import kotlin.math.max
@@ -34,11 +35,13 @@ class ToolagenSyncWorker(
         val apiKey = cfg.optString("apiKey", "").trim()
         val edging = cfg.optJSONObject("edging")
         val bounty = cfg.optJSONObject("bounty")
+        val muHelper = cfg.optJSONObject("muHelper")
 
         val wantEdgingFull = edging?.optBoolean("full", false) == true
         val wantEdgingBuff = edging?.optBoolean("buff", false) == true
         val wantBounty = bounty?.optBoolean("enabled", false) == true
-        if (!wantEdgingFull && !wantEdgingBuff && !wantBounty) return Result.success()
+        val wantMuHelper = muHelper?.optBoolean("enabled", false) == true && apiKey.isNotEmpty()
+        if (!wantEdgingFull && !wantEdgingBuff && !wantBounty && !wantMuHelper) return Result.success()
 
         val userRes = trpcGet("user.getUserById", JSONObject().put("userId", userId), apiKey)
         val user = userRes.data as? JSONObject
@@ -66,10 +69,17 @@ class ToolagenSyncWorker(
 
         val buffsObj = user.optJSONObject("buffs")
         val buffCodes = buffsObj?.optJSONArray("buffCodes")
+        val debuffCodes = buffsObj?.optJSONArray("debuffCodes")
         val buffEndAtMs = parseIsoMs(buffsObj?.optString("buffEndAt", ""))
+        val debuffEndAtMs = parseIsoMs(buffsObj?.optString("debuffEndAt", ""))
         val buffsPercent = optDouble(attack, "buffsPercent", 0.0)
-        val hasBuff = (buffsPercent > 0.0 || (buffCodes != null && buffCodes.length() > 0)) &&
-            (buffEndAtMs == null || buffEndAtMs > nowMs)
+        val debuffsPercent = optDouble(attack, "debuffsPercent", 0.0)
+        val hasBuff = buffsPercent > 0.0 ||
+            ((buffCodes != null && buffCodes.length() > 0) && (buffEndAtMs == null || buffEndAtMs > nowMs)) ||
+            (buffEndAtMs != null && buffEndAtMs > nowMs)
+        val hasDebuff = abs(debuffsPercent) > 0.0 ||
+            ((debuffCodes != null && debuffCodes.length() > 0) && (debuffEndAtMs == null || debuffEndAtMs > nowMs)) ||
+            (debuffEndAtMs != null && debuffEndAtMs > nowMs)
 
         val storedNextRegen = cfg.optLong("nextRegenAtMs", 0L).takeIf { it > 0L }
         val nextTickMs = computeNextTickMs(nowMs, storedNextRegen)
@@ -182,6 +192,24 @@ class ToolagenSyncWorker(
                     bounty = bountyCfg,
                     muId = muId,
                     countryId = countryId,
+                    apiKey = apiKey,
+                    nowMs = nowMs
+                )
+            }
+        }
+
+        // 3. Evaluate MU Helper background alerts (unhelped MU help requests with buff/debuff filters)
+        if (wantMuHelper && muId.isNotEmpty()) {
+            val muCfg = muHelper!!
+            val selfBuffOnly = muCfg.optBoolean("selfBuffOnly", false)
+            val selfNotDebuffed = muCfg.optBoolean("selfNotDebuffed", false)
+            val selfBuffOk = !selfBuffOnly || hasBuff
+            val selfDebuffOk = !selfNotDebuffed || !hasDebuff
+            if (selfBuffOk && selfDebuffOk) {
+                checkMuHelpRequests(
+                    muCfg = muCfg,
+                    userId = userId,
+                    muId = muId,
                     apiKey = apiKey,
                     nowMs = nowMs
                 )
@@ -416,6 +444,118 @@ class ToolagenSyncWorker(
                 body = body,
                 tag = firstAlert.first,
                 openUrl = firstAlert.second
+            )
+        }
+    }
+
+    private fun checkMuHelpRequests(
+        muCfg: JSONObject,
+        userId: String,
+        muId: String,
+        apiKey: String,
+        nowMs: Long
+    ) {
+        val reqBuffOnly = muCfg.optBoolean("reqBuffOnly", false)
+        val reqNotDebuffed = muCfg.optBoolean("reqNotDebuffed", false)
+        val helpExpiryMs = 24L * HOUR_MS
+
+        val res = trpcGetSingle(
+            "muHelp.getManyPaginated",
+            JSONObject().put("muId", muId).put("limit", 50),
+            apiKey
+        ).data ?: return
+
+        val items: JSONArray = when (res) {
+            is JSONArray -> res
+            is JSONObject -> res.optJSONArray("items") ?: JSONArray()
+            else -> JSONArray()
+        }
+
+        val seenKeys = AlertStorage.getFiredMuHelpKeys(applicationContext)
+        val userCache = HashMap<String, JSONObject?>()
+        val freshKeys = ArrayList<String>()
+        val freshNames = ArrayList<String>()
+
+        for (i in 0 until items.length()) {
+            val item = items.optJSONObject(i) ?: continue
+            val id = item.optString("_id", "")
+            if (id.isEmpty()) continue
+            val key = "muhelp:$id"
+            if (seenKeys.contains(key)) continue
+
+            if (item.optBoolean("isCompleted", false)) continue
+            val askFor = item.optInt("askFor", 0)
+            val helpedBy = item.optJSONArray("helpedBy")
+            val helpedCount = helpedBy?.length() ?: 0
+            val received = max(helpedCount, item.optInt("received", helpedCount))
+            if (askFor > 0 && (helpedCount >= askFor || received >= askFor)) continue
+
+            val createdAtMs = parseIsoMs(item.optString("createdAt", "")) ?: 0L
+            if (createdAtMs > 0L && createdAtMs + helpExpiryMs <= nowMs) continue
+
+            val reqUserObj = item.optJSONObject("user")
+            val reqUserId = reqUserObj?.optString("_id", "")?.takeIf { it.isNotEmpty() }
+                ?: item.optString("user", "")
+            if (reqUserId.isEmpty() || reqUserId == userId) continue
+            if (jsonArrayContains(helpedBy, userId)) continue
+
+            var reqName = reqUserObj?.optString("username", "")?.takeIf { it.isNotEmpty() }
+                ?: "MU teammate"
+
+            if (reqBuffOnly || reqNotDebuffed || freshNames.size < 3) {
+                val reqUser = userCache.getOrPut(reqUserId) {
+                    trpcGet("user.getUserById", JSONObject().put("userId", reqUserId), apiKey).data as? JSONObject
+                }
+                if (reqUser != null) {
+                    reqName = reqUser.optString("username", reqName).ifEmpty { reqName }
+                    val rAttack = reqUser.optJSONObject("skills")?.optJSONObject("attack")
+                    val rBuffs = reqUser.optJSONObject("buffs")
+                    val rBuffCodes = rBuffs?.optJSONArray("buffCodes")
+                    val rDebuffCodes = rBuffs?.optJSONArray("debuffCodes")
+                    val rBuffEnd = parseIsoMs(rBuffs?.optString("buffEndAt", ""))
+                    val rDebuffEnd = parseIsoMs(rBuffs?.optString("debuffEndAt", ""))
+                    val rBuffPct = optDouble(rAttack, "buffsPercent", 0.0)
+                    val rDebuffPct = optDouble(rAttack, "debuffsPercent", 0.0)
+
+                    val rHasBuff = rBuffPct > 0.0 ||
+                        ((rBuffCodes != null && rBuffCodes.length() > 0) && (rBuffEnd == null || rBuffEnd > nowMs)) ||
+                        (rBuffEnd != null && rBuffEnd > nowMs)
+                    val rHasDebuff = abs(rDebuffPct) > 0.0 ||
+                        ((rDebuffCodes != null && rDebuffCodes.length() > 0) && (rDebuffEnd == null || rDebuffEnd > nowMs)) ||
+                        (rDebuffEnd != null && rDebuffEnd > nowMs)
+
+                    if (reqBuffOnly && !rHasBuff) continue
+                    if (reqNotDebuffed && rHasDebuff) continue
+                } else if (reqBuffOnly) {
+                    continue
+                }
+            }
+
+            freshKeys.add(key)
+            freshNames.add(reqName)
+        }
+
+        if (freshKeys.isNotEmpty()) {
+            AlertStorage.addFiredMuHelpKeys(applicationContext, freshKeys)
+            val title = if (freshKeys.size == 1) {
+                "MU Help Needed — ${freshNames[0]}"
+            } else {
+                "${freshKeys.size} MU Help Requests Waiting"
+            }
+            val body = if (freshKeys.size == 1) {
+                "${freshNames[0]} asked for help in your MU. Tap to open MU and help (+1 HP)!"
+            } else {
+                val preview = freshNames.take(3).joinToString(", ")
+                val more = if (freshNames.size > 3) " +${freshNames.size - 3} more" else ""
+                "$preview$more need help in your MU. Tap to open MU!"
+            }
+            NotificationHelper.showNotification(
+                context = applicationContext,
+                channelKey = "muhelper",
+                title = title,
+                body = body,
+                tag = freshKeys[0],
+                openUrl = "https://app.warera.io/mu/$muId"
             )
         }
     }

@@ -29,6 +29,12 @@ Monitor live WarEra battles for opportunities tied to your Military Unit and Cou
 - **Scan Targets (`What to show`):** Active MU mercenary contracts, bounties on fights with your MU or Country orders, optional upcoming bounties, and a collapsible list of other active bounties.
 - **Notification Rules (`When to alert`):** Manual **Scan Now** or polite **Watch** mode (`2m` / `5m` / `10m`) with browser alerts & chime, gated by optional **Only notify when buff is active** and **Only notify when I have HP (≥10) or Food (≥1)** toggles.
 
+#### MU Helper (`#muhelper`)
+Scan your Military Unit's help requests and get pinged whenever there are active requests you haven't helped yet.
+
+- **Request Filters (`Who to show & ping`):** Filter to unhelped requests, **Requester is buffed**, and **Requester is not debuffed** (with live Buffed/Debuffed badges and help progress on every card).
+- **Notification Rules (`When to alert`):** Manual **Scan Now** or polite **Watch** mode (`2m` / `5m` / `10m`) with optional **Only notify when I am buffed** and **Only notify when I am not debuffed** gates. Requires your Private API key.
+
 ### Eco Tools
 
 #### Giveaway Finder (`#giveaways`)
@@ -48,7 +54,8 @@ Optimize universal Hammer assignments and multi-day company placements using War
 
 ## Site-Wide Features
 
-- **Global Player Selector:** Selecting a player in Edging Calculator, Bounty Hunter, or Employee Manager carries that player seamlessly across all player-based tools, with top-5 autofill and a horizontal **Pinned (max 3) / Recent (max 3)** quick-switch bar.
+- **Global Player Selector:** Selecting a player in Edging Calculator, Bounty Hunter, MU Helper, or Employee Manager carries that player seamlessly across all player-based tools, with top-5 autofill and a horizontal **Pinned (max 3) / Recent (max 3)** quick-switch bar.
+- **Active Notifications Dropdown:** Click the bell icon in the top bar to see every active/armed alert across Edging Calculator, Bounty Hunter, and MU Helper with live countdowns, jump links, and one-click disable.
 - **Topbar Filter:** Filter visible top-bar tools by category (**War** / **Eco**) or individually.
 - **Custom Theme:** Click the paintbrush icon to pick any Base and Accent color (or presets). Both the UI and the Toolagen globe logo/favicon update live and persist in `localStorage`.
 - **Feedback Menu:** Click the mail icon to submit a **Suggestion** or **Bug** directly as a pre-filled GitHub Issue.
@@ -103,8 +110,8 @@ python3 scripts/build-offline.py
 
 Toolagen includes a lightweight native Android shell in [`android/`](./android) (~3 MB APK) that bundles the exact same web UI and adds true background notifications without any backend server:
 
-- **Native Notification Channels:** Separate high-priority channels for **Edging & Regen Alerts** and **Bounty & MU Contract Alerts**, with runtime Android 13+ permission prompts.
-- **Exact OS Scheduling (`AlarmManager`) + Background Sync (`WorkManager`):** Schedules Edging overflow, buffed last-fill-tick, and away-tick alerts directly with Android (surviving app close & phone reboot), and runs a 15-minute background `WorkManager` check for new buffs, refilled bars, MU contracts, and live ordered bounties.
+- **Native Notification Channels:** Separate high-priority channels for **Edging & Regen Alerts**, **Bounty & MU Contract Alerts**, and **MU Helper Alerts**, with runtime Android 13+ permission prompts.
+- **Exact OS Scheduling (`AlarmManager`) + Background Sync (`WorkManager`):** Schedules Edging overflow, buffed last-fill-tick, and away-tick alerts directly with Android (surviving app close & phone reboot), and runs a 15-minute background `WorkManager` check for new buffs, refilled bars, MU contracts, live ordered bounties, and unhelped MU help requests.
 - **Automated APK Builds:** Pushing to `dev`/`main` builds a downloadable `toolagen-android-apk` artifact via GitHub Actions; publishing a GitHub Release automatically attaches the APK to the release.
 
 Build locally with JDK 21 and Android SDK 35:
