@@ -225,34 +225,144 @@ class ToolagenSyncWorker(
         val freshAlerts = ArrayList<Triple<String, String, String>>() // key, title+body, url
         val freshMeta = ArrayList<Pair<String, String>>() // title, body
 
-        // Check won MU mercenary contracts
+        // Check genuinely ACTIVE MU mercenary contracts (never ping on fulfilled or previous-round contracts)
         if (wantContracts && muId.isNotEmpty()) {
-            val wonRaw = trpcGet(
-                "mercenaryContractAuction.getPaginatedAuctions",
-                JSONObject().put("status", "won").put("limit", 50),
-                apiKey
-            ).data as? JSONObject
-            val wonItems = wonRaw?.optJSONArray("items") ?: JSONArray()
-            for (i in 0 until wonItems.length()) {
-                val c = wonItems.optJSONObject(i) ?: continue
-                if (c.optString("currentWinner", "") != muId) continue
-                val bid = c.optString("battle", "")
-                if (!battlesById.containsKey(bid)) continue
+            fun isActiveContract(c: JSONObject?, battle: JSONObject?): Boolean {
+                if (c == null || battle == null) return false
+                val st = c.optString("status", "").lowercase(Locale.US)
+                if (st.isNotEmpty() && st != "active") return false
+                if (c.has("moneyPool") && !c.isNull("moneyPool") && optDouble(c, "moneyPool", 0.0) <= 0.0) return false
+                val minDmg = optDouble(c, "minimumDamage", 0.0)
+                if (minDmg > 0.0 && c.has("currentDamages") && !c.isNull("currentDamages") && optDouble(c, "currentDamages", 0.0) >= minDmg) {
+                    return false
+                }
+                val bRounds = battle.optJSONArray("rounds")?.length() ?: 0
+                val bRoundNum = battle.optJSONObject("currentRound")?.optInt("number", bRounds) ?: bRounds
+                if (c.has("roundNumber") && !c.isNull("roundNumber") && bRoundNum > 0 && c.optInt("roundNumber", 0) != bRoundNum) {
+                    return false
+                }
+                return true
+            }
+
+            fun enqueueContractAlert(c: JSONObject, bid: String, battle: JSONObject) {
                 val cid = c.optString("_id", "")
                 val key = "contract:$cid"
-                if (seenKeys.contains(key)) continue
-
-                val perK = optDouble(c, "currentPerK", optDouble(c, "initialPerK", 0.0))
-                val payout = optDouble(c, "currentPayout", optDouble(c, "budget", 0.0))
-                val side = if (c.optString("forCountrySide", "") == "defender") "defender" else "attacker"
+                if (cid.isEmpty() || seenKeys.contains(key)) return
+                val perK = optDouble(c, "moneyPer1kDamages", optDouble(c, "currentPerK", optDouble(c, "initialPerK", 0.0)))
+                val payout = optDouble(c, "moneyPool", optDouble(c, "currentPayout", optDouble(c, "budget", 0.0)))
+                val forCid = c.optString("forCountry", "")
+                val defCid = battle.optJSONObject("defender")?.optString("country", "") ?: ""
+                val attCid = battle.optJSONObject("attacker")?.optString("country", "") ?: ""
+                val side = if (c.optString("forCountrySide", "") == "defender" || (forCid.isNotEmpty() && forCid == defCid && forCid != attCid)) {
+                    "defender"
+                } else {
+                    "attacker"
+                }
                 val url = "https://app.warera.io/battle/$bid"
                 freshAlerts.add(Triple(key, url, side))
                 freshMeta.add(
                     Pair(
                         "Toolagen — MU Contract Live!",
-                        "Your MU has an active contract (${String.format(Locale.US, "%.3f", perK)} cc/1k · Payout ${String.format(Locale.US, "%.1f", payout)} cc). Tap to open battle."
+                        "Your MU has an active contract (${String.format(Locale.US, "%.3f", perK)} cc/1k · Pool ${String.format(Locale.US, "%.1f", payout)} cc). Tap to open battle."
                     )
                 )
+            }
+
+            var verifiedByApi = false
+            if (apiKey.isNotEmpty()) {
+                val activeRes = trpcGetSingle(
+                    "mercenaryContract.getContracts",
+                    JSONObject().put("muId", muId).put("status", "active").put("limit", 20),
+                    apiKey
+                )
+                if (activeRes.data != null) {
+                    verifiedByApi = true
+                    val activeItems: JSONArray = when (val d = activeRes.data) {
+                        is JSONArray -> d
+                        is JSONObject -> d.optJSONArray("items") ?: JSONArray()
+                        else -> JSONArray()
+                    }
+                    for (i in 0 until activeItems.length()) {
+                        val c = activeItems.optJSONObject(i) ?: continue
+                        val bid = c.optString("battle", "")
+                        val battle = battlesById[bid] ?: continue
+                        if (!isActiveContract(c, battle)) continue
+                        enqueueContractAlert(c, bid, battle)
+                    }
+                }
+            }
+
+            if (!verifiedByApi) {
+                val wonRaw = trpcGet(
+                    "mercenaryContractAuction.getPaginatedAuctions",
+                    JSONObject().put("status", "won").put("limit", 50),
+                    apiKey
+                ).data as? JSONObject
+                val wonItems = wonRaw?.optJSONArray("items") ?: JSONArray()
+                val checkedBattleIds = HashSet<String>()
+                val roundCreatedCache = HashMap<String, Long>()
+
+                for (i in 0 until wonItems.length()) {
+                    val c = wonItems.optJSONObject(i) ?: continue
+                    if (c.optString("currentWinner", "") != muId) continue
+                    val bid = c.optString("battle", "")
+                    val battle = battlesById[bid] ?: continue
+
+                    // If keyed, double-check directly with getActiveForBattle once per battle
+                    if (apiKey.isNotEmpty() && checkedBattleIds.add(bid)) {
+                        val liveRes = trpcGetSingle(
+                            "mercenaryContract.getActiveForBattle",
+                            JSONObject().put("muId", muId).put("battleId", bid),
+                            apiKey
+                        )
+                        if (liveRes.data != null || !liveRes.retryable) {
+                            val liveContract = liveRes.data as? JSONObject
+                            if (liveContract != null) {
+                                verifiedByApi = true
+                                if (isActiveContract(liveContract, battle)) {
+                                    enqueueContractAlert(liveContract, bid, battle)
+                                }
+                                continue
+                            } else if (liveRes.data == JSONObject.NULL) {
+                                // Authoritatively null -> contract already fulfilled/gone
+                                verifiedByApi = true
+                                continue
+                            }
+                        }
+                    } else if (verifiedByApi && checkedBattleIds.contains(bid)) {
+                        continue
+                    }
+
+                    // Public fallback: filter out previous-round auctions & stale (>10m) unverified auctions
+                    val curRoundObj = battle.optJSONObject("currentRound")
+                    val roundsArr = battle.optJSONArray("rounds")
+                    val curRoundId = curRoundObj?.optString("_id", "")?.takeIf { it.isNotEmpty() }
+                        ?: battle.optString("currentRound", "").takeIf { it.isNotEmpty() && !it.startsWith("{") }
+                        ?: (if (roundsArr != null && roundsArr.length() > 0) roundsArr.optString(roundsArr.length() - 1, "") else "")
+
+                    var roundCreatedMs = 0L
+                    if (curRoundId.isNotEmpty()) {
+                        roundCreatedMs = roundCreatedCache[curRoundId] ?: run {
+                            val rd = trpcGet("round.getById", JSONObject().put("roundId", curRoundId), apiKey).data as? JSONObject
+                            val ms = parseIsoMs(rd?.optString("createdAt", "")) ?: 0L
+                            roundCreatedCache[curRoundId] = ms
+                            ms
+                        }
+                    }
+
+                    val settledAtMs = parseIsoMs(c.optString("expiresAt", ""))
+                        ?: parseIsoMs(c.optString("updatedAt", ""))
+                        ?: parseIsoMs(c.optString("createdAt", ""))
+                        ?: 0L
+                    if (roundCreatedMs > 0L && settledAtMs > 0L && settledAtMs < roundCreatedMs) {
+                        continue
+                    }
+                    // Without live fulfillment verification, only notify if won within the last 10 minutes
+                    if (settledAtMs <= 0L || nowMs - settledAtMs > 10 * 60_000L) {
+                        continue
+                    }
+                    enqueueContractAlert(c, bid, battle)
+                }
             }
         }
 

@@ -15,7 +15,7 @@ import {
   openNativeExternalUrl,
   onAndroidResume,
   registerNativeBackHandler,
-} from './native-bridge.js?v=1.0.10-dev';
+} from './native-bridge.js?v=1.0.11-dev';
 import {
   loadPlayerProfile,
   refreshPlayerStats,
@@ -28,7 +28,7 @@ import {
   searchPlayerSuggestions,
   rankPlayerSuggestions,
   extractUserIdFromInput,
-} from './warera-api.js?v=1.0.10-dev';
+} from './warera-api.js?v=1.0.11-dev';
 import {
   HOUR_MS,
   MIN_ATTACK_HP,
@@ -36,8 +36,8 @@ import {
   resolveClockTargetMs,
   calculateFullEdging,
   calculateFineTill,
-} from './edging.js?v=1.0.10-dev';
-import { ReturnClock } from './clock.js?v=1.0.10-dev';
+} from './edging.js?v=1.0.11-dev';
+import { ReturnClock } from './clock.js?v=1.0.11-dev';
 import {
   HAMMER_TIERS,
   formatTraitLabel,
@@ -45,7 +45,7 @@ import {
   computeCurrentRosterHourlyPP,
   optimizeToolAssignments,
   optimizeCompanyMoves,
-} from './employees.js?v=1.0.10-dev';
+} from './employees.js?v=1.0.11-dev';
 
 const STORAGE_KEYS = {
   token: 'warera_tools_api_key_v1',
@@ -2797,21 +2797,33 @@ function renderBountyCard(item) {
   const roundPart = ` · Round ${item.roundNumber}`;
 
   if (item.kind === 'contract') {
+    const progressPart =
+      item.currentDamages != null && item.minimumDamage > 0
+        ? ` · Progress: ${fmtNum(item.currentDamages, 0)} / ${fmtNum(item.minimumDamage, 0)} dmg`
+        : ` · Min dmg: ${fmtNum(item.minimumDamage, 0)}`;
+    const badgeHtml =
+      item.verifiedActive === false
+        ? '<span class="ga-badge is-keyword">Won Auction</span>'
+        : '<span class="ga-badge is-embedded">MU Contract · Active</span>';
+    const footerNote =
+      item.verifiedActive === false
+        ? 'Won this round (add Player API key to verify live fulfillment)'
+        : 'Active mercenary contract for your MU';
     return `
       <div class="emp-rec-card">
         <div class="emp-rec-top">
           <div>
             <div class="emp-rec-title">${escapeHtml(item.attackerName)} vs ${escapeHtml(item.defenderName)} <span style="font-weight:400; color:var(--text-muted);">${regionPart}${roundPart}</span></div>
-            <div class="emp-rec-sub">Fight for <strong>${escapeHtml(item.forCountryName)}</strong> (${sideLabel}) · Min dmg: ${fmtNum(item.minimumDamage, 0)}</div>
+            <div class="emp-rec-sub">Fight for <strong>${escapeHtml(item.forCountryName)}</strong> (${sideLabel})${progressPart}</div>
           </div>
           <div class="ga-badges">
-            <span class="ga-badge is-embedded">MU Contract</span>
+            ${badgeHtml}
             <span class="ga-badge mono">${fmtNum(item.perK, 3)} cc / 1k</span>
-            <span class="ga-badge mono">Payout ${fmtNum(item.payout, 1)} cc</span>
+            <span class="ga-badge mono">${item.verifiedActive ? 'Pool' : 'Payout'} ${fmtNum(item.payout, 1)} cc</span>
           </div>
         </div>
         <div class="bh-card-actions">
-          <span class="emp-rec-sub">Active mercenary contract won by your MU</span>
+          <span class="emp-rec-sub">${footerNote}</span>
           <a class="btn btn-primary ga-open-link" href="${escapeHtml(item.url)}" target="_blank" rel="noopener noreferrer">Open Battle ↗</a>
         </div>
       </div>
@@ -2933,7 +2945,7 @@ async function runBountyScan({ refreshPlayer = false, isManual = false } = {}) {
     els.sessionApiCounter.textContent = `Calls: ${getRateState().requestCountThisSession}`;
 
     // Check notification gates & alert on any newly live MU contract or ordered bounty
-    const matches = getFilteredBountyMatches().filter((m) => isBountyLive(m));
+    const matches = getFilteredBountyMatches().filter((m) => isBountyLive(m) && m.canNotify !== false);
     const buffOk = !bhState.prefs.buffOnly || isPlayerBuffActive(state.player);
     const readyOk = !bhState.prefs.readyOnly || isPlayerAttackReady(state.player);
 
