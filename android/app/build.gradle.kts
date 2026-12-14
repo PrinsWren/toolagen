@@ -7,6 +7,7 @@ val syncWebAssets by tasks.registering(Sync::class) {
     include("index.html")
     include("css/**")
     include("js/**")
+    include("tools/**")
     include("assets/**")
   }
   into(layout.projectDirectory.dir("src/main/assets/www"))

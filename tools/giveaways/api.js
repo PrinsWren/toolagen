@@ -1,0 +1,166 @@
+/**
+ * Toolagen — Giveaway Finder API Scanner
+ */
+import { trpcGet, userLiteCache } from '../../js/warera-api.js?v=1.0.20-dev';
+
+function extractGiveawayIds(html) {
+  if (!html || typeof html !== 'string') return [];
+  const ids = [];
+  const seen = new Set();
+  const re = /data-giveaway-id=["']([a-f0-9]{12,32})["']/gi;
+  let m;
+  while ((m = re.exec(html)) !== null) {
+    const id = m[1];
+    if (!seen.has(id)) {
+      seen.add(id);
+      ids.push(id);
+    }
+  }
+  return ids;
+}
+
+function stripHtmlToText(html) {
+  if (!html || typeof html !== 'string') return '';
+  return html
+    .replace(/<style[\s\S]*?<\/style>/gi, ' ')
+    .replace(/<script[\s\S]*?<\/script>/gi, ' ')
+    .replace(/<[^>]+>/g, ' ')
+    .replace(/&nbsp;/gi, ' ')
+    .replace(/&amp;/gi, '&')
+    .replace(/&lt;/gi, '<')
+    .replace(/&gt;/gi, '>')
+    .replace(/&quot;/gi, '"')
+    .replace(/&#39;/gi, "'")
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+/**
+ * Scans recent WarEra articles via `article.getArticlesPaginated` (`type: "last"`)
+ * for embedded giveaway widgets (`data-giveaway-id`) and optional keyword mentions.
+ */
+export async function scanArticlesForGiveaways(
+  {
+    maxAgeHours = 24,
+    categories = [],
+    languages = [],
+    positiveScoreOnly = false,
+    maxPages = 8,
+    onProgress = null,
+  } = {},
+  apiKey = ''
+) {
+  const nowMs = Date.now();
+  const cutoffMs = nowMs - Math.max(1, Number(maxAgeHours) || 24) * 3_600_000;
+  const matches = [];
+  const seenArticleIds = new Set();
+
+  let cursor = undefined;
+  let scannedCount = 0;
+  let pagesFetched = 0;
+  let reachedCutoff = false;
+
+  for (let page = 1; page <= maxPages; page++) {
+    const input = { type: 'last', limit: 100 };
+    if (cursor) input.cursor = cursor;
+    if (Array.isArray(categories) && categories.length > 0) input.categories = categories;
+    if (Array.isArray(languages) && languages.length > 0) input.languages = languages;
+    if (positiveScoreOnly) input.positiveScoreOnly = true;
+
+    const res = await trpcGet('article.getArticlesPaginated', input, apiKey);
+    pagesFetched += 1;
+    const pageItems = Array.isArray(res?.items) ? res.items : [];
+    if (pageItems.length === 0) break;
+
+    for (const art of pageItems) {
+      if (!art || !art._id || seenArticleIds.has(art._id)) continue;
+      seenArticleIds.add(art._id);
+
+      const tsStr = art.publishedAt || art.createdAt;
+      const publishedMs = tsStr ? Date.parse(tsStr) : 0;
+      if (publishedMs && publishedMs < cutoffMs) {
+        reachedCutoff = true;
+        continue;
+      }
+
+      scannedCount += 1;
+      const giveawayIds = extractGiveawayIds(art.content);
+      const plainText = stripHtmlToText(art.content);
+      const title = String(art.title || 'Untitled article').trim();
+      const hasKeyword = /\b(giveaway|give\s*away|raffle)\b/i.test(`${title} ${plainText}`);
+
+      if (giveawayIds.length > 0 || hasKeyword) {
+        const authorId = typeof art.author === 'string' ? art.author : art.author?._id || '';
+        const authorName = typeof art.author === 'object' ? art.author?.username || '' : '';
+        matches.push({
+          articleId: art._id,
+          url: `https://app.warera.io/article/${art._id}`,
+          title,
+          snippet: plainText.length > 180 ? `${plainText.slice(0, 177).trimEnd()}…` : plainText,
+          category: art.category || 'other',
+          language: art.language || '',
+          publishedAtMs: publishedMs || nowMs,
+          authorId,
+          authorName,
+          giveawayIds,
+          hasEmbeddedGiveaway: giveawayIds.length > 0,
+          hasKeyword,
+          stats: {
+            likes: Number(art.stats?.likes) || 0,
+            comments: Number(art.stats?.comments) || 0,
+            views: Number(art.stats?.views) || 0,
+          },
+        });
+      }
+    }
+
+    if (typeof onProgress === 'function') {
+      onProgress({ page: pagesFetched, scanned: scannedCount, found: matches.length });
+    }
+
+    cursor = res?.nextCursor || undefined;
+    if (reachedCutoff || !cursor) break;
+  }
+
+  // Hydrate author usernames for matched giveaways using userLiteCache (polite batches of 5, capped at 25)
+  const missingAuthors = Array.from(
+    new Set(matches.filter((m) => m.authorId && !m.authorName).map((m) => m.authorId))
+  ).slice(0, 25);
+
+  for (let i = 0; i < missingAuthors.length; i += 5) {
+    const batch = missingAuthors.slice(i, i + 5);
+    await Promise.all(
+      batch.map(async (uid) => {
+        if (userLiteCache.has(uid)) return;
+        try {
+          const u = await trpcGet('user.getUserLite', { userId: uid }, apiKey);
+          if (u && (u._id || u.username)) {
+            userLiteCache.set(uid, {
+              id: u._id || uid,
+              username: u.username || uid,
+              level: u.leveling?.level ?? null,
+            });
+          }
+        } catch (_) {
+          // Ignore individual author lookup failures
+        }
+      })
+    );
+  }
+
+  for (const m of matches) {
+    if (!m.authorName && m.authorId && userLiteCache.has(m.authorId)) {
+      m.authorName = userLiteCache.get(m.authorId).username;
+    }
+  }
+
+  matches.sort((a, b) => b.publishedAtMs - a.publishedAtMs);
+
+  return {
+    items: matches,
+    scannedCount,
+    pagesFetched,
+    reachedCutoff,
+    fetchedAt: Date.now(),
+  };
+}
