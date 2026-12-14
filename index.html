@@ -33,7 +33,7 @@
       }
     })();
   </script>
-  <link rel="stylesheet" href="./css/styles.css?v=1.0.16-dev" />
+  <link rel="stylesheet" href="./css/styles.css?v=1.0.17-dev" />
 </head>
 <body>
   <header class="topbar">
@@ -586,7 +586,10 @@
               <input type="checkbox" id="chk-edge-notify-buff" />
               <span>While buffed: last fill tick</span>
             </span>
-            <span class="mono edge-notify-eta" id="edge-notify-buff-eta">Off</span>
+            <span class="edge-notify-eta-stack">
+              <span class="mono edge-notify-eta" id="edge-notify-buff-eta">Off</span>
+              <span class="mono edge-notify-subwarn" id="edge-notify-buff-warn" hidden></span>
+            </span>
           </label>
 
           <label class="edge-notify-row">
@@ -1152,6 +1155,6 @@
     </p>
   </main>
 
-  <script type="module" src="./js/app.js?v=1.0.16-dev"></script>
+  <script type="module" src="./js/app.js?v=1.0.17-dev"></script>
 </body>
 </html>

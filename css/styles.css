@@ -2086,10 +2086,34 @@ select {
   cursor: pointer;
 }
 
+.edge-notify-eta-stack {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+  flex-shrink: 0;
+}
+
 .edge-notify-eta {
   font-size: 11px;
   color: var(--text-dim);
   white-space: nowrap;
+}
+
+.edge-notify-subwarn {
+  font-size: 10.5px;
+  font-weight: 650;
+  color: #f97316;
+  white-space: nowrap;
+  line-height: 1.2;
+}
+
+.edge-notify-subwarn.is-urgent {
+  color: var(--danger);
+}
+
+.edge-notify-subwarn[hidden] {
+  display: none;
 }
 
 .edge-notify-eta.is-armed {
