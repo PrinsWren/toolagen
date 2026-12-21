@@ -4,16 +4,16 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>Toolagen — WarEra Tools by Bornagen</title>
-  <meta name="description" content="WarEra companion tools by Bornagen: Edging Calculator, Bounty Hunter, MU Helper, Giveaway Finder, and Employee Manager." />
+  <meta name="description" content="WarEra companion tools by Bornagen: Edging Calculator, Bounty Hunter, Giveaway Finder, Employee Manager, Market View, and Company Optimizer." />
   <meta property="og:title" content="Toolagen — WarEra Tools by Bornagen" />
-  <meta property="og:description" content="Read-only WarEra companion tools for edging, bounty & MU contract alerts, MU help requests, giveaway discovery, and employee optimization." />
+  <meta property="og:description" content="Read-only WarEra companion tools for edging, bounty & MU contract alerts, giveaway discovery, market orderbooks, and company optimization." />
   <meta property="og:type" content="website" />
   <meta property="og:url" content="https://toolagen.warera.tools/" />
   <meta property="og:image" content="https://toolagen.warera.tools/assets/toolagen-logo.webp" />
   <link rel="canonical" href="https://toolagen.warera.tools/" />
   <meta name="twitter:card" content="summary" />
   <meta name="twitter:title" content="Toolagen — WarEra Tools by Bornagen" />
-  <meta name="twitter:description" content="Read-only WarEra companion tools for edging, bounty & MU contract alerts, MU help requests, giveaway discovery, and employee optimization." />
+  <meta name="twitter:description" content="Read-only WarEra companion tools for edging, bounty & MU contract alerts, giveaway discovery, market orderbooks, and company optimization." />
   <meta name="twitter:image" content="https://toolagen.warera.tools/assets/toolagen-logo.webp" />
   <link id="site-favicon" rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cdefs%3E%3CclipPath id='g'%3E%3Ccircle cx='32' cy='32' r='26'/%3E%3C/clipPath%3E%3C/defs%3E%3Ccircle cx='32' cy='32' r='26' fill='%234a5058'/%3E%3Cg clip-path='url(%23g)'%3E%3Ccircle cx='26' cy='24' r='21' fill='%23606872' opacity='.55'/%3E%3Cpath d='M12 18c4-3 9-2 11 2 1 3-1 6 1 9 2 3 5 4 4 9-1 4-4 8-7 9-3 0-5-4-4-8 0-3-3-5-5-8-2-4-2-9 0-13Z' fill='%238a929c'/%3E%3Cpath d='M32 11c5-1 11 1 14 5 2 3 1 7-2 9-2 1-4 1-5 3-1 3 3 5 3 9 0 5-3 10-7 11-3 1-6-2-6-6 0-4 2-7 1-10-1-3-4-4-4-8 0-5 2-11 6-13Z' fill='%238a929c'/%3E%3Cpath d='M48 16c5 3 8 9 8 15 0 4-2 8-4 11-2-3-3-7-2-11 1-4-2-6-3-9-1-3 0-5 1-6Z' fill='%23767e88'/%3E%3C/g%3E%3Ccircle cx='32' cy='32' r='26' fill='none' stroke='%239ca3af' stroke-width='1.8'/%3E%3Cpath d='M10 23C10 14 18 9 27 12C30 10 34 9 38 9.5C49.5 11 57 21 56.5 33C56 43 47 50 35 50C43 47.5 47.5 40.5 47.5 32.5C47.5 23 41 17 32.5 17.5C30 17.7 28 18.5 26.5 19.5C27.5 25.5 23.5 31 17 31.5C15.2 31.6 14.5 30.2 15.8 29.2L21 25.2L20.5 20.5L15.8 18.8L11.4 23.2C10.6 24 10 23.8 10 23Z' fill='%2322c55e' stroke='%23111315' stroke-width='2' stroke-linejoin='round' paint-order='stroke'/%3E%3Cpath d='M56.5 32C57.5 44.5 47.5 55.5 34 55.5C25.5 55.5 19 52 14.8 47.2L10.8 49.6L13 35.5L26.5 40.2L22.2 42.6C25.5 46.2 30 48.2 35.5 48C46 47.5 54 41 56.5 32Z' fill='%230b0d10' stroke='%23e5e7eb' stroke-opacity='.35' stroke-width='1.4' stroke-linejoin='round' paint-order='stroke'/%3E%3C/svg%3E" />
   <script>
@@ -3604,7 +3604,7 @@ select {
 
 .mkt-filters-inline {
   display: grid;
-  grid-template-columns: minmax(170px, 1.2fr) minmax(150px, 1fr) minmax(90px, 0.55fr) minmax(150px, 1fr);
+  grid-template-columns: minmax(160px, 1.2fr) minmax(140px, 1fr) minmax(85px, 0.55fr) minmax(105px, 0.65fr) minmax(140px, 1fr);
   gap: 10px;
   align-items: end;
 }
@@ -4145,6 +4145,102 @@ select {
 .opt-run-hint {
   font-size: 12px;
   color: var(--text-muted);
+}
+
+/* Watchlist star & daily sim in Market View */
+.mkt-pin-btn {
+  background: none;
+  border: none;
+  padding: 0 2px;
+  font-size: 14px;
+  line-height: 1;
+  color: var(--text-dim);
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: color 120ms ease, transform 120ms ease;
+}
+
+.mkt-pin-btn:hover {
+  color: var(--warn-text);
+  transform: scale(1.15);
+}
+
+.mkt-pin-btn.is-pinned {
+  color: var(--warn-text);
+}
+
+.mkt-pin-filter-btn {
+  padding: 4px 9px;
+  font-size: 11.5px;
+}
+
+.mkt-pin-filter-btn.is-active {
+  background: var(--warn-dim);
+  border-color: var(--warn-border);
+  color: var(--warn-text);
+}
+
+.mkt-sim-daily {
+  font-weight: 600;
+}
+
+/* Interactive Done checklist button (Optimizer & Employee Manager) */
+.step-done-btn {
+  padding: 2px 8px;
+  font-size: 11px;
+  font-weight: 600;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-strong);
+  background: var(--surface-inset);
+  color: var(--text-muted);
+  cursor: pointer;
+  transition: background 120ms ease, color 120ms ease, border-color 120ms ease;
+}
+
+.step-done-btn:hover {
+  border-color: var(--safe-border);
+  color: var(--safe-text);
+}
+
+.step-done-btn.is-done {
+  background: var(--safe-dim);
+  border-color: var(--safe-border);
+  color: var(--safe-text);
+}
+
+.emp-rec-card.is-step-done {
+  opacity: 0.55;
+}
+
+.emp-rec-card.is-step-done .emp-rec-title {
+  text-decoration: line-through;
+}
+
+/* Bounty Hunter Min Bounty threshold inputs */
+.bh-threshold-row {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-top: 4px;
+}
+
+.bh-threshold-field {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.bh-threshold-field input {
+  width: 74px;
+  padding: 4px 7px;
+  font-size: 12px;
+  font-family: var(--font-mono);
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-strong);
+  background: var(--surface-inset);
+  color: var(--text);
 }
 
 .opt-bp-sub {
@@ -7987,6 +8083,16 @@ const templateHtml = `
                 <input type="checkbox" id="bh-chk-upcoming" checked />
                 <span>Include upcoming bounties</span>
               </label>
+              <div class="bh-threshold-row">
+                <label class="bh-threshold-field" for="bh-min-perk-input">
+                  <span>Min cc / 1k</span>
+                  <input id="bh-min-perk-input" type="number" min="0" step="0.05" value="0" placeholder="0" />
+                </label>
+                <label class="bh-threshold-field" for="bh-min-pool-input">
+                  <span>Min pool (cc)</span>
+                  <input id="bh-min-pool-input" type="number" min="0" step="5" value="0" placeholder="0" />
+                </label>
+              </div>
             </div>
           </div>
 
@@ -8085,6 +8191,8 @@ __exports.default = {
       chkContracts: document.getElementById('bh-chk-contracts'),
       chkOrders: document.getElementById('bh-chk-orders'),
       chkUpcoming: document.getElementById('bh-chk-upcoming'),
+      minPerKInput: document.getElementById('bh-min-perk-input'),
+      minPoolInput: document.getElementById('bh-min-pool-input'),
       chkBuffOnly: document.getElementById('bh-chk-buff-only'),
       chkReadyOnly: document.getElementById('bh-chk-ready-only'),
       chkNotify: document.getElementById('bh-chk-notify'),
@@ -8118,6 +8226,8 @@ __exports.default = {
         contracts: true,
         orders: true,
         upcoming: true,
+        minPerK: 0,
+        minPool: 0,
         buffOnly: false,
         readyOnly: true,
         notify: true,
@@ -8148,6 +8258,8 @@ __exports.default = {
       if (els.chkContracts) els.chkContracts.checked = bhState.prefs.contracts;
       if (els.chkOrders) els.chkOrders.checked = bhState.prefs.orders;
       if (els.chkUpcoming) els.chkUpcoming.checked = bhState.prefs.upcoming;
+      if (els.minPerKInput) els.minPerKInput.value = String(Number(bhState.prefs.minPerK) || 0);
+      if (els.minPoolInput) els.minPoolInput.value = String(Number(bhState.prefs.minPool) || 0);
       if (els.chkBuffOnly) els.chkBuffOnly.checked = bhState.prefs.buffOnly;
       if (els.chkReadyOnly) els.chkReadyOnly.checked = bhState.prefs.readyOnly;
       if (els.chkNotify) els.chkNotify.checked = bhState.prefs.notify;
@@ -8181,6 +8293,14 @@ __exports.default = {
       return !b?.effectiveAtMs || b.effectiveAtMs <= nowMs;
     }
 
+    function passesBountyThresholds(b) {
+      const minPerK = Math.max(0, Number(bhState.prefs.minPerK) || 0);
+      const minPool = Math.max(0, Number(bhState.prefs.minPool) || 0);
+      if (minPerK > 0 && (Number(b?.perK) || 0) < minPerK) return false;
+      if (minPool > 0 && (Number(b?.moneyPool) || 0) < minPool) return false;
+      return true;
+    }
+
     function getFilteredBountyMatches() {
       const data = bhState.data;
       if (!data) return [];
@@ -8195,6 +8315,7 @@ __exports.default = {
       if (bhState.prefs.orders) {
         for (const b of data.orderedBounties) {
           if (!bhState.prefs.upcoming && !isBountyLive(b, nowMs)) continue;
+          if (!passesBountyThresholds(b)) continue;
           list.push(b);
         }
       }
@@ -8337,7 +8458,9 @@ __exports.default = {
         els.matchesList.innerHTML = matches.map(renderBountyCard).join('');
       }
 
-      const others = data.otherBounties.filter((b) => bhState.prefs.upcoming || isBountyLive(b));
+      const others = data.otherBounties.filter(
+        (b) => (bhState.prefs.upcoming || isBountyLive(b)) && passesBountyThresholds(b)
+      );
       if (els.otherPanel) els.otherPanel.hidden = false;
       if (els.otherCount) {
         els.otherCount.textContent = `${others.length} ${others.length === 1 ? 'bounty' : 'bounties'}`;
@@ -8526,6 +8649,20 @@ __exports.default = {
       });
     });
 
+    [
+      [els.minPerKInput, 'minPerK'],
+      [els.minPoolInput, 'minPool'],
+    ].forEach(([inp, key]) => {
+      if (!inp) return;
+      inp.addEventListener('input', () => {
+        const v = Number(inp.value);
+        bhState.prefs[key] = Number.isFinite(v) && v >= 0 ? v : 0;
+        saveBountyPrefs();
+        renderBountyHunter();
+        host.ui.renderAll();
+      });
+    });
+
     if (els.testAlertBtn) {
       els.testAlertBtn.addEventListener('click', async () => {
         await host.notify.ensureNotifPermission();
@@ -8684,922 +8821,6 @@ __exports.default = {
       },
       isBusy() {
         return bhState.scanning;
-      },
-    };
-  },
-};
-  };
-
-  // === tools/muhelper/api.js ===
-  __modules["tools/muhelper/api.js"] = function (__exports, __require) {
-/**
- * Toolagen — MU Helper API Scanner
- */
-const { trpcGet, sessionCache, normalizePlayer } = __require("js/warera-api.js");
-const muHelpUserCache = new Map(); // userId -> { ts, profile }
-const MU_HELP_USER_CACHE_TTL_MS = 60_000;
-const MU_HELP_EXPIRY_MS = 24 * 3_600_000;
-
-/**
- * Scans MU help requests (`muHelp.getManyPaginated`) for a player's Military Unit,
- * resolves requester usernames + live buff/debuff state via `user.getUserById`,
- * and flags which active requests the player has not helped yet.
- */
-async function scanMuHelpRequests(player, apiKey = '', { refreshPlayer = false } = {}) {
-  const clean = (apiKey || '').trim();
-  if (!clean) {
-    const err = new Error(
-      'MU Helper requires your WarEra Private API key (open the top-right API menu) because WarEra authenticates MU help requests.'
-    );
-    err.code = 'API_KEY_REQUIRED';
-    throw err;
-  }
-
-  const userId = String(player?.userId || '');
-  const freshPlayer =
-    refreshPlayer && userId
-      ? await trpcGet('user.getUserById', { userId }, clean)
-          .then((u) => (u ? normalizePlayer(u) : null))
-          .catch(() => null)
-      : null;
-
-  const activePlayer = freshPlayer || player || {};
-  const muId = String(activePlayer.muId || '');
-  const activeUserId = String(activePlayer.userId || userId);
-
-  if (!muId) {
-    return {
-      player: freshPlayer,
-      muId: '',
-      muName: 'No MU',
-      muUrl: 'https://app.warera.io/',
-      requests: [],
-      fetchedAt: Date.now(),
-    };
-  }
-
-  let muInfo = sessionCache.muById[muId] || null;
-  const muPromise = muInfo
-    ? Promise.resolve(muInfo)
-    : trpcGet('mu.getById', { muId }, clean)
-        .then((m) => {
-          if (m) sessionCache.muById[muId] = m;
-          return m;
-        })
-        .catch(() => null);
-
-  // Fetch up to 3 pages (max 150 requests), stopping early once requests are older than 24h
-  const nowMs = Date.now();
-  const rawItems = [];
-  const seenIds = new Set();
-  let cursor = undefined;
-
-  for (let page = 0; page < 3; page++) {
-    const input = { muId, limit: 50 };
-    if (cursor) input.cursor = cursor;
-    const res = await trpcGet('muHelp.getManyPaginated', input, clean);
-    const items = Array.isArray(res?.items) ? res.items : Array.isArray(res) ? res : [];
-    if (items.length === 0) break;
-
-    let anyWithin24h = false;
-    for (const item of items) {
-      const id = String(item?._id || item?.id || '');
-      if (!id || seenIds.has(id)) continue;
-      seenIds.add(id);
-      rawItems.push(item);
-      const createdMs = item?.createdAt ? Date.parse(item.createdAt) : 0;
-      if (!createdMs || createdMs + MU_HELP_EXPIRY_MS > nowMs) {
-        anyWithin24h = true;
-      }
-    }
-
-    cursor = res?.nextCursor || undefined;
-    if (!cursor || !anyWithin24h) break;
-  }
-
-  muInfo = await muPromise;
-
-  const parsed = rawItems.map((item) => {
-    const id = String(item._id || item.id || '');
-    const requesterId = String(
-      typeof item.user === 'object' ? item.user?._id || item.user?.id || '' : item.user || ''
-    );
-    const helpedBy = Array.isArray(item.helpedBy)
-      ? item.helpedBy.map((u) => String(typeof u === 'object' ? u?._id || u?.id || '' : u)).filter(Boolean)
-      : [];
-    const askFor = Math.max(0, Number(item.askFor ?? 0) || 0);
-    const received = Math.max(helpedBy.length, Number(item.received ?? helpedBy.length) || 0);
-    const createdAtMs = item.createdAt ? Date.parse(item.createdAt) : 0;
-    const expiresAtMs = createdAtMs > 0 ? createdAtMs + MU_HELP_EXPIRY_MS : 0;
-    const isExpired = Boolean(expiresAtMs > 0 && expiresAtMs <= nowMs);
-    const isCompleted = Boolean(item.isCompleted) || (askFor > 0 && (helpedBy.length >= askFor || received >= askFor));
-    const isOwnRequest = Boolean(activeUserId && requesterId === activeUserId);
-    const alreadyHelped = Boolean(activeUserId && helpedBy.includes(activeUserId));
-    const canHelp = !isOwnRequest && !isExpired && !isCompleted && !alreadyHelped;
-
-    return {
-      key: `muhelp:${id}`,
-      id,
-      muId,
-      url: `https://app.warera.io/mu/${muId}`,
-      requesterId,
-      requesterName:
-        typeof item.user === 'object' && item.user?.username
-          ? String(item.user.username)
-          : requesterId
-            ? `Player ${requesterId.slice(-4)}`
-            : 'Unknown',
-      requesterLevel: null,
-      requesterHasBuff: false,
-      requesterHasDebuff: false,
-      requesterBuffEndAtMs: null,
-      requesterDebuffEndAtMs: null,
-      requesterProfileLoaded: false,
-      helpedBy,
-      helpedCount: helpedBy.length,
-      received,
-      askFor,
-      createdAtMs,
-      expiresAtMs,
-      isExpired,
-      isCompleted,
-      isOwnRequest,
-      alreadyHelped,
-      canHelp,
-    };
-  });
-
-  // Sort: needs your help first, then active requests, then newest first
-  parsed.sort((a, b) => {
-    if (a.canHelp !== b.canHelp) return a.canHelp ? -1 : 1;
-    const aActive = !a.isExpired && !a.isCompleted;
-    const bActive = !b.isExpired && !b.isCompleted;
-    if (aActive !== bActive) return aActive ? -1 : 1;
-    return (b.createdAtMs || 0) - (a.createdAtMs || 0);
-  });
-
-  // Hydrate requesters via user.getUserById (prioritizing unhelped & active requests, capped at 25)
-  const requesterIds = [];
-  const seenReqIds = new Set();
-  for (const r of parsed) {
-    if (!r.requesterId || seenReqIds.has(r.requesterId)) continue;
-    if (r.isExpired && requesterIds.length >= 15) continue;
-    seenReqIds.add(r.requesterId);
-    requesterIds.push(r.requesterId);
-    if (requesterIds.length >= 25) break;
-  }
-
-  // Apply cached/self profiles immediately, fetch stale/missing in batches of 5
-  const toFetch = [];
-  for (const rid of requesterIds) {
-    if (rid === activeUserId && activePlayer.username) {
-      muHelpUserCache.set(rid, { ts: nowMs, profile: activePlayer });
-      continue;
-    }
-    const cached = muHelpUserCache.get(rid);
-    if (!cached || nowMs - cached.ts >= MU_HELP_USER_CACHE_TTL_MS) {
-      toFetch.push(rid);
-    }
-  }
-
-  for (let i = 0; i < toFetch.length; i += 5) {
-    const batch = toFetch.slice(i, i + 5);
-    await Promise.all(
-      batch.map(async (rid) => {
-        try {
-          const u = await trpcGet('user.getUserById', { userId: rid }, clean);
-          if (u) {
-            muHelpUserCache.set(rid, { ts: Date.now(), profile: normalizePlayer(u) });
-          }
-        } catch (_) {
-          // Ignore individual requester lookup failures
-        }
-      })
-    );
-  }
-
-  for (const req of parsed) {
-    const cached = muHelpUserCache.get(req.requesterId);
-    if (cached?.profile) {
-      const prof = cached.profile;
-      req.requesterName = prof.username || req.requesterName;
-      req.requesterLevel = prof.level ?? null;
-      req.requesterHasBuff = Boolean(prof.hasBuff && (!prof.buffEndAtMs || prof.buffEndAtMs > nowMs));
-      req.requesterHasDebuff = Boolean(prof.hasDebuff && (!prof.debuffEndAtMs || prof.debuffEndAtMs > nowMs));
-      req.requesterBuffEndAtMs = prof.buffEndAtMs || null;
-      req.requesterDebuffEndAtMs = prof.debuffEndAtMs || null;
-      req.requesterProfileLoaded = true;
-    }
-  }
-
-  return {
-    player: freshPlayer,
-    muId,
-    muName: muInfo?.name || `MU ${muId.slice(-4)}`,
-    muUrl: `https://app.warera.io/mu/${muId}`,
-    requests: parsed,
-    fetchedAt: Date.now(),
-  };
-}
-
-__exports["scanMuHelpRequests"] = scanMuHelpRequests;
-  };
-
-  // === tools/muhelper/index.js ===
-  __modules["tools/muhelper/index.js"] = function (__exports, __require) {
-/**
- * Toolagen — MU Helper Tool Module
- */
-const { scanMuHelpRequests } = __require("tools/muhelper/api.js");
-const STORAGE_KEY_PREFS = 'toolagen_muhelper_prefs_v1';
-
-const playerMetaHtml = `
-            <span class="meta-chip">MU <strong id="muh-stat-mu">—</strong></span>
-            <span class="meta-chip">Buff <strong id="muh-stat-buff">Inactive</strong></span>
-            <span class="meta-chip">Debuff <strong id="muh-stat-debuff">None</strong></span>
-            <span class="meta-chip">Unhelped <strong class="mono" id="muh-stat-unhelped">0</strong></span>
-`;
-
-const templateHtml = `
-      <section class="panel" aria-labelledby="muh-heading">
-        <div class="panel-header">
-          <div>
-            <h2 class="panel-title" id="muh-heading">MU Helper</h2>
-          </div>
-          <div class="bh-actions-bar">
-            <select id="muh-interval-select" class="ga-select bh-interval-select" aria-label="MU Helper watch interval">
-              <option value="120" selected>Every 2 min</option>
-              <option value="300">Every 5 min</option>
-              <option value="600">Every 10 min</option>
-            </select>
-            <button type="button" class="btn btn-ghost" id="btn-muh-watch" aria-pressed="false">Watch: Off</button>
-            <button type="button" class="btn btn-primary" id="btn-muh-scan">Scan Now</button>
-          </div>
-        </div>
-
-        <div class="bh-config-split">
-          <div class="bh-config-group">
-            <div class="bh-group-head">
-              <span class="bh-group-title">Request Filters</span>
-              <span class="bh-group-tag">Who to show &amp; ping</span>
-            </div>
-            <div class="bh-group-list">
-              <label class="checkbox-label">
-                <input type="checkbox" id="muh-chk-unhelped-only" checked />
-                <span>Only requests I haven't helped yet</span>
-              </label>
-              <label class="checkbox-label">
-                <input type="checkbox" id="muh-chk-req-buffed" />
-                <span>Requester is buffed</span>
-              </label>
-              <label class="checkbox-label">
-                <input type="checkbox" id="muh-chk-req-not-debuffed" />
-                <span>Requester is not debuffed</span>
-              </label>
-            </div>
-          </div>
-
-          <div class="bh-config-group" id="muh-notify-group">
-            <div class="bh-group-head">
-              <span class="bh-group-title">Notification Rules</span>
-              <span class="bh-group-tag">When to alert</span>
-            </div>
-            <div class="bh-group-list">
-              <label class="checkbox-label bh-notify-master">
-                <input type="checkbox" id="muh-chk-notify" checked />
-                <span>Send browser alerts &amp; chime</span>
-              </label>
-              <div class="bh-notify-conditions" id="muh-notify-conditions">
-                <label class="checkbox-label">
-                  <input type="checkbox" id="muh-chk-self-buffed" />
-                  <span>Only notify when I am buffed</span>
-                </label>
-                <label class="checkbox-label">
-                  <input type="checkbox" id="muh-chk-self-not-debuffed" />
-                  <span>Only notify when I am not debuffed</span>
-                </label>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        <div class="bh-meta-footer">
-          <span class="mono" id="muh-watch-status">Idle · Click Scan Now or turn Watch On</span>
-          <div class="bh-footer-btns">
-            <button type="button" class="btn btn-ghost edge-notify-mini-btn" id="btn-muh-test-alert">Test alert</button>
-            <button type="button" class="btn btn-ghost edge-notify-mini-btn" id="btn-muh-reset-seen" hidden>Reset seen</button>
-          </div>
-        </div>
-      </section>
-
-      <div class="ga-empty-state" id="muh-empty-prompt">
-        <p>Select a player above and add your Private API key (top-right API menu) to scan your MU's help requests.</p>
-      </div>
-
-      <section class="panel" id="muh-requests-panel" hidden aria-labelledby="muh-requests-heading">
-        <div class="panel-header">
-          <div>
-            <h3 class="panel-title" id="muh-requests-heading">MU Help Requests</h3>
-          </div>
-          <div class="emp-header-actions">
-            <span class="ga-badge" id="muh-requests-count">0 requests</span>
-            <a class="btn btn-ghost edge-notify-mini-btn ga-open-link" id="muh-open-mu-link" href="https://app.warera.io/" target="_blank" rel="noopener noreferrer" hidden>Open MU ↗</a>
-          </div>
-        </div>
-        <div class="emp-rec-list" id="muh-requests-list"></div>
-      </section>
-`;
-
-__exports.default = {
-  id: 'muhelper',
-  name: 'MU Helper',
-  shortName: 'MU Helper',
-  pageTitle: 'Toolagen — MU Helper',
-  category: 'war',
-  homeTag: 'MU Help Alerts',
-  description: "Scan your MU's help requests and ping when teammates need help, with buffed and not-debuffed filters.",
-  homeCta: 'Open helper →',
-  usesPlayerBar: true,
-  supportsManualOverride: false,
-  supportsDemoMode: false,
-  supportsNotifications: true,
-  suppressDefaultLoadBanner: true,
-  nativeAlertKey: 'muHelper',
-  playerMetaHtml,
-  templateHtml,
-
-  create(host) {
-    const els = {
-      statMu: document.getElementById('muh-stat-mu'),
-      statBuff: document.getElementById('muh-stat-buff'),
-      statDebuff: document.getElementById('muh-stat-debuff'),
-      statUnhelped: document.getElementById('muh-stat-unhelped'),
-      intervalSelect: document.getElementById('muh-interval-select'),
-      watchBtn: document.getElementById('btn-muh-watch'),
-      scanBtn: document.getElementById('btn-muh-scan'),
-      chkUnhelpedOnly: document.getElementById('muh-chk-unhelped-only'),
-      chkReqBuffed: document.getElementById('muh-chk-req-buffed'),
-      chkReqNotDebuffed: document.getElementById('muh-chk-req-not-debuffed'),
-      chkSelfBuffed: document.getElementById('muh-chk-self-buffed'),
-      chkSelfNotDebuffed: document.getElementById('muh-chk-self-not-debuffed'),
-      chkNotify: document.getElementById('muh-chk-notify'),
-      notifyConditions: document.getElementById('muh-notify-conditions'),
-      watchStatus: document.getElementById('muh-watch-status'),
-      testAlertBtn: document.getElementById('btn-muh-test-alert'),
-      resetSeenBtn: document.getElementById('btn-muh-reset-seen'),
-      emptyPrompt: document.getElementById('muh-empty-prompt'),
-      requestsPanel: document.getElementById('muh-requests-panel'),
-      requestsCount: document.getElementById('muh-requests-count'),
-      openMuLink: document.getElementById('muh-open-mu-link'),
-      requestsList: document.getElementById('muh-requests-list'),
-    };
-
-    const muhState = {
-      data: null,
-      scanning: false,
-      loadedUserId: '',
-      watching: false,
-      watchTimer: null,
-      nextScanAtMs: 0,
-      notifiedKeys: new Set(),
-      prefs: {
-        unhelpedOnly: true,
-        reqBuffOnly: false,
-        reqNotDebuffed: false,
-        selfBuffOnly: false,
-        selfNotDebuffed: false,
-        notify: true,
-        intervalSec: 120,
-      },
-    };
-
-    function loadMuHelperPrefs() {
-      try {
-        const raw = JSON.parse(localStorage.getItem(STORAGE_KEY_PREFS) || 'null');
-        if (raw && typeof raw === 'object') {
-          muhState.prefs = { ...muhState.prefs, ...raw };
-        }
-      } catch (_) {}
-      if (els.chkUnhelpedOnly) els.chkUnhelpedOnly.checked = muhState.prefs.unhelpedOnly;
-      if (els.chkReqBuffed) els.chkReqBuffed.checked = muhState.prefs.reqBuffOnly;
-      if (els.chkReqNotDebuffed) els.chkReqNotDebuffed.checked = muhState.prefs.reqNotDebuffed;
-      if (els.chkSelfBuffed) els.chkSelfBuffed.checked = muhState.prefs.selfBuffOnly;
-      if (els.chkSelfNotDebuffed) els.chkSelfNotDebuffed.checked = muhState.prefs.selfNotDebuffed;
-      if (els.chkNotify) els.chkNotify.checked = muhState.prefs.notify;
-      if (els.notifyConditions) {
-        els.notifyConditions.classList.toggle('is-muted', !muhState.prefs.notify);
-      }
-      if (els.intervalSelect) els.intervalSelect.value = String(muhState.prefs.intervalSec || 120);
-    }
-
-    function saveMuHelperPrefs() {
-      try {
-        localStorage.setItem(STORAGE_KEY_PREFS, JSON.stringify(muhState.prefs));
-      } catch (_) {}
-    }
-
-    function isMuHelpRequesterBuffed(req, nowMs = Date.now()) {
-      if (!req || !req.requesterHasBuff) return false;
-      if (req.requesterBuffEndAtMs && req.requesterBuffEndAtMs <= nowMs) return false;
-      return true;
-    }
-
-    function isMuHelpRequesterDebuffed(req, nowMs = Date.now()) {
-      if (!req || !req.requesterHasDebuff) return false;
-      if (req.requesterDebuffEndAtMs && req.requesterDebuffEndAtMs <= nowMs) return false;
-      return true;
-    }
-
-    function getFilteredMuHelpRequests({ onlyUnhelped = muhState.prefs.unhelpedOnly } = {}) {
-      const data = muhState.data;
-      if (!data || !Array.isArray(data.requests)) return [];
-      const nowMs = Date.now();
-      return data.requests.filter((req) => {
-        const expired = Boolean(req.isExpired || (req.expiresAtMs && req.expiresAtMs <= nowMs));
-        const canHelpNow = req.canHelp && !expired;
-        if (onlyUnhelped && !canHelpNow) return false;
-        if (muhState.prefs.reqBuffOnly && !isMuHelpRequesterBuffed(req, nowMs)) return false;
-        if (muhState.prefs.reqNotDebuffed && isMuHelpRequesterDebuffed(req, nowMs)) return false;
-        return true;
-      });
-    }
-
-    function renderMuHelperSummaryChips() {
-      const p = host.state.player;
-      const data = muhState.data;
-      const nowMs = Date.now();
-      const { isPlayerBuffActive, isPlayerDebuffActive, fmtCountdownLong } = host.ui;
-
-      if (els.statMu) {
-        els.statMu.textContent = data?.muName || (p.muId ? `MU ${p.muId.slice(-4)}` : 'No MU');
-      }
-      if (els.statBuff) {
-        const buffActive = isPlayerBuffActive(p, nowMs);
-        els.statBuff.textContent = buffActive
-          ? p.buffEndAtMs && p.buffEndAtMs > nowMs
-            ? `Active (${fmtCountdownLong(p.buffEndAtMs - nowMs)})`
-            : 'Active'
-          : 'Inactive';
-      }
-      if (els.statDebuff) {
-        const debuffActive = isPlayerDebuffActive(p, nowMs);
-        els.statDebuff.textContent = debuffActive
-          ? p.debuffEndAtMs && p.debuffEndAtMs > nowMs
-            ? `Active (${fmtCountdownLong(p.debuffEndAtMs - nowMs)})`
-            : 'Active'
-          : 'None';
-      }
-      if (els.statUnhelped) {
-        const count = getFilteredMuHelpRequests({ onlyUnhelped: true }).length;
-        els.statUnhelped.textContent = String(count);
-      }
-    }
-
-    function renderMuHelpCard(req) {
-      const { escapeHtml, fmtCountdownLong, fmtRelativeAge } = host.ui;
-      const nowMs = Date.now();
-      const expired = Boolean(req.isExpired || (req.expiresAtMs && req.expiresAtMs <= nowMs));
-      const canHelpNow = req.canHelp && !expired;
-      const buffed = isMuHelpRequesterBuffed(req, nowMs);
-      const debuffed = isMuHelpRequesterDebuffed(req, nowMs);
-
-      let statusBadge = '<span class="ga-badge">Active</span>';
-      if (canHelpNow) {
-        statusBadge = '<span class="ga-badge is-embedded">Needs your help</span>';
-      } else if (req.isOwnRequest) {
-        statusBadge = '<span class="ga-badge">Your request</span>';
-      } else if (req.alreadyHelped) {
-        statusBadge = '<span class="ga-badge is-embedded">Helped ✓</span>';
-      } else if (req.isCompleted) {
-        statusBadge = '<span class="ga-badge">Completed</span>';
-      } else if (expired) {
-        statusBadge = '<span class="ga-badge is-keyword">Expired</span>';
-      }
-
-      const buffBadge = buffed
-        ? `<span class="ga-badge is-embedded">Buffed${req.requesterBuffEndAtMs && req.requesterBuffEndAtMs > nowMs ? ` · ${fmtCountdownLong(req.requesterBuffEndAtMs - nowMs)}` : ''}</span>`
-        : '';
-      const debuffBadge = debuffed
-        ? `<span class="ga-badge is-danger">Debuffed${req.requesterDebuffEndAtMs && req.requesterDebuffEndAtMs > nowMs ? ` · ${fmtCountdownLong(req.requesterDebuffEndAtMs - nowMs)}` : ''}</span>`
-        : '';
-
-      const askFor = Math.max(1, req.askFor || 1);
-      const received = Math.min(askFor, req.received || req.helpedCount || 0);
-      const pct = Math.max(0, Math.min(100, (received / askFor) * 100));
-      const lvlPart = req.requesterLevel ? ` · Lvl ${req.requesterLevel}` : '';
-      const agePart = req.createdAtMs ? `Asked ${fmtRelativeAge(req.createdAtMs)}` : 'Active request';
-      const leftPart =
-        !expired && !req.isCompleted && req.expiresAtMs && req.expiresAtMs > nowMs
-          ? ` · ${fmtCountdownLong(req.expiresAtMs - nowMs)} left`
-          : '';
-
-      return `
-        <div class="emp-rec-card">
-          <div class="emp-rec-top">
-            <div>
-              <div class="emp-rec-title">${escapeHtml(req.requesterName)}<span style="font-weight:400; color:var(--text-muted);">${lvlPart}</span></div>
-              <div class="emp-rec-sub">${agePart}${leftPart}</div>
-            </div>
-            <div class="ga-badges">
-              ${statusBadge}
-              ${buffBadge}
-              ${debuffBadge}
-            </div>
-          </div>
-          <div class="muh-progress-row">
-            <div class="muh-progress-track">
-              <div class="muh-progress-fill" style="width:${pct}%"></div>
-            </div>
-            <span class="muh-progress-text mono">${received} / ${req.askFor || 0} helped</span>
-          </div>
-          <div class="bh-card-actions">
-            <span class="emp-rec-sub">${canHelpNow ? 'Helps give +2 HP to teammate & +1 HP to you' : 'No action needed'}</span>
-            <a class="btn ${canHelpNow ? 'btn-primary' : 'btn-ghost'} ga-open-link" href="${escapeHtml(req.url)}" target="_blank" rel="noopener noreferrer">Open MU ↗</a>
-          </div>
-        </div>
-      `;
-    }
-
-    function renderMuHelper() {
-      renderMuHelperSummaryChips();
-      const data = muhState.data;
-      if (els.resetSeenBtn) {
-        els.resetSeenBtn.hidden = muhState.notifiedKeys.size === 0;
-      }
-
-      if (!data) {
-        if (els.emptyPrompt) els.emptyPrompt.hidden = false;
-        if (els.requestsPanel) els.requestsPanel.hidden = true;
-        return;
-      }
-
-      if (els.emptyPrompt) els.emptyPrompt.hidden = true;
-      if (els.requestsPanel) els.requestsPanel.hidden = false;
-
-      if (els.openMuLink) {
-        if (data.muId) {
-          els.openMuLink.href = data.muUrl || `https://app.warera.io/mu/${data.muId}`;
-          els.openMuLink.hidden = false;
-        } else {
-          els.openMuLink.hidden = true;
-        }
-      }
-
-      const filtered = getFilteredMuHelpRequests();
-      const unhelpedCount = getFilteredMuHelpRequests({ onlyUnhelped: true }).length;
-      if (els.requestsCount) {
-        els.requestsCount.textContent = muhState.prefs.unhelpedOnly
-          ? `${unhelpedCount} need help`
-          : `${filtered.length} ${filtered.length === 1 ? 'request' : 'requests'} · ${unhelpedCount} need help`;
-      }
-
-      if (!data.muId) {
-        els.requestsList.innerHTML =
-          '<div class="ga-empty-state"><p>This player is not currently in a Military Unit (MU).</p></div>';
-        return;
-      }
-
-      if (filtered.length === 0) {
-        const hasFilter = muhState.prefs.reqBuffOnly || muhState.prefs.reqNotDebuffed;
-        const totalUnhelpedRaw = data.requests.filter((r) => r.canHelp && (!r.expiresAtMs || r.expiresAtMs > Date.now())).length;
-        els.requestsList.innerHTML = `<div class="ga-empty-state"><p>${
-          hasFilter && totalUnhelpedRaw > 0
-            ? `No unhelped requests match your current requester filters (${totalUnhelpedRaw} other unhelped ${totalUnhelpedRaw === 1 ? 'request' : 'requests'} in ${host.ui.escapeHtml(data.muName)}).`
-            : `No unhelped MU help requests in ${host.ui.escapeHtml(data.muName)} right now.`
-        }</p></div>`;
-        return;
-      }
-
-      els.requestsList.innerHTML = filtered.map(renderMuHelpCard).join('');
-    }
-
-    function updateMuHelperWatchStatusText() {
-      if (!els.watchStatus) return;
-      const { fmtHHMM, fmtCountdown, isPlayerBuffActive, isPlayerDebuffActive } = host.ui;
-      if (!muhState.watching) {
-        els.watchStatus.textContent = muhState.data
-          ? `Last scan ${fmtHHMM(muhState.data.fetchedAt)} · Watch Off`
-          : 'Idle · Click Scan Now or turn Watch On';
-        return;
-      }
-      const rem = Math.max(0, muhState.nextScanAtMs - Date.now());
-      const gateNotes = [];
-      if (muhState.prefs.reqBuffOnly) gateNotes.push('Req buffed');
-      if (muhState.prefs.reqNotDebuffed) gateNotes.push('Req not debuffed');
-      if (muhState.prefs.selfBuffOnly) gateNotes.push(isPlayerBuffActive(host.state.player) ? 'Buff ✓' : 'Waiting for buff');
-      if (muhState.prefs.selfNotDebuffed) gateNotes.push(!isPlayerDebuffActive(host.state.player) ? 'No debuff ✓' : 'Debuffed');
-      const gateStr = gateNotes.length ? ` · ${gateNotes.join(', ')}` : '';
-      els.watchStatus.textContent = `Watching · Next scan in ${fmtCountdown(rem)}${gateStr}`;
-    }
-
-    async function runMuHelperScan({ refreshPlayer = false, isManual = false } = {}) {
-      if (muhState.scanning) return;
-      if (host.state.mode !== 'live' || !host.state.player.userId) {
-        if (isManual) {
-          host.ui.setConnectionCollapsed(false);
-          host.ui.showBanner(
-            'Select and load a player above first so MU Helper knows your MU and buff/debuff status.',
-            'error'
-          );
-        }
-        return;
-      }
-      const apiKey = host.api.getActiveApiKey();
-      if (!apiKey) {
-        if (isManual || host.state.activeView === 'muhelper') {
-          host.ui.showBanner(
-            'MU Helper requires your WarEra Private API key (open the top-right API menu) because WarEra authenticates MU help requests.',
-            'error'
-          );
-        }
-        return;
-      }
-
-      muhState.scanning = true;
-      if (els.scanBtn) {
-        els.scanBtn.disabled = true;
-        els.scanBtn.textContent = 'Scanning…';
-      }
-
-      try {
-        const data = await scanMuHelpRequests(host.state.player, apiKey, { refreshPlayer });
-        if (data.player) {
-          host.player.updateLivePlayerStats(data.player, data.fetchedAt);
-        }
-        muhState.data = data;
-        muhState.loadedUserId = host.state.player.userId;
-        host.ui.updateApiCounter();
-
-        // Notify on any newly discovered unhelped requests matching filters + self gates
-        const matchingUnhelped = getFilteredMuHelpRequests({ onlyUnhelped: true });
-        const nowMs = Date.now();
-        const selfBuffOk = !muhState.prefs.selfBuffOnly || host.ui.isPlayerBuffActive(host.state.player, nowMs);
-        const selfNotDebuffedOk = !muhState.prefs.selfNotDebuffed || !host.ui.isPlayerDebuffActive(host.state.player, nowMs);
-
-        if (muhState.prefs.notify && selfBuffOk && selfNotDebuffedOk && matchingUnhelped.length > 0) {
-          const fresh = matchingUnhelped.filter((r) => !muhState.notifiedKeys.has(r.key));
-          if (fresh.length > 0) {
-            fresh.forEach((r) => muhState.notifiedKeys.add(r.key));
-            const first = fresh[0];
-            const title =
-              fresh.length === 1
-                ? `MU Help Needed — ${first.requesterName}`
-                : `${fresh.length} MU Help Requests Waiting`;
-            const body =
-              fresh.length === 1
-                ? `${first.requesterName} asked for help in ${data.muName} (${first.received}/${first.askFor}). Open MU to help (+1 HP)!`
-                : `${fresh.map((r) => r.requesterName).slice(0, 3).join(', ')}${fresh.length > 3 ? ` +${fresh.length - 3} more` : ''} in ${data.muName}.`;
-            host.notify.sendToolagenAlert({
-              title,
-              body,
-              playSound: true,
-              tag: first.key,
-              channel: 'muhelper',
-              url: data.muUrl || '',
-            });
-          }
-        }
-
-        if (isManual) {
-          host.ui.showBanner(
-            `Scanned ${data.muName} — ${matchingUnhelped.length} unhelped ${matchingUnhelped.length === 1 ? 'request' : 'requests'} matching your filters.`,
-            'ok'
-          );
-        }
-
-        renderMuHelper();
-        updateMuHelperWatchStatusText();
-        host.ui.renderAll();
-      } catch (err) {
-        if ((err.code === 'RATE_LIMITED' || err.code === 'AUTH_ERROR' || err.code === 'API_KEY_REQUIRED') && muhState.watching) {
-          setMuHelperWatching(false);
-        }
-        if (isManual || host.state.activeView === 'muhelper') {
-          host.ui.showBanner(err.message || 'Failed to scan MU help requests.', 'error');
-        }
-      } finally {
-        muhState.scanning = false;
-        if (els.scanBtn) {
-          els.scanBtn.disabled = false;
-          els.scanBtn.textContent = 'Scan Now';
-        }
-      }
-    }
-
-    function setMuHelperWatching(enabled) {
-      muhState.watching = Boolean(enabled);
-      if (muhState.watchTimer) {
-        clearInterval(muhState.watchTimer);
-        muhState.watchTimer = null;
-      }
-      if (els.watchBtn) {
-        els.watchBtn.classList.toggle('is-watching', muhState.watching);
-        els.watchBtn.setAttribute('aria-pressed', String(muhState.watching));
-        els.watchBtn.textContent = muhState.watching ? 'Watch: On' : 'Watch: Off';
-      }
-      if (muhState.watching) {
-        const intervalMs = Math.max(60, Number(muhState.prefs.intervalSec) || 120) * 1000;
-        muhState.nextScanAtMs = Date.now() + intervalMs;
-        muhState.watchTimer = setInterval(() => {
-          muhState.nextScanAtMs = Date.now() + intervalMs;
-          runMuHelperScan({ refreshPlayer: true, isManual: false });
-        }, intervalMs);
-        runMuHelperScan({ refreshPlayer: true, isManual: true });
-      }
-      updateMuHelperWatchStatusText();
-      host.notify.renderNotificationsDropdown();
-    }
-
-    if (els.scanBtn) {
-      els.scanBtn.addEventListener('click', () => runMuHelperScan({ refreshPlayer: true, isManual: true }));
-    }
-    if (els.watchBtn) {
-      els.watchBtn.addEventListener('click', async () => {
-        if (!muhState.watching) {
-          if (muhState.prefs.notify) await host.notify.ensureNotifPermission();
-          setMuHelperWatching(true);
-        } else {
-          setMuHelperWatching(false);
-        }
-      });
-    }
-    if (els.intervalSelect) {
-      els.intervalSelect.addEventListener('change', () => {
-        muhState.prefs.intervalSec = Number(els.intervalSelect.value) || 120;
-        saveMuHelperPrefs();
-        if (muhState.watching) setMuHelperWatching(true);
-      });
-    }
-
-    [
-      [els.chkUnhelpedOnly, 'unhelpedOnly'],
-      [els.chkReqBuffed, 'reqBuffOnly'],
-      [els.chkReqNotDebuffed, 'reqNotDebuffed'],
-      [els.chkSelfBuffed, 'selfBuffOnly'],
-      [els.chkSelfNotDebuffed, 'selfNotDebuffed'],
-      [els.chkNotify, 'notify'],
-    ].forEach(([chk, key]) => {
-      if (!chk) return;
-      chk.addEventListener('change', async () => {
-        muhState.prefs[key] = chk.checked;
-        if (key === 'notify' && chk.checked) await host.notify.ensureNotifPermission();
-        if (els.notifyConditions) {
-          els.notifyConditions.classList.toggle('is-muted', !muhState.prefs.notify);
-        }
-        saveMuHelperPrefs();
-        renderMuHelper();
-        updateMuHelperWatchStatusText();
-        host.ui.renderAll();
-      });
-    });
-
-    if (els.testAlertBtn) {
-      els.testAlertBtn.addEventListener('click', async () => {
-        await host.notify.ensureNotifPermission();
-        host.notify.sendToolagenAlert({
-          title: 'Toolagen — MU Helper Test Alert',
-          body: 'Alerts are armed! You will be notified when an MU teammate posts a help request matching your filters.',
-          playSound: true,
-          tag: 'toolagen-muh-test',
-          channel: 'muhelper',
-        });
-      });
-    }
-
-    if (els.resetSeenBtn) {
-      els.resetSeenBtn.addEventListener('click', () => {
-        muhState.notifiedKeys.clear();
-        host.native.clearNativeFiredKey('muhelper');
-        renderMuHelper();
-        host.ui.renderAll();
-      });
-    }
-
-    return {
-      init() {
-        loadMuHelperPrefs();
-        renderMuHelper();
-        updateMuHelperWatchStatusText();
-      },
-      onActivate({ skipAutoCarry }) {
-        if (skipAutoCarry || muhState.scanning) return;
-        const apiKey = host.api.getActiveApiKey();
-        if (
-          host.state.mode === 'live' &&
-          host.state.player.userId &&
-          apiKey &&
-          muhState.loadedUserId !== host.state.player.userId
-        ) {
-          runMuHelperScan({ refreshPlayer: false, isManual: true });
-        } else if (host.state.mode !== 'live' && !muhState.data && apiKey) {
-          host.player.handleLoadPlayer(null, { forcedIdentifier: '' });
-        } else if (host.state.mode !== 'live' && !muhState.data) {
-          host.ui.setConnectionCollapsed(false);
-        }
-      },
-      onRender() {
-        renderMuHelperSummaryChips();
-      },
-      onTick() {
-        if (muhState.watching) updateMuHelperWatchStatusText();
-      },
-      onPlayerLoaded({ result, switchedPlayer, isActiveTool }) {
-        const nextUserId = result?.player?.userId || '';
-        if (nextUserId && muhState.loadedUserId && muhState.loadedUserId !== nextUserId) {
-          muhState.data = null;
-          muhState.loadedUserId = '';
-          muhState.notifiedKeys.clear();
-          renderMuHelper();
-        }
-        if (switchedPlayer) {
-          host.native.clearNativeFiredKey('muhelper');
-        }
-        if (isActiveTool && nextUserId) {
-          runMuHelperScan({ refreshPlayer: false, isManual: true });
-        }
-      },
-      onApiKeyVerified({ isInitialRestore, isActiveTool }) {
-        if (!isInitialRestore && isActiveTool) {
-          if (host.state.mode === 'live' && host.state.player.userId) {
-            runMuHelperScan({ refreshPlayer: false, isManual: true });
-          } else {
-            host.player.handleLoadPlayer(null, { forcedIdentifier: '' });
-          }
-        }
-      },
-      mergeNativeFired(nativeFired) {
-        if (!Array.isArray(nativeFired?.muHelpKeys)) return false;
-        let added = 0;
-        nativeFired.muHelpKeys.forEach((k) => {
-          if (k && !muhState.notifiedKeys.has(String(k))) {
-            muhState.notifiedKeys.add(String(k));
-            added += 1;
-          }
-        });
-        if (added > 0) {
-          host.notify.recordFiredNotification({
-            title: added === 1 ? 'New MU Help request' : `${added} new MU Help requests`,
-            body: 'A teammate posted a matching MU help request while in background.',
-            tag: `native-muh-${Date.now()}`,
-            channel: 'muhelper',
-          });
-          return true;
-        }
-        return false;
-      },
-      getNativeAlertConfig() {
-        const isLive = host.state.mode === 'live' && Boolean(host.state.player.userId);
-        return {
-          enabled: Boolean(muhState.prefs.notify && isLive && Boolean(host.api.getActiveApiKey())),
-          reqBuffOnly: Boolean(muhState.prefs.reqBuffOnly),
-          reqNotDebuffed: Boolean(muhState.prefs.reqNotDebuffed),
-          selfBuffOnly: Boolean(muhState.prefs.selfBuffOnly),
-          selfNotDebuffed: Boolean(muhState.prefs.selfNotDebuffed),
-          notifiedKeys: Array.from(muhState.notifiedKeys).slice(-60),
-        };
-      },
-      getActiveNotifications(nowMs) {
-        const isLive = host.state.mode === 'live' && Boolean(host.state.player.userId);
-        const onAndroid = host.native.isAndroidApp();
-        const muHelperActive =
-          muhState.prefs.notify && (muhState.watching || (onAndroid && isLive && Boolean(host.api.getActiveApiKey())));
-        if (!muHelperActive) return [];
-
-        const filters = [];
-        if (muhState.prefs.reqBuffOnly) filters.push('Req buffed');
-        if (muhState.prefs.reqNotDebuffed) filters.push('Req not debuffed');
-        if (muhState.prefs.selfBuffOnly) filters.push('I am buffed');
-        if (muhState.prefs.selfNotDebuffed) filters.push('I am not debuffed');
-        const timingStr = muhState.watching
-          ? `Next scan in ${host.ui.fmtCountdown(Math.max(0, muhState.nextScanAtMs - nowMs))}`
-          : 'Background sync (15m)';
-        const unhelpedCount = muhState.data ? getFilteredMuHelpRequests({ onlyUnhelped: true }).length : null;
-        const countStr = unhelpedCount != null ? ` · ${unhelpedCount} waiting` : '';
-
-        return [
-          {
-            id: 'muhelper:watch',
-            tool: 'muhelper',
-            toolLabel: 'MU Helper',
-            title: muhState.data?.muName ? `${muhState.data.muName} help requests` : 'MU help requests',
-            meta: `${timingStr}${countStr}${filters.length ? ` · ${filters.join(', ')}` : ''}`,
-            tone: unhelpedCount && unhelpedCount > 0 ? 'fired' : 'armed',
-            onDisable() {
-              if (muhState.watching) {
-                setMuHelperWatching(false);
-              } else {
-                muhState.prefs.notify = false;
-                if (els.chkNotify) els.chkNotify.checked = false;
-                if (els.notifyConditions) els.notifyConditions.classList.add('is-muted');
-                saveMuHelperPrefs();
-                host.ui.renderAll();
-              }
-            },
-          },
-        ];
-      },
-      isBusy() {
-        return muhState.scanning;
       },
     };
   },
@@ -11879,6 +11100,7 @@ __exports.default = {
       loadedApiKey: '',
       metric: 'cc', // 'cc' | 'pp'
       manualLockedIds: new Set(),
+      doneKeys: new Set(),
       rarityCounts: [0, 0, 0, 0, 0, 0],
       manualTools: [],
       collapsed: {
@@ -12248,8 +11470,10 @@ __exports.default = {
                     ? '<span class="ga-badge is-keyword">Improviser (+25% bare)</span>'
                     : '';
 
+                const doneKey = `tool:${emp.id}:${row.action}`;
+                const isDone = empState.doneKeys.has(doneKey);
                 return `
-                  <div class="emp-rec-card${row.action === 'unequip_loss' ? ' is-loss' : ''}">
+                  <div class="emp-rec-card${row.action === 'unequip_loss' ? ' is-loss' : ''}${isDone ? ' is-step-done' : ''}">
                     <div class="emp-rec-top">
                       <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
                         <span class="emp-rank-badge mono">#${rank}</span>
@@ -12262,6 +11486,7 @@ __exports.default = {
                         ${otherTraits}
                         ${traitBadge}
                         ${actionBadge}
+                        <button type="button" class="step-done-btn${isDone ? ' is-done' : ''}" data-emp-done="${escapeHtml(doneKey)}" aria-pressed="${String(isDone)}">${isDone ? '✓ Done' : 'Done'}</button>
                       </div>
                     </div>
                   </div>
@@ -12345,8 +11570,10 @@ __exports.default = {
                   ? `Day ${rec.breakEvenDay}`
                   : `>${horizonDays}d`;
 
+            const doneKey = `move:${rec.stepNumber}:${rec.employee.id}`;
+            const isDone = empState.doneKeys.has(doneKey);
             return `
-              <div class="emp-rec-card">
+              <div class="emp-rec-card${isDone ? ' is-step-done' : ''}">
                 <div class="emp-rec-top">
                   <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
                     <span class="emp-rank-badge mono">Step ${rec.stepNumber}</span>
@@ -12359,6 +11586,7 @@ __exports.default = {
                     <span class="ga-badge">${typeBadge}</span>
                     ${rec.worseInitially ? '<span class="ga-badge is-keyword">Worse at first</span>' : '<span class="ga-badge is-embedded">Immediate gain</span>'}
                     ${traitPills}
+                    <button type="button" class="step-done-btn${isDone ? ' is-done' : ''}" data-emp-done="${escapeHtml(doneKey)}" aria-pressed="${String(isDone)}">${isDone ? '✓ Done' : 'Done'}</button>
                   </div>
                 </div>
                 <div class="emp-rec-metrics">
@@ -12463,6 +11691,23 @@ __exports.default = {
       els.chkRespectLocks.addEventListener('change', renderEmployeeAnalysis);
     }
     els.chkReassignTools.addEventListener('change', renderEmployeeAnalysis);
+    const handleEmpDoneClick = (e) => {
+      const btn = e.target.closest('[data-emp-done]');
+      if (!btn) return;
+      const key = btn.dataset.empDone;
+      if (!key) return;
+      const nowDone = !empState.doneKeys.has(key);
+      if (nowDone) empState.doneKeys.add(key);
+      else empState.doneKeys.delete(key);
+      btn.classList.toggle('is-done', nowDone);
+      btn.setAttribute('aria-pressed', String(nowDone));
+      btn.textContent = nowDone ? '✓ Done' : 'Done';
+      const card = btn.closest('.emp-rec-card');
+      if (card) card.classList.toggle('is-step-done', nowDone);
+    };
+    if (els.toolRecs) els.toolRecs.addEventListener('click', handleEmpDoneClick);
+    if (els.moveRecs) els.moveRecs.addEventListener('click', handleEmpDoneClick);
+
     if (els.rosterList) {
       els.rosterList.addEventListener('click', (e) => {
         const btn = e.target.closest('[data-toggle-emp-lock]');
@@ -13544,6 +12789,7 @@ const { PRICING_MODES, buildMarketRows } = __require("tools/market/engine.js");
 const STORAGE_KEYS = {
   history: 'toolagen_market_history_v1',
   prefs: 'toolagen_market_prefs_v1',
+  pins: 'toolagen_market_pins_v1',
 };
 
 const HISTORY_MIN_INTERVAL_MS = 5 * 60 * 1000; // Save at most 1 snapshot per 5 min
@@ -13608,6 +12854,13 @@ const templateHtml = `
               </div>
             </div>
 
+            <div class="field mkt-pp-field">
+              <label for="mkt-daily-pp-input"><span>Daily PP Sim</span></label>
+              <div class="input-wrap">
+                <input id="mkt-daily-pp-input" type="number" min="0" max="100000" step="50" value="0" placeholder="e.g. 500" />
+              </div>
+            </div>
+
             <div class="field mkt-search-field">
               <label for="mkt-search-input"><span>Search</span></label>
               <div class="input-wrap">
@@ -13651,6 +12904,7 @@ const templateHtml = `
             <h3 class="panel-title">Live Orderbook &amp; Company Profitability</h3>
           </div>
           <div class="emp-header-actions">
+            <button type="button" class="btn btn-ghost mkt-pin-filter-btn" id="btn-mkt-pinned-only" aria-pressed="false" hidden>★ Pinned (0)</button>
             <span class="ga-badge mono" id="mkt-row-count">0 items</span>
           </div>
         </div>
@@ -13688,7 +12942,9 @@ __exports.default = {
       catSelect: document.getElementById('mkt-cat-select'),
       sortSelect: document.getElementById('mkt-sort-select'),
       taxInput: document.getElementById('mkt-tax-input'),
+      dailyPpInput: document.getElementById('mkt-daily-pp-input'),
       searchInput: document.getElementById('mkt-search-input'),
+      pinnedOnlyBtn: document.getElementById('btn-mkt-pinned-only'),
       statusBanner: document.getElementById('mkt-status-banner'),
       kpiGrid: document.getElementById('mkt-kpi-grid'),
       kpiBestRaw: document.getElementById('mkt-kpi-best-raw'),
@@ -13713,6 +12969,9 @@ __exports.default = {
       sortBy: 'ccPerPP',
       sortDir: 'desc',
       taxPct: 0,
+      dailyPP: 0,
+      pinnedOnly: false,
+      pinnedCodes: new Set(),
       search: '',
       expandedCode: null,
       historyByCode: {},
@@ -13735,6 +12994,16 @@ __exports.default = {
           if (Number.isFinite(Number(raw.taxPct))) {
             mktState.taxPct = Math.max(0, Math.min(50, Number(raw.taxPct)));
           }
+          if (Number.isFinite(Number(raw.dailyPP))) {
+            mktState.dailyPP = Math.max(0, Math.min(100000, Number(raw.dailyPP)));
+          }
+        }
+      } catch (_) {}
+
+      try {
+        const pins = JSON.parse(localStorage.getItem(STORAGE_KEYS.pins) || '[]');
+        if (Array.isArray(pins)) {
+          mktState.pinnedCodes = new Set(pins.map(String));
         }
       } catch (_) {}
 
@@ -13756,8 +13025,15 @@ __exports.default = {
             pricingMode: mktState.pricingMode,
             category: mktState.category,
             taxPct: mktState.taxPct,
+            dailyPP: mktState.dailyPP,
           })
         );
+      } catch (_) {}
+    }
+
+    function savePins() {
+      try {
+        localStorage.setItem(STORAGE_KEYS.pins, JSON.stringify(Array.from(mktState.pinnedCodes)));
       } catch (_) {}
     }
 
@@ -13796,6 +13072,7 @@ __exports.default = {
       if (els.catSelect) els.catSelect.value = mktState.category;
       if (els.sortSelect) els.sortSelect.value = mktState.sortBy;
       if (els.taxInput) els.taxInput.value = String(mktState.taxPct);
+      if (els.dailyPpInput) els.dailyPpInput.value = mktState.dailyPP > 0 ? String(mktState.dailyPP) : '';
     }
 
     function setBanner(msg, type = 'ok') {
@@ -14122,9 +13399,20 @@ __exports.default = {
       els.kpiSnapshot.textContent = `${built.rows.length} items live`;
       els.kpiSnapshotSub.textContent = `Updated ${tStr} · Click any row for orderbook`;
 
+      // Update Pinned-only toggle pill
+      if (els.pinnedOnlyBtn) {
+        const pinCount = mktState.pinnedCodes.size;
+        els.pinnedOnlyBtn.hidden = pinCount === 0;
+        if (pinCount === 0 && mktState.pinnedOnly) mktState.pinnedOnly = false;
+        els.pinnedOnlyBtn.textContent = mktState.pinnedOnly ? `★ Pinned only (${pinCount})` : `★ Pinned (${pinCount})`;
+        els.pinnedOnlyBtn.classList.toggle('is-active', mktState.pinnedOnly);
+        els.pinnedOnlyBtn.setAttribute('aria-pressed', String(mktState.pinnedOnly));
+      }
+
       // Filter rows
       const q = mktState.search.trim().toLowerCase();
       let filtered = built.rows.filter((r) => {
+        if (mktState.pinnedOnly && !mktState.pinnedCodes.has(r.code)) return false;
         if (mktState.category === 'producible' && !r.isProducible) return false;
         if (mktState.category === 'raw' && r.type !== 'raw') return false;
         if (mktState.category === 'product' && r.type !== 'product') return false;
@@ -14132,7 +13420,7 @@ __exports.default = {
         return true;
       });
 
-      // Sort rows (null/missing values always stay at the bottom)
+      // Sort rows (pinned watchlist items float to top; null/missing values stay at bottom)
       const dir = mktState.sortDir === 'asc' ? 1 : -1;
       const getNumericSortVal = (r, key) => {
         if (key === 'ccPerPP') return r.netCcPerPP;
@@ -14146,6 +13434,9 @@ __exports.default = {
       };
 
       filtered.sort((a, b) => {
+        const aPin = mktState.pinnedCodes.has(a.code) ? 1 : 0;
+        const bPin = mktState.pinnedCodes.has(b.code) ? 1 : 0;
+        if (aPin !== bPin) return bPin - aPin;
         const key = mktState.sortBy;
         if (key === 'name') {
           return a.label.localeCompare(b.label) * dir;
@@ -14223,20 +13514,25 @@ __exports.default = {
           let ccPerPPHtml = '<span class="mkt-sub-line">—</span>';
           if (r.isProducible && Number.isFinite(r.netCcPerPP)) {
             const valCls = r.netCcPerPP < 0 ? 'text-danger' : 'text-safe';
-            const avgDiff =
-              Number.isFinite(r.officialCcPerPP) && mktState.pricingMode !== 'official'
-                ? `<span class="mkt-sub-line mono" title="Official WarEra Avg cc/PP">Avg ${fmtCcPerPP(r.officialCcPerPP)}</span>`
-                : '';
+            const simDailyHtml =
+              mktState.dailyPP > 0
+                ? `<span class="mkt-sub-line mono mkt-sim-daily ${valCls}">${(r.netCcPerPP * mktState.dailyPP).toFixed(2)} cc/d</span>`
+                : Number.isFinite(r.officialCcPerPP) && mktState.pricingMode !== 'official'
+                  ? `<span class="mkt-sub-line mono" title="Official WarEra Avg cc/PP">Avg ${fmtCcPerPP(r.officialCcPerPP)}</span>`
+                  : '';
             ccPerPPHtml = `
               <strong class="mono mkt-ccpp-val ${valCls}">${fmtCcPerPP(r.netCcPerPP)}</strong>
-              ${avgDiff}
+              ${simDailyHtml}
             `;
           }
 
+          const isPinned = mktState.pinnedCodes.has(r.code);
+
           return `
-            <tr class="mkt-row${isExpanded ? ' is-expanded' : ''}" data-mkt-expand="${escapeHtml(r.code)}" tabindex="0" role="button" aria-expanded="${String(isExpanded)}">
+            <tr class="mkt-row${isExpanded ? ' is-expanded' : ''}${isPinned ? ' is-pinned-row' : ''}" data-mkt-expand="${escapeHtml(r.code)}" tabindex="0" role="button" aria-expanded="${String(isExpanded)}">
               <td class="mkt-col-item">
                 <div class="mkt-item-main">
+                  <button type="button" class="mkt-pin-btn${isPinned ? ' is-pinned' : ''}" data-mkt-pin="${escapeHtml(r.code)}" title="${isPinned ? 'Unpin from watchlist' : 'Pin to top of watchlist'}" aria-label="${isPinned ? 'Unpin' : 'Pin'} ${escapeHtml(r.label)}">${isPinned ? '★' : '☆'}</button>
                   <span class="mkt-chevron" aria-hidden="true">${isExpanded ? '▾' : '▸'}</span>
                   <div>
                     <div class="mkt-item-name">${escapeHtml(r.label)} ${typeBadge}</div>
@@ -14480,6 +13776,20 @@ __exports.default = {
         renderMarket();
       });
     }
+    if (els.dailyPpInput) {
+      els.dailyPpInput.addEventListener('input', () => {
+        const v = Number(els.dailyPpInput.value);
+        mktState.dailyPP = Number.isFinite(v) ? Math.max(0, Math.min(100000, v)) : 0;
+        savePrefs();
+        renderMarket();
+      });
+    }
+    if (els.pinnedOnlyBtn) {
+      els.pinnedOnlyBtn.addEventListener('click', () => {
+        mktState.pinnedOnly = !mktState.pinnedOnly;
+        renderMarket();
+      });
+    }
     if (els.searchInput) {
       els.searchInput.addEventListener('input', () => {
         mktState.search = els.searchInput.value;
@@ -14488,6 +13798,16 @@ __exports.default = {
     }
     if (els.tableWrap) {
       els.tableWrap.addEventListener('click', (e) => {
+        const pinBtn = e.target.closest('[data-mkt-pin]');
+        if (pinBtn) {
+          e.stopPropagation();
+          const code = pinBtn.dataset.mktPin;
+          if (mktState.pinnedCodes.has(code)) mktState.pinnedCodes.delete(code);
+          else mktState.pinnedCodes.add(code);
+          savePins();
+          renderMarket();
+          return;
+        }
         const sortTh = e.target.closest('[data-mkt-sort]');
         if (sortTh) {
           toggleColumnSort(sortTh.dataset.mktSort);
@@ -17016,6 +16336,7 @@ __exports.default = {
       manualTools: [],
       manualLockedEmpIds: new Set(),
       lockedCompIds: new Set(),
+      doneKeys: new Set(),
     };
 
     function inferHammerTierKey(pct) {
@@ -17352,6 +16673,7 @@ __exports.default = {
           });
           optState.lastComputeMs = Math.max(1, Math.round(performance.now() - t0));
           optState.lastPlan = plan;
+          optState.doneKeys.clear();
           optState.dirty = false;
           renderPlanResults(plan);
         } finally {
@@ -17408,6 +16730,8 @@ __exports.default = {
       } else {
         els.itemsList.innerHTML = plan.itemChanges
           .map((chg) => {
+            const doneKey = `item:${chg.company.id}:${chg.toItem}`;
+            const isDone = optState.doneKeys.has(doneKey);
             const be =
               chg.breakEvenDay === 1
                 ? 'Day 1'
@@ -17415,7 +16739,7 @@ __exports.default = {
                   ? `Day ${chg.breakEvenDay}`
                   : `>${plan.horizonDays}d`;
             return `
-              <div class="emp-rec-card">
+              <div class="emp-rec-card${isDone ? ' is-step-done' : ''}" data-step-card="${escapeHtml(doneKey)}">
                 <div class="emp-rec-top">
                   <div>
                     <div class="emp-rec-title">${escapeHtml(chg.company.name)}: ${escapeHtml(chg.fromLabel)} → <strong>${escapeHtml(chg.toLabel)}</strong></div>
@@ -17424,6 +16748,7 @@ __exports.default = {
                   <div class="ga-badges">
                     <span class="mkt-stab-pill ${stabPillClass(chg.toStabilityStatus)}">${escapeHtml(chg.toStabilityLabel)}</span>
                     <span class="ga-badge">−${fmtNum(chg.switchCostCC, 0)} cc fee</span>
+                    <button type="button" class="step-done-btn${isDone ? ' is-done' : ''}" data-opt-done="${escapeHtml(doneKey)}" aria-pressed="${String(isDone)}">${isDone ? '✓ Done' : 'Done'}</button>
                   </div>
                 </div>
                 <div class="emp-rec-metrics">
@@ -17477,6 +16802,8 @@ __exports.default = {
             } else {
               title = `Move ${escapeHtml(rec.employee.name)}: ${escapeHtml(rec.fromCompany.name)} → ${escapeHtml(rec.toCompany.name)} (${escapeHtml(rec.moves[0].toItemLabel)})`;
             }
+            const doneKey = `move:${rec.stepNumber}:${rec.employee.id}`;
+            const isDone = optState.doneKeys.has(doneKey);
             const be =
               rec.breakEvenDay === 1
                 ? 'Immediate (Day 1)'
@@ -17484,7 +16811,7 @@ __exports.default = {
                   ? `Day ${rec.breakEvenDay}`
                   : `>${plan.horizonDays}d`;
             return `
-              <div class="emp-rec-card">
+              <div class="emp-rec-card${isDone ? ' is-step-done' : ''}" data-step-card="${escapeHtml(doneKey)}">
                 <div class="emp-rec-top">
                   <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
                     <span class="emp-rank-badge mono">Step ${rec.stepNumber}</span>
@@ -17496,6 +16823,7 @@ __exports.default = {
                   <div class="ga-badges">
                     <span class="ga-badge">${badge}</span>
                     ${rec.worseInitially ? '<span class="ga-badge is-keyword">Worse at first</span>' : '<span class="ga-badge is-embedded">Immediate gain</span>'}
+                    <button type="button" class="step-done-btn${isDone ? ' is-done' : ''}" data-opt-done="${escapeHtml(doneKey)}" aria-pressed="${String(isDone)}">${isDone ? '✓ Done' : 'Done'}</button>
                   </div>
                 </div>
                 <div class="emp-rec-metrics">
@@ -17549,8 +16877,10 @@ __exports.default = {
               badge = `<span class="ga-badge is-keyword">${toWho}</span>`;
               detail = `Current: ${escapeHtml(curLabel)} → Higher value on ${escapeHtml(row.movedToEmployeeName || 'another employee')}`;
             }
+            const doneKey = `tool:${row.employee.id}:${row.action}`;
+            const isDone = optState.doneKeys.has(doneKey);
             return `
-              <div class="emp-rec-card${row.action === 'unequip_loss' ? ' is-loss' : ''}">
+              <div class="emp-rec-card${row.action === 'unequip_loss' ? ' is-loss' : ''}${isDone ? ' is-step-done' : ''}" data-step-card="${escapeHtml(doneKey)}">
                 <div class="emp-rec-top">
                   <div>
                     <div class="emp-rec-title">${escapeHtml(row.employee.name)} <span style="font-weight:400; color:var(--text-muted);">· Prod ${fmtNum(row.employee.P, 0)}</span></div>
@@ -17560,6 +16890,7 @@ __exports.default = {
                     ${row.isHandy ? '<span class="ga-badge is-embedded">Handy (+40%)</span>' : ''}
                     ${row.isImproviser ? '<span class="ga-badge is-keyword">Improviser (+25% bare)</span>' : ''}
                     ${badge}
+                    <button type="button" class="step-done-btn${isDone ? ' is-done' : ''}" data-opt-done="${escapeHtml(doneKey)}" aria-pressed="${String(isDone)}">${isDone ? '✓ Done' : 'Done'}</button>
                   </div>
                 </div>
               </div>
@@ -17733,6 +17064,24 @@ __exports.default = {
       });
     }
 
+    const handleStepDoneClick = (e) => {
+      const btn = e.target.closest('[data-opt-done]');
+      if (!btn) return;
+      const key = btn.dataset.optDone;
+      if (!key) return;
+      const nowDone = !optState.doneKeys.has(key);
+      if (nowDone) optState.doneKeys.add(key);
+      else optState.doneKeys.delete(key);
+      btn.classList.toggle('is-done', nowDone);
+      btn.setAttribute('aria-pressed', String(nowDone));
+      btn.textContent = nowDone ? '✓ Done' : 'Done';
+      const card = btn.closest('.emp-rec-card');
+      if (card) card.classList.toggle('is-step-done', nowDone);
+    };
+    [els.itemsList, els.movesList, els.toolsList].forEach((el) => {
+      if (el) el.addEventListener('click', handleStepDoneClick);
+    });
+
     if (els.blueprintList) {
       els.blueprintList.addEventListener('click', (e) => {
         const empBtn = e.target.closest('[data-opt-lock-emp]');
@@ -17863,7 +17212,6 @@ __exports.default = {
  */
 const edgingTool = __require("tools/edging/index.js").default;
 const bountyTool = __require("tools/bounty/index.js").default;
-const muhelperTool = __require("tools/muhelper/index.js").default;
 const giveawaysTool = __require("tools/giveaways/index.js").default;
 const employeesTool = __require("tools/employees/index.js").default;
 const marketTool = __require("tools/market/index.js").default;
@@ -17871,7 +17219,6 @@ const optimizerTool = __require("tools/optimizer/index.js").default;
 const REGISTERED_TOOLS = [
   edgingTool,
   bountyTool,
-  muhelperTool,
   giveawaysTool,
   employeesTool,
   marketTool,

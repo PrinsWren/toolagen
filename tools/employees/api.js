@@ -9,7 +9,7 @@ import {
   extractUserIdFromInput,
   searchPlayerSuggestions,
   normalizePlayer,
-} from '../../js/warera-api.js?v=1.0.34-dev';
+} from '../../js/warera-api.js?v=1.0.35-dev';
 
 const HAMMER_RARITIES = ['common', 'uncommon', 'rare', 'epic', 'legendary', 'mythic'];
 

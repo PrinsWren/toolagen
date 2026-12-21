@@ -2,7 +2,7 @@
  * Toolagen — Bounty Hunter Tool Module
  */
 
-import { scanBountyHunterData } from './api.js?v=1.0.34-dev';
+import { scanBountyHunterData } from './api.js?v=1.0.35-dev';
 
 const STORAGE_KEY_PREFS = 'toolagen_bounty_prefs_v1';
 const STORAGE_KEY_DISMISSED = 'toolagen_dismissed_contracts_v1';
@@ -52,6 +52,16 @@ const templateHtml = `
                 <input type="checkbox" id="bh-chk-upcoming" checked />
                 <span>Include upcoming bounties</span>
               </label>
+              <div class="bh-threshold-row">
+                <label class="bh-threshold-field" for="bh-min-perk-input">
+                  <span>Min cc / 1k</span>
+                  <input id="bh-min-perk-input" type="number" min="0" step="0.05" value="0" placeholder="0" />
+                </label>
+                <label class="bh-threshold-field" for="bh-min-pool-input">
+                  <span>Min pool (cc)</span>
+                  <input id="bh-min-pool-input" type="number" min="0" step="5" value="0" placeholder="0" />
+                </label>
+              </div>
             </div>
           </div>
 
@@ -150,6 +160,8 @@ export default {
       chkContracts: document.getElementById('bh-chk-contracts'),
       chkOrders: document.getElementById('bh-chk-orders'),
       chkUpcoming: document.getElementById('bh-chk-upcoming'),
+      minPerKInput: document.getElementById('bh-min-perk-input'),
+      minPoolInput: document.getElementById('bh-min-pool-input'),
       chkBuffOnly: document.getElementById('bh-chk-buff-only'),
       chkReadyOnly: document.getElementById('bh-chk-ready-only'),
       chkNotify: document.getElementById('bh-chk-notify'),
@@ -183,6 +195,8 @@ export default {
         contracts: true,
         orders: true,
         upcoming: true,
+        minPerK: 0,
+        minPool: 0,
         buffOnly: false,
         readyOnly: true,
         notify: true,
@@ -213,6 +227,8 @@ export default {
       if (els.chkContracts) els.chkContracts.checked = bhState.prefs.contracts;
       if (els.chkOrders) els.chkOrders.checked = bhState.prefs.orders;
       if (els.chkUpcoming) els.chkUpcoming.checked = bhState.prefs.upcoming;
+      if (els.minPerKInput) els.minPerKInput.value = String(Number(bhState.prefs.minPerK) || 0);
+      if (els.minPoolInput) els.minPoolInput.value = String(Number(bhState.prefs.minPool) || 0);
       if (els.chkBuffOnly) els.chkBuffOnly.checked = bhState.prefs.buffOnly;
       if (els.chkReadyOnly) els.chkReadyOnly.checked = bhState.prefs.readyOnly;
       if (els.chkNotify) els.chkNotify.checked = bhState.prefs.notify;
@@ -246,6 +262,14 @@ export default {
       return !b?.effectiveAtMs || b.effectiveAtMs <= nowMs;
     }
 
+    function passesBountyThresholds(b) {
+      const minPerK = Math.max(0, Number(bhState.prefs.minPerK) || 0);
+      const minPool = Math.max(0, Number(bhState.prefs.minPool) || 0);
+      if (minPerK > 0 && (Number(b?.perK) || 0) < minPerK) return false;
+      if (minPool > 0 && (Number(b?.moneyPool) || 0) < minPool) return false;
+      return true;
+    }
+
     function getFilteredBountyMatches() {
       const data = bhState.data;
       if (!data) return [];
@@ -260,6 +284,7 @@ export default {
       if (bhState.prefs.orders) {
         for (const b of data.orderedBounties) {
           if (!bhState.prefs.upcoming && !isBountyLive(b, nowMs)) continue;
+          if (!passesBountyThresholds(b)) continue;
           list.push(b);
         }
       }
@@ -402,7 +427,9 @@ export default {
         els.matchesList.innerHTML = matches.map(renderBountyCard).join('');
       }
 
-      const others = data.otherBounties.filter((b) => bhState.prefs.upcoming || isBountyLive(b));
+      const others = data.otherBounties.filter(
+        (b) => (bhState.prefs.upcoming || isBountyLive(b)) && passesBountyThresholds(b)
+      );
       if (els.otherPanel) els.otherPanel.hidden = false;
       if (els.otherCount) {
         els.otherCount.textContent = `${others.length} ${others.length === 1 ? 'bounty' : 'bounties'}`;
@@ -587,6 +614,20 @@ export default {
         saveBountyPrefs();
         renderBountyHunter();
         updateBountyWatchStatusText();
+        host.ui.renderAll();
+      });
+    });
+
+    [
+      [els.minPerKInput, 'minPerK'],
+      [els.minPoolInput, 'minPool'],
+    ].forEach(([inp, key]) => {
+      if (!inp) return;
+      inp.addEventListener('input', () => {
+        const v = Number(inp.value);
+        bhState.prefs[key] = Number.isFinite(v) && v >= 0 ? v : 0;
+        saveBountyPrefs();
+        renderBountyHunter();
         host.ui.renderAll();
       });
     });

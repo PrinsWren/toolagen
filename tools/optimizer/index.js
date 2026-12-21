@@ -6,12 +6,12 @@
  * swaps / 3-way rotations, and universal Hammer assignments in one unified plan.
  */
 
-import { loadCompanyOptimizerData } from './api.js?v=1.0.34-dev';
+import { loadCompanyOptimizerData } from './api.js?v=1.0.35-dev';
 import {
   HAMMER_TIERS,
   formatTraitLabel,
   optimizeFullPortfolio,
-} from './engine.js?v=1.0.34-dev';
+} from './engine.js?v=1.0.35-dev';
 
 const STORAGE_KEYS = {
   inventoryHammers: 'toolagen_inventory_hammers_v1', // Shared with Employee Manager!
@@ -264,6 +264,7 @@ export default {
       manualTools: [],
       manualLockedEmpIds: new Set(),
       lockedCompIds: new Set(),
+      doneKeys: new Set(),
     };
 
     function inferHammerTierKey(pct) {
@@ -600,6 +601,7 @@ export default {
           });
           optState.lastComputeMs = Math.max(1, Math.round(performance.now() - t0));
           optState.lastPlan = plan;
+          optState.doneKeys.clear();
           optState.dirty = false;
           renderPlanResults(plan);
         } finally {
@@ -656,6 +658,8 @@ export default {
       } else {
         els.itemsList.innerHTML = plan.itemChanges
           .map((chg) => {
+            const doneKey = `item:${chg.company.id}:${chg.toItem}`;
+            const isDone = optState.doneKeys.has(doneKey);
             const be =
               chg.breakEvenDay === 1
                 ? 'Day 1'
@@ -663,7 +667,7 @@ export default {
                   ? `Day ${chg.breakEvenDay}`
                   : `>${plan.horizonDays}d`;
             return `
-              <div class="emp-rec-card">
+              <div class="emp-rec-card${isDone ? ' is-step-done' : ''}" data-step-card="${escapeHtml(doneKey)}">
                 <div class="emp-rec-top">
                   <div>
                     <div class="emp-rec-title">${escapeHtml(chg.company.name)}: ${escapeHtml(chg.fromLabel)} → <strong>${escapeHtml(chg.toLabel)}</strong></div>
@@ -672,6 +676,7 @@ export default {
                   <div class="ga-badges">
                     <span class="mkt-stab-pill ${stabPillClass(chg.toStabilityStatus)}">${escapeHtml(chg.toStabilityLabel)}</span>
                     <span class="ga-badge">−${fmtNum(chg.switchCostCC, 0)} cc fee</span>
+                    <button type="button" class="step-done-btn${isDone ? ' is-done' : ''}" data-opt-done="${escapeHtml(doneKey)}" aria-pressed="${String(isDone)}">${isDone ? '✓ Done' : 'Done'}</button>
                   </div>
                 </div>
                 <div class="emp-rec-metrics">
@@ -725,6 +730,8 @@ export default {
             } else {
               title = `Move ${escapeHtml(rec.employee.name)}: ${escapeHtml(rec.fromCompany.name)} → ${escapeHtml(rec.toCompany.name)} (${escapeHtml(rec.moves[0].toItemLabel)})`;
             }
+            const doneKey = `move:${rec.stepNumber}:${rec.employee.id}`;
+            const isDone = optState.doneKeys.has(doneKey);
             const be =
               rec.breakEvenDay === 1
                 ? 'Immediate (Day 1)'
@@ -732,7 +739,7 @@ export default {
                   ? `Day ${rec.breakEvenDay}`
                   : `>${plan.horizonDays}d`;
             return `
-              <div class="emp-rec-card">
+              <div class="emp-rec-card${isDone ? ' is-step-done' : ''}" data-step-card="${escapeHtml(doneKey)}">
                 <div class="emp-rec-top">
                   <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
                     <span class="emp-rank-badge mono">Step ${rec.stepNumber}</span>
@@ -744,6 +751,7 @@ export default {
                   <div class="ga-badges">
                     <span class="ga-badge">${badge}</span>
                     ${rec.worseInitially ? '<span class="ga-badge is-keyword">Worse at first</span>' : '<span class="ga-badge is-embedded">Immediate gain</span>'}
+                    <button type="button" class="step-done-btn${isDone ? ' is-done' : ''}" data-opt-done="${escapeHtml(doneKey)}" aria-pressed="${String(isDone)}">${isDone ? '✓ Done' : 'Done'}</button>
                   </div>
                 </div>
                 <div class="emp-rec-metrics">
@@ -797,8 +805,10 @@ export default {
               badge = `<span class="ga-badge is-keyword">${toWho}</span>`;
               detail = `Current: ${escapeHtml(curLabel)} → Higher value on ${escapeHtml(row.movedToEmployeeName || 'another employee')}`;
             }
+            const doneKey = `tool:${row.employee.id}:${row.action}`;
+            const isDone = optState.doneKeys.has(doneKey);
             return `
-              <div class="emp-rec-card${row.action === 'unequip_loss' ? ' is-loss' : ''}">
+              <div class="emp-rec-card${row.action === 'unequip_loss' ? ' is-loss' : ''}${isDone ? ' is-step-done' : ''}" data-step-card="${escapeHtml(doneKey)}">
                 <div class="emp-rec-top">
                   <div>
                     <div class="emp-rec-title">${escapeHtml(row.employee.name)} <span style="font-weight:400; color:var(--text-muted);">· Prod ${fmtNum(row.employee.P, 0)}</span></div>
@@ -808,6 +818,7 @@ export default {
                     ${row.isHandy ? '<span class="ga-badge is-embedded">Handy (+40%)</span>' : ''}
                     ${row.isImproviser ? '<span class="ga-badge is-keyword">Improviser (+25% bare)</span>' : ''}
                     ${badge}
+                    <button type="button" class="step-done-btn${isDone ? ' is-done' : ''}" data-opt-done="${escapeHtml(doneKey)}" aria-pressed="${String(isDone)}">${isDone ? '✓ Done' : 'Done'}</button>
                   </div>
                 </div>
               </div>
@@ -980,6 +991,24 @@ export default {
         markOptionsDirty();
       });
     }
+
+    const handleStepDoneClick = (e) => {
+      const btn = e.target.closest('[data-opt-done]');
+      if (!btn) return;
+      const key = btn.dataset.optDone;
+      if (!key) return;
+      const nowDone = !optState.doneKeys.has(key);
+      if (nowDone) optState.doneKeys.add(key);
+      else optState.doneKeys.delete(key);
+      btn.classList.toggle('is-done', nowDone);
+      btn.setAttribute('aria-pressed', String(nowDone));
+      btn.textContent = nowDone ? '✓ Done' : 'Done';
+      const card = btn.closest('.emp-rec-card');
+      if (card) card.classList.toggle('is-step-done', nowDone);
+    };
+    [els.itemsList, els.movesList, els.toolsList].forEach((el) => {
+      if (el) el.addEventListener('click', handleStepDoneClick);
+    });
 
     if (els.blueprintList) {
       els.blueprintList.addEventListener('click', (e) => {

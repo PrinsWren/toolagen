@@ -2,7 +2,7 @@
  * Toolagen — Employee Manager Tool Module
  */
 
-import { loadEmployeeManagerData } from './api.js?v=1.0.34-dev';
+import { loadEmployeeManagerData } from './api.js?v=1.0.35-dev';
 import {
   HAMMER_TIERS,
   formatTraitLabel,
@@ -10,7 +10,7 @@ import {
   computeCurrentRosterHourlyPP,
   optimizeToolAssignments,
   optimizeCompanyMoves,
-} from './engine.js?v=1.0.34-dev';
+} from './engine.js?v=1.0.35-dev';
 
 const STORAGE_KEYS = {
   inventoryHammers: 'toolagen_inventory_hammers_v1',
@@ -200,6 +200,7 @@ export default {
       loadedApiKey: '',
       metric: 'cc', // 'cc' | 'pp'
       manualLockedIds: new Set(),
+      doneKeys: new Set(),
       rarityCounts: [0, 0, 0, 0, 0, 0],
       manualTools: [],
       collapsed: {
@@ -569,8 +570,10 @@ export default {
                     ? '<span class="ga-badge is-keyword">Improviser (+25% bare)</span>'
                     : '';
 
+                const doneKey = `tool:${emp.id}:${row.action}`;
+                const isDone = empState.doneKeys.has(doneKey);
                 return `
-                  <div class="emp-rec-card${row.action === 'unequip_loss' ? ' is-loss' : ''}">
+                  <div class="emp-rec-card${row.action === 'unequip_loss' ? ' is-loss' : ''}${isDone ? ' is-step-done' : ''}">
                     <div class="emp-rec-top">
                       <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
                         <span class="emp-rank-badge mono">#${rank}</span>
@@ -583,6 +586,7 @@ export default {
                         ${otherTraits}
                         ${traitBadge}
                         ${actionBadge}
+                        <button type="button" class="step-done-btn${isDone ? ' is-done' : ''}" data-emp-done="${escapeHtml(doneKey)}" aria-pressed="${String(isDone)}">${isDone ? '✓ Done' : 'Done'}</button>
                       </div>
                     </div>
                   </div>
@@ -666,8 +670,10 @@ export default {
                   ? `Day ${rec.breakEvenDay}`
                   : `>${horizonDays}d`;
 
+            const doneKey = `move:${rec.stepNumber}:${rec.employee.id}`;
+            const isDone = empState.doneKeys.has(doneKey);
             return `
-              <div class="emp-rec-card">
+              <div class="emp-rec-card${isDone ? ' is-step-done' : ''}">
                 <div class="emp-rec-top">
                   <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
                     <span class="emp-rank-badge mono">Step ${rec.stepNumber}</span>
@@ -680,6 +686,7 @@ export default {
                     <span class="ga-badge">${typeBadge}</span>
                     ${rec.worseInitially ? '<span class="ga-badge is-keyword">Worse at first</span>' : '<span class="ga-badge is-embedded">Immediate gain</span>'}
                     ${traitPills}
+                    <button type="button" class="step-done-btn${isDone ? ' is-done' : ''}" data-emp-done="${escapeHtml(doneKey)}" aria-pressed="${String(isDone)}">${isDone ? '✓ Done' : 'Done'}</button>
                   </div>
                 </div>
                 <div class="emp-rec-metrics">
@@ -784,6 +791,23 @@ export default {
       els.chkRespectLocks.addEventListener('change', renderEmployeeAnalysis);
     }
     els.chkReassignTools.addEventListener('change', renderEmployeeAnalysis);
+    const handleEmpDoneClick = (e) => {
+      const btn = e.target.closest('[data-emp-done]');
+      if (!btn) return;
+      const key = btn.dataset.empDone;
+      if (!key) return;
+      const nowDone = !empState.doneKeys.has(key);
+      if (nowDone) empState.doneKeys.add(key);
+      else empState.doneKeys.delete(key);
+      btn.classList.toggle('is-done', nowDone);
+      btn.setAttribute('aria-pressed', String(nowDone));
+      btn.textContent = nowDone ? '✓ Done' : 'Done';
+      const card = btn.closest('.emp-rec-card');
+      if (card) card.classList.toggle('is-step-done', nowDone);
+    };
+    if (els.toolRecs) els.toolRecs.addEventListener('click', handleEmpDoneClick);
+    if (els.moveRecs) els.moveRecs.addEventListener('click', handleEmpDoneClick);
+
     if (els.rosterList) {
       els.rosterList.addEventListener('click', (e) => {
         const btn = e.target.closest('[data-toggle-emp-lock]');

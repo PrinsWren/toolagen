@@ -11,12 +11,13 @@ import {
   fetchSharedMarketHistory,
   fetchItemRecentTrades,
   loadAllItemsTradeHistory,
-} from './api.js?v=1.0.34-dev';
-import { PRICING_MODES, buildMarketRows } from './engine.js?v=1.0.34-dev';
+} from './api.js?v=1.0.35-dev';
+import { PRICING_MODES, buildMarketRows } from './engine.js?v=1.0.35-dev';
 
 const STORAGE_KEYS = {
   history: 'toolagen_market_history_v1',
   prefs: 'toolagen_market_prefs_v1',
+  pins: 'toolagen_market_pins_v1',
 };
 
 const HISTORY_MIN_INTERVAL_MS = 5 * 60 * 1000; // Save at most 1 snapshot per 5 min
@@ -81,6 +82,13 @@ const templateHtml = `
               </div>
             </div>
 
+            <div class="field mkt-pp-field">
+              <label for="mkt-daily-pp-input"><span>Daily PP Sim</span></label>
+              <div class="input-wrap">
+                <input id="mkt-daily-pp-input" type="number" min="0" max="100000" step="50" value="0" placeholder="e.g. 500" />
+              </div>
+            </div>
+
             <div class="field mkt-search-field">
               <label for="mkt-search-input"><span>Search</span></label>
               <div class="input-wrap">
@@ -124,6 +132,7 @@ const templateHtml = `
             <h3 class="panel-title">Live Orderbook &amp; Company Profitability</h3>
           </div>
           <div class="emp-header-actions">
+            <button type="button" class="btn btn-ghost mkt-pin-filter-btn" id="btn-mkt-pinned-only" aria-pressed="false" hidden>★ Pinned (0)</button>
             <span class="ga-badge mono" id="mkt-row-count">0 items</span>
           </div>
         </div>
@@ -161,7 +170,9 @@ export default {
       catSelect: document.getElementById('mkt-cat-select'),
       sortSelect: document.getElementById('mkt-sort-select'),
       taxInput: document.getElementById('mkt-tax-input'),
+      dailyPpInput: document.getElementById('mkt-daily-pp-input'),
       searchInput: document.getElementById('mkt-search-input'),
+      pinnedOnlyBtn: document.getElementById('btn-mkt-pinned-only'),
       statusBanner: document.getElementById('mkt-status-banner'),
       kpiGrid: document.getElementById('mkt-kpi-grid'),
       kpiBestRaw: document.getElementById('mkt-kpi-best-raw'),
@@ -186,6 +197,9 @@ export default {
       sortBy: 'ccPerPP',
       sortDir: 'desc',
       taxPct: 0,
+      dailyPP: 0,
+      pinnedOnly: false,
+      pinnedCodes: new Set(),
       search: '',
       expandedCode: null,
       historyByCode: {},
@@ -208,6 +222,16 @@ export default {
           if (Number.isFinite(Number(raw.taxPct))) {
             mktState.taxPct = Math.max(0, Math.min(50, Number(raw.taxPct)));
           }
+          if (Number.isFinite(Number(raw.dailyPP))) {
+            mktState.dailyPP = Math.max(0, Math.min(100000, Number(raw.dailyPP)));
+          }
+        }
+      } catch (_) {}
+
+      try {
+        const pins = JSON.parse(localStorage.getItem(STORAGE_KEYS.pins) || '[]');
+        if (Array.isArray(pins)) {
+          mktState.pinnedCodes = new Set(pins.map(String));
         }
       } catch (_) {}
 
@@ -229,8 +253,15 @@ export default {
             pricingMode: mktState.pricingMode,
             category: mktState.category,
             taxPct: mktState.taxPct,
+            dailyPP: mktState.dailyPP,
           })
         );
+      } catch (_) {}
+    }
+
+    function savePins() {
+      try {
+        localStorage.setItem(STORAGE_KEYS.pins, JSON.stringify(Array.from(mktState.pinnedCodes)));
       } catch (_) {}
     }
 
@@ -269,6 +300,7 @@ export default {
       if (els.catSelect) els.catSelect.value = mktState.category;
       if (els.sortSelect) els.sortSelect.value = mktState.sortBy;
       if (els.taxInput) els.taxInput.value = String(mktState.taxPct);
+      if (els.dailyPpInput) els.dailyPpInput.value = mktState.dailyPP > 0 ? String(mktState.dailyPP) : '';
     }
 
     function setBanner(msg, type = 'ok') {
@@ -595,9 +627,20 @@ export default {
       els.kpiSnapshot.textContent = `${built.rows.length} items live`;
       els.kpiSnapshotSub.textContent = `Updated ${tStr} · Click any row for orderbook`;
 
+      // Update Pinned-only toggle pill
+      if (els.pinnedOnlyBtn) {
+        const pinCount = mktState.pinnedCodes.size;
+        els.pinnedOnlyBtn.hidden = pinCount === 0;
+        if (pinCount === 0 && mktState.pinnedOnly) mktState.pinnedOnly = false;
+        els.pinnedOnlyBtn.textContent = mktState.pinnedOnly ? `★ Pinned only (${pinCount})` : `★ Pinned (${pinCount})`;
+        els.pinnedOnlyBtn.classList.toggle('is-active', mktState.pinnedOnly);
+        els.pinnedOnlyBtn.setAttribute('aria-pressed', String(mktState.pinnedOnly));
+      }
+
       // Filter rows
       const q = mktState.search.trim().toLowerCase();
       let filtered = built.rows.filter((r) => {
+        if (mktState.pinnedOnly && !mktState.pinnedCodes.has(r.code)) return false;
         if (mktState.category === 'producible' && !r.isProducible) return false;
         if (mktState.category === 'raw' && r.type !== 'raw') return false;
         if (mktState.category === 'product' && r.type !== 'product') return false;
@@ -605,7 +648,7 @@ export default {
         return true;
       });
 
-      // Sort rows (null/missing values always stay at the bottom)
+      // Sort rows (pinned watchlist items float to top; null/missing values stay at bottom)
       const dir = mktState.sortDir === 'asc' ? 1 : -1;
       const getNumericSortVal = (r, key) => {
         if (key === 'ccPerPP') return r.netCcPerPP;
@@ -619,6 +662,9 @@ export default {
       };
 
       filtered.sort((a, b) => {
+        const aPin = mktState.pinnedCodes.has(a.code) ? 1 : 0;
+        const bPin = mktState.pinnedCodes.has(b.code) ? 1 : 0;
+        if (aPin !== bPin) return bPin - aPin;
         const key = mktState.sortBy;
         if (key === 'name') {
           return a.label.localeCompare(b.label) * dir;
@@ -696,20 +742,25 @@ export default {
           let ccPerPPHtml = '<span class="mkt-sub-line">—</span>';
           if (r.isProducible && Number.isFinite(r.netCcPerPP)) {
             const valCls = r.netCcPerPP < 0 ? 'text-danger' : 'text-safe';
-            const avgDiff =
-              Number.isFinite(r.officialCcPerPP) && mktState.pricingMode !== 'official'
-                ? `<span class="mkt-sub-line mono" title="Official WarEra Avg cc/PP">Avg ${fmtCcPerPP(r.officialCcPerPP)}</span>`
-                : '';
+            const simDailyHtml =
+              mktState.dailyPP > 0
+                ? `<span class="mkt-sub-line mono mkt-sim-daily ${valCls}">${(r.netCcPerPP * mktState.dailyPP).toFixed(2)} cc/d</span>`
+                : Number.isFinite(r.officialCcPerPP) && mktState.pricingMode !== 'official'
+                  ? `<span class="mkt-sub-line mono" title="Official WarEra Avg cc/PP">Avg ${fmtCcPerPP(r.officialCcPerPP)}</span>`
+                  : '';
             ccPerPPHtml = `
               <strong class="mono mkt-ccpp-val ${valCls}">${fmtCcPerPP(r.netCcPerPP)}</strong>
-              ${avgDiff}
+              ${simDailyHtml}
             `;
           }
 
+          const isPinned = mktState.pinnedCodes.has(r.code);
+
           return `
-            <tr class="mkt-row${isExpanded ? ' is-expanded' : ''}" data-mkt-expand="${escapeHtml(r.code)}" tabindex="0" role="button" aria-expanded="${String(isExpanded)}">
+            <tr class="mkt-row${isExpanded ? ' is-expanded' : ''}${isPinned ? ' is-pinned-row' : ''}" data-mkt-expand="${escapeHtml(r.code)}" tabindex="0" role="button" aria-expanded="${String(isExpanded)}">
               <td class="mkt-col-item">
                 <div class="mkt-item-main">
+                  <button type="button" class="mkt-pin-btn${isPinned ? ' is-pinned' : ''}" data-mkt-pin="${escapeHtml(r.code)}" title="${isPinned ? 'Unpin from watchlist' : 'Pin to top of watchlist'}" aria-label="${isPinned ? 'Unpin' : 'Pin'} ${escapeHtml(r.label)}">${isPinned ? '★' : '☆'}</button>
                   <span class="mkt-chevron" aria-hidden="true">${isExpanded ? '▾' : '▸'}</span>
                   <div>
                     <div class="mkt-item-name">${escapeHtml(r.label)} ${typeBadge}</div>
@@ -953,6 +1004,20 @@ export default {
         renderMarket();
       });
     }
+    if (els.dailyPpInput) {
+      els.dailyPpInput.addEventListener('input', () => {
+        const v = Number(els.dailyPpInput.value);
+        mktState.dailyPP = Number.isFinite(v) ? Math.max(0, Math.min(100000, v)) : 0;
+        savePrefs();
+        renderMarket();
+      });
+    }
+    if (els.pinnedOnlyBtn) {
+      els.pinnedOnlyBtn.addEventListener('click', () => {
+        mktState.pinnedOnly = !mktState.pinnedOnly;
+        renderMarket();
+      });
+    }
     if (els.searchInput) {
       els.searchInput.addEventListener('input', () => {
         mktState.search = els.searchInput.value;
@@ -961,6 +1026,16 @@ export default {
     }
     if (els.tableWrap) {
       els.tableWrap.addEventListener('click', (e) => {
+        const pinBtn = e.target.closest('[data-mkt-pin]');
+        if (pinBtn) {
+          e.stopPropagation();
+          const code = pinBtn.dataset.mktPin;
+          if (mktState.pinnedCodes.has(code)) mktState.pinnedCodes.delete(code);
+          else mktState.pinnedCodes.add(code);
+          savePins();
+          renderMarket();
+          return;
+        }
         const sortTh = e.target.closest('[data-mkt-sort]');
         if (sortTh) {
           toggleColumnSort(sortTh.dataset.mktSort);

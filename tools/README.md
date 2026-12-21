@@ -6,7 +6,6 @@ Every Toolagen tool lives in its own self-contained folder under `tools/<toolId>
 tools/
   edging/       # index.js, edging.js, clock.js
   bounty/       # index.js, api.js
-  muhelper/     # index.js, api.js
   giveaways/    # index.js, api.js
   employees/    # index.js, api.js, engine.js
   market/       # index.js, api.js, engine.js
