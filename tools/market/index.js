@@ -6,8 +6,8 @@
  * profitability across Instant (Bid/Ask), Limit (Ask/Bid), Mid, and Official Avg modes.
  */
 
-import { loadMarketData, fetchItemRecentTrades } from './api.js?v=1.0.25-dev';
-import { PRICING_MODES, buildMarketRows } from './engine.js?v=1.0.25-dev';
+import { loadMarketData, fetchItemRecentTrades } from './api.js?v=1.0.26-dev';
+import { PRICING_MODES, buildMarketRows } from './engine.js?v=1.0.26-dev';
 
 const STORAGE_KEYS = {
   history: 'toolagen_market_history_v1',
@@ -59,11 +59,11 @@ const templateHtml = `
               <label for="mkt-sort-select"><span>Sort By</span></label>
               <select id="mkt-sort-select" class="ga-select">
                 <option value="ccPerPP" selected>Best Net cc/PP</option>
+                <option value="stability">Price Stability</option>
                 <option value="bestBid">Best Buy (Bid)</option>
                 <option value="bestAsk">Best Sell (Ask)</option>
                 <option value="spread">Spread (%)</option>
                 <option value="officialAvg">Official Avg</option>
-                <option value="trend">Trend (%)</option>
                 <option value="name">Name (A–Z)</option>
               </select>
             </div>
@@ -464,6 +464,32 @@ export default {
           '<div class="mkt-trades-note">Add your Private API key in the top-right API menu to inspect executed trade history, or keep refreshing to build local trend sparklines automatically.</div>';
       }
 
+      const st = row.stability;
+      const stabBadgeCls =
+        st.status === 'stable'
+          ? 'is-embedded'
+          : st.status === 'spike'
+            ? 'is-danger'
+            : st.status === 'volatile' || st.status === 'rising'
+              ? 'is-keyword'
+              : '';
+      const stabilityBlockHtml = `
+        <div class="mkt-drawer-section">
+          <div class="mkt-mvb-head" style="margin-bottom:6px;">
+            <span class="mkt-drawer-title" style="margin-bottom:0;">Price Stability &amp; Switch Risk</span>
+            <span class="ga-badge ${stabBadgeCls}">${escapeHtml(st.label)} · ${st.score}/100</span>
+          </div>
+          <p class="mkt-mvb-text" style="margin-bottom:8px;">${escapeHtml(st.advice)}</p>
+          <div class="mkt-stab-metrics">
+            <span class="mkt-stab-chip">vs Avg: <strong class="mono">${fmtSignedPct(row.midVsAvgPct, 1)}</strong></span>
+            <span class="mkt-stab-chip">Top Bid Wall: <strong class="mono">${fmtCompactQty(st.bidAtBestCC)} cc</strong></span>
+            <span class="mkt-stab-chip">Visible Bid Depth: <strong class="mono">${fmtCompactQty(st.bidDepthCC)} cc</strong></span>
+            ${st.bidCliffPct !== null ? `<span class="mkt-stab-chip">Bid Cliff: <strong class="mono">−${st.bidCliffPct.toFixed(1)}%</strong></span>` : ''}
+            ${st.longTermRangePct !== null ? `<span class="mkt-stab-chip">${escapeHtml(st.longTermSpanLabel)} Range: <strong class="mono">${st.longTermRangePct.toFixed(1)}%</strong></span>` : ''}
+          </div>
+        </div>
+      `;
+
       return `
         <tr class="mkt-drawer-row">
           <td colspan="7">
@@ -478,9 +504,10 @@ export default {
                   ${renderOrderbookSide(row.sellLevels, 'sell')}
                 </div>
               </div>
+              ${stabilityBlockHtml}
               ${profitBlockHtml}
               <div class="mkt-drawer-section mkt-trades-section">
-                <div class="mkt-drawer-title">Executed Trade Trend</div>
+                <div class="mkt-drawer-title">Executed Trade History</div>
                 ${tradesHtml}
               </div>
             </div>
@@ -556,7 +583,7 @@ export default {
         if (key === 'bestAsk') return r.bestAsk;
         if (key === 'spread') return r.spreadPct;
         if (key === 'officialAvg') return r.officialAvg > 0 ? r.officialAvg : null;
-        if (key === 'trend') return r.trendSource === 'history' ? r.trendPct : r.midVsAvgPct;
+        if (key === 'stability') return r.stability ? r.stability.score : null;
         if (key === 'midVsAvg') return r.midVsAvgPct;
         return r.netCcPerPP;
       };
@@ -617,31 +644,24 @@ export default {
                   ? 'text-danger'
                   : '';
 
-          let trendCellHtml = '';
-          if (r.trendSource === 'history' && r.trendPoints.length >= 2) {
-            const tCls = r.trendPct > 0.05 ? 'text-safe' : r.trendPct < -0.05 ? 'text-danger' : '';
-            trendCellHtml = `
-              <div class="mkt-trend-cell" title="Local recorded mid-price trend over ${escapeHtml(r.trendSpanLabel || 'session')} (${r.trendPoints.length} snapshots)">
-                ${buildSparklineSvg(r.trendPoints)}
-                <span class="mono mkt-sub-line ${tCls}">${fmtSignedPct(r.trendPct, 1)}${r.trendSpanLabel ? ` · ${escapeHtml(r.trendSpanLabel)}` : ''}</span>
-              </div>
-            `;
-          } else {
-            const pLabel =
-              r.midVsAvgPct === null
-                ? '—'
-                : r.midVsAvgPct >= 1
-                  ? 'Above avg'
-                  : r.midVsAvgPct <= -1
-                    ? 'Below avg'
-                    : 'Near avg';
-            trendCellHtml = `
-              <div class="mkt-trend-cell" title="Comparing live orderbook midpoint against WarEra official average. Refresh later to build local sparklines.">
-                <span class="mono ${gapCls}">${fmtSignedPct(r.midVsAvgPct, 1)}</span>
-                <span class="mkt-sub-line">${pLabel}</span>
-              </div>
-            `;
-          }
+          const st = r.stability;
+          const stabPillCls =
+            st.status === 'stable'
+              ? 'is-stable'
+              : st.status === 'spike'
+                ? 'is-spike'
+                : st.status === 'volatile' || st.status === 'rising'
+                  ? 'is-warn'
+                  : st.status === 'dip'
+                    ? 'is-dip'
+                    : 'is-steady';
+
+          const stabilityCellHtml = `
+            <div class="mkt-trend-cell" title="${escapeHtml(st.advice)}">
+              <span class="mkt-stab-pill ${stabPillCls}">${escapeHtml(st.label)}</span>
+              <span class="mkt-sub-line mono">${escapeHtml(st.subLabel)}</span>
+            </div>
+          `;
 
           let ccPerPPHtml = '<span class="mkt-sub-line">—</span>';
           if (r.isProducible && Number.isFinite(r.netCcPerPP)) {
@@ -683,7 +703,7 @@ export default {
                 <div class="mono">${fmtPrice(r.officialAvg)}</div>
                 <div class="mkt-sub-line mono ${gapCls}">${fmtSignedPct(r.midVsAvgPct, 1)} live</div>
               </td>
-              <td class="mkt-col-trend">${trendCellHtml}</td>
+              <td class="mkt-col-trend">${stabilityCellHtml}</td>
               <td class="mkt-col-num mkt-col-ccpp">${ccPerPPHtml}</td>
             </tr>
             ${isExpanded ? renderExpandedDrawer(r) : ''}
@@ -707,7 +727,7 @@ export default {
               ${renderSortTh('bestAsk', 'Best Sell (Ask)', 'mkt-col-num')}
               ${renderSortTh('spread', 'Spread', 'mkt-col-num')}
               ${renderSortTh('officialAvg', 'Official Avg', 'mkt-col-num')}
-              ${renderSortTh('trend', 'Trend', 'mkt-col-trend')}
+              ${renderSortTh('stability', 'Stability', 'mkt-col-trend')}
               ${renderSortTh('ccPerPP', `Net cc/PP (${modeShort})`, 'mkt-col-num')}
             </tr>
           </thead>

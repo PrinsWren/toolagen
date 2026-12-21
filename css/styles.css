@@ -3989,6 +3989,67 @@ select {
   color: var(--text-muted);
 }
 
+.mkt-stab-pill {
+  display: inline-block;
+  padding: 2px 7px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.25;
+  border: 1px solid var(--border);
+  background: var(--surface-inset);
+  color: var(--text-muted);
+}
+
+.mkt-stab-pill.is-stable {
+  color: var(--safe-text);
+  background: var(--safe-dim);
+  border-color: var(--safe-border);
+}
+
+.mkt-stab-pill.is-steady {
+  color: var(--text);
+  background: var(--surface-elevated);
+  border-color: var(--border-strong);
+}
+
+.mkt-stab-pill.is-warn {
+  color: var(--warn-text);
+  background: var(--warn-dim);
+  border-color: var(--warn-border);
+}
+
+.mkt-stab-pill.is-spike {
+  color: var(--health-text);
+  background: var(--health-dim);
+  border-color: var(--health-border);
+}
+
+.mkt-stab-pill.is-dip {
+  color: var(--accent-text);
+  background: var(--accent-dim);
+  border-color: var(--accent-border);
+}
+
+.mkt-stab-metrics {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.mkt-stab-chip {
+  font-size: 11.5px;
+  color: var(--text-muted);
+  padding: 3px 8px;
+  border-radius: var(--radius-sm);
+  background: var(--surface-inset);
+  border: 1px solid var(--border);
+}
+
+.mkt-stab-chip strong {
+  color: var(--text);
+}
+
 @media (max-width: 900px) {
   .mkt-mvb-grid {
     grid-template-columns: 1fr;

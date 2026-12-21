@@ -129,6 +129,153 @@ function formatSpanLabel(ms) {
 }
 
 /**
+ * Evaluates whether an item's live price is stable enough to switch a company to,
+ * or if it's spiking / thin / likely to drop back down.
+ *
+ * Uses structural market signals available immediately on load:
+ *  - Live Mid / Bid / Ask deviation vs WarEra's longer-term official average
+ *  - Bid-Ask spread %
+ *  - Top-of-book & total bid-wall liquidity in cc + bid cliff %
+ *  - Multi-hour (>= 6h) local snapshot volatility when available (ignores short noise)
+ */
+export function evaluatePriceStability(snap, trendPoints = []) {
+  const midVsAvg = Number.isFinite(snap.midVsAvgPct) ? snap.midVsAvgPct : 0;
+  const bidVsAvg = Number.isFinite(snap.bidVsAvgPct) ? snap.bidVsAvgPct : midVsAvg;
+  const askVsAvg = Number.isFinite(snap.askVsAvgPct) ? snap.askVsAvgPct : midVsAvg;
+  const spreadPct = Number.isFinite(snap.spreadPct) ? snap.spreadPct : null;
+
+  const buyLevels = Array.isArray(snap.buyLevels) ? snap.buyLevels : [];
+  const sellLevels = Array.isArray(snap.sellLevels) ? snap.sellLevels : [];
+
+  const bidAtBestCC =
+    snap.bestBid !== null && snap.bidAtBestQty > 0 ? snap.bestBid * snap.bidAtBestQty : 0;
+  const bidDepthCC = buyLevels.reduce((s, l) => s + l.price * l.quantity, 0);
+  const askDepthCC = sellLevels.reduce((s, l) => s + l.price * l.quantity, 0);
+
+  // Bid cliff: how far the price drops from Best Bid to the deepest visible bid level
+  const lowestVisibleBid = buyLevels.length > 0 ? buyLevels[buyLevels.length - 1].price : null;
+  const bidCliffPct =
+    snap.bestBid > 0 && lowestVisibleBid !== null
+      ? ((snap.bestBid - lowestVisibleBid) / snap.bestBid) * 100
+      : null;
+
+  // Only consider local history volatility if snapshots span at least 6 hours (ignore 5-30m noise)
+  let longTermRangePct = null;
+  let longTermSpanMs = 0;
+  if (Array.isArray(trendPoints) && trendPoints.length >= 3) {
+    const spanMs = trendPoints[trendPoints.length - 1].ts - trendPoints[0].ts;
+    if (spanMs >= 6 * 3600_000) {
+      longTermSpanMs = spanMs;
+      const vals = trendPoints.map((p) => p.price);
+      const minV = Math.min(...vals);
+      const maxV = Math.max(...vals);
+      const meanV = vals.reduce((a, b) => a + b, 0) / vals.length;
+      if (meanV > 0) {
+        longTermRangePct = ((maxV - minV) / meanV) * 100;
+      }
+    }
+  }
+
+  // Compute stability score (0..100, higher = safer/more stable to switch a company to)
+  let score = 100;
+  score -= Math.min(45, Math.abs(midVsAvg) * 3.2);
+  if (midVsAvg > 3) {
+    // Extra penalty for upward spikes (likely to revert downward after you switch)
+    score -= Math.min(20, (midVsAvg - 3) * 2.0);
+  }
+  if (spreadPct !== null) {
+    score -= Math.min(28, Math.max(0, spreadPct - 1.5) * 2.4);
+  } else {
+    score -= 25;
+  }
+  if (bidAtBestCC < 100) score -= 12;
+  else if (bidAtBestCC < 500) score -= 5;
+  if (bidDepthCC < 250) score -= 15;
+  if (bidCliffPct !== null && bidCliffPct > 3) {
+    score -= Math.min(15, (bidCliffPct - 3) * 1.5);
+  }
+  if (longTermRangePct !== null && longTermRangePct > 6) {
+    score -= Math.min(15, (longTermRangePct - 6) * 1.0);
+  }
+  score = Math.max(0, Math.min(100, Math.round(score)));
+
+  // Classify actionable verdict
+  const isThinBook =
+    (spreadPct !== null && spreadPct >= 10) ||
+    bidDepthCC < 150 ||
+    snap.bestBid === null ||
+    snap.bestAsk === null;
+
+  const isSpike =
+    midVsAvg >= 7 ||
+    bidVsAvg >= 7 ||
+    askVsAvg >= 12 ||
+    (midVsAvg >= 4 && (bidAtBestCC < 150 || (bidCliffPct !== null && bidCliffPct >= 5)));
+
+  const isDip = midVsAvg <= -5 || bidVsAvg <= -6;
+
+  let status = 'stable'; // 'stable' | 'steady' | 'rising' | 'spike' | 'volatile' | 'dip'
+  let label = 'Stable';
+  let subLabel = 'Safe to switch';
+  let advice =
+    'Live orderbook closely tracks WarEra’s baseline with tight spread and solid buy-wall support — safe to switch a company to.';
+
+  if (isSpike) {
+    status = 'spike';
+    label = 'Spike Risk';
+    subLabel =
+      midVsAvg >= 4
+        ? `+${midVsAvg.toFixed(1)}% vs avg · May drop`
+        : 'Thin bids · May drop';
+    advice = `Price is trading noticeably above WarEra’s baseline (${midVsAvg >= 0 ? '+' : ''}${midVsAvg.toFixed(1)}% mid vs avg${bidAtBestCC < 250 ? ' with a thin top buy wall' : ''}). High chance of dropping back down — wait before switching a company to this.`;
+  } else if (isThinBook || (longTermRangePct !== null && longTermRangePct >= 15)) {
+    status = 'volatile';
+    label = 'Thin / Volatile';
+    subLabel =
+      spreadPct !== null && spreadPct >= 10
+        ? `${spreadPct.toFixed(1)}% spread · Thin`
+        : 'Shallow buy wall';
+    advice = `Orderbook is thin or has a wide spread (${spreadPct !== null ? `${spreadPct.toFixed(1)}%` : 'one-sided'}). A few trades can swing the price sharply — risky to rely on for company output.`;
+  } else if (isDip) {
+    status = 'dip';
+    label = 'Dipping';
+    subLabel = `${midVsAvg.toFixed(1)}% vs avg`;
+    advice = `Trading ${Math.abs(midVsAvg).toFixed(1)}% below WarEra’s baseline. Weak for selling output right now, though cheap if you need to buy this as an input.`;
+  } else if (midVsAvg >= 3) {
+    status = 'rising';
+    label = 'Elevated';
+    subLabel = `+${midVsAvg.toFixed(1)}% vs avg · Watch`;
+    advice = `Trading +${midVsAvg.toFixed(1)}% above baseline with decent liquidity. Watch whether buy orders hold before committing a company long-term.`;
+  } else if (score >= 78 && (spreadPct === null || spreadPct <= 4)) {
+    status = 'stable';
+    label = 'Stable';
+    subLabel = `${bidDepthCC >= 2000 ? 'Deep · ' : ''}Safe to switch`;
+    advice =
+      'Live orderbook closely tracks WarEra’s baseline with a tight spread and healthy buy-wall depth — reliable choice to switch a company to.';
+  } else {
+    status = 'steady';
+    label = 'Steady';
+    subLabel = `${spreadPct !== null ? `${spreadPct.toFixed(1)}% spread` : 'Moderate'}`;
+    advice =
+      'Reasonably close to WarEra’s baseline with moderate spread and liquidity — generally fine to switch a company to.';
+  }
+
+  return {
+    status,
+    label,
+    subLabel,
+    advice,
+    score,
+    bidAtBestCC,
+    bidDepthCC,
+    askDepthCC,
+    bidCliffPct,
+    longTermRangePct,
+    longTermSpanLabel: longTermSpanMs > 0 ? formatSpanLabel(longTermSpanMs) : '',
+  };
+}
+
+/**
  * Builds complete normalized Market View rows for all items, including live orderbook
  * stats, official-average divergence, local history trend, and profitability in all 4 modes.
  */
@@ -236,6 +383,8 @@ export function buildMarketRows({
       }
     }
 
+    const stability = evaluatePriceStability(snap, trendPoints);
+
     const recipeSummary =
       isProducible && activeProfit
         ? type === 'raw'
@@ -259,6 +408,7 @@ export function buildMarketRows({
       trendPct,
       trendSpanLabel,
       trendSource,
+      stability,
     };
   });
 

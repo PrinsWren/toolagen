@@ -4025,6 +4025,67 @@ select {
   color: var(--text-muted);
 }
 
+.mkt-stab-pill {
+  display: inline-block;
+  padding: 2px 7px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.25;
+  border: 1px solid var(--border);
+  background: var(--surface-inset);
+  color: var(--text-muted);
+}
+
+.mkt-stab-pill.is-stable {
+  color: var(--safe-text);
+  background: var(--safe-dim);
+  border-color: var(--safe-border);
+}
+
+.mkt-stab-pill.is-steady {
+  color: var(--text);
+  background: var(--surface-elevated);
+  border-color: var(--border-strong);
+}
+
+.mkt-stab-pill.is-warn {
+  color: var(--warn-text);
+  background: var(--warn-dim);
+  border-color: var(--warn-border);
+}
+
+.mkt-stab-pill.is-spike {
+  color: var(--health-text);
+  background: var(--health-dim);
+  border-color: var(--health-border);
+}
+
+.mkt-stab-pill.is-dip {
+  color: var(--accent-text);
+  background: var(--accent-dim);
+  border-color: var(--accent-border);
+}
+
+.mkt-stab-metrics {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.mkt-stab-chip {
+  font-size: 11.5px;
+  color: var(--text-muted);
+  padding: 3px 8px;
+  border-radius: var(--radius-sm);
+  background: var(--surface-inset);
+  border: 1px solid var(--border);
+}
+
+.mkt-stab-chip strong {
+  color: var(--text);
+}
+
 @media (max-width: 900px) {
   .mkt-mvb-grid {
     grid-template-columns: 1fr;
@@ -12797,6 +12858,153 @@ function formatSpanLabel(ms) {
 }
 
 /**
+ * Evaluates whether an item's live price is stable enough to switch a company to,
+ * or if it's spiking / thin / likely to drop back down.
+ *
+ * Uses structural market signals available immediately on load:
+ *  - Live Mid / Bid / Ask deviation vs WarEra's longer-term official average
+ *  - Bid-Ask spread %
+ *  - Top-of-book & total bid-wall liquidity in cc + bid cliff %
+ *  - Multi-hour (>= 6h) local snapshot volatility when available (ignores short noise)
+ */
+function evaluatePriceStability(snap, trendPoints = []) {
+  const midVsAvg = Number.isFinite(snap.midVsAvgPct) ? snap.midVsAvgPct : 0;
+  const bidVsAvg = Number.isFinite(snap.bidVsAvgPct) ? snap.bidVsAvgPct : midVsAvg;
+  const askVsAvg = Number.isFinite(snap.askVsAvgPct) ? snap.askVsAvgPct : midVsAvg;
+  const spreadPct = Number.isFinite(snap.spreadPct) ? snap.spreadPct : null;
+
+  const buyLevels = Array.isArray(snap.buyLevels) ? snap.buyLevels : [];
+  const sellLevels = Array.isArray(snap.sellLevels) ? snap.sellLevels : [];
+
+  const bidAtBestCC =
+    snap.bestBid !== null && snap.bidAtBestQty > 0 ? snap.bestBid * snap.bidAtBestQty : 0;
+  const bidDepthCC = buyLevels.reduce((s, l) => s + l.price * l.quantity, 0);
+  const askDepthCC = sellLevels.reduce((s, l) => s + l.price * l.quantity, 0);
+
+  // Bid cliff: how far the price drops from Best Bid to the deepest visible bid level
+  const lowestVisibleBid = buyLevels.length > 0 ? buyLevels[buyLevels.length - 1].price : null;
+  const bidCliffPct =
+    snap.bestBid > 0 && lowestVisibleBid !== null
+      ? ((snap.bestBid - lowestVisibleBid) / snap.bestBid) * 100
+      : null;
+
+  // Only consider local history volatility if snapshots span at least 6 hours (ignore 5-30m noise)
+  let longTermRangePct = null;
+  let longTermSpanMs = 0;
+  if (Array.isArray(trendPoints) && trendPoints.length >= 3) {
+    const spanMs = trendPoints[trendPoints.length - 1].ts - trendPoints[0].ts;
+    if (spanMs >= 6 * 3600_000) {
+      longTermSpanMs = spanMs;
+      const vals = trendPoints.map((p) => p.price);
+      const minV = Math.min(...vals);
+      const maxV = Math.max(...vals);
+      const meanV = vals.reduce((a, b) => a + b, 0) / vals.length;
+      if (meanV > 0) {
+        longTermRangePct = ((maxV - minV) / meanV) * 100;
+      }
+    }
+  }
+
+  // Compute stability score (0..100, higher = safer/more stable to switch a company to)
+  let score = 100;
+  score -= Math.min(45, Math.abs(midVsAvg) * 3.2);
+  if (midVsAvg > 3) {
+    // Extra penalty for upward spikes (likely to revert downward after you switch)
+    score -= Math.min(20, (midVsAvg - 3) * 2.0);
+  }
+  if (spreadPct !== null) {
+    score -= Math.min(28, Math.max(0, spreadPct - 1.5) * 2.4);
+  } else {
+    score -= 25;
+  }
+  if (bidAtBestCC < 100) score -= 12;
+  else if (bidAtBestCC < 500) score -= 5;
+  if (bidDepthCC < 250) score -= 15;
+  if (bidCliffPct !== null && bidCliffPct > 3) {
+    score -= Math.min(15, (bidCliffPct - 3) * 1.5);
+  }
+  if (longTermRangePct !== null && longTermRangePct > 6) {
+    score -= Math.min(15, (longTermRangePct - 6) * 1.0);
+  }
+  score = Math.max(0, Math.min(100, Math.round(score)));
+
+  // Classify actionable verdict
+  const isThinBook =
+    (spreadPct !== null && spreadPct >= 10) ||
+    bidDepthCC < 150 ||
+    snap.bestBid === null ||
+    snap.bestAsk === null;
+
+  const isSpike =
+    midVsAvg >= 7 ||
+    bidVsAvg >= 7 ||
+    askVsAvg >= 12 ||
+    (midVsAvg >= 4 && (bidAtBestCC < 150 || (bidCliffPct !== null && bidCliffPct >= 5)));
+
+  const isDip = midVsAvg <= -5 || bidVsAvg <= -6;
+
+  let status = 'stable'; // 'stable' | 'steady' | 'rising' | 'spike' | 'volatile' | 'dip'
+  let label = 'Stable';
+  let subLabel = 'Safe to switch';
+  let advice =
+    'Live orderbook closely tracks WarEra’s baseline with tight spread and solid buy-wall support — safe to switch a company to.';
+
+  if (isSpike) {
+    status = 'spike';
+    label = 'Spike Risk';
+    subLabel =
+      midVsAvg >= 4
+        ? `+${midVsAvg.toFixed(1)}% vs avg · May drop`
+        : 'Thin bids · May drop';
+    advice = `Price is trading noticeably above WarEra’s baseline (${midVsAvg >= 0 ? '+' : ''}${midVsAvg.toFixed(1)}% mid vs avg${bidAtBestCC < 250 ? ' with a thin top buy wall' : ''}). High chance of dropping back down — wait before switching a company to this.`;
+  } else if (isThinBook || (longTermRangePct !== null && longTermRangePct >= 15)) {
+    status = 'volatile';
+    label = 'Thin / Volatile';
+    subLabel =
+      spreadPct !== null && spreadPct >= 10
+        ? `${spreadPct.toFixed(1)}% spread · Thin`
+        : 'Shallow buy wall';
+    advice = `Orderbook is thin or has a wide spread (${spreadPct !== null ? `${spreadPct.toFixed(1)}%` : 'one-sided'}). A few trades can swing the price sharply — risky to rely on for company output.`;
+  } else if (isDip) {
+    status = 'dip';
+    label = 'Dipping';
+    subLabel = `${midVsAvg.toFixed(1)}% vs avg`;
+    advice = `Trading ${Math.abs(midVsAvg).toFixed(1)}% below WarEra’s baseline. Weak for selling output right now, though cheap if you need to buy this as an input.`;
+  } else if (midVsAvg >= 3) {
+    status = 'rising';
+    label = 'Elevated';
+    subLabel = `+${midVsAvg.toFixed(1)}% vs avg · Watch`;
+    advice = `Trading +${midVsAvg.toFixed(1)}% above baseline with decent liquidity. Watch whether buy orders hold before committing a company long-term.`;
+  } else if (score >= 78 && (spreadPct === null || spreadPct <= 4)) {
+    status = 'stable';
+    label = 'Stable';
+    subLabel = `${bidDepthCC >= 2000 ? 'Deep · ' : ''}Safe to switch`;
+    advice =
+      'Live orderbook closely tracks WarEra’s baseline with a tight spread and healthy buy-wall depth — reliable choice to switch a company to.';
+  } else {
+    status = 'steady';
+    label = 'Steady';
+    subLabel = `${spreadPct !== null ? `${spreadPct.toFixed(1)}% spread` : 'Moderate'}`;
+    advice =
+      'Reasonably close to WarEra’s baseline with moderate spread and liquidity — generally fine to switch a company to.';
+  }
+
+  return {
+    status,
+    label,
+    subLabel,
+    advice,
+    score,
+    bidAtBestCC,
+    bidDepthCC,
+    askDepthCC,
+    bidCliffPct,
+    longTermRangePct,
+    longTermSpanLabel: longTermSpanMs > 0 ? formatSpanLabel(longTermSpanMs) : '',
+  };
+}
+
+/**
  * Builds complete normalized Market View rows for all items, including live orderbook
  * stats, official-average divergence, local history trend, and profitability in all 4 modes.
  */
@@ -12904,6 +13112,8 @@ function buildMarketRows({
       }
     }
 
+    const stability = evaluatePriceStability(snap, trendPoints);
+
     const recipeSummary =
       isProducible && activeProfit
         ? type === 'raw'
@@ -12927,6 +13137,7 @@ function buildMarketRows({
       trendPct,
       trendSpanLabel,
       trendSource,
+      stability,
     };
   });
 
@@ -13009,6 +13220,7 @@ __exports["ITEM_LABELS"] = ITEM_LABELS;
 __exports["PRICING_MODES"] = PRICING_MODES;
 __exports["formatItemLabel"] = formatItemLabel;
 __exports["computeItemProfitability"] = computeItemProfitability;
+__exports["evaluatePriceStability"] = evaluatePriceStability;
 __exports["buildMarketRows"] = buildMarketRows;
   };
 
@@ -13073,11 +13285,11 @@ const templateHtml = `
               <label for="mkt-sort-select"><span>Sort By</span></label>
               <select id="mkt-sort-select" class="ga-select">
                 <option value="ccPerPP" selected>Best Net cc/PP</option>
+                <option value="stability">Price Stability</option>
                 <option value="bestBid">Best Buy (Bid)</option>
                 <option value="bestAsk">Best Sell (Ask)</option>
                 <option value="spread">Spread (%)</option>
                 <option value="officialAvg">Official Avg</option>
-                <option value="trend">Trend (%)</option>
                 <option value="name">Name (A–Z)</option>
               </select>
             </div>
@@ -13478,6 +13690,32 @@ __exports.default = {
           '<div class="mkt-trades-note">Add your Private API key in the top-right API menu to inspect executed trade history, or keep refreshing to build local trend sparklines automatically.</div>';
       }
 
+      const st = row.stability;
+      const stabBadgeCls =
+        st.status === 'stable'
+          ? 'is-embedded'
+          : st.status === 'spike'
+            ? 'is-danger'
+            : st.status === 'volatile' || st.status === 'rising'
+              ? 'is-keyword'
+              : '';
+      const stabilityBlockHtml = `
+        <div class="mkt-drawer-section">
+          <div class="mkt-mvb-head" style="margin-bottom:6px;">
+            <span class="mkt-drawer-title" style="margin-bottom:0;">Price Stability &amp; Switch Risk</span>
+            <span class="ga-badge ${stabBadgeCls}">${escapeHtml(st.label)} · ${st.score}/100</span>
+          </div>
+          <p class="mkt-mvb-text" style="margin-bottom:8px;">${escapeHtml(st.advice)}</p>
+          <div class="mkt-stab-metrics">
+            <span class="mkt-stab-chip">vs Avg: <strong class="mono">${fmtSignedPct(row.midVsAvgPct, 1)}</strong></span>
+            <span class="mkt-stab-chip">Top Bid Wall: <strong class="mono">${fmtCompactQty(st.bidAtBestCC)} cc</strong></span>
+            <span class="mkt-stab-chip">Visible Bid Depth: <strong class="mono">${fmtCompactQty(st.bidDepthCC)} cc</strong></span>
+            ${st.bidCliffPct !== null ? `<span class="mkt-stab-chip">Bid Cliff: <strong class="mono">−${st.bidCliffPct.toFixed(1)}%</strong></span>` : ''}
+            ${st.longTermRangePct !== null ? `<span class="mkt-stab-chip">${escapeHtml(st.longTermSpanLabel)} Range: <strong class="mono">${st.longTermRangePct.toFixed(1)}%</strong></span>` : ''}
+          </div>
+        </div>
+      `;
+
       return `
         <tr class="mkt-drawer-row">
           <td colspan="7">
@@ -13492,9 +13730,10 @@ __exports.default = {
                   ${renderOrderbookSide(row.sellLevels, 'sell')}
                 </div>
               </div>
+              ${stabilityBlockHtml}
               ${profitBlockHtml}
               <div class="mkt-drawer-section mkt-trades-section">
-                <div class="mkt-drawer-title">Executed Trade Trend</div>
+                <div class="mkt-drawer-title">Executed Trade History</div>
                 ${tradesHtml}
               </div>
             </div>
@@ -13570,7 +13809,7 @@ __exports.default = {
         if (key === 'bestAsk') return r.bestAsk;
         if (key === 'spread') return r.spreadPct;
         if (key === 'officialAvg') return r.officialAvg > 0 ? r.officialAvg : null;
-        if (key === 'trend') return r.trendSource === 'history' ? r.trendPct : r.midVsAvgPct;
+        if (key === 'stability') return r.stability ? r.stability.score : null;
         if (key === 'midVsAvg') return r.midVsAvgPct;
         return r.netCcPerPP;
       };
@@ -13631,31 +13870,24 @@ __exports.default = {
                   ? 'text-danger'
                   : '';
 
-          let trendCellHtml = '';
-          if (r.trendSource === 'history' && r.trendPoints.length >= 2) {
-            const tCls = r.trendPct > 0.05 ? 'text-safe' : r.trendPct < -0.05 ? 'text-danger' : '';
-            trendCellHtml = `
-              <div class="mkt-trend-cell" title="Local recorded mid-price trend over ${escapeHtml(r.trendSpanLabel || 'session')} (${r.trendPoints.length} snapshots)">
-                ${buildSparklineSvg(r.trendPoints)}
-                <span class="mono mkt-sub-line ${tCls}">${fmtSignedPct(r.trendPct, 1)}${r.trendSpanLabel ? ` · ${escapeHtml(r.trendSpanLabel)}` : ''}</span>
-              </div>
-            `;
-          } else {
-            const pLabel =
-              r.midVsAvgPct === null
-                ? '—'
-                : r.midVsAvgPct >= 1
-                  ? 'Above avg'
-                  : r.midVsAvgPct <= -1
-                    ? 'Below avg'
-                    : 'Near avg';
-            trendCellHtml = `
-              <div class="mkt-trend-cell" title="Comparing live orderbook midpoint against WarEra official average. Refresh later to build local sparklines.">
-                <span class="mono ${gapCls}">${fmtSignedPct(r.midVsAvgPct, 1)}</span>
-                <span class="mkt-sub-line">${pLabel}</span>
-              </div>
-            `;
-          }
+          const st = r.stability;
+          const stabPillCls =
+            st.status === 'stable'
+              ? 'is-stable'
+              : st.status === 'spike'
+                ? 'is-spike'
+                : st.status === 'volatile' || st.status === 'rising'
+                  ? 'is-warn'
+                  : st.status === 'dip'
+                    ? 'is-dip'
+                    : 'is-steady';
+
+          const stabilityCellHtml = `
+            <div class="mkt-trend-cell" title="${escapeHtml(st.advice)}">
+              <span class="mkt-stab-pill ${stabPillCls}">${escapeHtml(st.label)}</span>
+              <span class="mkt-sub-line mono">${escapeHtml(st.subLabel)}</span>
+            </div>
+          `;
 
           let ccPerPPHtml = '<span class="mkt-sub-line">—</span>';
           if (r.isProducible && Number.isFinite(r.netCcPerPP)) {
@@ -13697,7 +13929,7 @@ __exports.default = {
                 <div class="mono">${fmtPrice(r.officialAvg)}</div>
                 <div class="mkt-sub-line mono ${gapCls}">${fmtSignedPct(r.midVsAvgPct, 1)} live</div>
               </td>
-              <td class="mkt-col-trend">${trendCellHtml}</td>
+              <td class="mkt-col-trend">${stabilityCellHtml}</td>
               <td class="mkt-col-num mkt-col-ccpp">${ccPerPPHtml}</td>
             </tr>
             ${isExpanded ? renderExpandedDrawer(r) : ''}
@@ -13721,7 +13953,7 @@ __exports.default = {
               ${renderSortTh('bestAsk', 'Best Sell (Ask)', 'mkt-col-num')}
               ${renderSortTh('spread', 'Spread', 'mkt-col-num')}
               ${renderSortTh('officialAvg', 'Official Avg', 'mkt-col-num')}
-              ${renderSortTh('trend', 'Trend', 'mkt-col-trend')}
+              ${renderSortTh('stability', 'Stability', 'mkt-col-trend')}
               ${renderSortTh('ccPerPP', `Net cc/PP (${modeShort})`, 'mkt-col-num')}
             </tr>
           </thead>
