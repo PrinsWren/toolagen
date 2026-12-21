@@ -6,8 +6,8 @@
  * profitability across Instant (Bid/Ask), Limit (Ask/Bid), Mid, and Official Avg modes.
  */
 
-import { loadMarketData, fetchItemRecentTrades } from './api.js?v=1.0.24-dev';
-import { PRICING_MODES, buildMarketRows } from './engine.js?v=1.0.24-dev';
+import { loadMarketData, fetchItemRecentTrades } from './api.js?v=1.0.25-dev';
+import { PRICING_MODES, buildMarketRows } from './engine.js?v=1.0.25-dev';
 
 const STORAGE_KEYS = {
   history: 'toolagen_market_history_v1',
@@ -376,7 +376,50 @@ export default {
                 .join('')
             : '<div class="mkt-recipe-line"><span>Raw extraction (no input materials)</span><strong class="mono">0.0000 cc</strong></div>';
 
+        let makeVsBuyHtml = '';
+        if (row.makeVsBuy) {
+          const m = row.makeVsBuy;
+          const isProduceInput = m.inputVerdict === 'produce_input';
+          const isCraftFinished = m.finishedVerdict === 'craft';
+          const inputBadge = isProduceInput
+            ? `<span class="ga-badge is-embedded">Produce ${escapeHtml(m.inputLabels)} yourself</span>`
+            : `<span class="ga-badge is-keyword">Buy ${escapeHtml(m.inputLabels)} on market</span>`;
+          const inputExplain = isProduceInput
+            ? `Buying ${escapeHtml(m.inputLabels)} costs <strong class="mono">${fmtCcPerPP(m.inputBuyCostPerRawPP)} cc/PP</strong>, which is pricier than producing it yourself (beats ${escapeHtml(m.bestRawLabel)} at <span class="mono">${fmtCcPerPP(m.bestRawCcPerPP)} cc/PP</span>). Full self-supply chain earns <strong class="mono text-safe">${fmtCcPerPP(m.selfSupplyCcPerPP)} cc/PP</strong> vs <span class="mono">${fmtCcPerPP(m.buyInputCcPerPP)} cc/PP</span> buying inputs.`
+            : `Buying ${escapeHtml(m.inputLabels)} costs <strong class="mono">${fmtCcPerPP(m.inputBuyCostPerRawPP)} cc/PP</strong> — cheaper than using raw PP yourself (${escapeHtml(m.bestRawLabel)} earns <span class="mono">${fmtCcPerPP(m.bestRawCcPerPP)} cc/PP</span>). Buying inputs earns <strong class="mono ${m.buyInputCcPerPP < 0 ? 'text-danger' : 'text-safe'}">${fmtCcPerPP(m.buyInputCcPerPP)} cc/PP</strong> vs <span class="mono">${fmtCcPerPP(m.selfSupplyCcPerPP)} cc/PP</span> self-supplying (${m.selfSupplyTotalPP} PP total).`;
+
+          const finishedBadge = isCraftFinished
+            ? `<span class="ga-badge is-embedded">Cheaper to craft yourself</span>`
+            : `<span class="ga-badge is-keyword">Cheaper to buy finished</span>`;
+          const finishedExplain = isCraftFinished
+            ? `Buying ${escapeHtml(m.inputLabels)} (${fmtPrice(m.inputBuyCost)} cc) + crafting saves <strong class="mono text-safe">${fmtCcPerPP(m.craftSavingsPerPP)} cc/PP</strong> vs buying ${escapeHtml(row.label)} at <span class="mono">${fmtPrice(m.buyFinishedPrice)} cc</span> — beats producing ${escapeHtml(m.bestRawLabel)} (${fmtCcPerPP(m.bestRawCcPerPP)} cc/PP).`
+            : `Crafting only saves <strong class="mono ${m.craftSavingsPerPP < 0 ? 'text-danger' : ''}">${fmtCcPerPP(m.craftSavingsPerPP)} cc/PP</strong> vs buying ${escapeHtml(row.label)} at <span class="mono">${fmtPrice(m.buyFinishedPrice)} cc</span> — better to produce ${escapeHtml(m.bestRawLabel)} (<span class="mono">${fmtCcPerPP(m.bestRawCcPerPP)} cc/PP</span>) and buy ${escapeHtml(row.label)} directly.`;
+
+          makeVsBuyHtml = `
+            <div class="mkt-drawer-section">
+              <div class="mkt-drawer-title">Produce Yourself vs Buy</div>
+              <div class="mkt-mvb-grid">
+                <div class="mkt-mvb-card">
+                  <div class="mkt-mvb-head">
+                    <span class="mkt-mvb-kicker">Running a ${escapeHtml(row.label)} company</span>
+                    ${inputBadge}
+                  </div>
+                  <p class="mkt-mvb-text">${inputExplain}</p>
+                </div>
+                <div class="mkt-mvb-card">
+                  <div class="mkt-mvb-head">
+                    <span class="mkt-mvb-kicker">If you need ${escapeHtml(row.label)} to use</span>
+                    ${finishedBadge}
+                  </div>
+                  <p class="mkt-mvb-text">${finishedExplain}</p>
+                </div>
+              </div>
+            </div>
+          `;
+        }
+
         profitBlockHtml = `
+          ${makeVsBuyHtml}
           <div class="mkt-drawer-section">
             <div class="mkt-drawer-title">Company Profitability (${activeP.ppPerUnit} PP / unit)</div>
             <div class="mkt-mode-compare-grid">${modeCards}</div>

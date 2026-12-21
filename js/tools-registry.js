@@ -11,12 +11,12 @@
  *   python3 scripts/manage-tool.py disable <toolId>
  */
 
-import edgingTool from '../tools/edging/index.js?v=1.0.24-dev';
-import bountyTool from '../tools/bounty/index.js?v=1.0.24-dev';
-import muhelperTool from '../tools/muhelper/index.js?v=1.0.24-dev';
-import giveawaysTool from '../tools/giveaways/index.js?v=1.0.24-dev';
-import employeesTool from '../tools/employees/index.js?v=1.0.24-dev';
-import marketTool from '../tools/market/index.js?v=1.0.24-dev';
+import edgingTool from '../tools/edging/index.js?v=1.0.25-dev';
+import bountyTool from '../tools/bounty/index.js?v=1.0.25-dev';
+import muhelperTool from '../tools/muhelper/index.js?v=1.0.25-dev';
+import giveawaysTool from '../tools/giveaways/index.js?v=1.0.25-dev';
+import employeesTool from '../tools/employees/index.js?v=1.0.25-dev';
+import marketTool from '../tools/market/index.js?v=1.0.25-dev';
 
 export const REGISTERED_TOOLS = [
   edgingTool,

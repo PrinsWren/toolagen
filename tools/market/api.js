@@ -8,7 +8,7 @@
  * when a Private API key is configured.
  */
 
-import { trpcGet, fetchGameConfig } from '../../js/warera-api.js?v=1.0.24-dev';
+import { trpcGet, fetchGameConfig } from '../../js/warera-api.js?v=1.0.25-dev';
 
 /**
  * Aggregates raw order rows at identical price levels into clean depth levels.

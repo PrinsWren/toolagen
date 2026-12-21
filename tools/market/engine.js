@@ -268,13 +268,70 @@ export function buildMarketRows({
   rawRows.sort((a, b) => b.netCcPerPP - a.netCcPerPP);
   prodRows.sort((a, b) => b.netCcPerPP - a.netCcPerPP);
 
+  const bestRaw = rawRows[0] || null;
+  const bestRawCcPerPP = bestRaw ? bestRaw.netCcPerPP : 0;
+
+  // Pass 3: Compute Make vs Buy analysis for manufactured products
+  for (const r of rows) {
+    if (r.type !== 'product' || !r.activeProfit || r.activeProfit.inputsBreakdown.length === 0) {
+      r.makeVsBuy = null;
+      continue;
+    }
+    const ap = r.activeProfit;
+    let inputRawPP = 0;
+    for (const inp of ap.inputsBreakdown) {
+      const matPP = Number(gameItems?.[inp.itemCode]?.productionPoints) || 1;
+      inputRawPP += inp.quantity * matPP;
+    }
+
+    const inputBuyCost = ap.inputCostPerUnit;
+    const inputBuyCostPerRawPP = inputRawPP > 0 ? inputBuyCost / inputRawPP : 0;
+    const selfSupplyTotalPP = ap.ppPerUnit + inputRawPP;
+    const selfSupplyCcPerPP = selfSupplyTotalPP > 0 ? ap.afterTaxSale / selfSupplyTotalPP : 0;
+    const buyInputCcPerPP = ap.netCcPerPP;
+
+    // 1. Factory input sourcing: Produce raw input yourself vs Buy raw input on market
+    const inputBenchmarkPP = Math.max(bestRawCcPerPP, buyInputCcPerPP);
+    const inputVerdict = inputBuyCostPerRawPP > inputBenchmarkPP + 1e-6 ? 'produce_input' : 'buy_input';
+
+    // 2. End-use finished good: Craft yourself (buy raw + craft) vs Buy finished on market
+    const buyFinishedPrice =
+      pricingMode === 'official'
+        ? r.officialAvg
+        : pricingMode === 'limit'
+          ? r.bestBid ?? r.midPrice ?? r.officialAvg
+          : pricingMode === 'mid'
+            ? r.midPrice ?? r.officialAvg
+            : r.bestAsk ?? r.midPrice ?? r.officialAvg;
+    const craftSavingsPerUnit = buyFinishedPrice - inputBuyCost;
+    const craftSavingsPerPP = ap.ppPerUnit > 0 ? craftSavingsPerUnit / ap.ppPerUnit : 0;
+    const finishedVerdict = craftSavingsPerPP > bestRawCcPerPP + 1e-6 ? 'craft' : 'buy_finished';
+
+    r.makeVsBuy = {
+      inputLabels: ap.inputsBreakdown.map((i) => i.label).join(' + '),
+      inputBuyCost,
+      inputRawPP,
+      inputBuyCostPerRawPP,
+      bestRawLabel: bestRaw ? bestRaw.label : 'best raw',
+      bestRawCcPerPP,
+      selfSupplyTotalPP,
+      selfSupplyCcPerPP,
+      buyInputCcPerPP,
+      inputVerdict,
+      buyFinishedPrice,
+      craftSavingsPerUnit,
+      craftSavingsPerPP,
+      finishedVerdict,
+    };
+  }
+
   const divergentRows = rows
     .filter((r) => Number.isFinite(r.midVsAvgPct))
     .sort((a, b) => Math.abs(b.midVsAvgPct) - Math.abs(a.midVsAvgPct));
 
   return {
     rows,
-    bestRaw: rawRows[0] || null,
+    bestRaw,
     bestProduct: prodRows[0] || null,
     biggestDivergence: divergentRows[0] || null,
   };

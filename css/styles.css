@@ -3952,7 +3952,47 @@ select {
   color: var(--warn-text);
 }
 
+.mkt-mvb-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.mkt-mvb-card {
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  background: var(--surface-inset);
+  border: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.mkt-mvb-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.mkt-mvb-kicker {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.mkt-mvb-text {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--text-muted);
+}
+
 @media (max-width: 900px) {
+  .mkt-mvb-grid {
+    grid-template-columns: 1fr;
+  }
   .mkt-kpi-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
