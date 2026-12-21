@@ -445,12 +445,14 @@ export function computeEmployeePlacementOutput(
   coworkers,
   comp,
   homeEffects,
-  { dayIndex = 1, toolOverride = undefined } = {}
+  { dayIndex = 1, toolOverride = undefined, ignoreSpecialization = false } = {}
 ) {
   const moved = comp.id !== emp.companyId;
   const specSpeed = hasTrait(emp, 'quickStudy') ? 2 : 1;
   const baseSpec = Number(emp.specializations?.[comp.itemCode]) || 0;
-  const daySpec = clamp(baseSpec + (dayIndex - 1) * specSpeed, 0, MAX_SPEC_PCT);
+  const daySpec = ignoreSpecialization
+    ? clamp(Number(homeEffects?.effects?.Specialization?.pct) || 0, 0, MAX_SPEC_PCT)
+    : clamp(baseSpec + (dayIndex - 1) * specSpeed, 0, MAX_SPEC_PCT);
 
   const next = evaluatePlacementEffects(emp, coworkers, comp, daySpec);
   let flatDelta = next.flat - homeEffects.flat;
@@ -680,6 +682,7 @@ export function optimizeFullPortfolio({
   pricingMode = 'instant',
   stabilityMode = 'balanced',
   allowItemChanges = true,
+  ignoreSpecialization = false,
   includeEquippedReassign = true,
   respectContractLocks = true,
   lockedEmployeeIds = new Set(),
@@ -783,6 +786,7 @@ export function optimizeFullPortfolio({
         const out = computeEmployeePlacementOutput(e, others, comp, homeEffectsById.get(e.id), {
           dayIndex: d,
           toolOverride,
+          ignoreSpecialization,
         });
         dayPP += out.totalHourlyPP * 24;
       }
@@ -810,8 +814,8 @@ export function optimizeFullPortfolio({
         const others = membersOf(cid, empMap).filter((o) => o.id !== emp.id);
         const homeFx = homeEffectsById.get(emp.id);
         if (emp.tool && isWorkingTool(emp.tool)) {
-          const bare = computeEmployeePlacementOutput(emp, others, comp, homeFx, { dayIndex: toolEvalDay, toolOverride: null }).ptsH;
-          const cur = computeEmployeePlacementOutput(emp, others, comp, homeFx, { dayIndex: toolEvalDay, toolOverride: emp.tool }).ptsH;
+          const bare = computeEmployeePlacementOutput(emp, others, comp, homeFx, { dayIndex: toolEvalDay, toolOverride: null, ignoreSpecialization }).ptsH;
+          const cur = computeEmployeePlacementOutput(emp, others, comp, homeFx, { dayIndex: toolEvalDay, toolOverride: emp.tool, ignoreSpecialization }).ptsH;
           if (cur >= bare - 1e-5) {
             assigned[emp.id] = {
               ...emp.tool,
@@ -837,6 +841,7 @@ export function optimizeFullPortfolio({
         const refOut = computeEmployeePlacementOutput(emp, others, comp, homeFx, {
           dayIndex: toolEvalDay,
           toolOverride: keptExisting,
+          ignoreSpecialization,
         }).ptsH;
         const curToolPct = emp.tool && isWorkingTool(emp.tool) ? Number(emp.tool.bonusPct) || 0 : -1;
 
@@ -845,6 +850,7 @@ export function optimizeFullPortfolio({
           const withOut = computeEmployeePlacementOutput(emp, others, comp, homeFx, {
             dayIndex: toolEvalDay,
             toolOverride: tool,
+            ignoreSpecialization,
           }).ptsH;
           const deltaPP = withOut - refOut;
           if (deltaPP <= 1e-5) return 0;
@@ -1417,8 +1423,9 @@ export function optimizeFullPortfolio({
       const toC = withCompanyItem(m.toComp, curItems[m.toComp.id], gameItems);
       const beforeOthers = membersOf(m.fromComp.id, beforeMap).filter((o) => o.id !== m.emp.id);
       const afterOthers = membersOf(m.toComp.id, afterMap).filter((o) => o.id !== m.emp.id);
-      const bef = evaluatePlacementEffects(m.emp, beforeOthers, fromC);
-      const aft = evaluatePlacementEffects(m.emp, afterOthers, toC);
+      const specOverride = ignoreSpecialization ? MAX_SPEC_PCT : null;
+      const bef = evaluatePlacementEffects(m.emp, beforeOthers, fromC, specOverride);
+      const aft = evaluatePlacementEffects(m.emp, afterOthers, toC, specOverride);
       const diffs = summarizeEffectDiff(bef, aft, m.emp, m.toComp.id !== m.emp.companyId);
       if (diffs.length > 0) {
         reasons.push(`${m.emp.name.split(' ')[0]}: ${diffs.slice(0, 3).join(', ')}`);
@@ -1563,15 +1570,17 @@ export function optimizeFullPortfolio({
     const homeFx = homeEffectsById.get(emp.id);
     const realCcPerPP = getRealCcPerPP(finalItem);
 
-    const bareOut = computeEmployeePlacementOutput(emp, others, finalComp, homeFx, { dayIndex: toolEvalDay, toolOverride: null }).ptsH;
+    const bareOut = computeEmployeePlacementOutput(emp, others, finalComp, homeFx, { dayIndex: toolEvalDay, toolOverride: null, ignoreSpecialization }).ptsH;
     const curOut = computeEmployeePlacementOutput(emp, others, finalComp, homeFx, {
       dayIndex: toolEvalDay,
       toolOverride: emp.tool || null,
+      ignoreSpecialization,
     }).ptsH;
     const recTool = curTools[emp.id] || null;
     const recOut = computeEmployeePlacementOutput(emp, others, finalComp, homeFx, {
       dayIndex: toolEvalDay,
       toolOverride: recTool,
+      ignoreSpecialization,
     }).ptsH;
 
     const hasCur = Boolean(emp.tool && isWorkingTool(emp.tool));

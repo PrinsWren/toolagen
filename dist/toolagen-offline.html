@@ -15450,12 +15450,14 @@ function computeEmployeePlacementOutput(
   coworkers,
   comp,
   homeEffects,
-  { dayIndex = 1, toolOverride = undefined } = {}
+  { dayIndex = 1, toolOverride = undefined, ignoreSpecialization = false } = {}
 ) {
   const moved = comp.id !== emp.companyId;
   const specSpeed = hasTrait(emp, 'quickStudy') ? 2 : 1;
   const baseSpec = Number(emp.specializations?.[comp.itemCode]) || 0;
-  const daySpec = clamp(baseSpec + (dayIndex - 1) * specSpeed, 0, MAX_SPEC_PCT);
+  const daySpec = ignoreSpecialization
+    ? clamp(Number(homeEffects?.effects?.Specialization?.pct) || 0, 0, MAX_SPEC_PCT)
+    : clamp(baseSpec + (dayIndex - 1) * specSpeed, 0, MAX_SPEC_PCT);
 
   const next = evaluatePlacementEffects(emp, coworkers, comp, daySpec);
   let flatDelta = next.flat - homeEffects.flat;
@@ -15685,6 +15687,7 @@ function optimizeFullPortfolio({
   pricingMode = 'instant',
   stabilityMode = 'balanced',
   allowItemChanges = true,
+  ignoreSpecialization = false,
   includeEquippedReassign = true,
   respectContractLocks = true,
   lockedEmployeeIds = new Set(),
@@ -15788,6 +15791,7 @@ function optimizeFullPortfolio({
         const out = computeEmployeePlacementOutput(e, others, comp, homeEffectsById.get(e.id), {
           dayIndex: d,
           toolOverride,
+          ignoreSpecialization,
         });
         dayPP += out.totalHourlyPP * 24;
       }
@@ -15815,8 +15819,8 @@ function optimizeFullPortfolio({
         const others = membersOf(cid, empMap).filter((o) => o.id !== emp.id);
         const homeFx = homeEffectsById.get(emp.id);
         if (emp.tool && isWorkingTool(emp.tool)) {
-          const bare = computeEmployeePlacementOutput(emp, others, comp, homeFx, { dayIndex: toolEvalDay, toolOverride: null }).ptsH;
-          const cur = computeEmployeePlacementOutput(emp, others, comp, homeFx, { dayIndex: toolEvalDay, toolOverride: emp.tool }).ptsH;
+          const bare = computeEmployeePlacementOutput(emp, others, comp, homeFx, { dayIndex: toolEvalDay, toolOverride: null, ignoreSpecialization }).ptsH;
+          const cur = computeEmployeePlacementOutput(emp, others, comp, homeFx, { dayIndex: toolEvalDay, toolOverride: emp.tool, ignoreSpecialization }).ptsH;
           if (cur >= bare - 1e-5) {
             assigned[emp.id] = {
               ...emp.tool,
@@ -15842,6 +15846,7 @@ function optimizeFullPortfolio({
         const refOut = computeEmployeePlacementOutput(emp, others, comp, homeFx, {
           dayIndex: toolEvalDay,
           toolOverride: keptExisting,
+          ignoreSpecialization,
         }).ptsH;
         const curToolPct = emp.tool && isWorkingTool(emp.tool) ? Number(emp.tool.bonusPct) || 0 : -1;
 
@@ -15850,6 +15855,7 @@ function optimizeFullPortfolio({
           const withOut = computeEmployeePlacementOutput(emp, others, comp, homeFx, {
             dayIndex: toolEvalDay,
             toolOverride: tool,
+            ignoreSpecialization,
           }).ptsH;
           const deltaPP = withOut - refOut;
           if (deltaPP <= 1e-5) return 0;
@@ -16422,8 +16428,9 @@ function optimizeFullPortfolio({
       const toC = withCompanyItem(m.toComp, curItems[m.toComp.id], gameItems);
       const beforeOthers = membersOf(m.fromComp.id, beforeMap).filter((o) => o.id !== m.emp.id);
       const afterOthers = membersOf(m.toComp.id, afterMap).filter((o) => o.id !== m.emp.id);
-      const bef = evaluatePlacementEffects(m.emp, beforeOthers, fromC);
-      const aft = evaluatePlacementEffects(m.emp, afterOthers, toC);
+      const specOverride = ignoreSpecialization ? MAX_SPEC_PCT : null;
+      const bef = evaluatePlacementEffects(m.emp, beforeOthers, fromC, specOverride);
+      const aft = evaluatePlacementEffects(m.emp, afterOthers, toC, specOverride);
       const diffs = summarizeEffectDiff(bef, aft, m.emp, m.toComp.id !== m.emp.companyId);
       if (diffs.length > 0) {
         reasons.push(`${m.emp.name.split(' ')[0]}: ${diffs.slice(0, 3).join(', ')}`);
@@ -16568,15 +16575,17 @@ function optimizeFullPortfolio({
     const homeFx = homeEffectsById.get(emp.id);
     const realCcPerPP = getRealCcPerPP(finalItem);
 
-    const bareOut = computeEmployeePlacementOutput(emp, others, finalComp, homeFx, { dayIndex: toolEvalDay, toolOverride: null }).ptsH;
+    const bareOut = computeEmployeePlacementOutput(emp, others, finalComp, homeFx, { dayIndex: toolEvalDay, toolOverride: null, ignoreSpecialization }).ptsH;
     const curOut = computeEmployeePlacementOutput(emp, others, finalComp, homeFx, {
       dayIndex: toolEvalDay,
       toolOverride: emp.tool || null,
+      ignoreSpecialization,
     }).ptsH;
     const recTool = curTools[emp.id] || null;
     const recOut = computeEmployeePlacementOutput(emp, others, finalComp, homeFx, {
       dayIndex: toolEvalDay,
       toolOverride: recTool,
+      ignoreSpecialization,
     }).ptsH;
 
     const hasCur = Boolean(emp.tool && isWorkingTool(emp.tool));
@@ -16752,6 +16761,10 @@ const templateHtml = `
             <input type="checkbox" id="opt-chk-allow-items" checked />
             <span>Optimize company items (<span id="opt-switch-fee-label">5</span> cc switch fee)</span>
           </label>
+          <label class="checkbox-label" title="Treat all employees as having equal specialization so the optimizer finds the best long-term steady-state setup without clinging to old item specs">
+            <input type="checkbox" id="opt-chk-ignore-spec" />
+            <span>Ignore specialization</span>
+          </label>
           <label class="checkbox-label">
             <input type="checkbox" id="opt-chk-respect-locks" checked />
             <span>Respect 10-day contract locks</span>
@@ -16880,6 +16893,7 @@ __exports.default = {
       pricingSelect: document.getElementById('opt-pricing-select'),
       stabilitySelect: document.getElementById('opt-stability-select'),
       chkAllowItems: document.getElementById('opt-chk-allow-items'),
+      chkIgnoreSpec: document.getElementById('opt-chk-ignore-spec'),
       chkRespectLocks: document.getElementById('opt-chk-respect-locks'),
       chkReassignTools: document.getElementById('opt-chk-reassign-tools'),
       switchFeeLabel: document.getElementById('opt-switch-fee-label'),
@@ -16927,6 +16941,7 @@ __exports.default = {
       pricingMode: 'instant',
       stabilityMode: 'balanced',
       allowItemChanges: true,
+      ignoreSpecialization: false,
       respectContractLocks: true,
       includeEquippedReassign: true,
       rarityCounts: [0, 0, 0, 0, 0, 0],
@@ -16954,6 +16969,7 @@ __exports.default = {
             optState.stabilityMode = raw.stabilityMode;
           }
           if (typeof raw.allowItemChanges === 'boolean') optState.allowItemChanges = raw.allowItemChanges;
+          if (typeof raw.ignoreSpecialization === 'boolean') optState.ignoreSpecialization = raw.ignoreSpecialization;
           if (typeof raw.respectContractLocks === 'boolean') optState.respectContractLocks = raw.respectContractLocks;
           if (typeof raw.includeEquippedReassign === 'boolean') {
             optState.includeEquippedReassign = raw.includeEquippedReassign;
@@ -16999,6 +17015,7 @@ __exports.default = {
       if (els.pricingSelect) els.pricingSelect.value = optState.pricingMode;
       if (els.stabilitySelect) els.stabilitySelect.value = optState.stabilityMode;
       if (els.chkAllowItems) els.chkAllowItems.checked = optState.allowItemChanges;
+      if (els.chkIgnoreSpec) els.chkIgnoreSpec.checked = optState.ignoreSpecialization;
       if (els.chkRespectLocks) els.chkRespectLocks.checked = optState.respectContractLocks;
       if (els.chkReassignTools) els.chkReassignTools.checked = optState.includeEquippedReassign;
     }
@@ -17012,6 +17029,7 @@ __exports.default = {
             pricingMode: optState.pricingMode,
             stabilityMode: optState.stabilityMode,
             allowItemChanges: optState.allowItemChanges,
+            ignoreSpecialization: optState.ignoreSpecialization,
             respectContractLocks: optState.respectContractLocks,
             includeEquippedReassign: optState.includeEquippedReassign,
           })
@@ -17175,6 +17193,7 @@ __exports.default = {
         pricingMode: optState.pricingMode,
         stabilityMode: optState.stabilityMode,
         allowItemChanges: optState.allowItemChanges,
+        ignoreSpecialization: optState.ignoreSpecialization,
         includeEquippedReassign: optState.includeEquippedReassign,
         respectContractLocks: optState.respectContractLocks,
         lockedEmployeeIds: optState.manualLockedEmpIds,
@@ -17467,6 +17486,13 @@ __exports.default = {
     if (els.chkAllowItems) {
       els.chkAllowItems.addEventListener('change', () => {
         optState.allowItemChanges = els.chkAllowItems.checked;
+        savePrefs();
+        renderOptimizer();
+      });
+    }
+    if (els.chkIgnoreSpec) {
+      els.chkIgnoreSpec.addEventListener('change', () => {
+        optState.ignoreSpecialization = els.chkIgnoreSpec.checked;
         savePrefs();
         renderOptimizer();
       });

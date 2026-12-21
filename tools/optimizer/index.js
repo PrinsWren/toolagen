@@ -6,12 +6,12 @@
  * swaps / 3-way rotations, and universal Hammer assignments in one unified plan.
  */
 
-import { loadCompanyOptimizerData } from './api.js?v=1.0.32-dev';
+import { loadCompanyOptimizerData } from './api.js?v=1.0.33-dev';
 import {
   HAMMER_TIERS,
   formatTraitLabel,
   optimizeFullPortfolio,
-} from './engine.js?v=1.0.32-dev';
+} from './engine.js?v=1.0.33-dev';
 
 const STORAGE_KEYS = {
   inventoryHammers: 'toolagen_inventory_hammers_v1', // Shared with Employee Manager!
@@ -65,6 +65,10 @@ const templateHtml = `
           <label class="checkbox-label">
             <input type="checkbox" id="opt-chk-allow-items" checked />
             <span>Optimize company items (<span id="opt-switch-fee-label">5</span> cc switch fee)</span>
+          </label>
+          <label class="checkbox-label" title="Treat all employees as having equal specialization so the optimizer finds the best long-term steady-state setup without clinging to old item specs">
+            <input type="checkbox" id="opt-chk-ignore-spec" />
+            <span>Ignore specialization</span>
           </label>
           <label class="checkbox-label">
             <input type="checkbox" id="opt-chk-respect-locks" checked />
@@ -194,6 +198,7 @@ export default {
       pricingSelect: document.getElementById('opt-pricing-select'),
       stabilitySelect: document.getElementById('opt-stability-select'),
       chkAllowItems: document.getElementById('opt-chk-allow-items'),
+      chkIgnoreSpec: document.getElementById('opt-chk-ignore-spec'),
       chkRespectLocks: document.getElementById('opt-chk-respect-locks'),
       chkReassignTools: document.getElementById('opt-chk-reassign-tools'),
       switchFeeLabel: document.getElementById('opt-switch-fee-label'),
@@ -241,6 +246,7 @@ export default {
       pricingMode: 'instant',
       stabilityMode: 'balanced',
       allowItemChanges: true,
+      ignoreSpecialization: false,
       respectContractLocks: true,
       includeEquippedReassign: true,
       rarityCounts: [0, 0, 0, 0, 0, 0],
@@ -268,6 +274,7 @@ export default {
             optState.stabilityMode = raw.stabilityMode;
           }
           if (typeof raw.allowItemChanges === 'boolean') optState.allowItemChanges = raw.allowItemChanges;
+          if (typeof raw.ignoreSpecialization === 'boolean') optState.ignoreSpecialization = raw.ignoreSpecialization;
           if (typeof raw.respectContractLocks === 'boolean') optState.respectContractLocks = raw.respectContractLocks;
           if (typeof raw.includeEquippedReassign === 'boolean') {
             optState.includeEquippedReassign = raw.includeEquippedReassign;
@@ -313,6 +320,7 @@ export default {
       if (els.pricingSelect) els.pricingSelect.value = optState.pricingMode;
       if (els.stabilitySelect) els.stabilitySelect.value = optState.stabilityMode;
       if (els.chkAllowItems) els.chkAllowItems.checked = optState.allowItemChanges;
+      if (els.chkIgnoreSpec) els.chkIgnoreSpec.checked = optState.ignoreSpecialization;
       if (els.chkRespectLocks) els.chkRespectLocks.checked = optState.respectContractLocks;
       if (els.chkReassignTools) els.chkReassignTools.checked = optState.includeEquippedReassign;
     }
@@ -326,6 +334,7 @@ export default {
             pricingMode: optState.pricingMode,
             stabilityMode: optState.stabilityMode,
             allowItemChanges: optState.allowItemChanges,
+            ignoreSpecialization: optState.ignoreSpecialization,
             respectContractLocks: optState.respectContractLocks,
             includeEquippedReassign: optState.includeEquippedReassign,
           })
@@ -489,6 +498,7 @@ export default {
         pricingMode: optState.pricingMode,
         stabilityMode: optState.stabilityMode,
         allowItemChanges: optState.allowItemChanges,
+        ignoreSpecialization: optState.ignoreSpecialization,
         includeEquippedReassign: optState.includeEquippedReassign,
         respectContractLocks: optState.respectContractLocks,
         lockedEmployeeIds: optState.manualLockedEmpIds,
@@ -781,6 +791,13 @@ export default {
     if (els.chkAllowItems) {
       els.chkAllowItems.addEventListener('change', () => {
         optState.allowItemChanges = els.chkAllowItems.checked;
+        savePrefs();
+        renderOptimizer();
+      });
+    }
+    if (els.chkIgnoreSpec) {
+      els.chkIgnoreSpec.addEventListener('change', () => {
+        optState.ignoreSpecialization = els.chkIgnoreSpec.checked;
         savePrefs();
         renderOptimizer();
       });
