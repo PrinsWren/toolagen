@@ -18,7 +18,7 @@ import {
   extractUserIdFromInput,
   searchPlayerSuggestions,
   normalizePlayer,
-} from '../../js/warera-api.js?v=1.0.31-dev';
+} from '../../js/warera-api.js?v=1.0.32-dev';
 
 const SHARED_HISTORY_URL =
   'https://raw.githubusercontent.com/PrinsWren/toolagen/market-data/market-history.json';

@@ -947,169 +947,153 @@ export function optimizeFullPortfolio({
     };
   };
 
-  // Current working state for joint optimization
-  const curItems = { ...initialItems };
-  const curEmp = { ...initialAssign };
-  let curTools = solveToolsForState(curItems, curEmp);
-
   const unlockedEmps = validEmps.filter((e) => !isEmpLocked(e));
 
-  // === JOINT ALTERNATING OPTIMIZATION LOOP ===
-  // Order: FREE moves first (Hammers -> Employee Moves/Swaps), then PAID Company Item Switches,
-  // plus Joint Relocation into better underutilized companies.
-  for (let outer = 0; outer < MAX_OUTER_PASSES; outer++) {
-    let changedThisPass = false;
+  // Helper: run full alternating optimization + role-swap + pruning from a given starting (startItems, startEmp)
+  const runOptimizationFromSeed = (startItems, startEmp) => {
+    const curItems = { ...startItems };
+    const curEmp = { ...startEmp };
+    let curTools = solveToolsForState(curItems, curEmp);
 
-    // Step A: Re-optimize hammers for current (curItems, curEmp)
-    const nextTools = solveToolsForState(curItems, curEmp);
-    for (const e of validEmps) {
-      if ((nextTools[e.id]?.id || null) !== (curTools[e.id]?.id || null)) {
-        changedThisPass = true;
-        break;
-      }
-    }
-    curTools = nextTools;
+    for (let outer = 0; outer < MAX_OUTER_PASSES; outer++) {
+      let changedThisPass = false;
 
-    // Step B: Optimize employee placements FIRST (FREE moves + 2-way swaps + 3-way rotations)
-    for (let round = 0; round < MAX_EMP_ROUNDS; round++) {
-      const seriesCache = new Map();
-      for (const c of companies) {
-        seriesCache.set(c.id, evaluateCompanySeries(c.id, curItems, curEmp, curTools));
-      }
-
-      let bestCandidate = null;
-      const consider = (nextEmp, touchedCids) => {
-        const stats = evaluateStateDelta(curItems, curEmp, curTools, curItems, nextEmp, curTools, touchedCids, seriesCache);
-        if (
-          stats.netHorizonEffCC > 0.05 &&
-          stats.netHorizonRealCC > 0.05 &&
-          stats.steadyDeltaRealCC > 0 &&
-          (!bestCandidate || stats.netHorizonEffCC > bestCandidate.netHorizonEffCC)
-        ) {
-          bestCandidate = { nextEmp, netHorizonEffCC: stats.netHorizonEffCC };
-        }
-      };
-
-      for (const emp of unlockedEmps) {
-        const fromCid = curEmp[emp.id];
-        for (const comp of companies) {
-          if (comp.id === fromCid) continue;
-          const destStaff = membersOf(comp.id, curEmp);
-          if (destStaff.length < comp.maxSlots) {
-            consider({ ...curEmp, [emp.id]: comp.id }, [fromCid, comp.id]);
-          }
-          for (const other of destStaff) {
-            if (other.id <= emp.id || isEmpLocked(other)) continue;
-            consider({ ...curEmp, [emp.id]: comp.id, [other.id]: fromCid }, [fromCid, comp.id]);
-          }
+      // Step A: Re-optimize hammers for current (curItems, curEmp)
+      const nextTools = solveToolsForState(curItems, curEmp);
+      for (const e of validEmps) {
+        if ((nextTools[e.id]?.id || null) !== (curTools[e.id]?.id || null)) {
+          changedThisPass = true;
+          break;
         }
       }
+      curTools = nextTools;
 
-      if (!bestCandidate && unlockedEmps.length >= 3 && unlockedEmps.length <= 45) {
-        for (let i = 0; i < unlockedEmps.length; i++) {
-          const e1 = unlockedEmps[i];
-          const c1 = curEmp[e1.id];
-          for (let j = i + 1; j < unlockedEmps.length; j++) {
-            const e2 = unlockedEmps[j];
-            const c2 = curEmp[e2.id];
-            if (c2 === c1) continue;
-            for (let k = j + 1; k < unlockedEmps.length; k++) {
-              const e3 = unlockedEmps[k];
-              const c3 = curEmp[e3.id];
-              if (c3 === c1 || c3 === c2) continue;
-              consider({ ...curEmp, [e1.id]: c2, [e2.id]: c3, [e3.id]: c1 }, [c1, c2, c3]);
-              consider({ ...curEmp, [e1.id]: c3, [e3.id]: c2, [e2.id]: c1 }, [c1, c2, c3]);
+      // Step B: Optimize employee placements FIRST (FREE moves + 2-way swaps + 3-way rotations)
+      for (let round = 0; round < MAX_EMP_ROUNDS; round++) {
+        const seriesCache = new Map();
+        for (const c of companies) {
+          seriesCache.set(c.id, evaluateCompanySeries(c.id, curItems, curEmp, curTools));
+        }
+
+        let bestCandidate = null;
+        const consider = (nextEmp, touchedCids) => {
+          const stats = evaluateStateDelta(curItems, curEmp, curTools, curItems, nextEmp, curTools, touchedCids, seriesCache);
+          if (
+            stats.netHorizonEffCC > 0.05 &&
+            stats.netHorizonRealCC > 0.05 &&
+            stats.steadyDeltaRealCC > 0 &&
+            (!bestCandidate || stats.netHorizonEffCC > bestCandidate.netHorizonEffCC)
+          ) {
+            bestCandidate = { nextEmp, netHorizonEffCC: stats.netHorizonEffCC };
+          }
+        };
+
+        for (const emp of unlockedEmps) {
+          const fromCid = curEmp[emp.id];
+          for (const comp of companies) {
+            if (comp.id === fromCid) continue;
+            const destStaff = membersOf(comp.id, curEmp);
+            if (destStaff.length < comp.maxSlots) {
+              consider({ ...curEmp, [emp.id]: comp.id }, [fromCid, comp.id]);
+            }
+            for (const other of destStaff) {
+              if (other.id <= emp.id || isEmpLocked(other)) continue;
+              consider({ ...curEmp, [emp.id]: comp.id, [other.id]: fromCid }, [fromCid, comp.id]);
             }
           }
         }
-      }
 
-      if (!bestCandidate) break;
-      Object.assign(curEmp, bestCandidate.nextEmp);
-      changedThisPass = true;
-    }
-
-    // Step C: Optimize each unlocked company's produced item (accounting for 5 cc switch fee + stability)
-    if (allowItemChanges && candidateItemCodes.length > 0) {
-      for (const comp of companies) {
-        if (isCompLocked(comp.id)) continue;
-        const currentItem = curItems[comp.id];
-        const baseSeries = evaluateCompanySeries(comp.id, curItems, curEmp, curTools);
-        const cache = new Map([[comp.id, baseSeries]]);
-
-        let bestItem = currentItem;
-        let bestEffGain = 0;
-
-        for (const candItem of candidateItemCodes) {
-          if (candItem === currentItem) continue;
-          const econ = econByCode.get(candItem);
-          if (!econ) continue;
-          if (candItem !== initialItems[comp.id] && econ.avoidSwitchInto) continue;
-
-          const trialItems = { ...curItems, [comp.id]: candItem };
-          const stats = evaluateStateDelta(curItems, curEmp, curTools, trialItems, curEmp, curTools, [comp.id], cache);
-
-          const minGain = candItem === initialItems[comp.id] ? 0.05 : 0.25;
-          if (
-            stats.netHorizonEffCC > Math.max(minGain, bestEffGain) &&
-            stats.netHorizonRealCC > 0.05 &&
-            stats.steadyDeltaRealCC > 0
-          ) {
-            bestEffGain = stats.netHorizonEffCC;
-            bestItem = candItem;
+        if (!bestCandidate && unlockedEmps.length >= 3 && unlockedEmps.length <= 45) {
+          for (let i = 0; i < unlockedEmps.length; i++) {
+            const e1 = unlockedEmps[i];
+            const c1 = curEmp[e1.id];
+            for (let j = i + 1; j < unlockedEmps.length; j++) {
+              const e2 = unlockedEmps[j];
+              const c2 = curEmp[e2.id];
+              if (c2 === c1) continue;
+              for (let k = j + 1; k < unlockedEmps.length; k++) {
+                const e3 = unlockedEmps[k];
+                const c3 = curEmp[e3.id];
+                if (c3 === c1 || c3 === c2) continue;
+                consider({ ...curEmp, [e1.id]: c2, [e2.id]: c3, [e3.id]: c1 }, [c1, c2, c3]);
+                consider({ ...curEmp, [e1.id]: c3, [e3.id]: c2, [e2.id]: c1 }, [c1, c2, c3]);
+              }
+            }
           }
         }
 
-        if (bestItem !== currentItem) {
-          curItems[comp.id] = bestItem;
-          changedThisPass = true;
-        }
+        if (!bestCandidate) break;
+        Object.assign(curEmp, bestCandidate.nextEmp);
+        changedThisPass = true;
       }
 
-      // Step D: Escape empty/underutilized company traps:
-      // Jointly switch an unlocked company with free slots to a top stable item (or specialist item)
-      // AND move 1 or more unlocked employees into it (e.g. splitting a Laborer/Loner out of a Product factory).
-      const topStableItems = Array.from(econByCode.values())
-        .filter((e) => !e.avoidSwitchInto && e.realCcPerPP > 0)
-        .sort((a, b) => b.effectiveCcPerPP - a.effectiveCcPerPP)
-        .slice(0, 3)
-        .map((e) => e.code);
+      // Step C: Optimize each unlocked company's produced item (accounting for 5 cc switch fee + stability)
+      if (allowItemChanges && candidateItemCodes.length > 0) {
+        for (const comp of companies) {
+          if (isCompLocked(comp.id)) continue;
+          const currentItem = curItems[comp.id];
+          const baseSeries = evaluateCompanySeries(comp.id, curItems, curEmp, curTools);
+          const cache = new Map([[comp.id, baseSeries]]);
 
-      for (const compTo of companies) {
-        if (isCompLocked(compTo.id)) continue;
-        const toStaff = membersOf(compTo.id, curEmp);
-        const freeSlots = compTo.maxSlots - toStaff.length;
-        if (freeSlots <= 0) continue;
+          let bestItem = currentItem;
+          let bestEffGain = 0;
 
-        let bestJoint = null;
+          for (const candItem of candidateItemCodes) {
+            if (candItem === currentItem) continue;
+            const econ = econByCode.get(candItem);
+            if (!econ) continue;
+            if (candItem !== initialItems[comp.id] && econ.avoidSwitchInto) continue;
 
-        for (const compFrom of companies) {
-          if (compFrom.id === compTo.id) continue;
-          const movable = membersOf(compFrom.id, curEmp).filter((e) => !isEmpLocked(e));
-          if (movable.length === 0) continue;
+            const trialItems = { ...curItems, [comp.id]: candItem };
+            const stats = evaluateStateDelta(curItems, curEmp, curTools, trialItems, curEmp, curTools, [comp.id], cache);
 
-          const itemSet = new Set([curItems[compFrom.id], ...topStableItems]);
-          for (const e of movable) {
-            const specArg = getTraitArg(e, 'specialist');
-            if (specArg && econByCode.has(specArg)) itemSet.add(specArg);
+            const minGain = candItem === initialItems[comp.id] ? 0.05 : 0.25;
+            if (
+              stats.netHorizonEffCC > Math.max(minGain, bestEffGain) &&
+              stats.netHorizonRealCC > 0.05 &&
+              stats.steadyDeltaRealCC > 0
+            ) {
+              bestEffGain = stats.netHorizonEffCC;
+              bestItem = candItem;
+            }
           }
 
-          // Candidate subsets: moving all movable up to freeSlots, OR moving a single employee (e.g. Loner/Laborer)
-          const subsets = [movable.slice(0, freeSlots)];
-          if (movable.length > 1) {
-            for (const e of movable) subsets.push([e]);
+          if (bestItem !== currentItem) {
+            curItems[comp.id] = bestItem;
+            changedThisPass = true;
           }
+        }
 
-          for (const targetItem of itemSet) {
-            if (targetItem === curItems[compTo.id]) continue;
-            const econ = econByCode.get(targetItem);
-            if (!econ || (targetItem !== initialItems[compTo.id] && econ.avoidSwitchInto)) continue;
+        // Step D1: Escape coupled Specialist + Company Item trap across full or partial companies:
+        // If a Specialist(X) is NOT working on X, test swapping them into any unlocked company
+        // AND switching that company to X simultaneously (only accepts if net profit strictly increases!).
+        for (const specEmp of unlockedEmps) {
+          const specItem = getTraitArg(specEmp, 'specialist');
+          if (!specItem || !econByCode.has(specItem)) continue;
+          const specEcon = econByCode.get(specItem);
+          if (!specEcon || specEcon.realCcPerPP <= 0) continue;
+          const fromCid = curEmp[specEmp.id];
+          if (curItems[fromCid] === specItem) continue;
 
-            for (const subset of subsets) {
-              const trialItems = { ...curItems, [compTo.id]: targetItem };
-              const trialEmp = { ...curEmp };
-              for (const e of subset) trialEmp[e.id] = compTo.id;
+          let bestCoupled = null;
+          for (const compTo of companies) {
+            if (isCompLocked(compTo.id) || compTo.id === fromCid) continue;
+            if (specItem !== initialItems[compTo.id] && specEcon.avoidSwitchInto) continue;
 
+            const destStaff = membersOf(compTo.id, curEmp);
+            const trialItems = { ...curItems, [compTo.id]: specItem };
+
+            // Try moving into free slot OR swapping with any unlocked employee in compTo
+            const empCandidates = [];
+            if (destStaff.length < compTo.maxSlots) {
+              empCandidates.push({ ...curEmp, [specEmp.id]: compTo.id });
+            }
+            for (const other of destStaff) {
+              if (isEmpLocked(other)) continue;
+              empCandidates.push({ ...curEmp, [specEmp.id]: compTo.id, [other.id]: fromCid });
+            }
+
+            for (const trialEmp of empCandidates) {
               const stats = evaluateStateDelta(
                 curItems,
                 curEmp,
@@ -1117,117 +1101,228 @@ export function optimizeFullPortfolio({
                 trialItems,
                 trialEmp,
                 curTools,
-                [compFrom.id, compTo.id]
+                [fromCid, compTo.id]
               );
               if (
                 stats.netHorizonEffCC > 0.25 &&
                 stats.netHorizonRealCC > 0.25 &&
                 stats.steadyDeltaRealCC > 0 &&
-                (!bestJoint || stats.netHorizonEffCC > bestJoint.effCC)
+                (!bestCoupled || stats.netHorizonEffCC > bestCoupled.effCC)
               ) {
-                bestJoint = {
-                  effCC: stats.netHorizonEffCC,
-                  compToId: compTo.id,
-                  targetItem,
-                  trialEmp,
-                };
+                bestCoupled = { effCC: stats.netHorizonEffCC, trialItems, trialEmp };
               }
             }
           }
+
+          if (bestCoupled) {
+            Object.assign(curItems, bestCoupled.trialItems);
+            Object.assign(curEmp, bestCoupled.trialEmp);
+            changedThisPass = true;
+          }
         }
 
-        if (bestJoint) {
-          curItems[bestJoint.compToId] = bestJoint.targetItem;
-          Object.assign(curEmp, bestJoint.trialEmp);
-          changedThisPass = true;
+        // Step D2: Escape empty/underutilized company traps:
+        const topStableItems = Array.from(econByCode.values())
+          .filter((e) => !e.avoidSwitchInto && e.realCcPerPP > 0)
+          .sort((a, b) => b.effectiveCcPerPP - a.effectiveCcPerPP)
+          .slice(0, 3)
+          .map((e) => e.code);
+
+        for (const compTo of companies) {
+          if (isCompLocked(compTo.id)) continue;
+          const toStaff = membersOf(compTo.id, curEmp);
+          const freeSlots = compTo.maxSlots - toStaff.length;
+          if (freeSlots <= 0) continue;
+
+          let bestJoint = null;
+
+          for (const compFrom of companies) {
+            if (compFrom.id === compTo.id) continue;
+            const movable = membersOf(compFrom.id, curEmp).filter((e) => !isEmpLocked(e));
+            if (movable.length === 0) continue;
+
+            const itemSet = new Set([curItems[compFrom.id], ...topStableItems]);
+            for (const e of movable) {
+              const specArg = getTraitArg(e, 'specialist');
+              if (specArg && econByCode.has(specArg)) itemSet.add(specArg);
+            }
+
+            const subsets = [movable.slice(0, freeSlots)];
+            if (movable.length > 1) {
+              for (const e of movable) subsets.push([e]);
+            }
+
+            for (const targetItem of itemSet) {
+              if (targetItem === curItems[compTo.id]) continue;
+              const econ = econByCode.get(targetItem);
+              if (!econ || (targetItem !== initialItems[compTo.id] && econ.avoidSwitchInto)) continue;
+
+              for (const subset of subsets) {
+                const trialItems = { ...curItems, [compTo.id]: targetItem };
+                const trialEmp = { ...curEmp };
+                for (const e of subset) trialEmp[e.id] = compTo.id;
+
+                const stats = evaluateStateDelta(
+                  curItems,
+                  curEmp,
+                  curTools,
+                  trialItems,
+                  trialEmp,
+                  curTools,
+                  [compFrom.id, compTo.id]
+                );
+                if (
+                  stats.netHorizonEffCC > 0.25 &&
+                  stats.netHorizonRealCC > 0.25 &&
+                  stats.steadyDeltaRealCC > 0 &&
+                  (!bestJoint || stats.netHorizonEffCC > bestJoint.effCC)
+                ) {
+                  bestJoint = {
+                    effCC: stats.netHorizonEffCC,
+                    compToId: compTo.id,
+                    targetItem,
+                    trialEmp,
+                  };
+                }
+              }
+            }
+          }
+
+          if (bestJoint) {
+            curItems[bestJoint.compToId] = bestJoint.targetItem;
+            Object.assign(curEmp, bestJoint.trialEmp);
+            changedThisPass = true;
+          }
         }
       }
+
+      if (!changedThisPass) break;
     }
 
-    if (!changedThisPass) break;
-  }
+    // Role-swap pass: if two unlocked companies ended up swapped relative to their original items,
+    // swapping their final items & staff saves 5-10 cc in switch fees and avoids unnecessary moves!
+    if (allowItemChanges) {
+      let swapped = true;
+      while (swapped) {
+        swapped = false;
+        for (let i = 0; i < companies.length; i++) {
+          const cA = companies[i];
+          if (isCompLocked(cA.id)) continue;
+          for (let j = i + 1; j < companies.length; j++) {
+            const cB = companies[j];
+            if (isCompLocked(cB.id)) continue;
+            if (curItems[cA.id] === curItems[cB.id]) continue;
+            if (curItems[cA.id] !== initialItems[cB.id] && curItems[cB.id] !== initialItems[cA.id]) continue;
 
-  // Role-swap pass: if two unlocked companies ended up swapped relative to their original items
-  // (e.g. c1 was Paper -> switched to Fish, c2 was Grain -> switched to Paper), swapping their
-  // final items & staff saves 5-10 cc in switch fees and avoids unnecessary moves!
-  if (allowItemChanges) {
-    let swapped = true;
-    while (swapped) {
-      swapped = false;
-      for (let i = 0; i < companies.length; i++) {
-        const cA = companies[i];
-        if (isCompLocked(cA.id)) continue;
-        for (let j = i + 1; j < companies.length; j++) {
-          const cB = companies[j];
-          if (isCompLocked(cB.id)) continue;
-          if (curItems[cA.id] === curItems[cB.id]) continue;
-          // Only relevant if swapping items reduces switch fees (at least one matches the other's initial item)
-          if (curItems[cA.id] !== initialItems[cB.id] && curItems[cB.id] !== initialItems[cA.id]) continue;
+            const staffA = membersOf(cA.id, curEmp);
+            const staffB = membersOf(cB.id, curEmp);
+            if (staffA.length > cB.maxSlots || staffB.length > cA.maxSlots) continue;
+            if (staffA.some(isEmpLocked) || staffB.some(isEmpLocked)) continue;
 
-          const staffA = membersOf(cA.id, curEmp);
-          const staffB = membersOf(cB.id, curEmp);
-          if (staffA.length > cB.maxSlots || staffB.length > cA.maxSlots) continue;
-          if (staffA.some(isEmpLocked) || staffB.some(isEmpLocked)) continue;
+            const trialItems = { ...curItems, [cA.id]: curItems[cB.id], [cB.id]: curItems[cA.id] };
+            const trialEmp = { ...curEmp };
+            for (const e of staffA) trialEmp[e.id] = cB.id;
+            for (const e of staffB) trialEmp[e.id] = cA.id;
 
-          const trialItems = { ...curItems, [cA.id]: curItems[cB.id], [cB.id]: curItems[cA.id] };
-          const trialEmp = { ...curEmp };
-          for (const e of staffA) trialEmp[e.id] = cB.id;
-          for (const e of staffB) trialEmp[e.id] = cA.id;
-
-          const stats = evaluateStateDelta(
-            curItems,
-            curEmp,
-            curTools,
-            trialItems,
-            trialEmp,
-            curTools,
-            [cA.id, cB.id]
-          );
-          if (stats.netHorizonRealCC > 0.05) {
-            Object.assign(curItems, trialItems);
-            Object.assign(curEmp, trialEmp);
-            swapped = true;
+            const stats = evaluateStateDelta(
+              curItems,
+              curEmp,
+              curTools,
+              trialItems,
+              trialEmp,
+              curTools,
+              [cA.id, cB.id]
+            );
+            if (stats.netHorizonRealCC > 0.05) {
+              Object.assign(curItems, trialItems);
+              Object.assign(curEmp, trialEmp);
+              swapped = true;
+            }
           }
         }
       }
     }
-  }
 
-  // Final hammer matching + dead-weight pruning
-  curTools = solveToolsForState(curItems, curEmp);
+    // Final hammer matching + dead-weight pruning
+    curTools = solveToolsForState(curItems, curEmp);
 
-  // Prune any company item switch that isn't clearly net-positive after switch fee
-  if (allowItemChanges) {
-    for (const comp of companies) {
-      if (curItems[comp.id] === initialItems[comp.id]) continue;
-      const reverted = { ...curItems, [comp.id]: initialItems[comp.id] };
-      const stats = evaluateStateDelta(reverted, curEmp, curTools, curItems, curEmp, curTools, [comp.id]);
-      if (stats.netHorizonRealCC <= 0.25 || stats.steadyDeltaRealCC <= 0) {
-        curItems[comp.id] = initialItems[comp.id];
+    if (allowItemChanges) {
+      for (const comp of companies) {
+        if (curItems[comp.id] === initialItems[comp.id]) continue;
+        const reverted = { ...curItems, [comp.id]: initialItems[comp.id] };
+        const stats = evaluateStateDelta(reverted, curEmp, curTools, curItems, curEmp, curTools, [comp.id]);
+        if (stats.netHorizonRealCC <= 0.25 || stats.steadyDeltaRealCC <= 0) {
+          curItems[comp.id] = initialItems[comp.id];
+        }
+      }
+    }
+
+    let pruned = true;
+    while (pruned) {
+      pruned = false;
+      for (const emp of unlockedEmps) {
+        const targetCid = curEmp[emp.id];
+        const homeCid = initialAssign[emp.id];
+        if (targetCid === homeCid) continue;
+        if (membersOf(homeCid, curEmp).length >= compById.get(homeCid).maxSlots) continue;
+        const reverted = { ...curEmp, [emp.id]: homeCid };
+        const stats = evaluateStateDelta(curItems, curEmp, curTools, curItems, reverted, curTools, [targetCid, homeCid]);
+        if (stats.netHorizonRealCC >= -0.05) {
+          Object.assign(curEmp, reverted);
+          pruned = true;
+        }
+      }
+    }
+
+    curTools = solveToolsForState(curItems, curEmp);
+    const totalStats = evaluateStateDelta(
+      initialItems,
+      initialAssign,
+      initialTools,
+      curItems,
+      curEmp,
+      curTools,
+      companies.map((c) => c.id)
+    );
+    return { curItems, curEmp, curTools, totalStats };
+  };
+
+  // Seed 1: Start from actual current company items & employee placements
+  let bestSolution = runOptimizationFromSeed(initialItems, initialAssign);
+
+  // Seed 2 (when item switching is enabled): Pre-seed unlocked companies to top Raw/Product mix
+  // matching Craftsman/Laborer balance so coupled trait-item optima are never missed!
+  if (allowItemChanges && companies.length >= 2 && candidateItemCodes.length >= 2) {
+    const bestRawEcon = Array.from(econByCode.values())
+      .filter((e) => e.isRaw && !e.avoidSwitchInto && e.realCcPerPP > 0)
+      .sort((a, b) => b.effectiveCcPerPP - a.effectiveCcPerPP)[0];
+    const bestProdEcon = Array.from(econByCode.values())
+      .filter((e) => !e.isRaw && !e.avoidSwitchInto && e.realCcPerPP > 0)
+      .sort((a, b) => b.effectiveCcPerPP - a.effectiveCcPerPP)[0];
+
+    if (bestRawEcon && bestProdEcon) {
+      const craftCount = validEmps.filter((e) => hasTrait(e, 'craftsman')).length;
+      const unlockedComps = companies.filter((c) => !isCompLocked(c.id));
+      const prodCompanyQuota = Math.min(
+        unlockedComps.length,
+        Math.max(1, Math.round(craftCount / Math.max(1, unlockedComps[0]?.maxSlots || 3)))
+      );
+      const seedItems = { ...initialItems };
+      unlockedComps.forEach((c, idx) => {
+        seedItems[c.id] = idx < prodCompanyQuota ? bestProdEcon.code : bestRawEcon.code;
+      });
+      const altSolution = runOptimizationFromSeed(seedItems, initialAssign);
+      if (
+        altSolution.totalStats.netHorizonEffCC > bestSolution.totalStats.netHorizonEffCC + 0.05 &&
+        altSolution.totalStats.netHorizonRealCC > bestSolution.totalStats.netHorizonRealCC + 0.05
+      ) {
+        bestSolution = altSolution;
       }
     }
   }
 
-  // Prune any dead-weight single employee move
-  let pruned = true;
-  while (pruned) {
-    pruned = false;
-    for (const emp of unlockedEmps) {
-      const targetCid = curEmp[emp.id];
-      const homeCid = initialAssign[emp.id];
-      if (targetCid === homeCid) continue;
-      if (membersOf(homeCid, curEmp).length >= compById.get(homeCid).maxSlots) continue;
-      const reverted = { ...curEmp, [emp.id]: homeCid };
-      const stats = evaluateStateDelta(curItems, curEmp, curTools, curItems, reverted, curTools, [targetCid, homeCid]);
-      if (stats.netHorizonRealCC >= -0.05) {
-        Object.assign(curEmp, reverted);
-        pruned = true;
-      }
-    }
-  }
-
-  // Final exact hammer matching on pruned final state
-  curTools = solveToolsForState(curItems, curEmp);
+  const { curItems, curEmp } = bestSolution;
+  let curTools = bestSolution.curTools;
 
   // === BUILD OUTPUTS & DECOMPOSED EXECUTION PLAN ===
   const allCids = companies.map((c) => c.id);
