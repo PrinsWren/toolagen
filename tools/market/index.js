@@ -11,8 +11,8 @@ import {
   fetchSharedMarketHistory,
   fetchItemRecentTrades,
   loadAllItemsTradeHistory,
-} from './api.js?v=1.0.30-dev';
-import { PRICING_MODES, buildMarketRows } from './engine.js?v=1.0.30-dev';
+} from './api.js?v=1.0.31-dev';
+import { PRICING_MODES, buildMarketRows } from './engine.js?v=1.0.31-dev';
 
 const STORAGE_KEYS = {
   history: 'toolagen_market_history_v1',
@@ -355,7 +355,7 @@ export default {
 
     function renderExpandedDrawer(row) {
       const { escapeHtml } = host.ui;
-      const hasApiKey = Boolean(host.getApiKey && host.getApiKey());
+      const hasApiKey = Boolean(host.api.getActiveApiKey());
       const tradeEntry = mktState.tradesByCode[row.code];
 
       let profitBlockHtml = '';
@@ -778,7 +778,7 @@ export default {
       }
 
       try {
-        const apiKey = host.getApiKey ? host.getApiKey() : '';
+        const apiKey = host.api.getActiveApiKey();
         const [data, sharedHist] = await Promise.all([
           loadMarketData(apiKey, {
             orderLimit: 12,
@@ -828,7 +828,7 @@ export default {
 
     async function loadTradesForItem(code) {
       if (!code) return;
-      const apiKey = host.getApiKey ? host.getApiKey() : '';
+      const apiKey = host.api.getActiveApiKey();
       mktState.tradesByCode[code] = { loading: true, error: null, trades: null };
       renderMarket();
       try {
@@ -853,7 +853,7 @@ export default {
       mktState.autoRefreshSec = sec;
       if (sec > 0) {
         mktState.autoRefreshTimer = setInterval(() => {
-          if (host.getActiveView() === 'market') {
+          if (host.state.activeView === 'market') {
             refreshMarket({ silent: true });
           }
         }, sec * 1000);
@@ -862,7 +862,7 @@ export default {
 
     async function scanAllTradeHistory() {
       if (mktState.scanningTrades || !mktState.data) return;
-      const apiKey = host.getApiKey ? host.getApiKey() : '';
+      const apiKey = host.api.getActiveApiKey();
       if (!apiKey) {
         setBanner('Add your Private API key in the top-right API menu to scan WarEra executed trade history.', 'error');
         return;
@@ -978,7 +978,7 @@ export default {
         const opening = mktState.expandedCode !== code;
         mktState.expandedCode = opening ? code : null;
         renderMarket();
-        if (opening && host.getApiKey && host.getApiKey() && !mktState.tradesByCode[code]) {
+        if (opening && host.api.getActiveApiKey() && !mktState.tradesByCode[code]) {
           loadTradesForItem(code);
         }
       });
@@ -1007,7 +1007,7 @@ export default {
           refreshMarket({ silent: false });
         }
       },
-      onApiKeyChange() {
+      onApiKeyVerified() {
         // Re-render expanded drawer if open (e.g. to show Load Recent Trades button)
         if (mktState.data) renderMarket();
       },

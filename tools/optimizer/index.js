@@ -6,12 +6,12 @@
  * swaps / 3-way rotations, and universal Hammer assignments in one unified plan.
  */
 
-import { loadCompanyOptimizerData } from './api.js?v=1.0.30-dev';
+import { loadCompanyOptimizerData } from './api.js?v=1.0.31-dev';
 import {
   HAMMER_TIERS,
   formatTraitLabel,
   optimizeFullPortfolio,
-} from './engine.js?v=1.0.30-dev';
+} from './engine.js?v=1.0.31-dev';
 
 const STORAGE_KEYS = {
   inventoryHammers: 'toolagen_inventory_hammers_v1', // Shared with Employee Manager!
@@ -874,93 +874,83 @@ export default {
       });
     }
 
-    async function loadForCurrentPlayer({ identifier = '', silent = false } = {}) {
-      if (optState.loading) return;
-      const apiKey = host.getApiKey ? host.getApiKey() : '';
-      const player = host.getPlayer ? host.getPlayer() : null;
-      const ident = (identifier || host.getPlayerIdentifier?.() || '').trim();
-      const fallbackId = player?.id || '';
-
-      if (!apiKey && !ident && !fallbackId) {
-        if (!silent) {
-          host.setStatusBanner(
-            'Enter a player username/ID above — or add your Player API key in the top-right API menu.',
-            'error'
-          );
-        }
-        return;
-      }
-
-      optState.loading = true;
-      if (!silent) {
-        host.setStatusBanner('Loading companies, employees, and live market orderbooks…', 'loading');
-      }
-      try {
-        const data = await loadCompanyOptimizerData(apiKey, {
-          playerIdentifier: ident,
-          fallbackUserId: fallbackId,
-          fallbackIdentifier: player?.username || '',
-          onProgress: (msg) => {
-            if (!silent) host.setStatusBanner(msg, 'loading');
-          },
-        });
-        optState.data = data;
-        optState.loadedUserId = data.ownerUser?.id || '';
-        optState.loadedApiKey = apiKey;
-
-        if (data.normalizedPlayer && host.syncLoadedPlayer) {
-          host.syncLoadedPlayer(data.normalizedPlayer, data.foods);
-        }
-
-        renderOptimizer();
-        if (!silent) {
-          host.setStatusBanner(
-            `Optimized ${data.companies.length} companies & ${data.employees.length} employees for ${data.ownerUser?.username || 'player'} using live orderbooks.`,
-            'ok'
-          );
-        }
-      } catch (err) {
-        if (!silent) {
-          host.setStatusBanner(err?.message || 'Failed to load Company Optimizer data.', 'error');
-        }
-      } finally {
-        optState.loading = false;
-      }
-    }
-
-    loadPrefs();
-    renderHammerControls();
-
     return {
-      onActivate() {
+      init() {
+        loadPrefs();
+        renderHammerControls();
+      },
+      onActivate({ skipAutoCarry } = {}) {
         loadPrefs(); // Re-read shared hammers/locks if edited in Employee Manager
         renderHammerControls();
-        const player = host.getPlayer ? host.getPlayer() : null;
-        const apiKey = host.getApiKey ? host.getApiKey() : '';
-        const targetId = player?.id || '';
+        if (skipAutoCarry || optState.loading) return;
+        const apiKey = host.api.getActiveApiKey();
         if (
-          (targetId && targetId !== optState.loadedUserId) ||
-          (!optState.data && (targetId || apiKey)) ||
-          (optState.data && apiKey !== optState.loadedApiKey)
+          host.state.mode === 'live' &&
+          host.state.player.userId &&
+          (optState.loadedUserId !== host.state.player.userId || optState.loadedApiKey !== apiKey)
         ) {
-          loadForCurrentPlayer({ silent: false });
-        } else if (optState.data) {
+          host.player.handleLoadPlayer(null, { forcedIdentifier: host.state.player.userId });
+        } else if (host.state.mode !== 'live' && !optState.data && apiKey) {
+          host.player.handleLoadPlayer(null, { forcedIdentifier: '' });
+        } else if (!optState.data) {
+          host.ui.setConnectionCollapsed(false);
+        } else {
           renderOptimizer();
         }
       },
-      onPlayerLoad({ identifier, player }) {
-        const targetId = player?.id || '';
-        if (!targetId || targetId !== optState.loadedUserId || (host.getApiKey?.() || '') !== optState.loadedApiKey) {
-          loadForCurrentPlayer({ identifier, silent: false });
+      onApiKeyVerified({ apiKey, isInitialRestore, isActiveTool } = {}) {
+        if (!isInitialRestore && isActiveTool && (!optState.data || optState.loadedApiKey !== apiKey)) {
+          host.player.handleLoadPlayer(null, {
+            forcedIdentifier: host.state.mode === 'live' ? host.state.player.userId : '',
+          });
         }
       },
-      onApiKeyChange() {
-        if (host.getActiveView() === 'optimizer') {
-          loadForCurrentPlayer({ silent: false });
+      async customLoadPlayer({ identifier, apiKey, opts = {} }) {
+        optState.loading = true;
+        host.ui.showBanner('Loading companies, employees, and live market orderbooks…', 'info');
+        try {
+          const data = await loadCompanyOptimizerData(apiKey, {
+            playerIdentifier: identifier,
+            fallbackUserId:
+              opts.forcedIdentifier !== undefined && host.state.mode === 'live' ? host.state.player.userId : '',
+            fallbackIdentifier: host.state.mode === 'live' ? host.state.player.username || '' : '',
+            onProgress: (msg) => {
+              host.ui.showBanner(msg, 'info');
+            },
+          });
+          optState.data = data;
+          optState.loadedUserId = data.ownerUser?.id || '';
+          optState.loadedApiKey = apiKey;
+
+          if (data.normalizedPlayer) {
+            host.player.applyLoadedPlayerResult(
+              {
+                player: data.normalizedPlayer,
+                foods: data.foods,
+                fetchedAt: data.fetchedAt,
+              },
+              apiKey,
+              'Loaded live stats for',
+              { showStatus: false }
+            );
+          } else {
+            host.ui.setConnectionCollapsed(true);
+          }
+
+          renderOptimizer();
+          const spareCount = getCombinedInventoryTools().length;
+          const modeNote = data.usingOwnToken
+            ? `${data.equippedToolsCount} equipped + ${spareCount} spare hammers`
+            : 'public roster (add your own Player API key to read equipped hammers & hidden traits)';
+          host.ui.showBanner(
+            `Optimized ${data.companies.length} companies & ${data.employees.length} employees for ${data.ownerUser?.username || 'player'} (${modeNote}).`,
+            'success'
+          );
+        } catch (err) {
+          host.ui.showBanner(err?.message || 'Failed to load Company Optimizer data.', 'error');
+        } finally {
+          optState.loading = false;
         }
-      },
-      onRefresh() {
-        return loadForCurrentPlayer({ silent: false });
       },
       isBusy() {
         return optState.loading;
