@@ -13419,8 +13419,13 @@ function buildMarketRows({
     const buyInputCcPerPP = ap.netCcPerPP;
 
     // 1. Factory input sourcing: Produce raw input yourself vs Buy raw input on market
-    const inputBenchmarkPP = Math.max(bestRawCcPerPP, buyInputCcPerPP);
-    const inputVerdict = inputBuyCostPerRawPP > inputBenchmarkPP + 1e-6 ? 'produce_input' : 'buy_input';
+    // Direct comparison: self-supplying beats buying inputs whenever selfSupplyCcPerPP > buyInputCcPerPP
+    // (equivalently, inputBuyCostPerRawPP > buyInputCcPerPP).
+    const inputVerdict = selfSupplyCcPerPP > buyInputCcPerPP + 1e-6 ? 'produce_input' : 'buy_input';
+    const bestRawBeatsInput =
+      bestRaw &&
+      !ap.inputsBreakdown.some((i) => i.itemCode === bestRaw.code) &&
+      bestRawCcPerPP > inputBuyCostPerRawPP + 1e-6;
 
     // 2. End-use finished good: Craft yourself (buy raw + craft) vs Buy finished on market
     const buyFinishedPrice =
@@ -13442,6 +13447,7 @@ function buildMarketRows({
       inputBuyCostPerRawPP,
       bestRawLabel: bestRaw ? bestRaw.label : 'best raw',
       bestRawCcPerPP,
+      bestRawBeatsInput,
       selfSupplyTotalPP,
       selfSupplyCcPerPP,
       buyInputCcPerPP,
@@ -13863,9 +13869,13 @@ __exports.default = {
           const inputBadge = isProduceInput
             ? `<span class="ga-badge is-embedded">Produce ${escapeHtml(m.inputLabels)} yourself</span>`
             : `<span class="ga-badge is-keyword">Buy ${escapeHtml(m.inputLabels)} on market</span>`;
+          const bestRawTip =
+            isProduceInput && m.bestRawBeatsInput
+              ? ` (Note: running ${escapeHtml(m.bestRawLabel)} at <span class="mono">${fmtCcPerPP(m.bestRawCcPerPP)} cc/PP</span> instead of ${escapeHtml(m.inputLabels)} and buying ${escapeHtml(m.inputLabels)} at <span class="mono">${fmtCcPerPP(m.inputBuyCostPerRawPP)}</span> earns slightly more on the raw slot.)`
+              : '';
           const inputExplain = isProduceInput
-            ? `Buying ${escapeHtml(m.inputLabels)} costs <strong class="mono">${fmtCcPerPP(m.inputBuyCostPerRawPP)} cc/PP</strong>, which is pricier than producing it yourself (beats ${escapeHtml(m.bestRawLabel)} at <span class="mono">${fmtCcPerPP(m.bestRawCcPerPP)} cc/PP</span>). Full self-supply chain earns <strong class="mono text-safe">${fmtCcPerPP(m.selfSupplyCcPerPP)} cc/PP</strong> vs <span class="mono">${fmtCcPerPP(m.buyInputCcPerPP)} cc/PP</span> buying inputs.`
-            : `Buying ${escapeHtml(m.inputLabels)} costs <strong class="mono">${fmtCcPerPP(m.inputBuyCostPerRawPP)} cc/PP</strong> — cheaper than using raw PP yourself (${escapeHtml(m.bestRawLabel)} earns <span class="mono">${fmtCcPerPP(m.bestRawCcPerPP)} cc/PP</span>). Buying inputs earns <strong class="mono ${m.buyInputCcPerPP < 0 ? 'text-danger' : 'text-safe'}">${fmtCcPerPP(m.buyInputCcPerPP)} cc/PP</strong> vs <span class="mono">${fmtCcPerPP(m.selfSupplyCcPerPP)} cc/PP</span> self-supplying (${m.selfSupplyTotalPP} PP total).`;
+            ? `Self-supplying ${escapeHtml(m.inputLabels)} + crafting earns <strong class="mono ${m.selfSupplyCcPerPP < 0 ? 'text-danger' : 'text-safe'}">${fmtCcPerPP(m.selfSupplyCcPerPP)} cc/PP</strong> (${m.selfSupplyTotalPP} PP total) vs <span class="mono">${fmtCcPerPP(m.buyInputCcPerPP)} cc/PP</span> buying ${escapeHtml(m.inputLabels)} at <span class="mono">${fmtCcPerPP(m.inputBuyCostPerRawPP)} cc/PP</span>.${bestRawTip}`
+            : `Buying ${escapeHtml(m.inputLabels)} at <strong class="mono">${fmtCcPerPP(m.inputBuyCostPerRawPP)} cc/PP</strong> lets you put all PP into ${escapeHtml(row.label)}, earning <strong class="mono ${m.buyInputCcPerPP < 0 ? 'text-danger' : 'text-safe'}">${fmtCcPerPP(m.buyInputCcPerPP)} cc/PP</strong> vs <span class="mono">${fmtCcPerPP(m.selfSupplyCcPerPP)} cc/PP</span> self-supplying (${m.selfSupplyTotalPP} PP total).`;
 
           const finishedBadge = isCraftFinished
             ? `<span class="ga-badge is-embedded">Cheaper to craft yourself</span>`

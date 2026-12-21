@@ -618,8 +618,13 @@ export function buildMarketRows({
     const buyInputCcPerPP = ap.netCcPerPP;
 
     // 1. Factory input sourcing: Produce raw input yourself vs Buy raw input on market
-    const inputBenchmarkPP = Math.max(bestRawCcPerPP, buyInputCcPerPP);
-    const inputVerdict = inputBuyCostPerRawPP > inputBenchmarkPP + 1e-6 ? 'produce_input' : 'buy_input';
+    // Direct comparison: self-supplying beats buying inputs whenever selfSupplyCcPerPP > buyInputCcPerPP
+    // (equivalently, inputBuyCostPerRawPP > buyInputCcPerPP).
+    const inputVerdict = selfSupplyCcPerPP > buyInputCcPerPP + 1e-6 ? 'produce_input' : 'buy_input';
+    const bestRawBeatsInput =
+      bestRaw &&
+      !ap.inputsBreakdown.some((i) => i.itemCode === bestRaw.code) &&
+      bestRawCcPerPP > inputBuyCostPerRawPP + 1e-6;
 
     // 2. End-use finished good: Craft yourself (buy raw + craft) vs Buy finished on market
     const buyFinishedPrice =
@@ -641,6 +646,7 @@ export function buildMarketRows({
       inputBuyCostPerRawPP,
       bestRawLabel: bestRaw ? bestRaw.label : 'best raw',
       bestRawCcPerPP,
+      bestRawBeatsInput,
       selfSupplyTotalPP,
       selfSupplyCcPerPP,
       buyInputCcPerPP,

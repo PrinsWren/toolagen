@@ -2,7 +2,7 @@
  * Toolagen — MU Helper Tool Module
  */
 
-import { scanMuHelpRequests } from './api.js?v=1.0.28-dev';
+import { scanMuHelpRequests } from './api.js?v=1.0.29-dev';
 
 const STORAGE_KEY_PREFS = 'toolagen_muhelper_prefs_v1';
 
