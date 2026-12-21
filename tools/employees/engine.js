@@ -237,13 +237,11 @@ export function evaluatePlacementEffects(emp, coworkers, comp, specPctOverride =
   let flat = 0;
   let pct = 0;
   let happy = 0;
+  const isLoyal = hasTrait(emp, 'loyal');
   for (const w of Object.values(effects)) {
     flat += w.flat;
     pct += w.pct;
-    happy += w.happy;
-  }
-  if (hasTrait(emp, 'loyal') && happy < 0) {
-    happy /= 2;
+    happy += isLoyal && w.happy < 0 ? w.happy / 2 : w.happy;
   }
 
   return { flat, pct, happy, extraEngineHourlyPP, effects };
@@ -294,8 +292,12 @@ export function computeEmployeePlacementOutput(emp, coworkers, comp, homeEffects
   }
 
   const H = clamp(emp.H + next.happy - homeEffects.happy, 0, 100);
-  if (hasTrait(emp, 'anchor') && H < ANCHOR_THRESHOLD && emp.H >= ANCHOR_THRESHOLD) {
-    pctDelta -= 50;
+  if (hasTrait(emp, 'anchor')) {
+    if (H < ANCHOR_THRESHOLD && emp.H >= ANCHOR_THRESHOLD) {
+      pctDelta -= 50;
+    } else if (H >= ANCHOR_THRESHOLD && emp.H < ANCHOR_THRESHOLD) {
+      pctDelta += 50;
+    }
   }
 
   const P = Math.max(1, emp.P + flatDelta);
@@ -322,7 +324,9 @@ export function computeEmployeePlacementOutput(emp, coworkers, comp, homeEffects
   };
 }
 
-function summarizeEffectDiff(beforeEffects, afterEffects, emp, moved) {
+function summarizeEffectDiff(beforeFx, afterFx, emp, moved) {
+  const beforeEffects = beforeFx?.effects || beforeFx || {};
+  const afterEffects = afterFx?.effects || afterFx || {};
   const reasons = [];
   const allLabels = new Set([...Object.keys(beforeEffects), ...Object.keys(afterEffects)]);
   for (const label of allLabels) {
@@ -337,6 +341,10 @@ function summarizeEffectDiff(beforeEffects, afterEffects, emp, moved) {
     if (dPct) parts.push(`${dPct > 0 ? '+' : ''}${Math.round(dPct)}%`);
     if (dHap) parts.push(`${dHap > 0 ? '+' : ''}${Math.round(dHap)} hap`);
     reasons.push(`${label} (${parts.join(', ')})`);
+  }
+  const dEngine = (Number(afterFx?.extraEngineHourlyPP) || 0) - (Number(beforeFx?.extraEngineHourlyPP) || 0);
+  if (Math.abs(dEngine) >= 0.1) {
+    reasons.push(`Talks to Machines (${dEngine > 0 ? '+' : ''}${Math.round(dEngine * 10) / 10} PP/hr)`);
   }
   if (moved) {
     const vet = Number(emp.pct?.veteran) || 0;
@@ -356,8 +364,52 @@ export function computeCurrentRosterHourlyPP(emp) {
 }
 
 /**
- * Optimizes multi-step company moves & swaps across `horizonDays`, tracking Day 1 delta,
- * exact break-even day, and total cumulative gain over `horizonDays`.
+ * Finds a shortest directed simple cycle in `adj` (Map<cid, Array<{ toCid, emp }>>).
+ * Returns an array of `{ emp, fromCid, toCid }` edges forming the cycle, or null.
+ */
+function findShortestCycle(adj) {
+  let bestEdges = null;
+  for (const startCid of adj.keys()) {
+    const queue = [startCid];
+    const parent = new Map(); // cid -> { prevCid, edge }
+    let qIdx = 0;
+
+    while (qIdx < queue.length) {
+      const cur = queue[qIdx++];
+      const edges = adj.get(cur) || [];
+      for (const edge of edges) {
+        if (edge.toCid === startCid) {
+          // Reconstruct cycle
+          const cycle = [edge];
+          let node = cur;
+          while (node !== startCid) {
+            const p = parent.get(node);
+            cycle.push(p.edge);
+            node = p.prevCid;
+          }
+          cycle.reverse();
+          if (!bestEdges || cycle.length < bestEdges.length) {
+            bestEdges = cycle;
+          }
+          qIdx = queue.length; // Found shortest cycle from startCid
+          break;
+        }
+        if (!parent.has(edge.toCid) && edge.toCid !== startCid) {
+          parent.set(edge.toCid, { prevCid: cur, edge });
+          queue.push(edge.toCid);
+        }
+      }
+    }
+    if (bestEdges && bestEdges.length <= 3) break; // Can't beat length 3 (2-cycles already handled)
+  }
+  return bestEdges;
+}
+
+/**
+ * Optimizes company placements across `horizonDays` and decomposes the net change
+ * (`initialAssign -> finalAssign`) into minimal, non-overlapping actions (direct moves,
+ * 2-way swaps, and k-way rotations when all companies in a cycle are full) so every
+ * moved employee appears at most ONCE and goes directly to their single final destination.
  */
 export function optimizeCompanyMoves({
   employees = [],
@@ -372,6 +424,7 @@ export function optimizeCompanyMoves({
   const days = clamp(Math.round(Number(horizonDays) || 30), 1, 180);
   const compById = new Map(companies.map((c) => [c.id, c]));
   const validEmps = employees.filter((e) => compById.has(e.companyId));
+  const empById = new Map(validEmps.map((e) => [e.id, e]));
   const isLocked = (e) =>
     Boolean(respectContractLocks && (e.isContractLocked || (lockedEmployeeIds && lockedEmployeeIds.has(e.id))));
   const lockedCount = validEmps.filter(isLocked).length;
@@ -383,13 +436,14 @@ export function optimizeCompanyMoves({
   const useCurrency = metric === 'cc' && Object.keys(prices || {}).length > 0;
 
   // Baseline home placement effects for each employee at their actual current company
-  const assign = Object.fromEntries(validEmps.map((e) => [e.id, e.companyId]));
+  const initialAssign = Object.fromEntries(validEmps.map((e) => [e.id, e.companyId]));
+  const assign = { ...initialAssign };
   const membersOf = (cid, map) => validEmps.filter((e) => map[e.id] === cid);
 
   const homeEffectsById = new Map();
   for (const e of validEmps) {
     const comp = compById.get(e.companyId);
-    const others = membersOf(e.companyId, assign).filter((o) => o.id !== e.id);
+    const others = membersOf(e.companyId, initialAssign).filter((o) => o.id !== e.id);
     homeEffectsById.set(e.id, evaluatePlacementEffects(e, others, comp));
   }
 
@@ -414,61 +468,68 @@ export function optimizeCompanyMoves({
     return { dailyMetric, dailyPP };
   };
 
-  const steps = [];
+  // Evaluates transition metrics between `beforeMap` and `afterMap` on `touchedCids`
+  const evaluateTransition = (beforeMap, afterMap, touchedCids, beforeCache = null) => {
+    const uniqueCids = Array.from(new Set(touchedCids));
+    const beforeSeries = uniqueCids.map((cid) =>
+      beforeCache && beforeCache.has(cid) ? beforeCache.get(cid) : evaluateCompanySeries(cid, beforeMap)
+    );
+    const afterSeries = uniqueCids.map((cid) => evaluateCompanySeries(cid, afterMap));
 
-  // Iterative hill-climbing: each step picks the best single move (to a free slot) or 2-way swap
+    let cumMetric = 0;
+    let cumPP = 0;
+    let breakEvenDay = null;
+    let day1DeltaMetric = 0;
+    let steadyDeltaMetric = 0;
+
+    for (let i = 0; i < days; i++) {
+      let dMetric = 0;
+      let dPP = 0;
+      for (let k = 0; k < uniqueCids.length; k++) {
+        dMetric += afterSeries[k].dailyMetric[i] - beforeSeries[k].dailyMetric[i];
+        dPP += afterSeries[k].dailyPP[i] - beforeSeries[k].dailyPP[i];
+      }
+      cumMetric += dMetric;
+      cumPP += dPP;
+      if (i === 0) day1DeltaMetric = dMetric;
+      if (i === days - 1) steadyDeltaMetric = dMetric;
+      if (breakEvenDay === null && cumMetric > 1e-5) {
+        breakEvenDay = i + 1;
+      }
+    }
+
+    return {
+      netHorizonMetric: cumMetric,
+      netHorizonPP: cumPP,
+      day1DeltaMetric,
+      steadyDeltaMetric,
+      breakEvenDay,
+      worseInitially: day1DeltaMetric < -1e-4,
+    };
+  };
+
+  // Phase 1: Optimize to the best final assignment (moves + 2-way swaps + 3-way rotations)
+  const unlockedEmps = validEmps.filter((e) => !isLocked(e));
+
   for (let round = 0; round < MAX_OPTIMIZER_STEPS; round++) {
     const seriesCache = new Map();
-    const getSeries = (cid) => {
-      if (!seriesCache.has(cid)) seriesCache.set(cid, evaluateCompanySeries(cid, assign));
-      return seriesCache.get(cid);
-    };
+    for (const c of companies) {
+      seriesCache.set(c.id, evaluateCompanySeries(c.id, assign));
+    }
 
-    let bestStep = null;
-
-    const tryCandidate = (nextAssign, touchedCids, moveList) => {
-      let cumMetric = 0;
-      let cumPP = 0;
-      let breakEvenDay = null;
-      let day1DeltaMetric = 0;
-      let steadyDeltaMetric = 0;
-
-      const beforeSeries = touchedCids.map((cid) => getSeries(cid));
-      const afterSeries = touchedCids.map((cid) => evaluateCompanySeries(cid, nextAssign));
-
-      for (let i = 0; i < days; i++) {
-        let dMetric = 0;
-        let dPP = 0;
-        for (let k = 0; k < touchedCids.length; k++) {
-          dMetric += afterSeries[k].dailyMetric[i] - beforeSeries[k].dailyMetric[i];
-          dPP += afterSeries[k].dailyPP[i] - beforeSeries[k].dailyPP[i];
-        }
-        cumMetric += dMetric;
-        cumPP += dPP;
-        if (i === 0) day1DeltaMetric = dMetric;
-        if (i === days - 1) steadyDeltaMetric = dMetric;
-        if (breakEvenDay === null && cumMetric > 1e-5) {
-          breakEvenDay = i + 1;
-        }
-      }
-
-      if (cumMetric > 0.05 && steadyDeltaMetric > 0.005 && (!bestStep || cumMetric > bestStep.netHorizonMetric)) {
-        bestStep = {
-          nextAssign,
-          touchedCids,
-          moveList,
-          netHorizonMetric: cumMetric,
-          netHorizonPP: cumPP,
-          day1DeltaMetric,
-          steadyDeltaMetric,
-          breakEvenDay,
-          worseInitially: day1DeltaMetric < -1e-4,
-        };
+    let bestCandidate = null;
+    const consider = (nextAssign, touchedCids) => {
+      const stats = evaluateTransition(assign, nextAssign, touchedCids, seriesCache);
+      if (
+        stats.netHorizonMetric > 0.05 &&
+        stats.steadyDeltaMetric > 0 &&
+        (!bestCandidate || stats.netHorizonMetric > bestCandidate.netHorizonMetric)
+      ) {
+        bestCandidate = { nextAssign, netHorizonMetric: stats.netHorizonMetric };
       }
     };
 
-    for (const emp of validEmps) {
-      if (isLocked(emp)) continue; // Long-term contract: cannot be moved or swapped
+    for (const emp of unlockedEmps) {
       const fromCid = assign[emp.id];
       for (const comp of companies) {
         if (comp.id === fromCid) continue;
@@ -476,76 +537,264 @@ export function optimizeCompanyMoves({
 
         // Single move into an open Break Room slot
         if (destStaff.length < comp.maxSlots) {
-          tryCandidate(
-            { ...assign, [emp.id]: comp.id },
-            [fromCid, comp.id],
-            [{ emp, fromComp: compById.get(fromCid), toComp: comp }]
-          );
+          consider({ ...assign, [emp.id]: comp.id }, [fromCid, comp.id]);
         }
 
-        // Pairwise swap with each unlocked employee in `comp`
+        // Pairwise 2-way swap with each unlocked employee in `comp`
         for (const other of destStaff) {
           if (other.id <= emp.id || isLocked(other)) continue;
-          tryCandidate(
-            { ...assign, [emp.id]: comp.id, [other.id]: fromCid },
-            [fromCid, comp.id],
-            [
-              { emp, fromComp: compById.get(fromCid), toComp: comp },
-              { emp: other, fromComp: comp, toComp: compById.get(fromCid) },
-            ]
-          );
+          consider({ ...assign, [emp.id]: comp.id, [other.id]: fromCid }, [fromCid, comp.id]);
         }
       }
     }
 
-    if (!bestStep) break;
+    // If single moves and 2-way swaps hit a local optimum, search 3-way rotations across full companies
+    if (!bestCandidate && unlockedEmps.length >= 3 && unlockedEmps.length <= 45) {
+      for (let i = 0; i < unlockedEmps.length; i++) {
+        const e1 = unlockedEmps[i];
+        const c1 = assign[e1.id];
+        for (let j = i + 1; j < unlockedEmps.length; j++) {
+          const e2 = unlockedEmps[j];
+          const c2 = assign[e2.id];
+          if (c2 === c1) continue;
+          for (let k = j + 1; k < unlockedEmps.length; k++) {
+            const e3 = unlockedEmps[k];
+            const c3 = assign[e3.id];
+            if (c3 === c1 || c3 === c2) continue;
+            // Direction 1: e1: c1->c2, e2: c2->c3, e3: c3->c1
+            consider({ ...assign, [e1.id]: c2, [e2.id]: c3, [e3.id]: c1 }, [c1, c2, c3]);
+            // Direction 2: e1: c1->c3, e3: c3->c2, e2: c2->c1
+            consider({ ...assign, [e1.id]: c3, [e3.id]: c2, [e2.id]: c1 }, [c1, c2, c3]);
+          }
+        }
+      }
+    }
 
-    // Build human-readable reasons for this step
+    if (!bestCandidate) break;
+    Object.assign(assign, bestCandidate.nextAssign);
+  }
+
+  // Dead-weight pruning: revert any single moved employee whose move adds ~0 or negative value
+  let pruned = true;
+  while (pruned) {
+    pruned = false;
+    for (const emp of unlockedEmps) {
+      const targetCid = assign[emp.id];
+      const homeCid = initialAssign[emp.id];
+      if (targetCid === homeCid) continue;
+      if (membersOf(homeCid, assign).length >= compById.get(homeCid).maxSlots) continue;
+      const reverted = { ...assign, [emp.id]: homeCid };
+      const stats = evaluateTransition(assign, reverted, [targetCid, homeCid]);
+      if (stats.netHorizonMetric >= -0.05) {
+        Object.assign(assign, reverted);
+        pruned = true;
+      }
+    }
+  }
+
+  // Check total portfolio gain from initialAssign -> final assign
+  const allTouchedCids = new Set();
+  for (const emp of validEmps) {
+    if (assign[emp.id] !== initialAssign[emp.id]) {
+      allTouchedCids.add(initialAssign[emp.id]);
+      allTouchedCids.add(assign[emp.id]);
+    }
+  }
+
+  if (allTouchedCids.size === 0) {
+    return {
+      horizonDays: days,
+      metric,
+      lockedCount,
+      totalNetHorizonMetric: 0,
+      totalNetHorizonPP: 0,
+      finalAssignment: assign,
+      homeEffectsById,
+      recommendations: [],
+    };
+  }
+
+  const totalStats = evaluateTransition(initialAssign, assign, Array.from(allTouchedCids));
+  if (totalStats.netHorizonMetric <= 0.05) {
+    return {
+      horizonDays: days,
+      metric,
+      lockedCount,
+      totalNetHorizonMetric: 0,
+      totalNetHorizonPP: 0,
+      finalAssignment: initialAssign,
+      homeEffectsById,
+      recommendations: [],
+    };
+  }
+
+  // Helper: build human-readable reasons for an atomic step (moved employees + affected stayers)
+  const buildStepReasons = (beforeMap, afterMap, moveList, touchedCids) => {
     const reasons = [];
-    for (const m of bestStep.moveList) {
-      const beforeOthers = membersOf(m.fromComp.id, assign).filter((o) => o.id !== m.emp.id);
-      const afterOthers = membersOf(m.toComp.id, bestStep.nextAssign).filter((o) => o.id !== m.emp.id);
+    const movedIds = new Set(moveList.map((m) => m.emp.id));
+
+    for (const m of moveList) {
+      const beforeOthers = membersOf(m.fromComp.id, beforeMap).filter((o) => o.id !== m.emp.id);
+      const afterOthers = membersOf(m.toComp.id, afterMap).filter((o) => o.id !== m.emp.id);
       const bef = evaluatePlacementEffects(m.emp, beforeOthers, m.fromComp);
       const aft = evaluatePlacementEffects(m.emp, afterOthers, m.toComp);
-      const diffs = summarizeEffectDiff(bef.effects, aft.effects, m.emp, m.toComp.id !== m.emp.companyId);
+      const diffs = summarizeEffectDiff(bef, aft, m.emp, m.toComp.id !== m.emp.companyId);
       if (diffs.length > 0) {
         reasons.push(`${m.emp.name.split(' ')[0]}: ${diffs.slice(0, 3).join(', ')}`);
       }
     }
-    // Also check if leaving freed a Loner coworker!
-    for (const cid of bestStep.touchedCids) {
-      const stayers = membersOf(cid, bestStep.nextAssign).filter((e) => assign[e.id] === cid);
-      if (stayers.length === 1 && hasTrait(stayers[0], 'loner') && membersOf(cid, assign).length > 1) {
-        reasons.push(`${stayers[0].name.split(' ')[0]} gets solo Loner (+100%)`);
+
+    // Check coworker/solo effects on stayers in all touched companies
+    for (const cid of new Set(touchedCids)) {
+      const comp = compById.get(cid);
+      const stayers = membersOf(cid, afterMap).filter((e) => !movedIds.has(e.id) && beforeMap[e.id] === cid);
+      for (const stayer of stayers) {
+        const beforeOthers = membersOf(cid, beforeMap).filter((o) => o.id !== stayer.id);
+        const afterOthers = membersOf(cid, afterMap).filter((o) => o.id !== stayer.id);
+        const bef = evaluatePlacementEffects(stayer, beforeOthers, comp);
+        const aft = evaluatePlacementEffects(stayer, afterOthers, comp);
+        const diffs = summarizeEffectDiff(bef, aft, stayer, false);
+        if (diffs.length > 0) {
+          reasons.push(`${stayer.name.split(' ')[0]} (stayer): ${diffs.slice(0, 2).join(', ')}`);
+        }
       }
     }
+
     if (reasons.length === 0) {
       reasons.push('Higher value good / better team synergy');
     }
+    return reasons;
+  };
 
+  // Phase 2: Decompose initialAssign -> assign into minimal non-overlapping actions
+  // Guarantees every moved employee appears AT MOST ONCE, directly from current -> final company.
+  const curAssign = { ...initialAssign };
+  const pending = new Set(validEmps.filter((e) => assign[e.id] !== curAssign[e.id]).map((e) => e.id));
+  const steps = [];
+
+  while (pending.size > 0) {
+    let chosenAction = null;
+
+    // Priority 1: Direct move into a currently open slot
+    for (const empId of pending) {
+      const fromCid = curAssign[empId];
+      const toCid = assign[empId];
+      const toComp = compById.get(toCid);
+      if (membersOf(toCid, curAssign).length >= toComp.maxSlots) continue;
+
+      const nextMap = { ...curAssign, [empId]: toCid };
+      const touched = [fromCid, toCid];
+      const stats = evaluateTransition(curAssign, nextMap, touched);
+      if (!chosenAction || stats.netHorizonMetric > chosenAction.stats.netHorizonMetric) {
+        const emp = empById.get(empId);
+        chosenAction = {
+          type: 'move',
+          nextMap,
+          touched,
+          stats,
+          moveList: [{ emp, fromComp: compById.get(fromCid), toComp }],
+        };
+      }
+    }
+
+    // Priority 2: Direct 2-way swap (when no pending employee has an open destination slot)
+    if (!chosenAction) {
+      const pendingArr = Array.from(pending);
+      for (let i = 0; i < pendingArr.length; i++) {
+        const idA = pendingArr[i];
+        const fromA = curAssign[idA];
+        const toA = assign[idA];
+        for (let j = i + 1; j < pendingArr.length; j++) {
+          const idB = pendingArr[j];
+          if (curAssign[idB] === toA && assign[idB] === fromA) {
+            const nextMap = { ...curAssign, [idA]: toA, [idB]: fromA };
+            const touched = [fromA, toA];
+            const stats = evaluateTransition(curAssign, nextMap, touched);
+            if (!chosenAction || stats.netHorizonMetric > chosenAction.stats.netHorizonMetric) {
+              chosenAction = {
+                type: 'swap',
+                nextMap,
+                touched,
+                stats,
+                moveList: [
+                  { emp: empById.get(idA), fromComp: compById.get(fromA), toComp: compById.get(toA) },
+                  { emp: empById.get(idB), fromComp: compById.get(toA), toComp: compById.get(fromA) },
+                ],
+              };
+            }
+          }
+        }
+      }
+    }
+
+    // Priority 3: Shortest k-way rotation (k >= 3) across full companies
+    if (!chosenAction) {
+      const adj = new Map();
+      for (const empId of pending) {
+        const fromCid = curAssign[empId];
+        const toCid = assign[empId];
+        if (!adj.has(fromCid)) adj.set(fromCid, []);
+        adj.get(fromCid).push({ emp: empById.get(empId), fromCid, toCid });
+      }
+      const cycle = findShortestCycle(adj);
+      if (!cycle || cycle.length === 0) break; // Safety guard (should never happen)
+
+      const nextMap = { ...curAssign };
+      const touched = [];
+      const moveList = [];
+      for (const edge of cycle) {
+        nextMap[edge.emp.id] = edge.toCid;
+        touched.push(edge.fromCid, edge.toCid);
+        moveList.push({
+          emp: edge.emp,
+          fromComp: compById.get(edge.fromCid),
+          toComp: compById.get(edge.toCid),
+        });
+      }
+      const stats = evaluateTransition(curAssign, nextMap, touched);
+      chosenAction = {
+        type: moveList.length === 2 ? 'swap' : 'rotation',
+        nextMap,
+        touched,
+        stats,
+        moveList,
+      };
+    }
+
+    const reasons = buildStepReasons(curAssign, chosenAction.nextMap, chosenAction.moveList, chosenAction.touched);
     steps.push({
       stepNumber: steps.length + 1,
-      type: bestStep.moveList.length > 1 ? 'swap' : 'move',
-      employee: bestStep.moveList[0].emp,
-      swapEmployee: bestStep.moveList[1]?.emp || null,
-      fromCompany: bestStep.moveList[0].fromComp,
-      toCompany: bestStep.moveList[0].toComp,
+      type: chosenAction.type,
+      employee: chosenAction.moveList[0].emp,
+      swapEmployee: chosenAction.type === 'swap' ? chosenAction.moveList[1]?.emp || null : null,
+      fromCompany: chosenAction.moveList[0].fromComp,
+      toCompany: chosenAction.moveList[0].toComp,
+      moves: chosenAction.moveList.map((m) => ({
+        employee: m.emp,
+        fromCompany: m.fromComp,
+        toCompany: m.toComp,
+      })),
       reasons,
-      netHorizonMetric: bestStep.netHorizonMetric,
-      netHorizonPP: bestStep.netHorizonPP,
-      day1DeltaMetric: bestStep.day1DeltaMetric,
-      steadyDeltaMetric: bestStep.steadyDeltaMetric,
-      breakEvenDay: bestStep.breakEvenDay,
-      worseInitially: bestStep.worseInitially,
+      netHorizonMetric: chosenAction.stats.netHorizonMetric,
+      netHorizonPP: chosenAction.stats.netHorizonPP,
+      day1DeltaMetric: chosenAction.stats.day1DeltaMetric,
+      steadyDeltaMetric: chosenAction.stats.steadyDeltaMetric,
+      breakEvenDay: chosenAction.stats.breakEvenDay,
+      worseInitially: chosenAction.stats.worseInitially,
     });
 
-    Object.assign(assign, bestStep.nextAssign);
+    for (const m of chosenAction.moveList) {
+      pending.delete(m.emp.id);
+    }
+    Object.assign(curAssign, chosenAction.nextMap);
   }
 
   return {
     horizonDays: days,
     metric,
     lockedCount,
+    totalNetHorizonMetric: totalStats.netHorizonMetric,
+    totalNetHorizonPP: totalStats.netHorizonPP,
     finalAssignment: assign,
     homeEffectsById,
     recommendations: steps,
@@ -553,9 +802,86 @@ export function optimizeCompanyMoves({
 }
 
 /**
+ * Exact Maximum Weight Bipartite Matching (Hungarian / Kuhn-Munkres algorithm).
+ * Given `weights[row][col]`, returns `matchRowToCol[row]` (col index or -1 if unmatched).
+ * Only retains edges with strictly positive weight (> 1e-5).
+ */
+function solveMaxWeightAssignment(weights) {
+  const rows = weights.length;
+  if (rows === 0) return [];
+  const cols = weights[0].length;
+  if (cols === 0) return new Array(rows).fill(-1);
+  const n = Math.max(rows, cols);
+
+  let maxW = 0;
+  for (let i = 0; i < rows; i++) {
+    for (let j = 0; j < cols; j++) {
+      if (weights[i][j] > maxW) maxW = weights[i][j];
+    }
+  }
+
+  const u = new Float64Array(n + 1);
+  const v = new Float64Array(n + 1);
+  const p = new Int32Array(n + 1);
+  const way = new Int32Array(n + 1);
+
+  for (let i = 1; i <= n; i++) {
+    p[0] = i;
+    let j0 = 0;
+    const minv = new Float64Array(n + 1).fill(Infinity);
+    const used = new Uint8Array(n + 1);
+
+    do {
+      used[j0] = 1;
+      const i0 = p[j0];
+      let delta = Infinity;
+      let j1 = 0;
+      for (let j = 1; j <= n; j++) {
+        if (used[j]) continue;
+        const w = i0 <= rows && j <= cols ? Math.max(0, weights[i0 - 1][j - 1]) : 0;
+        const cur = maxW - w - u[i0] - v[j];
+        if (cur < minv[j]) {
+          minv[j] = cur;
+          way[j] = j0;
+        }
+        if (minv[j] < delta) {
+          delta = minv[j];
+          j1 = j;
+        }
+      }
+      for (let j = 0; j <= n; j++) {
+        if (used[j]) {
+          u[p[j]] += delta;
+          v[j] -= delta;
+        } else {
+          minv[j] -= delta;
+        }
+      }
+      j0 = j1;
+    } while (p[j0] !== 0);
+
+    do {
+      const j1 = way[j0];
+      p[j0] = p[j1];
+      j0 = j1;
+    } while (j0 !== 0);
+  }
+
+  const matchRowToCol = new Array(rows).fill(-1);
+  for (let j = 1; j <= cols; j++) {
+    const i = p[j];
+    if (i >= 1 && i <= rows && weights[i - 1][j - 1] > 1e-5) {
+      matchRowToCol[i - 1] = j - 1;
+    }
+  }
+  return matchRowToCol;
+}
+
+/**
  * Optimizes universal Hammer assignments across all employees (using BOTH equipped hammers
- * from `employee.getMyEmployees` AND unequipped inventory hammers set by the player),
- * and produces a complete Best -> Worst priority list of every employee.
+ * from `employee.getMyEmployees` AND unequipped inventory hammers set by the player) via
+ * exact Maximum Weight Bipartite Matching, properly handling Handy (+40% with any hammer)
+ * and Improviser (+25% bare) without greedy inversions.
  */
 export function optimizeToolAssignments({
   employees = [],
@@ -643,7 +969,7 @@ export function optimizeToolAssignments({
     };
   });
 
-  // Assign available hammers from strongest to weakest
+  // Assign available hammers globally using exact Maximum Weight Bipartite Matching
   const assignedByEmpId = new Map();
   const poolToAssign = includeEquippedReassign
     ? [...allTools]
@@ -662,32 +988,38 @@ export function optimizeToolAssignments({
     }
   }
 
-  for (const tool of poolToAssign) {
-    let bestPick = null;
-    for (const p of empProfiles) {
-      const existing = assignedByEmpId.get(p.emp.id);
-      if (includeEquippedReassign && existing) continue;
-      if (!includeEquippedReassign && existing && (Number(existing.bonusPct) || 0) >= (Number(tool.bonusPct) || 0)) {
-        continue;
+  if (empProfiles.length > 0 && poolToAssign.length > 0) {
+    const weights = empProfiles.map((p) => {
+      const keptExisting = !includeEquippedReassign ? assignedByEmpId.get(p.emp.id) || null : null;
+      const refHourlyPP = keptExisting ? p.currentHourlyPP : p.bareHourlyPP;
+      const curToolPct = p.emp.tool && isWorkingTool(p.emp.tool) ? Number(p.emp.tool.bonusPct) || 0 : -1;
+
+      return poolToAssign.map((tool) => {
+        if (keptExisting && (Number(keptExisting.bonusPct) || 0) >= (Number(tool.bonusPct) || 0)) {
+          return 0;
+        }
+        const withOut = computeEmployeePlacementOutput(p.emp, p.others, p.comp, p.homeFx, {
+          dayIndex: 1,
+          toolOverride: tool,
+        });
+        const deltaPP = withOut.ptsH - refHourlyPP;
+        if (deltaPP <= 1e-5) return 0; // Never assign a tool that hurts (e.g. Improviser with <=25% hammer)
+
+        const deltaMetric = useCurrency ? deltaPP * 24 * p.ccPerPP : deltaPP;
+        // Tiny tie-breakers so identical-% hammers stay with their current owners
+        const keepOwnTie = tool.currentOwnerId === p.emp.id ? 1e-4 : 0;
+        const samePctTie =
+          curToolPct > 0 && Math.abs((Number(tool.bonusPct) || 0) - curToolPct) < 0.05 ? 5e-5 : 0;
+        return deltaMetric + keepOwnTie + samePctTie;
+      });
+    });
+
+    const match = solveMaxWeightAssignment(weights);
+    for (let i = 0; i < empProfiles.length; i++) {
+      const col = match[i];
+      if (col >= 0) {
+        assignedByEmpId.set(empProfiles[i].emp.id, poolToAssign[col]);
       }
-
-      const withOut = computeEmployeePlacementOutput(p.emp, p.others, p.comp, p.homeFx, { dayIndex: 1, toolOverride: tool });
-      const refHourlyPP = existing
-        ? computeEmployeePlacementOutput(p.emp, p.others, p.comp, p.homeFx, { dayIndex: 1, toolOverride: existing }).ptsH
-        : p.bareHourlyPP;
-
-      const deltaPP = withOut.ptsH - refHourlyPP;
-      if (deltaPP <= 1e-5) continue; // Never assign a tool that hurts (e.g. Improviser with <=25% hammer)
-
-      const deltaMetric = useCurrency ? deltaPP * 24 * p.ccPerPP : deltaPP;
-      const keepTieBreak = tool.currentOwnerId === p.emp.id ? 1e-4 : 0;
-      if (!bestPick || deltaMetric + keepTieBreak > bestPick.score) {
-        bestPick = { p, score: deltaMetric + keepTieBreak };
-      }
-    }
-
-    if (bestPick) {
-      assignedByEmpId.set(bestPick.p.emp.id, tool);
     }
   }
 
@@ -711,6 +1043,21 @@ export function optimizeToolAssignments({
           }
         }
         assignedByEmpId.set(p.emp.id, ownPoolTool);
+      }
+    }
+  }
+
+  // Track where each equipped hammer is being moved so 'unequip' rows can name the exact recipient
+  const movedToByOriginalOwnerId = new Map();
+  const profileByEmpId = new Map(empProfiles.map((p) => [p.emp.id, p]));
+  for (const [recipientEmpId, tool] of assignedByEmpId.entries()) {
+    if (tool && tool.source === 'equipped' && tool.currentOwnerId && tool.currentOwnerId !== recipientEmpId) {
+      const recipientProfile = profileByEmpId.get(recipientEmpId);
+      if (recipientProfile) {
+        movedToByOriginalOwnerId.set(tool.currentOwnerId, {
+          employeeName: recipientProfile.emp.name,
+          companyName: recipientProfile.comp?.name || '',
+        });
       }
     }
   }
@@ -740,6 +1087,8 @@ export function optimizeToolAssignments({
         action = 'move_from_employee';
       }
 
+      const movedTo = action === 'unequip' ? movedToByOriginalOwnerId.get(p.emp.id) || null : null;
+
       return {
         employee: p.emp,
         company: p.comp,
@@ -748,6 +1097,8 @@ export function optimizeToolAssignments({
         currentTool: p.emp.tool || null,
         recommendedTool: recTool,
         action,
+        movedToEmployeeName: movedTo?.employeeName || null,
+        movedToCompanyName: movedTo?.companyName || null,
         currentToolHurts: p.currentToolHurts,
         bareHourlyPP: p.bareHourlyPP,
         currentHourlyPP: p.currentHourlyPP,
