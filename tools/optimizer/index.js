@@ -6,14 +6,14 @@
  * swaps / 3-way rotations, and universal Hammer assignments in one unified plan.
  */
 
-import { loadCompanyOptimizerData } from './api.js?v=1.0.41-dev';
+import { loadCompanyOptimizerData } from './api.js?v=1.0.42-dev';
 import {
   HAMMER_TIERS,
   ITEM_LABELS,
   formatItemLabel,
   formatTraitLabel,
   optimizeFullPortfolio,
-} from './engine.js?v=1.0.41-dev';
+} from './engine.js?v=1.0.42-dev';
 
 const STORAGE_KEYS = {
   inventoryHammers: 'toolagen_inventory_hammers_v1', // Shared with Employee Manager!
@@ -913,8 +913,13 @@ export default {
             !data.usingOwnToken && data.employees.length === 0
               ? '<div class="emp-inv-note is-warn" style="margin-bottom:8px;">Public API mode hides your employees (only Automated Engines are counted). Enter your Player API key in the top-right API menu so your employees &amp; hammers count toward Self-Sufficiency.</div>'
               : '';
+          const capTipHtml =
+            !ssRep.allMetByCompanies && ssRep.totalRequiredPP > 0
+              ? `<div class="emp-inv-note" style="margin-bottom:8px;">Goal demand: <strong>${fmtNum(ssRep.totalRequiredPP, 0)} PP/d</strong> · Company output on goals: <strong>${fmtNum(ssRep.totalAchievedPP, 0)} PP/d</strong>${ssRep.trappedSurplusPP > 30 ? ` (${fmtNum(ssRep.trappedSurplusPP, 0)} PP/d surplus capped by Break Room slots)` : ''}.${ssRep.selfSupplyRawInputs ? ' Tip: uncheck "Also produce raw inputs myself" (buy raw inputs on market) or upgrade Break Room / AE on short companies to reduce Self-Work.' : ' Tip: upgrade Break Room / Automated Engine or add hammers on short companies to eliminate Self-Work.'}</div>`
+              : '';
           els.goalsReportList.innerHTML =
             publicWarnHtml +
+            capTipHtml +
             ssRep.goals
             .map((g) => {
               let statusBadge = '';

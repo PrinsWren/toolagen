@@ -1202,10 +1202,12 @@ export function optimizeFullPortfolio({
             if (hasTrait(e, 'laborer') && isRawGoal) sc += 10;
           }
           const cap = estCompMaxPP.get(c.id) || 1;
+          const aePP = (Number(c.autoEngineLvl) || 0) * 24;
           if (cap >= remainingPP) {
             sc += 20 - Math.min(18, ((cap - remainingPP) / Math.max(20, remainingPP)) * 10);
           } else {
-            sc += (cap / Math.max(1, remainingPP)) * 15;
+            // Goal needs maximum power: strongly prefer higher AE & capacity
+            sc += (cap / Math.max(1, remainingPP)) * 15 + aePP * 0.08;
           }
           return sc;
         };
@@ -1326,7 +1328,8 @@ export function optimizeFullPortfolio({
 
       // Step B: Optimize employee placements FIRST (FREE moves + 2-way swaps + 3-way rotations)
       if (effectiveOptimizeMoves && unlockedEmps.length > 0) {
-        for (let round = 0; round < MAX_EMP_ROUNDS; round++) {
+        const empRoundLimit = goalTargets.length > 0 ? 36 : MAX_EMP_ROUNDS;
+        for (let round = 0; round < empRoundLimit; round++) {
         const seriesCache = new Map();
         for (const c of companies) {
           seriesCache.set(c.id, evaluateCompanySeries(c.id, curItems, curEmp, curTools));
@@ -1398,8 +1401,8 @@ export function optimizeFullPortfolio({
         }
       }
 
-      // Step B2 (Self-Sufficiency): Swap items between any two user-unlocked goal companies
-      // so high-AE / high-bonus / matching-deposit companies always serve the tightest goals!
+      // Step B2 (Self-Sufficiency): Swap items (both with and without staff) between any two
+      // user-unlocked companies so high-AE / high-bonus / matching-deposit companies always serve the tightest goals!
       if (goalTargets.length > 0 && effectiveAllowItemChanges) {
         const isUserLockedComp = (cid) => Boolean(lockedCompanyIds && lockedCompanyIds.has(cid));
         let swappedGoal = true;
@@ -1416,16 +1419,40 @@ export function optimizeFullPortfolio({
               const cB = companies[j];
               if (isUserLockedComp(cB.id)) continue;
               if (curItems[cA.id] === curItems[cB.id]) continue;
+
+              // Option 1: Swap items only (keep staff in place)
               const trialItems = { ...curItems, [cA.id]: curItems[cB.id], [cB.id]: curItems[cA.id] };
-              const nextSS = computeSelfSufficiencyPenalty(trialItems, curEmp, curTools);
-              if (nextSS.penalty < bestPen) {
-                bestPen = nextSS.penalty;
-                bestSwap = trialItems;
+              const nextSS1 = computeSelfSufficiencyPenalty(trialItems, curEmp, curTools);
+              if (nextSS1.penalty < bestPen) {
+                bestPen = nextSS1.penalty;
+                bestSwap = { items: trialItems, emp: null };
+              }
+
+              // Option 2: Swap items AND staff together (moves stronger team onto higher-AE / higher-bonus company!)
+              if (effectiveOptimizeMoves) {
+                const staffA = membersOf(cA.id, curEmp);
+                const staffB = membersOf(cB.id, curEmp);
+                if (
+                  staffA.length <= cB.maxSlots &&
+                  staffB.length <= cA.maxSlots &&
+                  !staffA.some(isEmpLocked) &&
+                  !staffB.some(isEmpLocked)
+                ) {
+                  const trialEmp = { ...curEmp };
+                  for (const e of staffA) trialEmp[e.id] = cB.id;
+                  for (const e of staffB) trialEmp[e.id] = cA.id;
+                  const nextSS2 = computeSelfSufficiencyPenalty(trialItems, trialEmp, curTools);
+                  if (nextSS2.penalty < bestPen) {
+                    bestPen = nextSS2.penalty;
+                    bestSwap = { items: trialItems, emp: trialEmp };
+                  }
+                }
               }
             }
           }
           if (bestSwap) {
-            Object.assign(curItems, bestSwap);
+            Object.assign(curItems, bestSwap.items);
+            if (bestSwap.emp) Object.assign(curEmp, bestSwap.emp);
             swappedGoal = true;
             changedThisPass = true;
           }
@@ -2189,6 +2216,10 @@ export function optimizeFullPortfolio({
       };
     });
 
+    const totalRequiredPP = goalRows.reduce((s, r) => s + r.requiredDailyPP, 0);
+    const totalAchievedPP = goalRows.reduce((s, r) => s + r.achievedDailyPP, 0);
+    const trappedSurplusPP = goalRows.reduce((s, r) => s + Math.max(0, r.achievedDailyPP - r.requiredDailyPP), 0);
+
     selfSufficiencyReport = {
       goals: goalRows,
       allMetByCompanies: goalRows.every((r) => r.status === 'met'),
@@ -2200,6 +2231,10 @@ export function optimizeFullPortfolio({
       dailyEnergyRegen,
       ownerProdLevel: prodLevel,
       ownerProdTotal: prodTotal,
+      totalRequiredPP,
+      totalAchievedPP,
+      trappedSurplusPP,
+      selfSupplyRawInputs: Boolean(selfSupplyRawInputs),
     };
   }
 
