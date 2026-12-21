@@ -8,7 +8,7 @@
  * when a Private API key is configured.
  */
 
-import { trpcGet, fetchGameConfig } from '../../js/warera-api.js?v=1.0.43-dev';
+import { trpcGet, fetchGameConfig } from '../../js/warera-api.js?v=1.0.44-dev';
 
 const SHARED_HISTORY_URL =
   'https://raw.githubusercontent.com/PrinsWren/toolagen/market-data/market-history.json';

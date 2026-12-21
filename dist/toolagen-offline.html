@@ -10822,6 +10822,12 @@ __exports.default = {
           els.filterNote.textContent =
             'Load a player above to filter battles by your real HP, Food, Skills & Armor — showing all active battle sides for now.';
           els.filterNote.hidden = false;
+        } else if (capability.hasStats && st.limitToCapability && capability.maxHitsNow === 0) {
+          els.filterNote.className = 'emp-inv-note is-warn';
+          els.filterNote.textContent = !host.api.getActiveApiKey()
+            ? 'Public API mode hides current HP & Food bars (showing 0/0). Enter your Player API key in the top-right API menu — or uncheck the limit toggle above to browse all active battles.'
+            : 'Your current HP & Food cannot perform 1 hit right now. Enable Food heals, wait for regen, or uncheck the limit toggle above to browse all fronts.';
+          els.filterNote.hidden = false;
         } else if (capability.hasStats && st.limitToCapability && scored.hiddenCount > 0) {
           els.filterNote.className = 'emp-inv-note';
           els.filterNote.textContent = `Hid ${scored.hiddenCount} battle sides outside your current burst capability (${capability.maxHitsNow} hits · ${fmtCompactDmg(capability.maxBurstDamage)} dmg). Uncheck the limit toggle above to see all fronts.`;
@@ -18075,7 +18081,11 @@ __exports.default = {
       // Dual-Verdict Market EV Cards
       els.evPanel.hidden = false;
       els.scrapPriceBadge.textContent = `Scraps: ${ov.scrapUnitPrice > 0 ? `${fmtNum(ov.scrapUnitPrice, 4)} cc` : '—'}`;
-      els.evGrid.innerHTML = stats.activeCodes
+      const apiWarnHtml =
+        hasPlayer && ov.totalOpened === 0 && !host.api.getActiveApiKey()
+          ? '<div class="emp-inv-note is-warn" style="grid-column:1 / -1; margin-bottom:4px;">Public API mode hides personal case-opening history (401). Add your Player API key in the top-right API menu to calculate your personal luck scores &amp; luck-adjusted verdicts.</div>'
+          : '';
+      els.evGrid.innerHTML = apiWarnHtml + stats.activeCodes
         .map((code) => {
           const c = stats.byCase[code];
           const genSign = c.evDiffPct >= 0 ? '+' : '';
@@ -19395,7 +19405,8 @@ function mountRegisteredTools() {
     tabBtn.id = `tab-${tool.id}`;
     tabBtn.dataset.toolKey = tool.id;
     tabBtn.dataset.toolCat = cat;
-    tabBtn.innerHTML = `${catMeta.iconSvg(13)}<span>${escapeHtml(tool.name)}</span>`;
+    tabBtn.title = tool.name;
+    tabBtn.innerHTML = `${catMeta.iconSvg(13)}<span>${escapeHtml(tool.shortName || tool.name)}</span>`;
     tabBtn.addEventListener('click', () => setActiveToolTab(tool.id));
     els.toolTabsNav.appendChild(tabBtn);
     tabElsById.set(tool.id, tabBtn);

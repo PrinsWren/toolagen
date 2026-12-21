@@ -20,7 +20,7 @@ import {
   openNativeExternalUrl,
   onAndroidResume,
   registerNativeBackHandler,
-} from './native-bridge.js?v=1.0.43-dev';
+} from './native-bridge.js?v=1.0.44-dev';
 import {
   loadPlayerProfile,
   refreshPlayerStats,
@@ -31,8 +31,8 @@ import {
   searchPlayerSuggestions,
   rankPlayerSuggestions,
   extractUserIdFromInput,
-} from './warera-api.js?v=1.0.43-dev';
-import { REGISTERED_TOOLS } from './tools-registry.js?v=1.0.43-dev';
+} from './warera-api.js?v=1.0.44-dev';
+import { REGISTERED_TOOLS } from './tools-registry.js?v=1.0.44-dev';
 
 const STORAGE_KEYS = {
   token: 'warera_tools_api_key_v1',
@@ -387,7 +387,8 @@ function mountRegisteredTools() {
     tabBtn.id = `tab-${tool.id}`;
     tabBtn.dataset.toolKey = tool.id;
     tabBtn.dataset.toolCat = cat;
-    tabBtn.innerHTML = `${catMeta.iconSvg(13)}<span>${escapeHtml(tool.name)}</span>`;
+    tabBtn.title = tool.name;
+    tabBtn.innerHTML = `${catMeta.iconSvg(13)}<span>${escapeHtml(tool.shortName || tool.name)}</span>`;
     tabBtn.addEventListener('click', () => setActiveToolTab(tool.id));
     els.toolTabsNav.appendChild(tabBtn);
     tabElsById.set(tool.id, tabBtn);

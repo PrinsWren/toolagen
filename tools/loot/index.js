@@ -5,13 +5,13 @@
  * rounds, close-round snipes, and bounties — with a toggle to limit results
  * strictly to what your current HP, Food, Skills & Armor can actually reach.
  */
-import { loadLootVultureData } from './api.js?v=1.0.43-dev';
+import { loadLootVultureData } from './api.js?v=1.0.44-dev';
 import {
   FOOD_OPTIONS,
   AMMO_OPTIONS,
   computePlayerCombatCapability,
   scoreBattleOpportunities,
-} from './engine.js?v=1.0.43-dev';
+} from './engine.js?v=1.0.44-dev';
 
 const STORAGE_KEY = 'toolagen_loot_vulture_prefs_v1';
 
@@ -255,6 +255,12 @@ export default {
           els.filterNote.className = 'emp-inv-note is-warn';
           els.filterNote.textContent =
             'Load a player above to filter battles by your real HP, Food, Skills & Armor — showing all active battle sides for now.';
+          els.filterNote.hidden = false;
+        } else if (capability.hasStats && st.limitToCapability && capability.maxHitsNow === 0) {
+          els.filterNote.className = 'emp-inv-note is-warn';
+          els.filterNote.textContent = !host.api.getActiveApiKey()
+            ? 'Public API mode hides current HP & Food bars (showing 0/0). Enter your Player API key in the top-right API menu — or uncheck the limit toggle above to browse all active battles.'
+            : 'Your current HP & Food cannot perform 1 hit right now. Enable Food heals, wait for regen, or uncheck the limit toggle above to browse all fronts.';
           els.filterNote.hidden = false;
         } else if (capability.hasStats && st.limitToCapability && scored.hiddenCount > 0) {
           els.filterNote.className = 'emp-inv-note';

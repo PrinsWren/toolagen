@@ -5,14 +5,14 @@
  * case-opening luck scores, per-case-type toggles, and side-by-side General
  * vs Your-Luck verdicts.
  */
-import { loadCaseMarketOnly, loadCaseLuckData } from './api.js?v=1.0.43-dev';
+import { loadCaseMarketOnly, loadCaseLuckData } from './api.js?v=1.0.44-dev';
 import {
   CASE_PROFILES,
   RARITY_ORDER,
   RARITY_LABELS,
   formatDropName,
   computeCaseLuckStats,
-} from './engine.js?v=1.0.43-dev';
+} from './engine.js?v=1.0.44-dev';
 
 const STORAGE_KEY = 'toolagen_case_luck_prefs_v1';
 
@@ -237,7 +237,11 @@ export default {
       // Dual-Verdict Market EV Cards
       els.evPanel.hidden = false;
       els.scrapPriceBadge.textContent = `Scraps: ${ov.scrapUnitPrice > 0 ? `${fmtNum(ov.scrapUnitPrice, 4)} cc` : '—'}`;
-      els.evGrid.innerHTML = stats.activeCodes
+      const apiWarnHtml =
+        hasPlayer && ov.totalOpened === 0 && !host.api.getActiveApiKey()
+          ? '<div class="emp-inv-note is-warn" style="grid-column:1 / -1; margin-bottom:4px;">Public API mode hides personal case-opening history (401). Add your Player API key in the top-right API menu to calculate your personal luck scores &amp; luck-adjusted verdicts.</div>'
+          : '';
+      els.evGrid.innerHTML = apiWarnHtml + stats.activeCodes
         .map((code) => {
           const c = stats.byCase[code];
           const genSign = c.evDiffPct >= 0 ? '+' : '';
