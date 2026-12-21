@@ -1,0 +1,181 @@
+/**
+ * Toolagen — Loot Vulture API Loader
+ *
+ * Fetches active WarEra battles, live round damage/points, cached regions &
+ * countries, gameConfig loot thresholds, and (when a player is loaded) fresh
+ * combat skills & equipped gear so the engine can filter to current capability.
+ */
+import {
+  trpcGet,
+  sessionCache,
+  normalizePlayer,
+  extractUserIdFromInput,
+  searchPlayerSuggestions,
+} from '../../js/warera-api.js?v=1.0.43-dev';
+
+function extractCombatStats(rawUser, equip) {
+  if (!rawUser || !rawUser.skills) return null;
+  const s = rawUser.skills;
+  const num = (v, fb = 0) => (Number.isFinite(Number(v)) ? Number(v) : fb);
+
+  const hpCur = num(s.health?.currentBarValue, 0);
+  const hpMax = num(s.health?.total ?? s.health?.value, 100);
+  const hpRegen = num(s.health?.hourlyBarRegen, hpMax * 0.1);
+  const foodCur = num(s.hunger?.currentBarValue, 0);
+  const foodMax = num(s.hunger?.total ?? s.hunger?.value, 8);
+
+  const attackTotal = num(s.attack?.total ?? s.attack?.value, 100);
+  const critChance = num(s.criticalChance?.total ?? s.criticalChance?.value, 0);
+  const critDmg = num(s.criticalDamages?.total ?? s.criticalDamages?.value, 100);
+  const armorPct = num(s.armor?.totalAfterSoftCap ?? s.armor?.total ?? s.armor?.value, 0);
+  const dodgePct = num(s.dodge?.totalAfterSoftCap ?? s.dodge?.total ?? s.dodge?.value, 0);
+  const precisionPct = num(s.precision?.total ?? s.precision?.value, 100);
+  const lootChancePct = num(s.lootChance?.total ?? s.lootChance?.value, 5);
+
+  const weaponCode = equip?.weapon?.code || '';
+  const weaponAtk = num(equip?.weapon?.skills?.attack, 0);
+
+  return {
+    userId: String(rawUser._id || rawUser.id || ''),
+    username: String(rawUser.username || 'Player'),
+    level: num(rawUser.leveling?.level, 0),
+    hpCur,
+    hpMax,
+    hpRegen,
+    foodCur,
+    foodMax,
+    attackTotal,
+    critChance,
+    critDmg,
+    armorPct,
+    dodgePct,
+    precisionPct,
+    lootChancePct,
+    weaponCode,
+    weaponAtk,
+  };
+}
+
+export async function loadLootVultureData(
+  player,
+  apiKey = '',
+  { playerIdentifier = '', onProgress = null } = {}
+) {
+  const clean = (apiKey || '').trim();
+  let userId = extractUserIdFromInput(playerIdentifier) || '';
+  if (!userId && playerIdentifier.trim()) {
+    const sug = await searchPlayerSuggestions(playerIdentifier.trim(), clean).catch(() => []);
+    const exact = sug.find((s) => (s.username || '').toLowerCase() === playerIdentifier.trim().toLowerCase());
+    userId = exact?.id || sug[0]?.id || '';
+  }
+  if (!userId && player?.userId) userId = String(player.userId);
+  if (!userId && clean) {
+    const ownEmps = await trpcGet('employee.getMyEmployees', undefined, clean).catch(() => null);
+    const items = Array.isArray(ownEmps?.items) ? ownEmps.items : Array.isArray(ownEmps) ? ownEmps : [];
+    userId = String(items[0]?.owner || items[0]?.employer || '');
+  }
+
+  if (onProgress) onProgress('Fetching active WarEra battles & combat stats…');
+
+  const regionsPromise = sessionCache.regionsObject
+    ? Promise.resolve(sessionCache.regionsObject)
+    : trpcGet('region.getRegionsObject', {}, clean)
+        .then((r) => {
+          sessionCache.regionsObject = r;
+          return r;
+        })
+        .catch(() => ({}));
+
+  const countriesPromise = sessionCache.countriesById
+    ? Promise.resolve(sessionCache.countriesById)
+    : trpcGet('country.getAllCountries', {}, clean)
+        .then((list) => {
+          const map = {};
+          for (const c of Array.isArray(list) ? list : []) {
+            if (c?._id) map[c._id] = c;
+          }
+          sessionCache.countriesById = map;
+          return map;
+        })
+        .catch(() => ({}));
+
+  const cfgPromise = sessionCache.gameConfig
+    ? Promise.resolve(sessionCache.gameConfig)
+    : trpcGet('gameConfig.getGameConfig', undefined, clean)
+        .then((cfg) => {
+          if (cfg) sessionCache.gameConfig = cfg;
+          return cfg;
+        })
+        .catch(() => null);
+
+  const userPromise = userId
+    ? trpcGet('user.getUserById', { userId }, clean).catch(() => null)
+    : Promise.resolve(null);
+
+  const equipPromise = userId
+    ? trpcGet('inventory.fetchCurrentEquipment', { userId }, clean).catch(() => null)
+    : Promise.resolve(null);
+
+  const [battlesRes, regions, countriesById, gameConfig, rawUser, equip] = await Promise.all([
+    trpcGet('battle.getBattles', { isActive: true, limit: 100 }, clean),
+    regionsPromise,
+    countriesPromise,
+    cfgPromise,
+    userPromise,
+    equipPromise,
+  ]);
+
+  const rawBattles = Array.isArray(battlesRes?.items)
+    ? battlesRes.items
+    : Array.isArray(battlesRes)
+      ? battlesRes
+      : [];
+
+  // Prioritize the 25 lowest-competition active battles for live round damage enrichment
+  const getRoughRoundDmg = (b) => {
+    const r = b?.currentRound;
+    return (Number(r?.attacker?.damages) || 0) + (Number(r?.defender?.damages) || 0);
+  };
+  const prioritized = [...rawBattles].sort((a, b) => getRoughRoundDmg(a) - getRoughRoundDmg(b));
+  const toEnrich = prioritized.slice(0, 25);
+
+  const liveById = new Map();
+  for (let i = 0; i < toEnrich.length; i += 5) {
+    const batch = toEnrich.slice(i, i + 5);
+    if (onProgress && toEnrich.length > 5) {
+      onProgress(`Enriching live battle data (${Math.min(i + 5, toEnrich.length)}/${toEnrich.length})…`);
+    }
+    await Promise.all(
+      batch.map(async (b) => {
+        const bid = String(b._id || '');
+        if (!bid) return;
+        const live = await trpcGet('battle.getLiveBattleData', { battleId: bid }, clean).catch(() => null);
+        if (live) liveById.set(bid, live);
+      })
+    );
+  }
+
+  const enrichedBattles = rawBattles.map((b) => {
+    const bid = String(b._id || '');
+    const live = liveById.get(bid) || null;
+    return { ...b, _live: live };
+  });
+
+  const combatStats = extractCombatStats(rawUser, equip);
+  const normalizedPlayer = rawUser ? normalizePlayer(rawUser) : null;
+  const lootConfig = {
+    weaponChancePercent: Number(gameConfig?.loot?.weaponChancePercent) || 30,
+    damagePerLootItem: Number(gameConfig?.loot?.damagePerLootItem) || 200_000,
+    battleLootDamagePerLootItem: Number(gameConfig?.loot?.battleLootDamagePerLootItem) || 500_000,
+  };
+
+  return {
+    battles: enrichedBattles,
+    regions: regions || {},
+    countriesById: countriesById || {},
+    lootConfig,
+    combatStats,
+    normalizedPlayer,
+    fetchedAt: Date.now(),
+  };
+}

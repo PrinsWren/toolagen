@@ -20,7 +20,7 @@ import {
   openNativeExternalUrl,
   onAndroidResume,
   registerNativeBackHandler,
-} from './native-bridge.js?v=1.0.42-dev';
+} from './native-bridge.js?v=1.0.43-dev';
 import {
   loadPlayerProfile,
   refreshPlayerStats,
@@ -31,8 +31,8 @@ import {
   searchPlayerSuggestions,
   rankPlayerSuggestions,
   extractUserIdFromInput,
-} from './warera-api.js?v=1.0.42-dev';
-import { REGISTERED_TOOLS } from './tools-registry.js?v=1.0.42-dev';
+} from './warera-api.js?v=1.0.43-dev';
+import { REGISTERED_TOOLS } from './tools-registry.js?v=1.0.43-dev';
 
 const STORAGE_KEYS = {
   token: 'warera_tools_api_key_v1',
@@ -54,7 +54,7 @@ const DEFAULT_THEME = {
 const MAX_PINNED_PLAYERS = 3;
 const MAX_RECENT_PLAYERS = 3;
 
-const CATEGORY_ORDER = ['war', 'eco'];
+const CATEGORY_ORDER = ['war', 'eco', 'utility'];
 const CATEGORY_META = {
   war: {
     label: 'War',
@@ -65,6 +65,11 @@ const CATEGORY_META = {
     label: 'Eco',
     iconSvg: (size = 13) =>
       `<svg class="cat-icon is-eco" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v10"/><path d="M14.8 9.5a2.5 2.5 0 0 0-2.8-1.5c-1.4 0-2.5.8-2.5 1.9 0 1.2 1 1.6 2.5 2s2.5.8 2.5 2.1c0 1.2-1.1 2-2.6 2a2.6 2.6 0 0 1-2.8-1.5"/></svg>`,
+  },
+  utility: {
+    label: 'Utility',
+    iconSvg: (size = 13) =>
+      `<svg class="cat-icon is-utility" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 1 1 3 3L7 19l-4 1 1-4Z"/></svg>`,
   },
 };
 

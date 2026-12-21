@@ -1,0 +1,440 @@
+/**
+ * Toolagen — Loot Vulture Tool Module
+ *
+ * Scans active WarEra battles for easy-loot opportunities, low-competition
+ * rounds, close-round snipes, and bounties — with a toggle to limit results
+ * strictly to what your current HP, Food, Skills & Armor can actually reach.
+ */
+import { loadLootVultureData } from './api.js?v=1.0.43-dev';
+import {
+  FOOD_OPTIONS,
+  AMMO_OPTIONS,
+  computePlayerCombatCapability,
+  scoreBattleOpportunities,
+} from './engine.js?v=1.0.43-dev';
+
+const STORAGE_KEY = 'toolagen_loot_vulture_prefs_v1';
+
+const playerMetaHtml = `
+            <span class="meta-chip">Burst Hits <strong class="mono" id="lv-meta-hits">—</strong></span>
+            <span class="meta-chip">Avg Dmg/Hit <strong class="mono" id="lv-meta-dmg">—</strong></span>
+            <span class="meta-chip">Loot Chance <strong class="mono" id="lv-meta-loot">—</strong></span>
+`;
+
+const templateHtml = `
+      <section class="panel emp-settings-panel" aria-label="Loot Vulture controls">
+        <div class="opt-settings-grid lv-controls-grid">
+          <div class="field">
+            <label for="lv-food-select"><span>Food Used</span></label>
+            <select id="lv-food-select" class="ga-select">
+              ${FOOD_OPTIONS.map((f) => `<option value="${f.id}"${f.id === 'steak' ? ' selected' : ''}>${f.label}</option>`).join('')}
+            </select>
+          </div>
+          <div class="field">
+            <label for="lv-ammo-select"><span>Ammo Tier</span></label>
+            <select id="lv-ammo-select" class="ga-select">
+              ${AMMO_OPTIONS.map((a) => `<option value="${a.id}"${a.id === 'lightAmmo' ? ' selected' : ''}>${a.label}</option>`).join('')}
+            </select>
+          </div>
+          <div class="field">
+            <label for="lv-sort-select"><span>Rank By</span></label>
+            <select id="lv-sort-select" class="ga-select">
+              <option value="vulture" selected>Vulture Score (Best overall)</option>
+              <option value="competition">Lowest Competition</option>
+              <option value="snipe">Closest Round Snipe</option>
+              <option value="bounty">Highest Bounty / 1k</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="emp-toggles-row opt-toggles-row">
+          <label class="checkbox-label" title="Hide battles where your current HP, Food, Skills, and Armor cannot meaningfully compete for loot or swing the round">
+            <input type="checkbox" id="lv-chk-limit-cap" checked />
+            <span>Limit to my current HP / Food / Skills / Armor</span>
+          </label>
+          <label class="checkbox-label">
+            <input type="checkbox" id="lv-chk-use-food" checked />
+            <span>Include available Food heals</span>
+          </label>
+        </div>
+
+        <div class="opt-run-bar">
+          <span class="opt-run-hint mono" id="lv-scan-hint">Click Scan Active Battles to rank easy-loot fronts</span>
+          <button type="button" class="btn btn-primary" id="btn-lv-scan">Scan Active Battles</button>
+        </div>
+      </section>
+
+      <section class="mkt-kpi-grid" id="lv-kpi-grid" hidden aria-label="Your combat burst capability">
+        <div class="mkt-kpi-card">
+          <span class="mkt-kpi-label">Current Burst Hits</span>
+          <strong class="mkt-kpi-value mono" id="lv-kpi-hits">—</strong>
+          <span class="mkt-kpi-sub mono" id="lv-kpi-hits-sub">—</span>
+        </div>
+        <div class="mkt-kpi-card">
+          <span class="mkt-kpi-label">Est. Burst Damage</span>
+          <strong class="mkt-kpi-value mono text-safe" id="lv-kpi-dmg">—</strong>
+          <span class="mkt-kpi-sub mono" id="lv-kpi-dmg-sub">—</span>
+        </div>
+        <div class="mkt-kpi-card">
+          <span class="mkt-kpi-label">Expected Case Drops</span>
+          <strong class="mkt-kpi-value mono" id="lv-kpi-cases">—</strong>
+          <span class="mkt-kpi-sub mono" id="lv-kpi-cases-sub">—</span>
+        </div>
+        <div class="mkt-kpi-card">
+          <span class="mkt-kpi-label">HP / Click &amp; Armor</span>
+          <strong class="mkt-kpi-value mono" id="lv-kpi-hpclick">—</strong>
+          <span class="mkt-kpi-sub mono" id="lv-kpi-hpclick-sub">—</span>
+        </div>
+      </section>
+
+      <section class="panel" id="lv-results-panel" hidden aria-labelledby="lv-results-heading">
+        <div class="panel-header">
+          <div>
+            <h3 class="panel-title" id="lv-results-heading">Easy-Loot &amp; Snipe Opportunities</h3>
+          </div>
+          <span class="ga-badge" id="lv-results-badge">0 fronts</span>
+        </div>
+        <div class="emp-inv-note" id="lv-filter-note" hidden></div>
+        <div class="emp-rec-list" id="lv-results-list"></div>
+      </section>
+
+      <div class="ga-empty-state" id="lv-empty-prompt">
+        <p>Load a player above (optional for capability filtering) and click <strong>Scan Active Battles</strong> to spot low-competition loot pools, close-round snipes, and paid bounties.</p>
+      </div>
+`;
+
+export default {
+  id: 'loot',
+  name: 'Loot Vulture',
+  shortName: 'Loot',
+  pageTitle: 'Toolagen — Loot Vulture',
+  category: 'war',
+  homeTag: 'Easy Loot & Snipes',
+  description:
+    'Find low-competition battles, close-round snipes, and active bounties — optionally filtered to your exact current HP, Food, Skills, and Armor.',
+  homeCta: 'Scan battles →',
+  usesPlayerBar: true,
+  supportsManualOverride: false,
+  supportsDemoMode: false,
+  supportsNotifications: false,
+  suppressDefaultLoadBanner: true,
+  emptyIdentifierMessage:
+    'Enter a player username/ID above to filter battles by your real HP, Food, Skills & Armor — or click Scan Active Battles directly.',
+  playerMetaHtml,
+  templateHtml,
+
+  create(host) {
+    const els = {
+      foodSelect: document.getElementById('lv-food-select'),
+      ammoSelect: document.getElementById('lv-ammo-select'),
+      sortSelect: document.getElementById('lv-sort-select'),
+      chkLimitCap: document.getElementById('lv-chk-limit-cap'),
+      chkUseFood: document.getElementById('lv-chk-use-food'),
+      scanBtn: document.getElementById('btn-lv-scan'),
+      scanHint: document.getElementById('lv-scan-hint'),
+      metaHits: document.getElementById('lv-meta-hits'),
+      metaDmg: document.getElementById('lv-meta-dmg'),
+      metaLoot: document.getElementById('lv-meta-loot'),
+      kpiGrid: document.getElementById('lv-kpi-grid'),
+      kpiHits: document.getElementById('lv-kpi-hits'),
+      kpiHitsSub: document.getElementById('lv-kpi-hits-sub'),
+      kpiDmg: document.getElementById('lv-kpi-dmg'),
+      kpiDmgSub: document.getElementById('lv-kpi-dmg-sub'),
+      kpiCases: document.getElementById('lv-kpi-cases'),
+      kpiCasesSub: document.getElementById('lv-kpi-cases-sub'),
+      kpiHpClick: document.getElementById('lv-kpi-hpclick'),
+      kpiHpClickSub: document.getElementById('lv-kpi-hpclick-sub'),
+      resultsPanel: document.getElementById('lv-results-panel'),
+      resultsBadge: document.getElementById('lv-results-badge'),
+      filterNote: document.getElementById('lv-filter-note'),
+      resultsList: document.getElementById('lv-results-list'),
+      emptyPrompt: document.getElementById('lv-empty-prompt'),
+    };
+
+    const st = {
+      data: null,
+      loading: false,
+      foodId: 'steak',
+      ammoId: 'lightAmmo',
+      sortBy: 'vulture',
+      limitToCapability: true,
+      useFood: true,
+    };
+
+    function loadPrefs() {
+      try {
+        const raw = JSON.parse(localStorage.getItem(STORAGE_KEY) || 'null');
+        if (raw && typeof raw === 'object') {
+          if (FOOD_OPTIONS.some((f) => f.id === raw.foodId)) st.foodId = raw.foodId;
+          if (AMMO_OPTIONS.some((a) => a.id === raw.ammoId)) st.ammoId = raw.ammoId;
+          if (['vulture', 'competition', 'snipe', 'bounty'].includes(raw.sortBy)) st.sortBy = raw.sortBy;
+          if (typeof raw.limitToCapability === 'boolean') st.limitToCapability = raw.limitToCapability;
+          if (typeof raw.useFood === 'boolean') st.useFood = raw.useFood;
+        }
+      } catch (_) {}
+      if (els.foodSelect) els.foodSelect.value = st.foodId;
+      if (els.ammoSelect) els.ammoSelect.value = st.ammoId;
+      if (els.sortSelect) els.sortSelect.value = st.sortBy;
+      if (els.chkLimitCap) els.chkLimitCap.checked = st.limitToCapability;
+      if (els.chkUseFood) els.chkUseFood.checked = st.useFood;
+    }
+
+    function savePrefs() {
+      try {
+        localStorage.setItem(
+          STORAGE_KEY,
+          JSON.stringify({
+            foodId: st.foodId,
+            ammoId: st.ammoId,
+            sortBy: st.sortBy,
+            limitToCapability: st.limitToCapability,
+            useFood: st.useFood,
+          })
+        );
+      } catch (_) {}
+    }
+
+    function fmtCompactDmg(v) {
+      if (!Number.isFinite(v) || v <= 0) return '0';
+      if (v >= 1_000_000) return `${(v / 1_000_000).toFixed(2)}M`;
+      if (v >= 1_000) return `${(v / 1_000).toFixed(1)}k`;
+      return String(Math.round(v));
+    }
+
+    function renderResults() {
+      const { escapeHtml, fmtNum } = host.ui;
+      if (!st.data) return;
+      if (els.emptyPrompt) els.emptyPrompt.hidden = true;
+
+      const foodObj = FOOD_OPTIONS.find((f) => f.id === st.foodId) || FOOD_OPTIONS[1];
+      const ammoObj = AMMO_OPTIONS.find((a) => a.id === st.ammoId) || AMMO_OPTIONS[1];
+      const capability = computePlayerCombatCapability(st.data.combatStats, {
+        foodHealPct: foodObj.healPct,
+        ammoBonusPct: ammoObj.bonusPct,
+        useFood: st.useFood,
+      });
+
+      if (capability.hasStats) {
+        const cs = st.data.combatStats;
+        els.kpiGrid.hidden = false;
+        els.metaHits.textContent = String(capability.maxHitsNow);
+        els.metaDmg.textContent = fmtCompactDmg(capability.avgDmgPerHit);
+        els.metaLoot.textContent = `${fmtNum(capability.caseDropChancePerHitPct, 0)}%`;
+
+        els.kpiHits.textContent = `${capability.maxHitsNow} hits`;
+        els.kpiHitsSub.textContent = st.useFood
+          ? `HP ${fmtNum(cs.hpCur, 0)}/${fmtNum(cs.hpMax, 0)} + ${capability.foodUnitsUsable} food`
+          : `HP ${fmtNum(cs.hpCur, 0)}/${fmtNum(cs.hpMax, 0)} (no food)`;
+        els.kpiDmg.textContent = fmtCompactDmg(capability.maxBurstDamage);
+        els.kpiDmgSub.textContent = `${fmtCompactDmg(capability.avgDmgPerHit)} avg/hit · Full bar: ${fmtCompactDmg(capability.fullBarDamage)}`;
+        els.kpiCases.textContent = `${fmtNum(capability.expectedCasesNow, 2)} cases`;
+        els.kpiCasesSub.textContent = `${fmtNum(capability.caseDropChancePerHitPct, 0)}%/hit · Elite ${fmtNum(capability.expectedEliteNow, 3)}`;
+        els.kpiHpClick.textContent = `${fmtNum(capability.avgHpPerClick, 2)} HP`;
+        els.kpiHpClickSub.textContent = `Armor ${fmtNum(cs.armorPct, 0)}% · Dodge ${fmtNum(cs.dodgePct, 0)}%`;
+      } else {
+        els.kpiGrid.hidden = true;
+        els.metaHits.textContent = '—';
+        els.metaDmg.textContent = '—';
+        els.metaLoot.textContent = '—';
+      }
+
+      const scored = scoreBattleOpportunities(st.data.battles, {
+        regions: st.data.regions,
+        countriesById: st.data.countriesById,
+        lootConfig: st.data.lootConfig,
+        capability,
+        limitToCapability: st.limitToCapability,
+        sortBy: st.sortBy,
+      });
+
+      els.resultsPanel.hidden = false;
+      els.resultsBadge.textContent = `${scored.rows.length} shown${scored.hiddenCount > 0 ? ` · ${scored.hiddenCount} filtered` : ''}`;
+
+      if (els.filterNote) {
+        if (!capability.hasStats && st.limitToCapability) {
+          els.filterNote.className = 'emp-inv-note is-warn';
+          els.filterNote.textContent =
+            'Load a player above to filter battles by your real HP, Food, Skills & Armor — showing all active battle sides for now.';
+          els.filterNote.hidden = false;
+        } else if (capability.hasStats && st.limitToCapability && scored.hiddenCount > 0) {
+          els.filterNote.className = 'emp-inv-note';
+          els.filterNote.textContent = `Hid ${scored.hiddenCount} battle sides outside your current burst capability (${capability.maxHitsNow} hits · ${fmtCompactDmg(capability.maxBurstDamage)} dmg). Uncheck the limit toggle above to see all fronts.`;
+          els.filterNote.hidden = false;
+        } else {
+          els.filterNote.hidden = true;
+        }
+      }
+
+      if (scored.rows.length === 0) {
+        els.resultsList.innerHTML =
+          '<div class="ga-empty-state"><p>No active battle sides match your current filters. Try enabling Food heals, picking higher Ammo, or unchecking the capability limit.</p></div>';
+        return;
+      }
+
+      els.resultsList.innerHTML = scored.rows
+        .slice(0, 40)
+        .map((r) => {
+          const attPct = r.totalRoundDmg > 0 ? Math.round((r.attRoundDmg / r.totalRoundDmg) * 100) : 50;
+          const shareTxt = r.shareIfBurstPct !== null ? `${fmtNum(r.shareIfBurstPct, 1)}%` : '—';
+          const bountyBadge =
+            r.bountyPerK > 0 && r.bountyPool > 0
+              ? `<span class="ga-badge is-embedded">${fmtNum(r.bountyPerK, 3)} cc/1k · Pool ${fmtNum(r.bountyPool, 0)}</span>`
+              : '';
+          const swingBadge = r.canSwingRound
+            ? '<span class="ga-badge is-keyword">Can swing round ✓</span>'
+            : r.isCloseRound
+              ? '<span class="ga-badge">Close round</span>'
+              : '';
+          return `
+            <div class="emp-rec-card lv-battle-card">
+              <div class="emp-rec-top">
+                <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+                  <span class="emp-rank-badge mono">${r.vultureScore}</span>
+                  <div>
+                    <div class="emp-rec-title">Fight for <strong>${escapeHtml(r.sideName)}</strong> vs ${escapeHtml(r.oppName)} <span style="font-weight:400; color:var(--text-muted);">· ${escapeHtml(r.regionName)} · R${r.roundNumber}</span></div>
+                    <div class="emp-rec-sub">Pts ${r.attPts}–${r.defPts} · Side dmg: ${fmtCompactDmg(r.sideDmg)} · Gap: ${fmtCompactDmg(r.damageGap)} · Pool: ~${r.roundLootItems} round / ${r.battleLootItems} battle drops</div>
+                  </div>
+                </div>
+                <div class="ga-badges">
+                  ${swingBadge}
+                  ${bountyBadge}
+                  <a href="${escapeHtml(r.url)}" target="_blank" rel="noopener noreferrer" class="btn btn-ghost lv-fight-link">Fight ↗</a>
+                </div>
+              </div>
+              <div class="lv-dmg-bar" aria-hidden="true">
+                <div class="lv-dmg-fill${r.side === 'attacker' ? ' is-ours' : ''}" style="width:${attPct}%;"></div>
+              </div>
+              ${
+                capability.hasStats
+                  ? `<div class="emp-rec-metrics">
+                      <div class="emp-metric-pill">
+                        <span>Your burst share</span>
+                        <strong class="mono text-safe">${shareTxt}</strong>
+                      </div>
+                      <div class="emp-metric-pill">
+                        <span>Hits for 10% share</span>
+                        <strong class="mono">${r.hitsTo10PctShare !== null ? r.hitsTo10PctShare : '—'}</strong>
+                      </div>
+                      <div class="emp-metric-pill">
+                        <span>Est. bounty / cases</span>
+                        <strong class="mono">${r.estBountyCC > 0 ? `${fmtNum(r.estBountyCC, 2)} cc · ` : ''}${fmtNum(r.expectedCasesNow, 2)} cases</strong>
+                      </div>
+                    </div>`
+                  : ''
+              }
+            </div>
+          `;
+        })
+        .join('');
+    }
+
+    async function runScan({ overridePlayer = null, playerIdentifier = '', apiKeyOverride = null } = {}) {
+      if (st.loading) return;
+      st.loading = true;
+      if (els.scanBtn) {
+        els.scanBtn.disabled = true;
+        els.scanBtn.textContent = 'Scanning…';
+      }
+      if (els.scanHint) {
+        els.scanHint.textContent = 'Scanning live battles…';
+      }
+      try {
+        const apiKey = apiKeyOverride !== null ? apiKeyOverride : host.api.getActiveApiKey();
+        const player = overridePlayer || (host.state.mode === 'live' ? host.state.player : null);
+        const data = await loadLootVultureData(player, apiKey, {
+          playerIdentifier,
+          onProgress: (msg) => {
+            if (els.scanHint) els.scanHint.textContent = msg;
+          },
+        });
+        st.data = data;
+        if (data.normalizedPlayer) {
+          host.player.applyLoadedPlayerResult(
+            { player: data.normalizedPlayer, fetchedAt: data.fetchedAt },
+            apiKey,
+            'Loaded combat stats for',
+            { showStatus: false }
+          );
+        }
+        renderResults();
+        if (els.scanHint) {
+          els.scanHint.textContent = `Scanned ${data.battles.length} active battles (${host.ui.fmtHHMM(data.fetchedAt)})`;
+        }
+        if (playerIdentifier && data.normalizedPlayer) {
+          host.ui.showBanner(
+            `Scanned ${data.battles.length} active battles with combat stats for ${data.normalizedPlayer.username}.`,
+            'success'
+          );
+        }
+      } catch (err) {
+        host.ui.showBanner(err?.message || 'Failed to scan active battles.', 'error');
+        if (els.scanHint) els.scanHint.textContent = 'Scan failed — try again';
+      } finally {
+        st.loading = false;
+        if (els.scanBtn) {
+          els.scanBtn.disabled = false;
+          els.scanBtn.textContent = 'Scan Active Battles';
+        }
+      }
+    }
+
+    if (els.scanBtn) els.scanBtn.addEventListener('click', () => runScan());
+    if (els.foodSelect) {
+      els.foodSelect.addEventListener('change', () => {
+        st.foodId = els.foodSelect.value;
+        savePrefs();
+        renderResults();
+      });
+    }
+    if (els.ammoSelect) {
+      els.ammoSelect.addEventListener('change', () => {
+        st.ammoId = els.ammoSelect.value;
+        savePrefs();
+        renderResults();
+      });
+    }
+    if (els.sortSelect) {
+      els.sortSelect.addEventListener('change', () => {
+        st.sortBy = els.sortSelect.value;
+        savePrefs();
+        renderResults();
+      });
+    }
+    if (els.chkLimitCap) {
+      els.chkLimitCap.addEventListener('change', () => {
+        st.limitToCapability = els.chkLimitCap.checked;
+        savePrefs();
+        renderResults();
+      });
+    }
+    if (els.chkUseFood) {
+      els.chkUseFood.addEventListener('change', () => {
+        st.useFood = els.chkUseFood.checked;
+        savePrefs();
+        renderResults();
+      });
+    }
+
+    return {
+      init() {
+        loadPrefs();
+      },
+      onActivate({ skipAutoCarry } = {}) {
+        loadPrefs();
+        if (!skipAutoCarry && !st.data && !st.loading && host.state.mode === 'live' && host.state.player.userId) {
+          runScan({ overridePlayer: host.state.player });
+        }
+      },
+      async customLoadPlayer({ identifier, apiKey }) {
+        await runScan({
+          overridePlayer: host.state.mode === 'live' ? host.state.player : null,
+          playerIdentifier: identifier || '',
+          apiKeyOverride: apiKey,
+        });
+      },
+      isBusy() {
+        return st.loading;
+      },
+    };
+  },
+};
