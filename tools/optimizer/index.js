@@ -1,0 +1,970 @@
+/**
+ * Toolagen — Company Optimizer v2.0 Tool Module
+ *
+ * Jointly optimizes company production items (with live orderbook prices,
+ * price stability / spike protection, and 5 cc switch fees), employee moves /
+ * swaps / 3-way rotations, and universal Hammer assignments in one unified plan.
+ */
+
+import { loadCompanyOptimizerData } from './api.js?v=1.0.30-dev';
+import {
+  HAMMER_TIERS,
+  formatTraitLabel,
+  optimizeFullPortfolio,
+} from './engine.js?v=1.0.30-dev';
+
+const STORAGE_KEYS = {
+  inventoryHammers: 'toolagen_inventory_hammers_v1', // Shared with Employee Manager!
+  marketHistory: 'toolagen_market_history_v1',       // Shared with Market View!
+  prefs: 'toolagen_opt_prefs_v1',
+  lockedEmpIds: 'toolagen_emp_locked_v1',            // Shared contract locks!
+  lockedCompIds: 'toolagen_opt_locked_comps_v1',
+};
+
+const playerMetaHtml = `
+            <span class="meta-chip">Companies <strong class="mono" id="opt-stat-companies">0</strong></span>
+            <span class="meta-chip">Employees <strong class="mono" id="opt-stat-employees">0</strong></span>
+            <span class="meta-chip">Hammers <strong class="mono" id="opt-stat-hammers">0</strong></span>
+            <span class="meta-chip">Owner Mgmt <strong class="mono" id="opt-stat-mgmt">+0%</strong></span>
+`;
+
+const templateHtml = `
+      <section class="panel emp-settings-panel" aria-label="Company optimizer options">
+        <div class="opt-settings-grid">
+          <div class="field">
+            <label for="opt-horizon-select"><span>Horizon</span></label>
+            <select id="opt-horizon-select" class="ga-select">
+              <option value="14">14 days</option>
+              <option value="30" selected>30 days</option>
+              <option value="60">60 days</option>
+              <option value="90">90 days</option>
+            </select>
+          </div>
+
+          <div class="field">
+            <label for="opt-pricing-select"><span>Market Pricing</span></label>
+            <select id="opt-pricing-select" class="ga-select">
+              <option value="instant" selected>Instant (Bid / Ask)</option>
+              <option value="limit">Limit (Ask / Bid)</option>
+              <option value="mid">Orderbook Mid</option>
+              <option value="official">Official Avg</option>
+            </select>
+          </div>
+
+          <div class="field">
+            <label for="opt-stability-select"><span>Price Stability Guard</span></label>
+            <select id="opt-stability-select" class="ga-select">
+              <option value="conservative">Conservative (Avoid spikes)</option>
+              <option value="balanced" selected>Balanced (Recommended)</option>
+              <option value="aggressive">Aggressive (Max spot profit)</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="emp-toggles-row opt-toggles-row">
+          <label class="checkbox-label">
+            <input type="checkbox" id="opt-chk-allow-items" checked />
+            <span>Optimize company items (<span id="opt-switch-fee-label">5</span> cc switch fee)</span>
+          </label>
+          <label class="checkbox-label">
+            <input type="checkbox" id="opt-chk-respect-locks" checked />
+            <span>Respect 10-day contract locks</span>
+          </label>
+          <label class="checkbox-label">
+            <input type="checkbox" id="opt-chk-reassign-tools" checked />
+            <span>Reassign equipped hammers</span>
+          </label>
+        </div>
+
+        <div class="emp-hammer-inv-box opt-hammer-box">
+          <div class="emp-hammer-inv-head">
+            <span class="emp-hammer-inv-title">Spare Inventory Hammers <span class="emp-hammer-inv-hint">(shared locally with Employee Manager — auto-assigned to optimal employees)</span></span>
+            <button type="button" class="btn btn-ghost emp-clear-hammers-btn" id="btn-opt-clear-hammers" hidden>Clear spare</button>
+          </div>
+          <div class="emp-hammer-tier-grid" id="opt-hammer-tier-grid"></div>
+          <form class="emp-manual-tool-bar" id="opt-manual-tool-form" autocomplete="off">
+            <span class="emp-manual-tool-label">Or add exact rolled %:</span>
+            <div class="input-wrap emp-tool-pct-wrap">
+              <input id="opt-tool-bonus-input" type="number" min="1" max="100" step="0.5" placeholder="e.g. 34" />
+            </div>
+            <button type="submit" class="btn btn-ghost" id="btn-opt-add-tool">+ Add %</button>
+            <div class="emp-manual-tool-chips" id="opt-manual-tool-chips"></div>
+          </form>
+        </div>
+
+        <div class="emp-inv-note" id="opt-token-note" hidden></div>
+      </section>
+
+      <div class="ga-empty-state" id="opt-empty-prompt">
+        <p>Select a player above — or click <strong>Load</strong> with your Player API key active — to jointly optimize company items, employee placements, and hammers.</p>
+      </div>
+
+      <!-- Portfolio Impact Summary Strip -->
+      <section class="mkt-kpi-grid" id="opt-kpi-grid" hidden aria-label="Optimized portfolio impact">
+        <div class="mkt-kpi-card">
+          <span class="mkt-kpi-label">Current Profit</span>
+          <strong class="mkt-kpi-value mono" id="opt-kpi-current">—</strong>
+          <span class="mkt-kpi-sub mono" id="opt-kpi-current-sub">Live orderbook rate</span>
+        </div>
+        <div class="mkt-kpi-card">
+          <span class="mkt-kpi-label">Optimized Steady Profit</span>
+          <strong class="mkt-kpi-value mono text-safe" id="opt-kpi-optimized">—</strong>
+          <span class="mkt-kpi-sub mono" id="opt-kpi-optimized-sub">—</span>
+        </div>
+        <div class="mkt-kpi-card">
+          <span class="mkt-kpi-label">Upfront Switch Cost</span>
+          <strong class="mkt-kpi-value mono" id="opt-kpi-switch-cost">0 cc</strong>
+          <span class="mkt-kpi-sub mono" id="opt-kpi-switch-sub">0 item switches</span>
+        </div>
+        <div class="mkt-kpi-card">
+          <span class="mkt-kpi-label" id="opt-kpi-net-label">Net Gain (30d)</span>
+          <strong class="mkt-kpi-value mono text-safe" id="opt-kpi-net">—</strong>
+          <span class="mkt-kpi-sub mono" id="opt-kpi-breakeven">—</span>
+        </div>
+      </section>
+
+      <!-- 1. Company Item Switches -->
+      <section class="panel" id="opt-items-panel" hidden aria-labelledby="opt-items-heading">
+        <div class="panel-header">
+          <div>
+            <h3 class="panel-title" id="opt-items-heading">1. Company Production Changes</h3>
+          </div>
+          <span class="ga-badge" id="opt-items-count">0 changes</span>
+        </div>
+        <div class="emp-rec-list" id="opt-items-list"></div>
+      </section>
+
+      <!-- 2. Employee Moves & Swaps -->
+      <section class="panel" id="opt-moves-panel" hidden aria-labelledby="opt-moves-heading">
+        <div class="panel-header">
+          <div>
+            <h3 class="panel-title" id="opt-moves-heading">2. Employee Moves &amp; Swaps</h3>
+          </div>
+          <span class="ga-badge" id="opt-moves-count">0 steps</span>
+        </div>
+        <div class="emp-rec-list" id="opt-moves-list"></div>
+      </section>
+
+      <!-- 3. Hammer Assignments -->
+      <section class="panel" id="opt-tools-panel" hidden aria-labelledby="opt-tools-heading">
+        <div class="panel-header">
+          <div>
+            <h3 class="panel-title" id="opt-tools-heading">3. Hammer Assignments (Optimal Final Placement)</h3>
+          </div>
+          <span class="ga-badge" id="opt-tools-count">0 changes</span>
+        </div>
+        <div class="emp-rec-list" id="opt-tools-list"></div>
+      </section>
+
+      <!-- 4. Final Optimized Blueprint -->
+      <section class="panel" id="opt-blueprint-panel" hidden aria-labelledby="opt-blueprint-heading">
+        <div class="panel-header">
+          <div>
+            <h3 class="panel-title" id="opt-blueprint-heading">Optimized Company Blueprint</h3>
+          </div>
+          <span class="ga-badge" id="opt-blueprint-count">0 companies</span>
+        </div>
+        <div class="emp-roster-grid" id="opt-blueprint-list"></div>
+      </section>
+`;
+
+export default {
+  id: 'optimizer',
+  name: 'Company Optimizer',
+  shortName: 'Optimizer',
+  pageTitle: 'Toolagen — Company Optimizer',
+  category: 'eco',
+  homeTag: 'Full Portfolio v2.0',
+  description:
+    'Jointly optimize what every company produces, where every employee works, and who gets each hammer — factoring in live orderbooks, price stability, and switch fees.',
+  homeCta: 'Open optimizer →',
+  usesPlayerBar: true,
+  supportsManualOverride: false,
+  supportsDemoMode: false,
+  supportsNotifications: false,
+  suppressDefaultLoadBanner: true,
+  emptyIdentifierMessage:
+    'Enter a player username/ID above — or add your Player API key in the top-right API menu to optimize your companies, employees, and hammers.',
+  playerMetaHtml,
+  templateHtml,
+
+  create(host) {
+    const els = {
+      horizonSelect: document.getElementById('opt-horizon-select'),
+      pricingSelect: document.getElementById('opt-pricing-select'),
+      stabilitySelect: document.getElementById('opt-stability-select'),
+      chkAllowItems: document.getElementById('opt-chk-allow-items'),
+      chkRespectLocks: document.getElementById('opt-chk-respect-locks'),
+      chkReassignTools: document.getElementById('opt-chk-reassign-tools'),
+      switchFeeLabel: document.getElementById('opt-switch-fee-label'),
+      hammerTierGrid: document.getElementById('opt-hammer-tier-grid'),
+      clearHammersBtn: document.getElementById('btn-opt-clear-hammers'),
+      manualToolForm: document.getElementById('opt-manual-tool-form'),
+      toolBonusInput: document.getElementById('opt-tool-bonus-input'),
+      manualToolChips: document.getElementById('opt-manual-tool-chips'),
+      tokenNote: document.getElementById('opt-token-note'),
+      emptyPrompt: document.getElementById('opt-empty-prompt'),
+      statCompanies: document.getElementById('opt-stat-companies'),
+      statEmployees: document.getElementById('opt-stat-employees'),
+      statHammers: document.getElementById('opt-stat-hammers'),
+      statMgmt: document.getElementById('opt-stat-mgmt'),
+      kpiGrid: document.getElementById('opt-kpi-grid'),
+      kpiCurrent: document.getElementById('opt-kpi-current'),
+      kpiCurrentSub: document.getElementById('opt-kpi-current-sub'),
+      kpiOptimized: document.getElementById('opt-kpi-optimized'),
+      kpiOptimizedSub: document.getElementById('opt-kpi-optimized-sub'),
+      kpiSwitchCost: document.getElementById('opt-kpi-switch-cost'),
+      kpiSwitchSub: document.getElementById('opt-kpi-switch-sub'),
+      kpiNetLabel: document.getElementById('opt-kpi-net-label'),
+      kpiNet: document.getElementById('opt-kpi-net'),
+      kpiBreakeven: document.getElementById('opt-kpi-breakeven'),
+      itemsPanel: document.getElementById('opt-items-panel'),
+      itemsCount: document.getElementById('opt-items-count'),
+      itemsList: document.getElementById('opt-items-list'),
+      movesPanel: document.getElementById('opt-moves-panel'),
+      movesCount: document.getElementById('opt-moves-count'),
+      movesList: document.getElementById('opt-moves-list'),
+      toolsPanel: document.getElementById('opt-tools-panel'),
+      toolsCount: document.getElementById('opt-tools-count'),
+      toolsList: document.getElementById('opt-tools-list'),
+      blueprintPanel: document.getElementById('opt-blueprint-panel'),
+      blueprintCount: document.getElementById('opt-blueprint-count'),
+      blueprintList: document.getElementById('opt-blueprint-list'),
+    };
+
+    const optState = {
+      data: null,
+      loading: false,
+      loadedUserId: '',
+      loadedApiKey: '',
+      horizonDays: 30,
+      pricingMode: 'instant',
+      stabilityMode: 'balanced',
+      allowItemChanges: true,
+      respectContractLocks: true,
+      includeEquippedReassign: true,
+      rarityCounts: [0, 0, 0, 0, 0, 0],
+      manualTools: [],
+      manualLockedEmpIds: new Set(),
+      lockedCompIds: new Set(),
+    };
+
+    function inferHammerTierKey(pct) {
+      if (pct >= 51) return 'mythic';
+      if (pct >= 36) return 'legendary';
+      if (pct >= 23) return 'epic';
+      if (pct >= 13) return 'rare';
+      if (pct >= 7) return 'uncommon';
+      return 'common';
+    }
+
+    function loadPrefs() {
+      try {
+        const raw = JSON.parse(localStorage.getItem(STORAGE_KEYS.prefs) || 'null');
+        if (raw && typeof raw === 'object') {
+          if ([14, 30, 60, 90].includes(Number(raw.horizonDays))) optState.horizonDays = Number(raw.horizonDays);
+          if (['instant', 'limit', 'mid', 'official'].includes(raw.pricingMode)) optState.pricingMode = raw.pricingMode;
+          if (['conservative', 'balanced', 'aggressive'].includes(raw.stabilityMode)) {
+            optState.stabilityMode = raw.stabilityMode;
+          }
+          if (typeof raw.allowItemChanges === 'boolean') optState.allowItemChanges = raw.allowItemChanges;
+          if (typeof raw.respectContractLocks === 'boolean') optState.respectContractLocks = raw.respectContractLocks;
+          if (typeof raw.includeEquippedReassign === 'boolean') {
+            optState.includeEquippedReassign = raw.includeEquippedReassign;
+          }
+        }
+      } catch (_) {}
+
+      try {
+        const rawInv = JSON.parse(localStorage.getItem(STORAGE_KEYS.inventoryHammers) || 'null');
+        if (rawInv && typeof rawInv === 'object') {
+          if (Array.isArray(rawInv.rarityCounts)) {
+            optState.rarityCounts = HAMMER_TIERS.map((_, i) =>
+              Math.max(0, Math.min(99, Math.floor(Number(rawInv.rarityCounts[i]) || 0)))
+            );
+          }
+          if (Array.isArray(rawInv.manualTools)) {
+            optState.manualTools = rawInv.manualTools
+              .filter((t) => t && Number(t.bonusPct) > 0)
+              .map((t) => ({
+                id: String(t.id || `manual_${Math.random().toString(36).slice(2, 7)}`),
+                code: 'hammer',
+                family: 'hammer',
+                rarity: String(t.rarity || inferHammerTierKey(Number(t.bonusPct))),
+                bonusPct: Number(t.bonusPct),
+                durability: null,
+                isBroken: false,
+              }));
+          }
+        }
+      } catch (_) {}
+
+      try {
+        const rawLocks = JSON.parse(localStorage.getItem(STORAGE_KEYS.lockedEmpIds) || '[]');
+        if (Array.isArray(rawLocks)) optState.manualLockedEmpIds = new Set(rawLocks.map(String));
+      } catch (_) {}
+
+      try {
+        const rawCompLocks = JSON.parse(localStorage.getItem(STORAGE_KEYS.lockedCompIds) || '[]');
+        if (Array.isArray(rawCompLocks)) optState.lockedCompIds = new Set(rawCompLocks.map(String));
+      } catch (_) {}
+
+      if (els.horizonSelect) els.horizonSelect.value = String(optState.horizonDays);
+      if (els.pricingSelect) els.pricingSelect.value = optState.pricingMode;
+      if (els.stabilitySelect) els.stabilitySelect.value = optState.stabilityMode;
+      if (els.chkAllowItems) els.chkAllowItems.checked = optState.allowItemChanges;
+      if (els.chkRespectLocks) els.chkRespectLocks.checked = optState.respectContractLocks;
+      if (els.chkReassignTools) els.chkReassignTools.checked = optState.includeEquippedReassign;
+    }
+
+    function savePrefs() {
+      try {
+        localStorage.setItem(
+          STORAGE_KEYS.prefs,
+          JSON.stringify({
+            horizonDays: optState.horizonDays,
+            pricingMode: optState.pricingMode,
+            stabilityMode: optState.stabilityMode,
+            allowItemChanges: optState.allowItemChanges,
+            respectContractLocks: optState.respectContractLocks,
+            includeEquippedReassign: optState.includeEquippedReassign,
+          })
+        );
+      } catch (_) {}
+    }
+
+    function saveInventoryHammers() {
+      try {
+        localStorage.setItem(
+          STORAGE_KEYS.inventoryHammers,
+          JSON.stringify({
+            rarityCounts: optState.rarityCounts,
+            manualTools: optState.manualTools,
+          })
+        );
+      } catch (_) {}
+    }
+
+    function saveLocks() {
+      try {
+        localStorage.setItem(STORAGE_KEYS.lockedEmpIds, JSON.stringify(Array.from(optState.manualLockedEmpIds)));
+        localStorage.setItem(STORAGE_KEYS.lockedCompIds, JSON.stringify(Array.from(optState.lockedCompIds)));
+      } catch (_) {}
+    }
+
+    function getLocalMarketHistory() {
+      try {
+        const raw = JSON.parse(localStorage.getItem(STORAGE_KEYS.marketHistory) || 'null');
+        return raw && typeof raw === 'object' ? raw : {};
+      } catch (_) {
+        return {};
+      }
+    }
+
+    function getCombinedInventoryTools() {
+      const list = [];
+      HAMMER_TIERS.forEach((tier, idx) => {
+        const count = optState.rarityCounts[idx] || 0;
+        for (let k = 0; k < count; k++) {
+          list.push({
+            id: `tier_${tier.key}_${k + 1}`,
+            code: `hammer${idx + 1}`,
+            family: 'hammer',
+            rarity: tier.key,
+            bonusPct: tier.typicalPct,
+            isApproxTier: true,
+            durability: null,
+            isBroken: false,
+          });
+        }
+      });
+      for (const t of optState.manualTools) list.push(t);
+      return list;
+    }
+
+    function fmtSigned(val, decimals = 2, suffix = '') {
+      const sign = val >= 0 ? '+' : '';
+      return `${sign}${host.ui.fmtNum(val, decimals)}${suffix}`;
+    }
+
+    function fmtToolLabel(tool) {
+      if (!tool) return 'No hammer';
+      const rar = tool.rarity ? tool.rarity.charAt(0).toUpperCase() + tool.rarity.slice(1) : '';
+      const pctStr = tool.isApproxTier
+        ? `~+${host.ui.fmtNum(tool.bonusPct, 0)}%`
+        : `+${host.ui.fmtNum(tool.bonusPct, 1)}%`;
+      return `${rar ? rar + ' ' : ''}Hammer (${pctStr})`;
+    }
+
+    function stabPillClass(status) {
+      if (status === 'strong') return 'is-stable';
+      if (status === 'spike') return 'is-spike';
+      if (status === 'volatile' || status === 'sell_pressure') return 'is-warn';
+      if (status === 'dip') return 'is-dip';
+      return 'is-steady';
+    }
+
+    function renderHammerControls() {
+      const { escapeHtml, fmtNum } = host.ui;
+      const totalSpare = optState.rarityCounts.reduce((a, b) => a + b, 0) + optState.manualTools.length;
+      if (els.clearHammersBtn) els.clearHammersBtn.hidden = totalSpare === 0;
+
+      if (els.hammerTierGrid) {
+        els.hammerTierGrid.innerHTML = HAMMER_TIERS.map((tier, idx) => {
+          const count = optState.rarityCounts[idx] || 0;
+          return `
+            <div class="emp-hammer-tier-card${count > 0 ? ' has-count' : ''}">
+              <div class="emp-tier-top">
+                <span class="emp-tier-name"><span class="emp-tier-dot is-${tier.key}"></span>${escapeHtml(tier.label)}</span>
+                <span class="emp-tier-pct mono">~${tier.typicalPct}%</span>
+              </div>
+              <div class="emp-tier-stepper">
+                <button type="button" class="emp-tier-btn" data-opt-tier-idx="${idx}" data-opt-tier-delta="-1"${count <= 0 ? ' disabled' : ''}>−</button>
+                <span class="emp-tier-count mono">${count}</span>
+                <button type="button" class="emp-tier-btn" data-opt-tier-idx="${idx}" data-opt-tier-delta="1">+</button>
+              </div>
+            </div>
+          `;
+        }).join('');
+      }
+
+      if (els.manualToolChips) {
+        els.manualToolChips.innerHTML = optState.manualTools
+          .map((t) => {
+            const rar = t.rarity ? t.rarity.charAt(0).toUpperCase() + t.rarity.slice(1) : 'Hammer';
+            return `
+              <span class="player-chip is-pinned">
+                <span class="player-chip-load mono" style="cursor:default;">${escapeHtml(rar)} +${fmtNum(t.bonusPct, 1)}%</span>
+                <button type="button" class="player-chip-pin" data-opt-remove-tool="${escapeHtml(t.id)}" title="Remove hammer">×</button>
+              </span>
+            `;
+          })
+          .join('');
+      }
+    }
+
+    function renderOptimizer() {
+      const { escapeHtml, fmtNum } = host.ui;
+      const data = optState.data;
+      const invTools = getCombinedInventoryTools();
+      renderHammerControls();
+
+      if (!data) {
+        if (els.emptyPrompt) els.emptyPrompt.hidden = false;
+        return;
+      }
+
+      if (els.emptyPrompt) els.emptyPrompt.hidden = true;
+      if (els.switchFeeLabel) els.switchFeeLabel.textContent = String(data.changeItemCost || 5);
+
+      els.statCompanies.textContent = String(data.companies.length);
+      els.statEmployees.textContent = String(data.employees.length);
+      els.statHammers.textContent = data.usingOwnToken
+        ? `${data.equippedToolsCount} eq · ${invTools.length} inv`
+        : `${invTools.length} inv (key for eq)`;
+      els.statMgmt.textContent = `+${data.ownerManagementPts * 2}% (Lvl ${data.ownerManagementLvl})`;
+
+      if (els.tokenNote) {
+        if (!data.usingOwnToken) {
+          els.tokenNote.className = 'emp-inv-note is-warn';
+          els.tokenNote.textContent =
+            'Public roster mode: WarEra hides equipped hammers and hidden traits unless your own Player API key is entered in the top-right API menu.';
+          els.tokenNote.hidden = false;
+        } else {
+          els.tokenNote.hidden = true;
+        }
+      }
+
+      const plan = optimizeFullPortfolio({
+        employees: data.employees,
+        companies: data.companies,
+        gameItems: data.gameItems,
+        producibleCodes: data.producibleCodes,
+        officialPrices: data.officialPrices,
+        orderbooksByCode: data.orderbooksByCode,
+        sharedHistoryByCode: data.sharedHistoryByCode,
+        localHistoryByCode: getLocalMarketHistory(),
+        inventoryTools: invTools,
+        horizonDays: optState.horizonDays,
+        pricingMode: optState.pricingMode,
+        stabilityMode: optState.stabilityMode,
+        allowItemChanges: optState.allowItemChanges,
+        includeEquippedReassign: optState.includeEquippedReassign,
+        respectContractLocks: optState.respectContractLocks,
+        lockedEmployeeIds: optState.manualLockedEmpIds,
+        lockedCompanyIds: optState.lockedCompIds,
+        changeItemCost: data.changeItemCost,
+      });
+
+      // KPI Strip
+      els.kpiGrid.hidden = false;
+      els.kpiCurrent.textContent = `${fmtNum(plan.currentDailyCC, 2)} cc/d`;
+      els.kpiCurrentSub.textContent = `${data.companies.length} companies · ${data.employees.length} staff`;
+      els.kpiOptimized.textContent = `${fmtNum(plan.optimizedSteadyDailyCC, 2)} cc/d`;
+      const pctLift =
+        plan.currentDailyCC > 0.01 ? ((plan.steadyDailyGainCC / plan.currentDailyCC) * 100).toFixed(1) : '0.0';
+      els.kpiOptimizedSub.textContent =
+        plan.steadyDailyGainCC > 0.005
+          ? `${fmtSigned(plan.steadyDailyGainCC, 2, ' cc/d')} (+${pctLift}%)`
+          : 'Already at optimal steady rate';
+      els.kpiSwitchCost.textContent = `${fmtNum(plan.switchCostCC, 0)} cc`;
+      els.kpiSwitchSub.textContent = `${plan.itemChanges.length} ${plan.itemChanges.length === 1 ? 'company switch' : 'company switches'}`;
+      els.kpiNetLabel.textContent = `Net Gain (${plan.horizonDays}d)`;
+      els.kpiNet.textContent =
+        plan.totalNetHorizonCC > 0.05 ? fmtSigned(plan.totalNetHorizonCC, 1, ' cc') : 'Optimal';
+      els.kpiBreakeven.textContent =
+        plan.totalNetHorizonCC > 0.05
+          ? plan.portfolioBreakEvenDay
+            ? `Break-even: Day ${plan.portfolioBreakEvenDay}`
+            : `Break-even: >${plan.horizonDays}d`
+          : 'No profitable changes found';
+
+      // 1. Company Item Switches
+      els.itemsPanel.hidden = false;
+      els.itemsCount.textContent =
+        plan.itemChanges.length > 0
+          ? `${plan.itemChanges.length} ${plan.itemChanges.length === 1 ? 'switch' : 'switches'} · −${fmtNum(plan.switchCostCC, 0)} cc fee`
+          : optState.allowItemChanges
+            ? 'No item switches needed'
+            : 'Item switching off';
+
+      if (plan.itemChanges.length === 0) {
+        els.itemsList.innerHTML = `<div class="ga-empty-state"><p>${
+          optState.allowItemChanges
+            ? 'Your companies are already set to their best stable items for this horizon.'
+            : 'Company item optimization is disabled above.'
+        }</p></div>`;
+      } else {
+        els.itemsList.innerHTML = plan.itemChanges
+          .map((chg) => {
+            const be =
+              chg.breakEvenDay === 1
+                ? 'Day 1'
+                : chg.breakEvenDay
+                  ? `Day ${chg.breakEvenDay}`
+                  : `>${plan.horizonDays}d`;
+            return `
+              <div class="emp-rec-card">
+                <div class="emp-rec-top">
+                  <div>
+                    <div class="emp-rec-title">${escapeHtml(chg.company.name)}: ${escapeHtml(chg.fromLabel)} → <strong>${escapeHtml(chg.toLabel)}</strong></div>
+                    <div class="emp-rec-sub">${escapeHtml(chg.reasons.join(' · '))}</div>
+                  </div>
+                  <div class="ga-badges">
+                    <span class="mkt-stab-pill ${stabPillClass(chg.toStabilityStatus)}">${escapeHtml(chg.toStabilityLabel)}</span>
+                    <span class="ga-badge">−${fmtNum(chg.switchCostCC, 0)} cc fee</span>
+                  </div>
+                </div>
+                <div class="emp-rec-metrics">
+                  <div class="emp-metric-pill">
+                    <span>Steady gain</span>
+                    <strong class="mono text-safe">${fmtSigned(chg.steadyDeltaCC, 2, ' cc/d')}</strong>
+                  </div>
+                  <div class="emp-metric-pill">
+                    <span>Break-even (incl. fee)</span>
+                    <strong class="mono">${be}</strong>
+                  </div>
+                  <div class="emp-metric-pill">
+                    <span>Net over ${plan.horizonDays}d</span>
+                    <strong class="mono text-safe">${fmtSigned(chg.netHorizonCC, 1, ' cc')}</strong>
+                  </div>
+                </div>
+              </div>
+            `;
+          })
+          .join('');
+      }
+
+      // 2. Employee Moves & Swaps
+      els.movesPanel.hidden = false;
+      els.movesCount.textContent =
+        plan.moveSteps.length > 0
+          ? `${plan.moveSteps.length} ${plan.moveSteps.length === 1 ? 'step' : 'steps'}${plan.lockedEmpCount > 0 ? ` · ${plan.lockedEmpCount} locked` : ''}`
+          : `Optimal${plan.lockedEmpCount > 0 ? ` · ${plan.lockedEmpCount} locked` : ''}`;
+
+      if (plan.moveSteps.length === 0) {
+        els.movesList.innerHTML =
+          '<div class="ga-empty-state"><p>No employee moves or swaps needed.</p></div>';
+      } else {
+        els.movesList.innerHTML = plan.moveSteps
+          .map((rec) => {
+            let title = '';
+            let badge = 'Move';
+            if (rec.type === 'swap') {
+              badge = 'Swap';
+              title = `Swap ${escapeHtml(rec.employee.name)} (${escapeHtml(rec.fromCompany.name)}) ⇄ ${escapeHtml(rec.swapEmployee.name)} (${escapeHtml(rec.toCompany.name)})`;
+            } else if (rec.type === 'rotation' && rec.moves.length >= 3) {
+              badge = `${rec.moves.length}-way Rotation`;
+              title =
+                'Rotate: ' +
+                rec.moves
+                  .map(
+                    (m) =>
+                      `${escapeHtml(m.employee.name)} (${escapeHtml(m.fromCompany.name)} → ${escapeHtml(m.toCompany.name)})`
+                  )
+                  .join(' · ');
+            } else {
+              title = `Move ${escapeHtml(rec.employee.name)}: ${escapeHtml(rec.fromCompany.name)} → ${escapeHtml(rec.toCompany.name)} (${escapeHtml(rec.moves[0].toItemLabel)})`;
+            }
+            const be =
+              rec.breakEvenDay === 1
+                ? 'Immediate (Day 1)'
+                : rec.breakEvenDay
+                  ? `Day ${rec.breakEvenDay}`
+                  : `>${plan.horizonDays}d`;
+            return `
+              <div class="emp-rec-card">
+                <div class="emp-rec-top">
+                  <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+                    <span class="emp-rank-badge mono">Step ${rec.stepNumber}</span>
+                    <div>
+                      <div class="emp-rec-title">${title}</div>
+                      <div class="emp-rec-sub">${escapeHtml(rec.reasons.join(' · '))}</div>
+                    </div>
+                  </div>
+                  <div class="ga-badges">
+                    <span class="ga-badge">${badge}</span>
+                    ${rec.worseInitially ? '<span class="ga-badge is-keyword">Worse at first</span>' : '<span class="ga-badge is-embedded">Immediate gain</span>'}
+                  </div>
+                </div>
+                <div class="emp-rec-metrics">
+                  <div class="emp-metric-pill">
+                    <span>Day 1 impact</span>
+                    <strong class="mono ${rec.day1DeltaCC < 0 ? 'text-warn' : 'text-safe'}">${fmtSigned(rec.day1DeltaCC, 2, ' cc/d')}</strong>
+                  </div>
+                  <div class="emp-metric-pill">
+                    <span>Break-even</span>
+                    <strong class="mono">${be}</strong>
+                  </div>
+                  <div class="emp-metric-pill">
+                    <span>Net over ${plan.horizonDays}d</span>
+                    <strong class="mono text-safe">${fmtSigned(rec.netHorizonCC, 1, ' cc')}</strong>
+                  </div>
+                </div>
+              </div>
+            `;
+          })
+          .join('');
+      }
+
+      // 3. Hammer Assignments
+      els.toolsPanel.hidden = false;
+      els.toolsCount.textContent = `${plan.totalToolsScanned} ${plan.totalToolsScanned === 1 ? 'hammer' : 'hammers'} · ${plan.toolChanges.length} ${plan.toolChanges.length === 1 ? 'change' : 'changes'}`;
+
+      if (plan.toolChanges.length === 0) {
+        els.toolsList.innerHTML =
+          plan.totalToolsScanned === 0
+            ? '<div class="ga-empty-state"><p>No hammers detected yet. Add your Private API key or enter spare hammers above.</p></div>'
+            : '<div class="ga-empty-state"><p>All hammers are already optimally assigned for the final company plan.</p></div>';
+      } else {
+        els.toolsList.innerHTML = plan.toolChanges
+          .map((row) => {
+            const curLabel = row.currentTool ? fmtToolLabel(row.currentTool) : 'None';
+            const recLabel = row.recommendedTool ? fmtToolLabel(row.recommendedTool) : 'None';
+            let badge = '';
+            let detail = '';
+            if (row.action === 'equip_inventory') {
+              badge = `<span class="ga-badge is-embedded">Equip ${escapeHtml(recLabel)} (Inventory)</span>`;
+              detail = `${escapeHtml(row.finalCompany.name)} (${escapeHtml(row.finalItemLabel)}) · Current: ${escapeHtml(curLabel)} → ${fmtSigned(row.deltaFromCurrentCC, 2, ' cc/d')}`;
+            } else if (row.action === 'move_from_employee') {
+              const fromWho = row.recommendedTool?.currentOwnerName || 'coworker';
+              badge = `<span class="ga-badge is-embedded">Give ${escapeHtml(recLabel)} (from ${escapeHtml(fromWho)})</span>`;
+              detail = `${escapeHtml(row.finalCompany.name)} (${escapeHtml(row.finalItemLabel)}) · Current: ${escapeHtml(curLabel)} → ${fmtSigned(row.deltaFromCurrentCC, 2, ' cc/d')}`;
+            } else if (row.action === 'unequip_loss') {
+              badge = '<span class="ga-badge is-danger">Unequip hammer (net loss!)</span>';
+              detail = `${escapeHtml(curLabel)} suppresses Improviser (+25% bare) — unequipping gains ${fmtSigned(row.deltaFromCurrentCC, 2, ' cc/d')}`;
+            } else {
+              const toWho = row.movedToEmployeeName ? `Move hammer to ${escapeHtml(row.movedToEmployeeName)}` : 'Move hammer';
+              badge = `<span class="ga-badge is-keyword">${toWho}</span>`;
+              detail = `Current: ${escapeHtml(curLabel)} → Higher value on ${escapeHtml(row.movedToEmployeeName || 'another employee')}`;
+            }
+            return `
+              <div class="emp-rec-card${row.action === 'unequip_loss' ? ' is-loss' : ''}">
+                <div class="emp-rec-top">
+                  <div>
+                    <div class="emp-rec-title">${escapeHtml(row.employee.name)} <span style="font-weight:400; color:var(--text-muted);">· Prod ${fmtNum(row.employee.P, 0)}</span></div>
+                    <div class="emp-rec-sub">${detail}</div>
+                  </div>
+                  <div class="ga-badges">
+                    ${row.isHandy ? '<span class="ga-badge is-embedded">Handy (+40%)</span>' : ''}
+                    ${row.isImproviser ? '<span class="ga-badge is-keyword">Improviser (+25% bare)</span>' : ''}
+                    ${badge}
+                  </div>
+                </div>
+              </div>
+            `;
+          })
+          .join('');
+      }
+
+      // 4. Optimized Company Blueprint
+      els.blueprintPanel.hidden = false;
+      els.blueprintCount.textContent = `${plan.blueprint.length} ${plan.blueprint.length === 1 ? 'company' : 'companies'}`;
+      els.blueprintList.innerHTML = plan.blueprint
+        .map((bp) => {
+          const staffRows =
+            bp.staff.length === 0
+              ? '<div class="emp-worker-row" style="color:var(--text-dim);">No employees assigned</div>'
+              : bp.staff
+                  .map((s) => {
+                    const e = s.employee;
+                    const traitsTxt = e.traits.length ? e.traits.map(formatTraitLabel).join(', ') : 'No traits';
+                    const toolTxt = s.assignedTool ? fmtToolLabel(s.assignedTool) : 'No hammer';
+                    const movedBadge = s.movedFromCompany
+                      ? `<span class="ga-badge is-embedded">from ${escapeHtml(s.movedFromCompany.name)}</span>`
+                      : '';
+                    const lockCtrl = s.isApiLocked
+                      ? '<span class="ga-badge is-keyword">🔒 Contract</span>'
+                      : `<button type="button" class="emp-lock-btn${s.isManualLocked ? ' is-locked' : ''}" data-opt-lock-emp="${escapeHtml(e.id)}">${s.isManualLocked ? '🔒 Locked' : '🔓 Movable'}</button>`;
+                    return `
+                      <div class="emp-worker-row">
+                        <div>
+                          <strong>${escapeHtml(e.name)}</strong> ${movedBadge}
+                          <div style="color:var(--text-muted); font-size:11.5px;">${escapeHtml(traitsTxt)} · ${escapeHtml(toolTxt)}</div>
+                        </div>
+                        <div class="emp-worker-right">${lockCtrl}</div>
+                      </div>
+                    `;
+                  })
+                  .join('');
+
+          const itemBadge = bp.itemChanged
+            ? `<span class="ga-badge is-embedded">${escapeHtml(bp.fromItemLabel)} → ${escapeHtml(bp.toItemLabel)}</span>`
+            : `<span class="ga-badge">${escapeHtml(bp.toItemLabel)}</span>`;
+
+          const deltaDay = bp.afterSteadyDailyCC - bp.beforeDailyCC;
+
+          return `
+            <div class="emp-company-card">
+              <div class="emp-company-head">
+                <span class="emp-company-name">${escapeHtml(bp.company.name)}</span>
+                <div class="ga-badges">
+                  ${itemBadge}
+                  <span class="mkt-stab-pill ${stabPillClass(bp.toStabilityStatus)}">${escapeHtml(bp.toStabilityLabel)}</span>
+                  <span class="ga-badge mono">${bp.staff.length}/${bp.company.maxSlots}</span>
+                  <button type="button" class="emp-lock-btn${bp.isItemLocked ? ' is-locked' : ''}" data-opt-lock-comp="${escapeHtml(bp.company.id)}" title="Pin this company to keep its current item">${bp.isItemLocked ? '🔒 Item Pinned' : '🔓 Switchable'}</button>
+                </div>
+              </div>
+              <div class="opt-bp-sub mono">
+                <span>${fmtNum(bp.beforeDailyCC, 2)} → <strong>${fmtNum(bp.afterSteadyDailyCC, 2)} cc/d</strong> (${fmtSigned(deltaDay, 2)})</span>
+                <span>${fmtNum(bp.toCcPerPP, 4)} cc/PP</span>
+              </div>
+              ${staffRows}
+            </div>
+          `;
+        })
+        .join('');
+    }
+
+    // Event listeners
+    if (els.horizonSelect) {
+      els.horizonSelect.addEventListener('change', () => {
+        optState.horizonDays = Number(els.horizonSelect.value) || 30;
+        savePrefs();
+        renderOptimizer();
+      });
+    }
+    if (els.pricingSelect) {
+      els.pricingSelect.addEventListener('change', () => {
+        optState.pricingMode = els.pricingSelect.value;
+        savePrefs();
+        renderOptimizer();
+      });
+    }
+    if (els.stabilitySelect) {
+      els.stabilitySelect.addEventListener('change', () => {
+        optState.stabilityMode = els.stabilitySelect.value;
+        savePrefs();
+        renderOptimizer();
+      });
+    }
+    if (els.chkAllowItems) {
+      els.chkAllowItems.addEventListener('change', () => {
+        optState.allowItemChanges = els.chkAllowItems.checked;
+        savePrefs();
+        renderOptimizer();
+      });
+    }
+    if (els.chkRespectLocks) {
+      els.chkRespectLocks.addEventListener('change', () => {
+        optState.respectContractLocks = els.chkRespectLocks.checked;
+        savePrefs();
+        renderOptimizer();
+      });
+    }
+    if (els.chkReassignTools) {
+      els.chkReassignTools.addEventListener('change', () => {
+        optState.includeEquippedReassign = els.chkReassignTools.checked;
+        savePrefs();
+        renderOptimizer();
+      });
+    }
+
+    if (els.hammerTierGrid) {
+      els.hammerTierGrid.addEventListener('click', (e) => {
+        const btn = e.target.closest('[data-opt-tier-idx]');
+        if (!btn) return;
+        const idx = Number(btn.dataset.optTierIdx);
+        const delta = Number(btn.dataset.optTierDelta) || 0;
+        if (!Number.isInteger(idx) || idx < 0 || idx >= HAMMER_TIERS.length) return;
+        optState.rarityCounts[idx] = Math.max(0, Math.min(99, (optState.rarityCounts[idx] || 0) + delta));
+        saveInventoryHammers();
+        renderOptimizer();
+      });
+    }
+
+    if (els.clearHammersBtn) {
+      els.clearHammersBtn.addEventListener('click', () => {
+        optState.rarityCounts = [0, 0, 0, 0, 0, 0];
+        optState.manualTools = [];
+        saveInventoryHammers();
+        renderOptimizer();
+      });
+    }
+
+    if (els.manualToolForm) {
+      els.manualToolForm.addEventListener('submit', (e) => {
+        e.preventDefault();
+        const pct = Number(els.toolBonusInput.value);
+        if (!Number.isFinite(pct) || pct <= 0 || pct > 100) return;
+        optState.manualTools.push({
+          id: `manual_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 5)}`,
+          code: 'hammer',
+          family: 'hammer',
+          rarity: inferHammerTierKey(pct),
+          bonusPct: pct,
+          durability: null,
+          isBroken: false,
+        });
+        els.toolBonusInput.value = '';
+        saveInventoryHammers();
+        renderOptimizer();
+      });
+    }
+
+    if (els.manualToolChips) {
+      els.manualToolChips.addEventListener('click', (e) => {
+        const btn = e.target.closest('[data-opt-remove-tool]');
+        if (!btn) return;
+        optState.manualTools = optState.manualTools.filter((t) => t.id !== btn.dataset.optRemoveTool);
+        saveInventoryHammers();
+        renderOptimizer();
+      });
+    }
+
+    if (els.blueprintList) {
+      els.blueprintList.addEventListener('click', (e) => {
+        const empBtn = e.target.closest('[data-opt-lock-emp]');
+        if (empBtn) {
+          const id = empBtn.dataset.optLockEmp;
+          if (optState.manualLockedEmpIds.has(id)) optState.manualLockedEmpIds.delete(id);
+          else optState.manualLockedEmpIds.add(id);
+          saveLocks();
+          renderOptimizer();
+          return;
+        }
+        const compBtn = e.target.closest('[data-opt-lock-comp]');
+        if (compBtn) {
+          const id = compBtn.dataset.optLockComp;
+          if (optState.lockedCompIds.has(id)) optState.lockedCompIds.delete(id);
+          else optState.lockedCompIds.add(id);
+          saveLocks();
+          renderOptimizer();
+        }
+      });
+    }
+
+    async function loadForCurrentPlayer({ identifier = '', silent = false } = {}) {
+      if (optState.loading) return;
+      const apiKey = host.getApiKey ? host.getApiKey() : '';
+      const player = host.getPlayer ? host.getPlayer() : null;
+      const ident = (identifier || host.getPlayerIdentifier?.() || '').trim();
+      const fallbackId = player?.id || '';
+
+      if (!apiKey && !ident && !fallbackId) {
+        if (!silent) {
+          host.setStatusBanner(
+            'Enter a player username/ID above — or add your Player API key in the top-right API menu.',
+            'error'
+          );
+        }
+        return;
+      }
+
+      optState.loading = true;
+      if (!silent) {
+        host.setStatusBanner('Loading companies, employees, and live market orderbooks…', 'loading');
+      }
+      try {
+        const data = await loadCompanyOptimizerData(apiKey, {
+          playerIdentifier: ident,
+          fallbackUserId: fallbackId,
+          fallbackIdentifier: player?.username || '',
+          onProgress: (msg) => {
+            if (!silent) host.setStatusBanner(msg, 'loading');
+          },
+        });
+        optState.data = data;
+        optState.loadedUserId = data.ownerUser?.id || '';
+        optState.loadedApiKey = apiKey;
+
+        if (data.normalizedPlayer && host.syncLoadedPlayer) {
+          host.syncLoadedPlayer(data.normalizedPlayer, data.foods);
+        }
+
+        renderOptimizer();
+        if (!silent) {
+          host.setStatusBanner(
+            `Optimized ${data.companies.length} companies & ${data.employees.length} employees for ${data.ownerUser?.username || 'player'} using live orderbooks.`,
+            'ok'
+          );
+        }
+      } catch (err) {
+        if (!silent) {
+          host.setStatusBanner(err?.message || 'Failed to load Company Optimizer data.', 'error');
+        }
+      } finally {
+        optState.loading = false;
+      }
+    }
+
+    loadPrefs();
+    renderHammerControls();
+
+    return {
+      onActivate() {
+        loadPrefs(); // Re-read shared hammers/locks if edited in Employee Manager
+        renderHammerControls();
+        const player = host.getPlayer ? host.getPlayer() : null;
+        const apiKey = host.getApiKey ? host.getApiKey() : '';
+        const targetId = player?.id || '';
+        if (
+          (targetId && targetId !== optState.loadedUserId) ||
+          (!optState.data && (targetId || apiKey)) ||
+          (optState.data && apiKey !== optState.loadedApiKey)
+        ) {
+          loadForCurrentPlayer({ silent: false });
+        } else if (optState.data) {
+          renderOptimizer();
+        }
+      },
+      onPlayerLoad({ identifier, player }) {
+        const targetId = player?.id || '';
+        if (!targetId || targetId !== optState.loadedUserId || (host.getApiKey?.() || '') !== optState.loadedApiKey) {
+          loadForCurrentPlayer({ identifier, silent: false });
+        }
+      },
+      onApiKeyChange() {
+        if (host.getActiveView() === 'optimizer') {
+          loadForCurrentPlayer({ silent: false });
+        }
+      },
+      onRefresh() {
+        return loadForCurrentPlayer({ silent: false });
+      },
+      isBusy() {
+        return optState.loading;
+      },
+    };
+  },
+};

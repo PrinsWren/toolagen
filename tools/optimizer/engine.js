@@ -1,0 +1,1575 @@
+/**
+ * Toolagen — Company Optimizer v2.0 Joint Engine
+ *
+ * Simultaneously optimizes:
+ *  1. Company item spread (what each company produces, accounting for the 5 cc
+ *     switch fee, live orderbook prices, price stability / spike risk, region
+ *     deposits, Automated Engine passive output, and employee traits).
+ *  2. Employee placement (direct moves, 2-way swaps, and 3-way rotations with
+ *     direct-to-final decomposition so NO employee is ever moved twice).
+ *  3. Universal Hammer assignment (exact Maximum Weight Bipartite Matching via
+ *     Kuhn-Munkres / Hungarian algorithm evaluated at each employee's FINAL
+ *     company & item).
+ */
+
+const PROD_DIVISOR = 4;
+const ANCHOR_THRESHOLD = 30;
+const MAX_SPEC_PCT = 20;
+const HABIT_PENALTY_PCT = 30;
+const HABIT_PENALTY_DAYS = 3;
+const HANDY_BONUS_PCT = 40;
+const IMPROVISER_BARE_PCT = 25;
+const MAX_EMP_ROUNDS = 24;
+const MAX_OUTER_PASSES = 6;
+
+export const HAMMER_TIERS = [
+  { key: 'common', label: 'Common', typicalPct: 5, range: '3–6%' },
+  { key: 'uncommon', label: 'Uncommon', typicalPct: 10, range: '7–12%' },
+  { key: 'rare', label: 'Rare', typicalPct: 18, range: '13–22%' },
+  { key: 'epic', label: 'Epic', typicalPct: 29, range: '23–35%' },
+  { key: 'legendary', label: 'Legendary', typicalPct: 43, range: '36–50%' },
+  { key: 'mythic', label: 'Mythic', typicalPct: 58, range: '51–65%' },
+];
+
+export const ITEM_LABELS = {
+  limestone: 'Limestone',
+  grain: 'Grain',
+  livestock: 'Livestock',
+  fish: 'Fish',
+  iron: 'Iron',
+  coca: 'Coca',
+  lead: 'Lead',
+  petroleum: 'Petroleum',
+  wood: 'Wood',
+  concrete: 'Concrete',
+  steel: 'Steel',
+  bread: 'Bread',
+  steak: 'Steak',
+  cookedFish: 'Cooked Fish',
+  lightAmmo: 'Light Ammo',
+  ammo: 'Ammo',
+  heavyAmmo: 'Heavy Ammo',
+  cocain: 'Cocain',
+  oil: 'Oil',
+  paper: 'Paper',
+};
+
+export const TRAIT_NAMES = {
+  handy: 'Handy',
+  improviser: 'Improviser',
+  nationalist: 'Nationalist',
+  xenophobe: 'Xenophobe',
+  cosmopolitan: 'Cosmopolitan',
+  loner: 'Loner',
+  sociable: 'Sociable',
+  comic: 'Comic',
+  mentor: 'Mentor',
+  foreman: 'Foreman',
+  rival: 'Rival',
+  primaDonna: 'Prima Donna',
+  bully: 'Bully',
+  envious: 'Envious',
+  oldFriends: 'Old Friends',
+  nemesis: 'Nemesis',
+  sweethearts: 'Sweethearts',
+  girlPower: 'Girl Power',
+  bandOfBrothers: 'Band of Brothers',
+  manHater: 'Misandrist',
+  misogynist: 'Misogynist',
+  specialist: 'Specialist',
+  craftsman: 'Craftsman',
+  laborer: 'Laborer',
+  quickStudy: 'Quick Study',
+  stockpiler: 'Stockpiler',
+  talksToMachines: 'Talks to Machines',
+  claustrophobe: 'Claustrophobe',
+  earlyBloomer: 'Early Bloomer',
+  veteran: 'Veteran',
+  creatureOfHabit: 'Creature of Habit',
+  diamondInTheRough: 'Diamond in the Rough',
+  burnout: 'Burnout',
+  lateBloomer: 'Late Bloomer',
+  wornOut: 'Worn Out',
+  patriot: 'Patriot',
+  homesick: 'Homesick',
+  expat: 'Expat',
+  taxShy: 'Tax-shy',
+  statist: 'Statist',
+  greedy: 'Greedy',
+  modest: 'Modest',
+  climber: 'Climber',
+  loyal: 'Loyal',
+  flightRisk: 'Flight Risk',
+  anchor: 'Anchor',
+  gambler: 'Gambler',
+  scavenger: 'Scavenger',
+  salvager: 'Salvager',
+  luckyCharm: 'Lucky Charm',
+  jinx: 'Jinx',
+  recruiter: 'Recruiter',
+  trainer: 'Trainer',
+};
+
+const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
+
+export function formatItemLabel(code) {
+  if (ITEM_LABELS[code]) return ITEM_LABELS[code];
+  return String(code || '')
+    .replace(/([a-z])([A-Z])/g, '$1 $2')
+    .replace(/^./, (c) => c.toUpperCase());
+}
+
+export function hasTrait(emp, code) {
+  return Array.isArray(emp?.traits) && emp.traits.some((t) => (typeof t === 'string' ? t : t?.code) === code);
+}
+
+export function getTraitArg(emp, code) {
+  if (!Array.isArray(emp?.traits)) return null;
+  const hit = emp.traits.find((t) => typeof t === 'object' && t?.code === code);
+  return hit ? hit.arg : null;
+}
+
+export function formatTraitLabel(t) {
+  const code = typeof t === 'string' ? t : t?.code || '';
+  return TRAIT_NAMES[code] || code;
+}
+
+export function isWorkingTool(tool) {
+  if (!tool || tool.isBroken) return false;
+  return (Number(tool.bonusPct) || 0) > 0;
+}
+
+/**
+ * Builds live orderbook + stability-adjusted economics for every producible item.
+ * Always keeps BOTH `realCcPerPP` (truthful market profit) and `effectiveCcPerPP`
+ * (stability-discounted score used during optimization so we don't chase spikes).
+ */
+export function buildItemEconomics({
+  producibleCodes = [],
+  gameItems = {},
+  officialPrices = {},
+  orderbooksByCode = {},
+  sharedHistoryByCode = {},
+  localHistoryByCode = {},
+  pricingMode = 'instant', // 'instant' | 'limit' | 'mid' | 'official'
+  stabilityMode = 'balanced', // 'conservative' | 'balanced' | 'aggressive'
+}) {
+  const snapByCode = {};
+  for (const code of producibleCodes) {
+    const ob = orderbooksByCode[code] || { buyLevels: [], sellLevels: [] };
+    const buyLevels = Array.isArray(ob.buyLevels) ? ob.buyLevels : [];
+    const sellLevels = Array.isArray(ob.sellLevels) ? ob.sellLevels : [];
+    const bestBid = buyLevels.length > 0 ? buyLevels[0].price : null;
+    const bestAsk = sellLevels.length > 0 ? sellLevels[0].price : null;
+    const officialAvg = Number(officialPrices[code]) || 0;
+    const midPrice =
+      bestBid !== null && bestAsk !== null
+        ? (bestBid + bestAsk) / 2
+        : bestBid !== null
+          ? bestBid
+          : bestAsk !== null
+            ? bestAsk
+            : officialAvg;
+
+    const bidAtBestCC = bestBid !== null && buyLevels[0]?.quantity > 0 ? bestBid * buyLevels[0].quantity : 0;
+    const askAtBestCC = bestAsk !== null && sellLevels[0]?.quantity > 0 ? bestAsk * sellLevels[0].quantity : 0;
+    const bidDepthCC = buyLevels.reduce((s, l) => s + l.price * l.quantity, 0);
+    const askDepthCC = sellLevels.reduce((s, l) => s + l.price * l.quantity, 0);
+    const bidToAskRatio = askDepthCC > 0 ? bidDepthCC / askDepthCC : bidDepthCC > 0 ? 10 : 1;
+    const spreadPct = bestBid !== null && bestAsk !== null && bestAsk > 0 ? ((bestAsk - bestBid) / bestAsk) * 100 : null;
+    const midVsAvgPct = officialAvg > 0 && midPrice > 0 ? ((midPrice - officialAvg) / officialAvg) * 100 : 0;
+
+    // Historical range & deviation (if >= 2h of snapshots exist)
+    const merged = [
+      ...(Array.isArray(sharedHistoryByCode[code]) ? sharedHistoryByCode[code] : []),
+      ...(Array.isArray(localHistoryByCode[code]) ? localHistoryByCode[code] : []),
+    ]
+      .filter((pt) => pt && Number(pt.ts) > 0 && Number(pt.mid ?? pt.avg) > 0)
+      .map((pt) => ({ ts: Number(pt.ts), price: Number(pt.mid ?? pt.avg) }))
+      .sort((a, b) => a.ts - b.ts);
+
+    let histRangePct = null;
+    let vsHistMeanPct = null;
+    if (merged.length >= 2 && merged[merged.length - 1].ts - merged[0].ts >= 2 * 3600_000) {
+      const vals = merged.map((p) => p.price);
+      const minV = Math.min(...vals);
+      const maxV = Math.max(...vals);
+      const meanV = vals.reduce((a, b) => a + b, 0) / vals.length;
+      if (meanV > 0) {
+        histRangePct = ((maxV - minV) / meanV) * 100;
+        vsHistMeanPct = ((midPrice - meanV) / meanV) * 100;
+      }
+    }
+
+    const heavySellWall = askAtBestCC >= 5000 && askAtBestCC >= bidAtBestCC * 3;
+    const isThin = bestBid === null || bestAsk === null || (spreadPct !== null && spreadPct >= 6) || bidDepthCC < 500;
+    const isHistSpike = vsHistMeanPct !== null && vsHistMeanPct >= 3.5;
+    const isOrderbookSpike =
+      midVsAvgPct >= 2.5 || (midVsAvgPct >= 1.3 && (bidToAskRatio < 1.0 || bidAtBestCC < 600));
+    const isSpike = isHistSpike || isOrderbookSpike;
+    const isVolatile = histRangePct !== null && histRangePct >= 10;
+    const isSellPressure = bidToAskRatio <= 0.68 || heavySellWall || (midVsAvgPct >= 0.7 && bidToAskRatio < 0.85);
+    const isDip = (vsHistMeanPct !== null && vsHistMeanPct <= -3.5) || midVsAvgPct <= -1.0;
+    const isStrongDemand = bidToAskRatio >= 1.5 && midVsAvgPct < 1.5 && !heavySellWall && !isVolatile;
+
+    let stabilityStatus = 'steady';
+    let stabilityLabel = 'Balanced';
+    if (isSpike) {
+      stabilityStatus = 'spike';
+      stabilityLabel = 'Spike Risk';
+    } else if (isVolatile || isThin) {
+      stabilityStatus = 'volatile';
+      stabilityLabel = isVolatile ? 'Volatile' : 'Thin Book';
+    } else if (isDip) {
+      stabilityStatus = 'dip';
+      stabilityLabel = 'Dipping';
+    } else if (isSellPressure) {
+      stabilityStatus = 'sell_pressure';
+      stabilityLabel = heavySellWall ? 'Sell Wall' : 'Sell Pressure';
+    } else if (isStrongDemand) {
+      stabilityStatus = 'strong';
+      stabilityLabel = 'Strong Demand';
+    }
+
+    // Stability multiplier for optimization ranking (never alters reported real cc!)
+    let stabilityMult = 1.0;
+    if (stabilityMode === 'conservative') {
+      if (stabilityStatus === 'spike' || stabilityStatus === 'volatile') stabilityMult = 0.86;
+      else if (stabilityStatus === 'sell_pressure') stabilityMult = 0.94;
+      else if (stabilityStatus === 'strong') stabilityMult = 1.015;
+    } else if (stabilityMode === 'balanced') {
+      if (stabilityStatus === 'spike' || stabilityStatus === 'volatile') stabilityMult = 0.92;
+      else if (stabilityStatus === 'sell_pressure') stabilityMult = 0.97;
+      else if (stabilityStatus === 'strong') stabilityMult = 1.005;
+    }
+
+    snapByCode[code] = {
+      code,
+      label: formatItemLabel(code),
+      officialAvg,
+      bestBid,
+      bestAsk,
+      midPrice,
+      spreadPct,
+      midVsAvgPct,
+      bidToAskRatio,
+      bidAtBestCC,
+      bidDepthCC,
+      askDepthCC,
+      stabilityStatus,
+      stabilityLabel,
+      stabilityMult,
+      avoidSwitchInto: stabilityMode === 'conservative' && (stabilityStatus === 'spike' || stabilityStatus === 'volatile'),
+    };
+  }
+
+  const pickOutputPrice = (s) => {
+    if (!s) return 0;
+    if (pricingMode === 'instant') return s.bestBid ?? s.midPrice ?? s.officialAvg ?? 0;
+    if (pricingMode === 'limit') return s.bestAsk ?? s.midPrice ?? s.officialAvg ?? 0;
+    if (pricingMode === 'mid') return s.midPrice ?? s.officialAvg ?? 0;
+    return s.officialAvg ?? 0;
+  };
+  const pickInputPrice = (s) => {
+    if (!s) return 0;
+    if (pricingMode === 'instant') return s.bestAsk ?? s.midPrice ?? s.officialAvg ?? 0;
+    if (pricingMode === 'limit') return s.bestBid ?? s.midPrice ?? s.officialAvg ?? 0;
+    if (pricingMode === 'mid') return s.midPrice ?? s.officialAvg ?? 0;
+    return s.officialAvg ?? 0;
+  };
+
+  const econByCode = new Map();
+  for (const code of producibleCodes) {
+    const cfg = gameItems[code];
+    const ppPerUnit = Number(cfg?.productionPoints) || 0;
+    if (!cfg || ppPerUnit <= 0) continue;
+
+    const snap = snapByCode[code];
+    const salePrice = pickOutputPrice(snap);
+    let inputCost = 0;
+    if (cfg.productionNeeds && typeof cfg.productionNeeds === 'object') {
+      for (const [matCode, qty] of Object.entries(cfg.productionNeeds)) {
+        const q = Number(qty) || 0;
+        if (q <= 0) continue;
+        const matSnap = snapByCode[matCode] || { officialAvg: Number(officialPrices[matCode]) || 0 };
+        inputCost += q * pickInputPrice(matSnap);
+      }
+    }
+
+    const netPerUnit = salePrice - inputCost;
+    const realCcPerPP = netPerUnit / ppPerUnit;
+    // Apply stability multiplier only to positive cc/PP (negative margins stay negative)
+    const effectiveCcPerPP = realCcPerPP > 0 ? realCcPerPP * snap.stabilityMult : realCcPerPP;
+
+    econByCode.set(code, {
+      ...snap,
+      type: cfg.type === 'raw' ? 'raw' : 'product',
+      isRaw: cfg.type === 'raw',
+      ppPerUnit,
+      salePrice,
+      inputCost,
+      netPerUnit,
+      realCcPerPP,
+      effectiveCcPerPP,
+    });
+  }
+
+  return econByCode;
+}
+
+/**
+ * Returns a virtual company view configured to produce `itemCode`.
+ */
+function withCompanyItem(comp, itemCode, gameItems) {
+  if (!itemCode || itemCode === comp.itemCode) return comp;
+  const itemCfg = gameItems?.[itemCode] || {};
+  const isRaw = itemCfg.type === 'raw';
+  const baseBonus = Number.isFinite(comp.baseCompanyBonusPct) ? comp.baseCompanyBonusPct : comp.companyBonusPct || 0;
+  const depBonus = comp.depositItemCode && comp.depositItemCode === itemCode ? Number(comp.depositBonusPct) || 30 : 0;
+  return {
+    ...comp,
+    itemCode,
+    isRaw,
+    companyBonusPct: baseBonus + depBonus,
+  };
+}
+
+export function evaluatePlacementEffects(emp, coworkers, comp, specPctOverride = null) {
+  const effects = {};
+  const add = (label, flat = 0, pct = 0, happy = 0) => {
+    const cur = (effects[label] ||= { flat: 0, pct: 0, happy: 0 });
+    cur.flat += flat;
+    cur.pct += pct;
+    cur.happy += happy;
+  };
+
+  let extraEngineHourlyPP = 0;
+  const item = comp.itemCode;
+  const n = coworkers.length;
+
+  add('Mgmt & country', 0, comp.companyBonusPct || 0, 0);
+  const specVal =
+    specPctOverride !== null
+      ? clamp(specPctOverride, 0, MAX_SPEC_PCT)
+      : clamp(Number(emp.specializations?.[item]) || 0, 0, MAX_SPEC_PCT);
+  add('Specialization', 0, specVal, 0);
+  add('Income tax', 0, 0, -(comp.taxPct || 0));
+
+  if (comp.isFull && !hasTrait(emp, 'stockpiler')) {
+    add('Storage full', 0, 0, -10);
+  }
+
+  const foreignNats = new Set(
+    coworkers.filter((o) => o.nationality && o.nationality !== emp.nationality).map((o) => o.nationality)
+  );
+  const compatriots = coworkers.filter((o) => o.nationality && o.nationality === emp.nationality).length;
+
+  if (hasTrait(emp, 'xenophobe') && foreignNats.size > 0) add('Xenophobe', -2, 0, -5);
+  if (hasTrait(emp, 'cosmopolitan') && foreignNats.size > 0) add('Cosmopolitan', Math.min(2 * foreignNats.size, 4), 0, 0);
+  if (hasTrait(emp, 'nationalist') && n > 0 && compatriots >= n / 2) add('Nationalist', 0, 0, 10);
+  if (hasTrait(emp, 'loner') && n === 0) add('Loner', 0, 100, 5);
+  if (hasTrait(emp, 'sociable')) add('Sociable', 0, Math.min(25 * n, 50), n > 0 ? 0 : -10);
+  if (hasTrait(emp, 'comic') && n > 0) add('Comic', -1, 0, 0);
+  if (hasTrait(emp, 'bully') && n > 0) add('Bully', 2, 0, 0);
+  if (hasTrait(emp, 'mentor') && coworkers.some((o) => o.S < emp.S)) add('Mentor', -1, 0, 0);
+  if (hasTrait(emp, 'rival')) add('Rival', coworkers.some((o) => o.S > emp.S) ? 3 : -1, 0, 0);
+  if (hasTrait(emp, 'primaDonna')) {
+    if (coworkers.every((o) => emp.wage > o.wage)) add('Prima Donna', 0, 20, 0);
+    else add('Prima Donna', 0, 0, -10);
+  }
+  if (hasTrait(emp, 'envious')) {
+    const betterPaid = coworkers.filter((o) => o.wage > emp.wage).length;
+    if (betterPaid > 0) add('Envious', 0, 0, -Math.min(5 * betterPaid, 10));
+  }
+
+  for (const [code, label, bonus] of [
+    ['oldFriends', 'Old Friends', 15],
+    ['nemesis', 'Nemesis', -15],
+    ['sweethearts', 'Sweethearts', 20],
+  ]) {
+    if (hasTrait(emp, code)) {
+      const targetId = getTraitArg(emp, code);
+      if (targetId && coworkers.some((o) => o.id === String(targetId))) {
+        add(label, 0, bonus, 0);
+      }
+    }
+  }
+
+  for (const [code, label, gender, perPerson] of [
+    ['girlPower', 'Girl Power', 'female', 15],
+    ['bandOfBrothers', 'Band of Brothers', 'male', 15],
+    ['manHater', 'Misandrist', 'male', -15],
+    ['misogynist', 'Misogynist', 'female', -15],
+  ]) {
+    if (hasTrait(emp, code)) {
+      const count = coworkers.filter((o) => o.gender === gender).length;
+      if (count > 0) add(label, 0, Math.sign(perPerson) * Math.min(Math.abs(perPerson) * count, 30), 0);
+    }
+  }
+
+  if (hasTrait(emp, 'specialist') && getTraitArg(emp, 'specialist') === item) add('Specialist', 3, 0, 5);
+  if (hasTrait(emp, 'craftsman')) add('Craftsman', comp.isRaw ? -1 : 3, 0, 0);
+  if (hasTrait(emp, 'laborer')) add('Laborer', comp.isRaw ? 3 : -1, 0, 0);
+  if (hasTrait(emp, 'talksToMachines') && n === 0) extraEngineHourlyPP += Number(comp.autoEngineLvl) || 0;
+  if (hasTrait(emp, 'claustrophobe') && (comp.storageLvl || 0) <= 2) add('Claustrophobe', 0, -20, 0);
+  if (hasTrait(emp, 'patriot') && comp.coreCountryId && comp.coreCountryId === emp.nationality) add('Patriot', 2, 0, 10);
+  if (comp.countryId && emp.nationality && comp.countryId !== emp.nationality) {
+    if (hasTrait(emp, 'homesick')) add('Homesick', -2, 0, -10);
+    if (hasTrait(emp, 'expat')) add('Expat', 2, 0, 0);
+  }
+  if (hasTrait(emp, 'taxShy') && comp.taxPct > 0) add('Tax-shy', 0, -Math.min(comp.taxPct, 30), 0);
+  if (hasTrait(emp, 'statist') && comp.taxPct >= 20) add('Statist', 0, 0, 6);
+
+  for (const o of coworkers) {
+    if (hasTrait(o, 'comic')) add('Comic coworker', 0, 0, 10);
+    if (hasTrait(o, 'foreman')) add('Foreman coworker', 0, 0, 9);
+    if (hasTrait(o, 'bully')) add('Bully coworker', 0, 0, -10);
+    if (hasTrait(o, 'mentor') && emp.S < o.S) add('Mentor coworker', 2, 0, 0);
+  }
+
+  let flat = 0;
+  let pct = 0;
+  let happy = 0;
+  const isLoyal = hasTrait(emp, 'loyal');
+  for (const w of Object.values(effects)) {
+    flat += w.flat;
+    pct += w.pct;
+    happy += isLoyal && w.happy < 0 ? w.happy / 2 : w.happy;
+  }
+
+  return { flat, pct, happy, extraEngineHourlyPP, effects };
+}
+
+export function computeEmployeePlacementOutput(
+  emp,
+  coworkers,
+  comp,
+  homeEffects,
+  { dayIndex = 1, toolOverride = undefined } = {}
+) {
+  const moved = comp.id !== emp.companyId;
+  const specSpeed = hasTrait(emp, 'quickStudy') ? 2 : 1;
+  const baseSpec = Number(emp.specializations?.[comp.itemCode]) || 0;
+  const daySpec = clamp(baseSpec + (dayIndex - 1) * specSpeed, 0, MAX_SPEC_PCT);
+
+  const next = evaluatePlacementEffects(emp, coworkers, comp, daySpec);
+  let flatDelta = next.flat - homeEffects.flat;
+  let pctDelta = next.pct - homeEffects.pct;
+
+  // Company tenure resets ONLY when transferring to a different company (not when the same company changes items)
+  if (moved) {
+    const veteranWas = Number(emp.pct?.veteran) || 0;
+    const tenureFlatWas = (Number(emp.flat?.diamondInTheRough) || 0) + (Number(emp.flat?.burnout) || 0);
+    pctDelta -= veteranWas;
+    flatDelta -= tenureFlatWas;
+
+    if (hasTrait(emp, 'veteran') && dayIndex > 30) pctDelta += 20;
+    if (hasTrait(emp, 'diamondInTheRough') && dayIndex > 10) flatDelta += Math.min(4, Math.floor((dayIndex - 1) / 10));
+    if (hasTrait(emp, 'burnout') && dayIndex > 20) flatDelta -= Math.min(3, Math.floor((dayIndex - 1) / 20));
+  }
+
+  if (toolOverride !== undefined) {
+    const curToolPct = Number(emp.pct?.tool) || (emp.tool && isWorkingTool(emp.tool) ? emp.tool.bonusPct : 0);
+    const curHolds = Boolean(curToolPct > 0 || (emp.tool && isWorkingTool(emp.tool)));
+    const curToolTraitContribution = curHolds
+      ? curToolPct + (hasTrait(emp, 'handy') ? HANDY_BONUS_PCT : 0)
+      : hasTrait(emp, 'improviser')
+        ? IMPROVISER_BARE_PCT
+        : 0;
+
+    const newHolds = Boolean(toolOverride && isWorkingTool(toolOverride));
+    const newToolPct = newHolds ? Number(toolOverride.bonusPct) || 0 : 0;
+    const newToolTraitContribution = newHolds
+      ? newToolPct + (hasTrait(emp, 'handy') ? HANDY_BONUS_PCT : 0)
+      : hasTrait(emp, 'improviser')
+        ? IMPROVISER_BARE_PCT
+        : 0;
+
+    pctDelta += newToolTraitContribution - curToolTraitContribution;
+  }
+
+  const H = clamp(emp.H + next.happy - homeEffects.happy, 0, 100);
+  if (hasTrait(emp, 'anchor')) {
+    if (H < ANCHOR_THRESHOLD && emp.H >= ANCHOR_THRESHOLD) pctDelta -= 50;
+    else if (H >= ANCHOR_THRESHOLD && emp.H < ANCHOR_THRESHOLD) pctDelta += 50;
+  }
+
+  const P = Math.max(1, emp.P + flatDelta);
+  const B = emp.B + pctDelta + (H - emp.H);
+
+  const baseModel = (emp.P / PROD_DIVISOR) * (1 + emp.B / 100);
+  const scale = emp.ptsH > 0 && baseModel > 0 ? emp.ptsH / baseModel : 1;
+  let ptsH = Math.max(0, (P / PROD_DIVISOR) * (1 + B / 100) * scale);
+
+  if (moved && dayIndex <= HABIT_PENALTY_DAYS && hasTrait(emp, 'creatureOfHabit')) {
+    ptsH *= 1 - HABIT_PENALTY_PCT / 100;
+  }
+
+  return {
+    ptsH,
+    totalHourlyPP: ptsH + next.extraEngineHourlyPP,
+    extraEngineHourlyPP: next.extraEngineHourlyPP,
+    P,
+    B,
+    H,
+    effects: next.effects,
+  };
+}
+
+function summarizeEffectDiff(beforeFx, afterFx, emp, moved) {
+  const beforeEffects = beforeFx?.effects || beforeFx || {};
+  const afterEffects = afterFx?.effects || afterFx || {};
+  const reasons = [];
+  const allLabels = new Set([...Object.keys(beforeEffects), ...Object.keys(afterEffects)]);
+  for (const label of allLabels) {
+    const a = beforeEffects[label] || { flat: 0, pct: 0, happy: 0 };
+    const b = afterEffects[label] || { flat: 0, pct: 0, happy: 0 };
+    const dFlat = b.flat - a.flat;
+    const dPct = b.pct - a.pct;
+    const dHap = b.happy - a.happy;
+    if (Math.abs(dFlat) < 0.01 && Math.abs(dPct) < 0.1 && Math.abs(dHap) < 0.1) continue;
+    const parts = [];
+    if (dFlat) parts.push(`${dFlat > 0 ? '+' : ''}${dFlat} Prod`);
+    if (dPct) parts.push(`${dPct > 0 ? '+' : ''}${Math.round(dPct)}%`);
+    if (dHap) parts.push(`${dHap > 0 ? '+' : ''}${Math.round(dHap)} hap`);
+    reasons.push(`${label} (${parts.join(', ')})`);
+  }
+  const dEngine = (Number(afterFx?.extraEngineHourlyPP) || 0) - (Number(beforeFx?.extraEngineHourlyPP) || 0);
+  if (Math.abs(dEngine) >= 0.1) {
+    reasons.push(`Talks to Machines (${dEngine > 0 ? '+' : ''}${Math.round(dEngine * 10) / 10} PP/hr)`);
+  }
+  if (moved) {
+    const vet = Number(emp.pct?.veteran) || 0;
+    const tenFlat = (Number(emp.flat?.diamondInTheRough) || 0) + (Number(emp.flat?.burnout) || 0);
+    if (vet || tenFlat) reasons.push('Tenure resets');
+    if (hasTrait(emp, 'creatureOfHabit')) reasons.push('Creature of Habit (-30% for 3d)');
+  }
+  return reasons;
+}
+
+/**
+ * Exact Maximum Weight Bipartite Matching (Hungarian / Kuhn-Munkres).
+ */
+function solveMaxWeightAssignment(weights) {
+  const rows = weights.length;
+  if (rows === 0) return [];
+  const cols = weights[0].length;
+  if (cols === 0) return new Array(rows).fill(-1);
+  const n = Math.max(rows, cols);
+
+  let maxW = 0;
+  for (let i = 0; i < rows; i++) {
+    for (let j = 0; j < cols; j++) {
+      if (weights[i][j] > maxW) maxW = weights[i][j];
+    }
+  }
+
+  const u = new Float64Array(n + 1);
+  const v = new Float64Array(n + 1);
+  const p = new Int32Array(n + 1);
+  const way = new Int32Array(n + 1);
+
+  for (let i = 1; i <= n; i++) {
+    p[0] = i;
+    let j0 = 0;
+    const minv = new Float64Array(n + 1).fill(Infinity);
+    const used = new Uint8Array(n + 1);
+
+    do {
+      used[j0] = 1;
+      const i0 = p[j0];
+      let delta = Infinity;
+      let j1 = 0;
+      for (let j = 1; j <= n; j++) {
+        if (used[j]) continue;
+        const w = i0 <= rows && j <= cols ? Math.max(0, weights[i0 - 1][j - 1]) : 0;
+        const cur = maxW - w - u[i0] - v[j];
+        if (cur < minv[j]) {
+          minv[j] = cur;
+          way[j] = j0;
+        }
+        if (minv[j] < delta) {
+          delta = minv[j];
+          j1 = j;
+        }
+      }
+      for (let j = 0; j <= n; j++) {
+        if (used[j]) {
+          u[p[j]] += delta;
+          v[j] -= delta;
+        } else {
+          minv[j] -= delta;
+        }
+      }
+      j0 = j1;
+    } while (p[j0] !== 0);
+
+    do {
+      const j1 = way[j0];
+      p[j0] = p[j1];
+      j0 = j1;
+    } while (j0 !== 0);
+  }
+
+  const matchRowToCol = new Array(rows).fill(-1);
+  for (let j = 1; j <= cols; j++) {
+    const i = p[j];
+    if (i >= 1 && i <= rows && weights[i - 1][j - 1] > 1e-5) {
+      matchRowToCol[i - 1] = j - 1;
+    }
+  }
+  return matchRowToCol;
+}
+
+function findShortestCycle(adj) {
+  let bestEdges = null;
+  for (const startCid of adj.keys()) {
+    const queue = [startCid];
+    const parent = new Map();
+    let qIdx = 0;
+
+    while (qIdx < queue.length) {
+      const cur = queue[qIdx++];
+      const edges = adj.get(cur) || [];
+      for (const edge of edges) {
+        if (edge.toCid === startCid) {
+          const cycle = [edge];
+          let node = cur;
+          while (node !== startCid) {
+            const p = parent.get(node);
+            cycle.push(p.edge);
+            node = p.prevCid;
+          }
+          cycle.reverse();
+          if (!bestEdges || cycle.length < bestEdges.length) {
+            bestEdges = cycle;
+          }
+          qIdx = queue.length;
+          break;
+        }
+        if (!parent.has(edge.toCid) && edge.toCid !== startCid) {
+          parent.set(edge.toCid, { prevCid: cur, edge });
+          queue.push(edge.toCid);
+        }
+      }
+    }
+    if (bestEdges && bestEdges.length <= 3) break;
+  }
+  return bestEdges;
+}
+
+/**
+ * Jointly optimizes:
+ *  - Company item assignments (`companyItemMap`)
+ *  - Employee company placements (`empAssignMap`)
+ *  - Universal Hammer assignments (`toolAssignMap`)
+ * over `horizonDays`, deducting real `changeItemCost` (5 cc per switched company)
+ * and factoring in live orderbook prices + price stability.
+ */
+export function optimizeFullPortfolio({
+  employees = [],
+  companies = [],
+  gameItems = {},
+  producibleCodes = [],
+  officialPrices = {},
+  orderbooksByCode = {},
+  sharedHistoryByCode = {},
+  localHistoryByCode = {},
+  inventoryTools = [],
+  horizonDays = 30,
+  pricingMode = 'instant',
+  stabilityMode = 'balanced',
+  allowItemChanges = true,
+  includeEquippedReassign = true,
+  respectContractLocks = true,
+  lockedEmployeeIds = new Set(),
+  lockedCompanyIds = new Set(),
+  changeItemCost = 5,
+}) {
+  const days = clamp(Math.round(Number(horizonDays) || 30), 1, 180);
+  const switchCost = Math.max(0, Number(changeItemCost) || 0);
+  const compById = new Map(companies.map((c) => [c.id, c]));
+  const validEmps = employees.filter((e) => compById.has(e.companyId));
+  const empById = new Map(validEmps.map((e) => [e.id, e]));
+
+  const isEmpLocked = (e) =>
+    Boolean(respectContractLocks && (e.isContractLocked || (lockedEmployeeIds && lockedEmployeeIds.has(e.id))));
+  const isCompLocked = (cid) => Boolean(lockedCompanyIds && lockedCompanyIds.has(cid));
+
+  const econByCode = buildItemEconomics({
+    producibleCodes:
+      producibleCodes.length > 0
+        ? producibleCodes
+        : Object.keys(officialPrices).filter((c) => Number(gameItems?.[c]?.productionPoints) > 0),
+    gameItems,
+    officialPrices,
+    orderbooksByCode,
+    sharedHistoryByCode,
+    localHistoryByCode,
+    pricingMode,
+    stabilityMode,
+  });
+
+  const candidateItemCodes = Array.from(econByCode.keys());
+  const getRealCcPerPP = (itemCode) => {
+    const e = econByCode.get(itemCode);
+    return e ? e.realCcPerPP : 0;
+  };
+  const getEffCcPerPP = (itemCode) => {
+    const e = econByCode.get(itemCode);
+    return e ? e.effectiveCcPerPP : 0;
+  };
+
+  // Initial state
+  const initialItems = Object.fromEntries(companies.map((c) => [c.id, c.itemCode]));
+  const initialAssign = Object.fromEntries(validEmps.map((e) => [e.id, e.companyId]));
+  const initialTools = Object.fromEntries(
+    validEmps.map((e) => [
+      e.id,
+      e.tool && isWorkingTool(e.tool)
+        ? { ...e.tool, source: 'equipped', currentOwnerId: e.id, currentOwnerName: e.name }
+        : null,
+    ])
+  );
+
+  // Pool all working hammers
+  const allTools = [];
+  for (const t of inventoryTools) {
+    if (isWorkingTool(t)) {
+      allTools.push({ ...t, source: 'inventory', currentOwnerId: null, currentOwnerName: null });
+    }
+  }
+  for (const emp of validEmps) {
+    if (emp.tool && isWorkingTool(emp.tool)) {
+      allTools.push({
+        ...emp.tool,
+        source: 'equipped',
+        currentOwnerId: emp.id,
+        currentOwnerName: emp.name,
+      });
+    }
+  }
+  allTools.sort((a, b) => (Number(b.bonusPct) || 0) - (Number(a.bonusPct) || 0));
+
+  const membersOf = (cid, map) => validEmps.filter((e) => map[e.id] === cid);
+
+  // Baseline home placement effects (anchored to actual initial companies)
+  const homeEffectsById = new Map();
+  for (const e of validEmps) {
+    const comp = compById.get(e.companyId);
+    const others = membersOf(e.companyId, initialAssign).filter((o) => o.id !== e.id);
+    homeEffectsById.set(e.id, evaluatePlacementEffects(e, others, comp));
+  }
+
+  // Evaluates a single company's daily series [0..days-1] (real cc, effective cc, PP)
+  const evaluateCompanySeries = (cid, itemMap, empMap, toolMap) => {
+    const baseComp = compById.get(cid);
+    const itemCode = itemMap[cid] || baseComp.itemCode;
+    const comp = withCompanyItem(baseComp, itemCode, gameItems);
+    const staff = membersOf(cid, empMap);
+    const realCcPerPP = getRealCcPerPP(itemCode);
+    const effCcPerPP = getEffCcPerPP(itemCode);
+    const passiveEngineDayPP = (Number(comp.autoEngineLvl) || 0) * 24;
+
+    const dailyRealCC = new Array(days).fill(0);
+    const dailyEffCC = new Array(days).fill(0);
+    const dailyPP = new Array(days).fill(0);
+
+    for (let d = 1; d <= days; d++) {
+      let dayPP = passiveEngineDayPP;
+      for (const e of staff) {
+        const others = staff.filter((o) => o.id !== e.id);
+        const toolOverride = toolMap ? toolMap[e.id] || null : undefined;
+        const out = computeEmployeePlacementOutput(e, others, comp, homeEffectsById.get(e.id), {
+          dayIndex: d,
+          toolOverride,
+        });
+        dayPP += out.totalHourlyPP * 24;
+      }
+      dailyPP[d - 1] = dayPP;
+      dailyRealCC[d - 1] = dayPP * realCcPerPP;
+      dailyEffCC[d - 1] = dayPP * effCcPerPP;
+    }
+
+    return { dailyRealCC, dailyEffCC, dailyPP };
+  };
+
+  // Optimal Hungarian hammer matching for a given (itemMap, empMap)
+  // Moving hammers is FREE and instant, so hammers always maximize REAL cc/day!
+  const toolEvalDay = Math.min(days, 10);
+  const solveToolsForState = (itemMap, empMap) => {
+    const assigned = {};
+    const poolToAssign = includeEquippedReassign
+      ? [...allTools]
+      : allTools.filter((t) => t.source === 'inventory');
+
+    if (!includeEquippedReassign) {
+      for (const emp of validEmps) {
+        const cid = empMap[emp.id];
+        const comp = withCompanyItem(compById.get(cid), itemMap[cid], gameItems);
+        const others = membersOf(cid, empMap).filter((o) => o.id !== emp.id);
+        const homeFx = homeEffectsById.get(emp.id);
+        if (emp.tool && isWorkingTool(emp.tool)) {
+          const bare = computeEmployeePlacementOutput(emp, others, comp, homeFx, { dayIndex: toolEvalDay, toolOverride: null }).ptsH;
+          const cur = computeEmployeePlacementOutput(emp, others, comp, homeFx, { dayIndex: toolEvalDay, toolOverride: emp.tool }).ptsH;
+          if (cur >= bare - 1e-5) {
+            assigned[emp.id] = {
+              ...emp.tool,
+              source: 'equipped',
+              currentOwnerId: emp.id,
+              currentOwnerName: emp.name,
+            };
+          }
+        }
+      }
+    }
+
+    if (validEmps.length > 0 && poolToAssign.length > 0) {
+      const weights = validEmps.map((emp) => {
+        const cid = empMap[emp.id];
+        const itemCode = itemMap[cid];
+        const comp = withCompanyItem(compById.get(cid), itemCode, gameItems);
+        const others = membersOf(cid, empMap).filter((o) => o.id !== emp.id);
+        const homeFx = homeEffectsById.get(emp.id);
+        const realCcPerPP = getRealCcPerPP(itemCode);
+        if (realCcPerPP <= 0) return poolToAssign.map(() => 0); // Never assign hammers to a money-losing item!
+        const keptExisting = !includeEquippedReassign ? assigned[emp.id] || null : null;
+        const refOut = computeEmployeePlacementOutput(emp, others, comp, homeFx, {
+          dayIndex: toolEvalDay,
+          toolOverride: keptExisting,
+        }).ptsH;
+        const curToolPct = emp.tool && isWorkingTool(emp.tool) ? Number(emp.tool.bonusPct) || 0 : -1;
+
+        return poolToAssign.map((tool) => {
+          if (keptExisting && (Number(keptExisting.bonusPct) || 0) >= (Number(tool.bonusPct) || 0)) return 0;
+          const withOut = computeEmployeePlacementOutput(emp, others, comp, homeFx, {
+            dayIndex: toolEvalDay,
+            toolOverride: tool,
+          }).ptsH;
+          const deltaPP = withOut - refOut;
+          if (deltaPP <= 1e-5) return 0;
+          const deltaCC = deltaPP * 24 * realCcPerPP;
+          const keepOwnTie = tool.currentOwnerId === emp.id ? 1e-4 : 0;
+          const samePctTie = curToolPct > 0 && Math.abs((Number(tool.bonusPct) || 0) - curToolPct) < 0.05 ? 5e-5 : 0;
+          return deltaCC + keepOwnTie + samePctTie;
+        });
+      });
+
+      const match = solveMaxWeightAssignment(weights);
+      for (let i = 0; i < validEmps.length; i++) {
+        if (match[i] >= 0) {
+          assigned[validEmps[i].id] = poolToAssign[match[i]];
+        }
+      }
+    }
+
+    // Equal-% normalization so nobody swaps a +X% hammer for another +X% hammer
+    for (const emp of validEmps) {
+      if (!emp.tool || !isWorkingTool(emp.tool)) continue;
+      const recTool = assigned[emp.id];
+      if (!recTool || recTool.currentOwnerId === emp.id) continue;
+      if (Math.abs((Number(recTool.bonusPct) || 0) - (Number(emp.tool.bonusPct) || 0)) < 0.05) {
+        const ownPool = allTools.find((t) => t.currentOwnerId === emp.id);
+        if (ownPool) {
+          for (const otherId of Object.keys(assigned)) {
+            if (otherId !== emp.id && assigned[otherId] === ownPool) {
+              assigned[otherId] = recTool;
+              break;
+            }
+          }
+          assigned[emp.id] = ownPool;
+        }
+      }
+    }
+
+    const result = {};
+    for (const emp of validEmps) {
+      result[emp.id] = assigned[emp.id] || null;
+    }
+    return result;
+  };
+
+  // Helper: evaluate transition between two states on `touchedCids`, subtracting net switch fee delta
+  const evaluateStateDelta = (beforeItems, beforeEmp, beforeTools, afterItems, afterEmp, afterTools, touchedCids, beforeCache = null) => {
+    const uniqueCids = Array.from(new Set(touchedCids));
+    const beforeSeries = uniqueCids.map((cid) =>
+      beforeCache && beforeCache.has(cid) ? beforeCache.get(cid) : evaluateCompanySeries(cid, beforeItems, beforeEmp, beforeTools)
+    );
+    const afterSeries = uniqueCids.map((cid) => evaluateCompanySeries(cid, afterItems, afterEmp, afterTools));
+
+    let feeDelta = 0;
+    for (const cid of uniqueCids) {
+      const wasSwitched = beforeItems[cid] !== initialItems[cid] ? 1 : 0;
+      const nowSwitched = afterItems[cid] !== initialItems[cid] ? 1 : 0;
+      feeDelta += (nowSwitched - wasSwitched) * switchCost;
+    }
+
+    let cumReal = -feeDelta;
+    let cumEff = -feeDelta;
+    let cumPP = 0;
+    let day1Real = -feeDelta;
+    let steadyReal = 0;
+    let steadyEff = 0;
+    let breakEvenDay = null;
+
+    for (let i = 0; i < days; i++) {
+      let dReal = 0;
+      let dEff = 0;
+      let dPP = 0;
+      for (let k = 0; k < uniqueCids.length; k++) {
+        dReal += afterSeries[k].dailyRealCC[i] - beforeSeries[k].dailyRealCC[i];
+        dEff += afterSeries[k].dailyEffCC[i] - beforeSeries[k].dailyEffCC[i];
+        dPP += afterSeries[k].dailyPP[i] - beforeSeries[k].dailyPP[i];
+      }
+      cumReal += dReal;
+      cumEff += dEff;
+      cumPP += dPP;
+      if (i === 0) day1Real = dReal - feeDelta;
+      if (i === days - 1) {
+        steadyReal = dReal;
+        steadyEff = dEff;
+      }
+      if (breakEvenDay === null && cumReal > 1e-5) {
+        breakEvenDay = i + 1;
+      }
+    }
+
+    return {
+      feeDelta,
+      netHorizonRealCC: cumReal,
+      netHorizonEffCC: cumEff,
+      netHorizonPP: cumPP,
+      day1DeltaRealCC: day1Real,
+      steadyDeltaRealCC: steadyReal,
+      steadyDeltaEffCC: steadyEff,
+      breakEvenDay,
+      worseInitially: day1Real < -1e-4,
+    };
+  };
+
+  // Current working state for joint optimization
+  const curItems = { ...initialItems };
+  const curEmp = { ...initialAssign };
+  let curTools = solveToolsForState(curItems, curEmp);
+
+  const unlockedEmps = validEmps.filter((e) => !isEmpLocked(e));
+
+  // === JOINT ALTERNATING OPTIMIZATION LOOP ===
+  // Order: FREE moves first (Hammers -> Employee Moves/Swaps), then PAID Company Item Switches,
+  // plus Joint Relocation into better underutilized companies.
+  for (let outer = 0; outer < MAX_OUTER_PASSES; outer++) {
+    let changedThisPass = false;
+
+    // Step A: Re-optimize hammers for current (curItems, curEmp)
+    const nextTools = solveToolsForState(curItems, curEmp);
+    for (const e of validEmps) {
+      if ((nextTools[e.id]?.id || null) !== (curTools[e.id]?.id || null)) {
+        changedThisPass = true;
+        break;
+      }
+    }
+    curTools = nextTools;
+
+    // Step B: Optimize employee placements FIRST (FREE moves + 2-way swaps + 3-way rotations)
+    for (let round = 0; round < MAX_EMP_ROUNDS; round++) {
+      const seriesCache = new Map();
+      for (const c of companies) {
+        seriesCache.set(c.id, evaluateCompanySeries(c.id, curItems, curEmp, curTools));
+      }
+
+      let bestCandidate = null;
+      const consider = (nextEmp, touchedCids) => {
+        const stats = evaluateStateDelta(curItems, curEmp, curTools, curItems, nextEmp, curTools, touchedCids, seriesCache);
+        if (
+          stats.netHorizonEffCC > 0.05 &&
+          stats.netHorizonRealCC > 0.05 &&
+          stats.steadyDeltaRealCC > 0 &&
+          (!bestCandidate || stats.netHorizonEffCC > bestCandidate.netHorizonEffCC)
+        ) {
+          bestCandidate = { nextEmp, netHorizonEffCC: stats.netHorizonEffCC };
+        }
+      };
+
+      for (const emp of unlockedEmps) {
+        const fromCid = curEmp[emp.id];
+        for (const comp of companies) {
+          if (comp.id === fromCid) continue;
+          const destStaff = membersOf(comp.id, curEmp);
+          if (destStaff.length < comp.maxSlots) {
+            consider({ ...curEmp, [emp.id]: comp.id }, [fromCid, comp.id]);
+          }
+          for (const other of destStaff) {
+            if (other.id <= emp.id || isEmpLocked(other)) continue;
+            consider({ ...curEmp, [emp.id]: comp.id, [other.id]: fromCid }, [fromCid, comp.id]);
+          }
+        }
+      }
+
+      if (!bestCandidate && unlockedEmps.length >= 3 && unlockedEmps.length <= 45) {
+        for (let i = 0; i < unlockedEmps.length; i++) {
+          const e1 = unlockedEmps[i];
+          const c1 = curEmp[e1.id];
+          for (let j = i + 1; j < unlockedEmps.length; j++) {
+            const e2 = unlockedEmps[j];
+            const c2 = curEmp[e2.id];
+            if (c2 === c1) continue;
+            for (let k = j + 1; k < unlockedEmps.length; k++) {
+              const e3 = unlockedEmps[k];
+              const c3 = curEmp[e3.id];
+              if (c3 === c1 || c3 === c2) continue;
+              consider({ ...curEmp, [e1.id]: c2, [e2.id]: c3, [e3.id]: c1 }, [c1, c2, c3]);
+              consider({ ...curEmp, [e1.id]: c3, [e3.id]: c2, [e2.id]: c1 }, [c1, c2, c3]);
+            }
+          }
+        }
+      }
+
+      if (!bestCandidate) break;
+      Object.assign(curEmp, bestCandidate.nextEmp);
+      changedThisPass = true;
+    }
+
+    // Step C: Optimize each unlocked company's produced item (accounting for 5 cc switch fee + stability)
+    if (allowItemChanges && candidateItemCodes.length > 0) {
+      for (const comp of companies) {
+        if (isCompLocked(comp.id)) continue;
+        const currentItem = curItems[comp.id];
+        const baseSeries = evaluateCompanySeries(comp.id, curItems, curEmp, curTools);
+        const cache = new Map([[comp.id, baseSeries]]);
+
+        let bestItem = currentItem;
+        let bestEffGain = 0;
+
+        for (const candItem of candidateItemCodes) {
+          if (candItem === currentItem) continue;
+          const econ = econByCode.get(candItem);
+          if (!econ) continue;
+          if (candItem !== initialItems[comp.id] && econ.avoidSwitchInto) continue;
+
+          const trialItems = { ...curItems, [comp.id]: candItem };
+          const stats = evaluateStateDelta(curItems, curEmp, curTools, trialItems, curEmp, curTools, [comp.id], cache);
+
+          const minGain = candItem === initialItems[comp.id] ? 0.05 : 0.25;
+          if (
+            stats.netHorizonEffCC > Math.max(minGain, bestEffGain) &&
+            stats.netHorizonRealCC > 0.05 &&
+            stats.steadyDeltaRealCC > 0
+          ) {
+            bestEffGain = stats.netHorizonEffCC;
+            bestItem = candItem;
+          }
+        }
+
+        if (bestItem !== currentItem) {
+          curItems[comp.id] = bestItem;
+          changedThisPass = true;
+        }
+      }
+
+      // Step D: Escape empty/underutilized company traps:
+      // Jointly switch an unlocked company with free slots to a top stable item (or specialist item)
+      // AND move 1 or more unlocked employees into it (e.g. splitting a Laborer/Loner out of a Product factory).
+      const topStableItems = Array.from(econByCode.values())
+        .filter((e) => !e.avoidSwitchInto && e.realCcPerPP > 0)
+        .sort((a, b) => b.effectiveCcPerPP - a.effectiveCcPerPP)
+        .slice(0, 3)
+        .map((e) => e.code);
+
+      for (const compTo of companies) {
+        if (isCompLocked(compTo.id)) continue;
+        const toStaff = membersOf(compTo.id, curEmp);
+        const freeSlots = compTo.maxSlots - toStaff.length;
+        if (freeSlots <= 0) continue;
+
+        let bestJoint = null;
+
+        for (const compFrom of companies) {
+          if (compFrom.id === compTo.id) continue;
+          const movable = membersOf(compFrom.id, curEmp).filter((e) => !isEmpLocked(e));
+          if (movable.length === 0) continue;
+
+          const itemSet = new Set([curItems[compFrom.id], ...topStableItems]);
+          for (const e of movable) {
+            const specArg = getTraitArg(e, 'specialist');
+            if (specArg && econByCode.has(specArg)) itemSet.add(specArg);
+          }
+
+          // Candidate subsets: moving all movable up to freeSlots, OR moving a single employee (e.g. Loner/Laborer)
+          const subsets = [movable.slice(0, freeSlots)];
+          if (movable.length > 1) {
+            for (const e of movable) subsets.push([e]);
+          }
+
+          for (const targetItem of itemSet) {
+            if (targetItem === curItems[compTo.id]) continue;
+            const econ = econByCode.get(targetItem);
+            if (!econ || (targetItem !== initialItems[compTo.id] && econ.avoidSwitchInto)) continue;
+
+            for (const subset of subsets) {
+              const trialItems = { ...curItems, [compTo.id]: targetItem };
+              const trialEmp = { ...curEmp };
+              for (const e of subset) trialEmp[e.id] = compTo.id;
+
+              const stats = evaluateStateDelta(
+                curItems,
+                curEmp,
+                curTools,
+                trialItems,
+                trialEmp,
+                curTools,
+                [compFrom.id, compTo.id]
+              );
+              if (
+                stats.netHorizonEffCC > 0.25 &&
+                stats.netHorizonRealCC > 0.25 &&
+                stats.steadyDeltaRealCC > 0 &&
+                (!bestJoint || stats.netHorizonEffCC > bestJoint.effCC)
+              ) {
+                bestJoint = {
+                  effCC: stats.netHorizonEffCC,
+                  compToId: compTo.id,
+                  targetItem,
+                  trialEmp,
+                };
+              }
+            }
+          }
+        }
+
+        if (bestJoint) {
+          curItems[bestJoint.compToId] = bestJoint.targetItem;
+          Object.assign(curEmp, bestJoint.trialEmp);
+          changedThisPass = true;
+        }
+      }
+    }
+
+    if (!changedThisPass) break;
+  }
+
+  // Role-swap pass: if two unlocked companies ended up swapped relative to their original items
+  // (e.g. c1 was Paper -> switched to Fish, c2 was Grain -> switched to Paper), swapping their
+  // final items & staff saves 5-10 cc in switch fees and avoids unnecessary moves!
+  if (allowItemChanges) {
+    let swapped = true;
+    while (swapped) {
+      swapped = false;
+      for (let i = 0; i < companies.length; i++) {
+        const cA = companies[i];
+        if (isCompLocked(cA.id)) continue;
+        for (let j = i + 1; j < companies.length; j++) {
+          const cB = companies[j];
+          if (isCompLocked(cB.id)) continue;
+          if (curItems[cA.id] === curItems[cB.id]) continue;
+          // Only relevant if swapping items reduces switch fees (at least one matches the other's initial item)
+          if (curItems[cA.id] !== initialItems[cB.id] && curItems[cB.id] !== initialItems[cA.id]) continue;
+
+          const staffA = membersOf(cA.id, curEmp);
+          const staffB = membersOf(cB.id, curEmp);
+          if (staffA.length > cB.maxSlots || staffB.length > cA.maxSlots) continue;
+          if (staffA.some(isEmpLocked) || staffB.some(isEmpLocked)) continue;
+
+          const trialItems = { ...curItems, [cA.id]: curItems[cB.id], [cB.id]: curItems[cA.id] };
+          const trialEmp = { ...curEmp };
+          for (const e of staffA) trialEmp[e.id] = cB.id;
+          for (const e of staffB) trialEmp[e.id] = cA.id;
+
+          const stats = evaluateStateDelta(
+            curItems,
+            curEmp,
+            curTools,
+            trialItems,
+            trialEmp,
+            curTools,
+            [cA.id, cB.id]
+          );
+          if (stats.netHorizonRealCC > 0.05) {
+            Object.assign(curItems, trialItems);
+            Object.assign(curEmp, trialEmp);
+            swapped = true;
+          }
+        }
+      }
+    }
+  }
+
+  // Final hammer matching + dead-weight pruning
+  curTools = solveToolsForState(curItems, curEmp);
+
+  // Prune any company item switch that isn't clearly net-positive after switch fee
+  if (allowItemChanges) {
+    for (const comp of companies) {
+      if (curItems[comp.id] === initialItems[comp.id]) continue;
+      const reverted = { ...curItems, [comp.id]: initialItems[comp.id] };
+      const stats = evaluateStateDelta(reverted, curEmp, curTools, curItems, curEmp, curTools, [comp.id]);
+      if (stats.netHorizonRealCC <= 0.25 || stats.steadyDeltaRealCC <= 0) {
+        curItems[comp.id] = initialItems[comp.id];
+      }
+    }
+  }
+
+  // Prune any dead-weight single employee move
+  let pruned = true;
+  while (pruned) {
+    pruned = false;
+    for (const emp of unlockedEmps) {
+      const targetCid = curEmp[emp.id];
+      const homeCid = initialAssign[emp.id];
+      if (targetCid === homeCid) continue;
+      if (membersOf(homeCid, curEmp).length >= compById.get(homeCid).maxSlots) continue;
+      const reverted = { ...curEmp, [emp.id]: homeCid };
+      const stats = evaluateStateDelta(curItems, curEmp, curTools, curItems, reverted, curTools, [targetCid, homeCid]);
+      if (stats.netHorizonRealCC >= -0.05) {
+        Object.assign(curEmp, reverted);
+        pruned = true;
+      }
+    }
+  }
+
+  // Final exact hammer matching on pruned final state
+  curTools = solveToolsForState(curItems, curEmp);
+
+  // === BUILD OUTPUTS & DECOMPOSED EXECUTION PLAN ===
+  const allCids = companies.map((c) => c.id);
+  const baselineByComp = new Map();
+  const finalByComp = new Map();
+  let currentDailyCC = 0;
+  let optimizedSteadyDailyCC = 0;
+  let totalSwitchFeeCC = 0;
+
+  for (const cid of allCids) {
+    const b = evaluateCompanySeries(cid, initialItems, initialAssign, initialTools);
+    const f = evaluateCompanySeries(cid, curItems, curEmp, curTools);
+    baselineByComp.set(cid, b);
+    finalByComp.set(cid, f);
+    currentDailyCC += b.dailyRealCC[0] || 0;
+    optimizedSteadyDailyCC += f.dailyRealCC[days - 1] || 0;
+    if (curItems[cid] !== initialItems[cid]) totalSwitchFeeCC += switchCost;
+  }
+
+  const portfolioStats = evaluateStateDelta(
+    initialItems,
+    initialAssign,
+    initialTools,
+    curItems,
+    curEmp,
+    curTools,
+    allCids,
+    baselineByComp
+  );
+
+  // 1. Company Item Change Recommendations (evaluated cleanly with final staff & hammers)
+  const itemChanges = [];
+  for (const comp of companies) {
+    const oldItem = initialItems[comp.id];
+    const newItem = curItems[comp.id];
+    if (oldItem === newItem) continue;
+
+    const beforeItems = { ...curItems, [comp.id]: oldItem };
+    const stats = evaluateStateDelta(beforeItems, curEmp, curTools, curItems, curEmp, curTools, [comp.id]);
+    const oldEcon = econByCode.get(oldItem);
+    const newEcon = econByCode.get(newItem);
+
+    const reasons = [];
+    if (oldEcon && newEcon) {
+      reasons.push(
+        `${formatItemLabel(newItem)} ${newEcon.realCcPerPP.toFixed(4)} vs ${formatItemLabel(oldItem)} ${oldEcon.realCcPerPP.toFixed(4)} cc/PP`
+      );
+    }
+    const finalStaff = membersOf(comp.id, curEmp);
+    for (const e of finalStaff) {
+      if (hasTrait(e, 'specialist') && getTraitArg(e, 'specialist') === newItem) {
+        reasons.push(`${e.name.split(' ')[0]} is ${formatItemLabel(newItem)} Specialist (+3 Prod, +5 hap)`);
+      } else if (hasTrait(e, 'craftsman') && oldEcon?.isRaw && !newEcon?.isRaw) {
+        reasons.push(`${e.name.split(' ')[0]} Craftsman (+4 Prod swing)`);
+      } else if (hasTrait(e, 'laborer') && !oldEcon?.isRaw && newEcon?.isRaw) {
+        reasons.push(`${e.name.split(' ')[0]} Laborer (+4 Prod swing)`);
+      }
+    }
+    if (comp.depositItemCode && comp.depositItemCode === newItem) {
+      reasons.push(`Region deposit (+${comp.depositBonusPct || 30}%)`);
+    }
+
+    itemChanges.push({
+      company: comp,
+      fromItem: oldItem,
+      toItem: newItem,
+      fromLabel: formatItemLabel(oldItem),
+      toLabel: formatItemLabel(newItem),
+      toStabilityLabel: newEcon?.stabilityLabel || 'Balanced',
+      toStabilityStatus: newEcon?.stabilityStatus || 'steady',
+      switchCostCC: switchCost,
+      day1DeltaCC: stats.day1DeltaRealCC,
+      steadyDeltaCC: stats.steadyDeltaRealCC,
+      netHorizonCC: stats.netHorizonRealCC,
+      breakEvenDay: stats.breakEvenDay,
+      worseInitially: stats.worseInitially,
+      reasons,
+    });
+  }
+  itemChanges.sort((a, b) => b.netHorizonCC - a.netHorizonCC);
+
+  // 2. Decompose Employee Moves (initialAssign -> curEmp) directly with ZERO duplicate employees
+  const stepAssign = { ...initialAssign };
+  const pending = new Set(validEmps.filter((e) => curEmp[e.id] !== stepAssign[e.id]).map((e) => e.id));
+  const moveSteps = [];
+
+  const buildMoveReasons = (beforeMap, afterMap, moveList, touchedCids) => {
+    const reasons = [];
+    const movedIds = new Set(moveList.map((m) => m.emp.id));
+    for (const m of moveList) {
+      const fromC = withCompanyItem(m.fromComp, curItems[m.fromComp.id], gameItems);
+      const toC = withCompanyItem(m.toComp, curItems[m.toComp.id], gameItems);
+      const beforeOthers = membersOf(m.fromComp.id, beforeMap).filter((o) => o.id !== m.emp.id);
+      const afterOthers = membersOf(m.toComp.id, afterMap).filter((o) => o.id !== m.emp.id);
+      const bef = evaluatePlacementEffects(m.emp, beforeOthers, fromC);
+      const aft = evaluatePlacementEffects(m.emp, afterOthers, toC);
+      const diffs = summarizeEffectDiff(bef, aft, m.emp, m.toComp.id !== m.emp.companyId);
+      if (diffs.length > 0) {
+        reasons.push(`${m.emp.name.split(' ')[0]}: ${diffs.slice(0, 3).join(', ')}`);
+      }
+    }
+    for (const cid of new Set(touchedCids)) {
+      const comp = withCompanyItem(compById.get(cid), curItems[cid], gameItems);
+      const stayers = membersOf(cid, afterMap).filter((e) => !movedIds.has(e.id) && beforeMap[e.id] === cid);
+      for (const stayer of stayers) {
+        const beforeOthers = membersOf(cid, beforeMap).filter((o) => o.id !== stayer.id);
+        const afterOthers = membersOf(cid, afterMap).filter((o) => o.id !== stayer.id);
+        const bef = evaluatePlacementEffects(stayer, beforeOthers, comp);
+        const aft = evaluatePlacementEffects(stayer, afterOthers, comp);
+        const diffs = summarizeEffectDiff(bef, aft, stayer, false);
+        if (diffs.length > 0) {
+          reasons.push(`${stayer.name.split(' ')[0]} (stayer): ${diffs.slice(0, 2).join(', ')}`);
+        }
+      }
+    }
+    if (reasons.length === 0) reasons.push('Higher value good / better team synergy');
+    return reasons;
+  };
+
+  while (pending.size > 0) {
+    let chosen = null;
+
+    // Priority 1: Direct move into open slot
+    for (const empId of pending) {
+      const fromCid = stepAssign[empId];
+      const toCid = curEmp[empId];
+      const toComp = compById.get(toCid);
+      if (membersOf(toCid, stepAssign).length >= toComp.maxSlots) continue;
+      const nextMap = { ...stepAssign, [empId]: toCid };
+      const touched = [fromCid, toCid];
+      const stats = evaluateStateDelta(curItems, stepAssign, curTools, curItems, nextMap, curTools, touched);
+      if (!chosen || stats.netHorizonRealCC > chosen.stats.netHorizonRealCC) {
+        chosen = {
+          type: 'move',
+          nextMap,
+          touched,
+          stats,
+          moveList: [{ emp: empById.get(empId), fromComp: compById.get(fromCid), toComp }],
+        };
+      }
+    }
+
+    // Priority 2: Direct 2-way swap
+    if (!chosen) {
+      const arr = Array.from(pending);
+      for (let i = 0; i < arr.length; i++) {
+        const idA = arr[i];
+        const fromA = stepAssign[idA];
+        const toA = curEmp[idA];
+        for (let j = i + 1; j < arr.length; j++) {
+          const idB = arr[j];
+          if (stepAssign[idB] === toA && curEmp[idB] === fromA) {
+            const nextMap = { ...stepAssign, [idA]: toA, [idB]: fromA };
+            const touched = [fromA, toA];
+            const stats = evaluateStateDelta(curItems, stepAssign, curTools, curItems, nextMap, curTools, touched);
+            if (!chosen || stats.netHorizonRealCC > chosen.stats.netHorizonRealCC) {
+              chosen = {
+                type: 'swap',
+                nextMap,
+                touched,
+                stats,
+                moveList: [
+                  { emp: empById.get(idA), fromComp: compById.get(fromA), toComp: compById.get(toA) },
+                  { emp: empById.get(idB), fromComp: compById.get(toA), toComp: compById.get(fromA) },
+                ],
+              };
+            }
+          }
+        }
+      }
+    }
+
+    // Priority 3: Shortest k-way rotation (k >= 3)
+    if (!chosen) {
+      const adj = new Map();
+      for (const empId of pending) {
+        const fromCid = stepAssign[empId];
+        const toCid = curEmp[empId];
+        if (!adj.has(fromCid)) adj.set(fromCid, []);
+        adj.get(fromCid).push({ emp: empById.get(empId), fromCid, toCid });
+      }
+      const cycle = findShortestCycle(adj);
+      if (!cycle || cycle.length === 0) break;
+      const nextMap = { ...stepAssign };
+      const touched = [];
+      const moveList = [];
+      for (const edge of cycle) {
+        nextMap[edge.emp.id] = edge.toCid;
+        touched.push(edge.fromCid, edge.toCid);
+        moveList.push({ emp: edge.emp, fromComp: compById.get(edge.fromCid), toComp: compById.get(edge.toCid) });
+      }
+      const stats = evaluateStateDelta(curItems, stepAssign, curTools, curItems, nextMap, curTools, touched);
+      chosen = { type: moveList.length === 2 ? 'swap' : 'rotation', nextMap, touched, stats, moveList };
+    }
+
+    moveSteps.push({
+      stepNumber: moveSteps.length + 1,
+      type: chosen.type,
+      employee: chosen.moveList[0].emp,
+      swapEmployee: chosen.type === 'swap' ? chosen.moveList[1]?.emp || null : null,
+      fromCompany: chosen.moveList[0].fromComp,
+      toCompany: chosen.moveList[0].toComp,
+      moves: chosen.moveList.map((m) => ({
+        employee: m.emp,
+        fromCompany: m.fromComp,
+        toCompany: m.toComp,
+        toItemLabel: formatItemLabel(curItems[m.toComp.id]),
+      })),
+      reasons: buildMoveReasons(stepAssign, chosen.nextMap, chosen.moveList, chosen.touched),
+      netHorizonCC: chosen.stats.netHorizonRealCC,
+      day1DeltaCC: chosen.stats.day1DeltaRealCC,
+      steadyDeltaCC: chosen.stats.steadyDeltaRealCC,
+      breakEvenDay: chosen.stats.breakEvenDay,
+      worseInitially: chosen.stats.worseInitially,
+    });
+
+    for (const m of chosen.moveList) pending.delete(m.emp.id);
+    Object.assign(stepAssign, chosen.nextMap);
+  }
+
+  // 3. Hammer Assignment Changes (evaluated at FINAL optimized companies & items)
+  const movedToByOriginalOwnerId = new Map();
+  for (const emp of validEmps) {
+    const recTool = curTools[emp.id];
+    if (recTool && recTool.source === 'equipped' && recTool.currentOwnerId && recTool.currentOwnerId !== emp.id) {
+      movedToByOriginalOwnerId.set(recTool.currentOwnerId, {
+        employeeName: emp.name,
+        companyName: compById.get(curEmp[emp.id])?.name || '',
+      });
+    }
+  }
+
+  const toolRows = validEmps.map((emp) => {
+    const finalCid = curEmp[emp.id];
+    const finalItem = curItems[finalCid];
+    const finalComp = withCompanyItem(compById.get(finalCid), finalItem, gameItems);
+    const others = membersOf(finalCid, curEmp).filter((o) => o.id !== emp.id);
+    const homeFx = homeEffectsById.get(emp.id);
+    const realCcPerPP = getRealCcPerPP(finalItem);
+
+    const bareOut = computeEmployeePlacementOutput(emp, others, finalComp, homeFx, { dayIndex: toolEvalDay, toolOverride: null }).ptsH;
+    const curOut = computeEmployeePlacementOutput(emp, others, finalComp, homeFx, {
+      dayIndex: toolEvalDay,
+      toolOverride: emp.tool || null,
+    }).ptsH;
+    const recTool = curTools[emp.id] || null;
+    const recOut = computeEmployeePlacementOutput(emp, others, finalComp, homeFx, {
+      dayIndex: toolEvalDay,
+      toolOverride: recTool,
+    }).ptsH;
+
+    const hasCur = Boolean(emp.tool && isWorkingTool(emp.tool));
+    const currentToolHurts = hasCur && curOut < bareOut - 1e-5;
+    const samePct =
+      hasCur && recTool && Math.abs((Number(recTool.bonusPct) || 0) - (Number(emp.tool.bonusPct) || 0)) < 0.05;
+
+    let action = 'none';
+    if (!recTool && hasCur) {
+      action = currentToolHurts ? 'unequip_loss' : 'unequip';
+    } else if (recTool && (recTool.currentOwnerId === emp.id || samePct)) {
+      action = 'keep';
+    } else if (recTool && recTool.source === 'inventory') {
+      action = 'equip_inventory';
+    } else if (recTool && recTool.source === 'equipped') {
+      action = 'move_from_employee';
+    }
+
+    const deltaPP = recOut - curOut;
+    const deltaCC = deltaPP * 24 * realCcPerPP;
+    const movedTo = action === 'unequip' ? movedToByOriginalOwnerId.get(emp.id) || null : null;
+
+    return {
+      employee: emp,
+      finalCompany: finalComp,
+      finalItemLabel: formatItemLabel(finalItem),
+      currentTool: emp.tool || null,
+      recommendedTool: recTool,
+      action,
+      movedToEmployeeName: movedTo?.employeeName || null,
+      movedToCompanyName: movedTo?.companyName || null,
+      isHandy: hasTrait(emp, 'handy'),
+      isImproviser: hasTrait(emp, 'improviser'),
+      deltaFromCurrentPP: deltaPP,
+      deltaFromCurrentCC: deltaCC,
+    };
+  });
+
+  const toolChanges = toolRows
+    .filter((r) => r.action !== 'none' && r.action !== 'keep')
+    .sort((a, b) => b.deltaFromCurrentCC - a.deltaFromCurrentCC);
+
+  // 4. Final Blueprint per company
+  const blueprint = companies.map((comp) => {
+    const oldItem = initialItems[comp.id];
+    const newItem = curItems[comp.id];
+    const newEcon = econByCode.get(newItem);
+    const bSeries = baselineByComp.get(comp.id);
+    const fSeries = finalByComp.get(comp.id);
+    const staff = membersOf(comp.id, curEmp).map((e) => ({
+      employee: e,
+      movedFromCompany: e.companyId !== comp.id ? compById.get(e.companyId) : null,
+      assignedTool: curTools[e.id] || null,
+      isApiLocked: Boolean(e.isContractLocked),
+      isManualLocked: Boolean(lockedEmployeeIds && lockedEmployeeIds.has(e.id)),
+    }));
+    return {
+      company: comp,
+      fromItem: oldItem,
+      toItem: newItem,
+      itemChanged: oldItem !== newItem,
+      fromItemLabel: formatItemLabel(oldItem),
+      toItemLabel: formatItemLabel(newItem),
+      toCcPerPP: newEcon?.realCcPerPP ?? 0,
+      toStabilityLabel: newEcon?.stabilityLabel || 'Balanced',
+      toStabilityStatus: newEcon?.stabilityStatus || 'steady',
+      isItemLocked: isCompLocked(comp.id),
+      beforeDailyCC: bSeries?.dailyRealCC[0] || 0,
+      afterSteadyDailyCC: fSeries?.dailyRealCC[days - 1] || 0,
+      staff,
+    };
+  });
+
+  return {
+    horizonDays: days,
+    pricingMode,
+    stabilityMode,
+    switchCostCC: totalSwitchFeeCC,
+    currentDailyCC,
+    optimizedSteadyDailyCC,
+    steadyDailyGainCC: optimizedSteadyDailyCC - currentDailyCC,
+    totalNetHorizonCC: portfolioStats.netHorizonRealCC,
+    portfolioBreakEvenDay: portfolioStats.breakEvenDay,
+    lockedEmpCount: validEmps.filter(isEmpLocked).length,
+    lockedCompCount: companies.filter((c) => isCompLocked(c.id)).length,
+    totalToolsScanned: allTools.length,
+    finalItems: curItems,
+    finalAssignment: curEmp,
+    finalTools: curTools,
+    itemChanges,
+    moveSteps,
+    toolChanges,
+    blueprint,
+    econByCode,
+  };
+}
