@@ -4131,6 +4131,22 @@ select {
   margin-top: 12px;
 }
 
+.opt-run-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border);
+}
+
+.opt-run-hint {
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
 .opt-bp-sub {
   display: flex;
   justify-content: space-between;
@@ -15769,7 +15785,9 @@ function optimizeFullPortfolio({
     homeEffectsById.set(e.id, evaluatePlacementEffects(e, others, comp));
   }
 
-  // Evaluates a single company's daily series [0..days-1] (real cc, effective cc, PP)
+  // Evaluates a single company's daily series [0..days-1] (real cc, effective cc, PP).
+  // Fast path: once all staff reach steady state (max spec & past 3d habit / tenure milestones),
+  // reuse the steady day value instead of recomputing identical days 21..90!
   const evaluateCompanySeries = (cid, itemMap, empMap, toolMap) => {
     const baseComp = compById.get(cid);
     const itemCode = itemMap[cid] || baseComp.itemCode;
@@ -15779,11 +15797,39 @@ function optimizeFullPortfolio({
     const effCcPerPP = getEffCcPerPP(itemCode);
     const passiveEngineDayPP = (Number(comp.autoEngineLvl) || 0) * 24;
 
-    const dailyRealCC = new Array(days).fill(0);
-    const dailyEffCC = new Array(days).fill(0);
-    const dailyPP = new Array(days).fill(0);
+    const dailyRealCC = new Array(days);
+    const dailyEffCC = new Array(days);
+    const dailyPP = new Array(days);
 
-    for (let d = 1; d <= days; d++) {
+    if (staff.length === 0) {
+      dailyPP.fill(passiveEngineDayPP);
+      dailyRealCC.fill(passiveEngineDayPP * realCcPerPP);
+      dailyEffCC.fill(passiveEngineDayPP * effCcPerPP);
+      return { dailyRealCC, dailyEffCC, dailyPP };
+    }
+
+    // Determine earliest day after which every employee in `staff` is completely constant
+    let steadyDay = 1;
+    for (const e of staff) {
+      const moved = comp.id !== e.companyId;
+      if (!ignoreSpecialization) {
+        const baseSpec = Number(e.specializations?.[itemCode]) || 0;
+        if (baseSpec < MAX_SPEC_PCT) {
+          const speed = hasTrait(e, 'quickStudy') ? 2 : 1;
+          const rampEnd = 1 + Math.ceil((MAX_SPEC_PCT - baseSpec) / speed);
+          if (rampEnd > steadyDay) steadyDay = rampEnd;
+        }
+      }
+      if (moved) {
+        if (hasTrait(e, 'creatureOfHabit') && HABIT_PENALTY_DAYS + 1 > steadyDay) steadyDay = HABIT_PENALTY_DAYS + 1;
+        if (hasTrait(e, 'veteran') && 31 > steadyDay) steadyDay = 31;
+        if (hasTrait(e, 'diamondInTheRough') && 41 > steadyDay) steadyDay = 41;
+        if (hasTrait(e, 'burnout') && 61 > steadyDay) steadyDay = 61;
+      }
+    }
+    const maxEvalDay = Math.min(days, steadyDay);
+
+    for (let d = 1; d <= maxEvalDay; d++) {
       let dayPP = passiveEngineDayPP;
       for (const e of staff) {
         const others = staff.filter((o) => o.id !== e.id);
@@ -15798,6 +15844,17 @@ function optimizeFullPortfolio({
       dailyPP[d - 1] = dayPP;
       dailyRealCC[d - 1] = dayPP * realCcPerPP;
       dailyEffCC[d - 1] = dayPP * effCcPerPP;
+    }
+
+    if (maxEvalDay < days) {
+      const sPP = dailyPP[maxEvalDay - 1];
+      const sReal = dailyRealCC[maxEvalDay - 1];
+      const sEff = dailyEffCC[maxEvalDay - 1];
+      for (let i = maxEvalDay; i < days; i++) {
+        dailyPP[i] = sPP;
+        dailyRealCC[i] = sReal;
+        dailyEffCC[i] = sEff;
+      }
     }
 
     return { dailyRealCC, dailyEffCC, dailyPP };
@@ -16791,6 +16848,11 @@ const templateHtml = `
           </form>
         </div>
 
+        <div class="opt-run-bar" id="opt-run-bar">
+          <span class="opt-run-hint mono" id="opt-run-hint">Load a player above to begin</span>
+          <button type="button" class="btn btn-primary" id="btn-opt-run" disabled>Run Optimizer</button>
+        </div>
+
         <div class="emp-inv-note" id="opt-token-note" hidden></div>
       </section>
 
@@ -16902,6 +16964,8 @@ __exports.default = {
       manualToolForm: document.getElementById('opt-manual-tool-form'),
       toolBonusInput: document.getElementById('opt-tool-bonus-input'),
       manualToolChips: document.getElementById('opt-manual-tool-chips'),
+      runBtn: document.getElementById('btn-opt-run'),
+      runHint: document.getElementById('opt-run-hint'),
       tokenNote: document.getElementById('opt-token-note'),
       emptyPrompt: document.getElementById('opt-empty-prompt'),
       statCompanies: document.getElementById('opt-stat-companies'),
@@ -16935,6 +16999,10 @@ __exports.default = {
     const optState = {
       data: null,
       loading: false,
+      computing: false,
+      dirty: false,
+      lastPlan: null,
+      lastComputeMs: 0,
       loadedUserId: '',
       loadedApiKey: '',
       horizonDays: 30,
@@ -17147,20 +17215,24 @@ __exports.default = {
       }
     }
 
-    function renderOptimizer() {
-      const { escapeHtml, fmtNum } = host.ui;
+    function updateHeaderAndRunBar() {
       const data = optState.data;
       const invTools = getCombinedInventoryTools();
       renderHammerControls();
 
       if (!data) {
-        if (els.emptyPrompt) els.emptyPrompt.hidden = false;
+        if (els.runBtn) {
+          els.runBtn.disabled = true;
+          els.runBtn.textContent = 'Run Optimizer';
+        }
+        if (els.runHint) {
+          els.runHint.className = 'opt-run-hint mono';
+          els.runHint.textContent = 'Load a player above to begin';
+        }
         return;
       }
 
-      if (els.emptyPrompt) els.emptyPrompt.hidden = true;
       if (els.switchFeeLabel) els.switchFeeLabel.textContent = String(data.changeItemCost || 5);
-
       els.statCompanies.textContent = String(data.companies.length);
       els.statEmployees.textContent = String(data.employees.length);
       els.statHammers.textContent = data.usingOwnToken
@@ -17179,27 +17251,121 @@ __exports.default = {
         }
       }
 
-      const plan = optimizeFullPortfolio({
-        employees: data.employees,
-        companies: data.companies,
-        gameItems: data.gameItems,
-        producibleCodes: data.producibleCodes,
-        officialPrices: data.officialPrices,
-        orderbooksByCode: data.orderbooksByCode,
-        sharedHistoryByCode: data.sharedHistoryByCode,
-        localHistoryByCode: getLocalMarketHistory(),
-        inventoryTools: invTools,
-        horizonDays: optState.horizonDays,
-        pricingMode: optState.pricingMode,
-        stabilityMode: optState.stabilityMode,
-        allowItemChanges: optState.allowItemChanges,
-        ignoreSpecialization: optState.ignoreSpecialization,
-        includeEquippedReassign: optState.includeEquippedReassign,
-        respectContractLocks: optState.respectContractLocks,
-        lockedEmployeeIds: optState.manualLockedEmpIds,
-        lockedCompanyIds: optState.lockedCompIds,
-        changeItemCost: data.changeItemCost,
+      if (els.runBtn) {
+        els.runBtn.disabled = optState.loading || optState.computing;
+        if (optState.computing) {
+          els.runBtn.textContent = 'Optimizing…';
+        } else if (optState.lastPlan && optState.dirty) {
+          els.runBtn.textContent = 'Re-optimize';
+        } else if (optState.lastPlan) {
+          els.runBtn.textContent = 'Re-optimize';
+        } else {
+          els.runBtn.textContent = 'Run Optimizer';
+        }
+      }
+
+      if (els.runHint) {
+        if (optState.computing) {
+          els.runHint.className = 'opt-run-hint mono';
+          els.runHint.textContent = 'Calculating optimal companies, moves & hammers…';
+        } else if (optState.lastPlan && optState.dirty) {
+          els.runHint.className = 'opt-run-hint mono text-warn';
+          els.runHint.textContent = 'Options changed — click Re-optimize to update plan';
+        } else if (optState.lastPlan) {
+          els.runHint.className = 'opt-run-hint mono text-safe';
+          els.runHint.textContent = `Plan up to date (${optState.lastComputeMs} ms)`;
+        } else {
+          els.runHint.className = 'opt-run-hint mono';
+          els.runHint.textContent = `Ready (${data.companies.length} companies, ${data.employees.length} staff) — click Run Optimizer`;
+        }
+      }
+    }
+
+    function markOptionsDirty() {
+      optState.dirty = true;
+      updateHeaderAndRunBar();
+      // If a plan is already displayed, update lock button states in the Blueprint without re-running the solver
+      if (optState.lastPlan) {
+        renderBlueprintLockStatesOnly();
+      }
+    }
+
+    function renderBlueprintLockStatesOnly() {
+      if (!els.blueprintList) return;
+      els.blueprintList.querySelectorAll('[data-opt-lock-emp]').forEach((btn) => {
+        const locked = optState.manualLockedEmpIds.has(btn.dataset.optLockEmp);
+        btn.classList.toggle('is-locked', locked);
+        btn.textContent = locked ? '🔒 Locked' : '🔓 Movable';
       });
+      els.blueprintList.querySelectorAll('[data-opt-lock-comp]').forEach((btn) => {
+        const locked = optState.lockedCompIds.has(btn.dataset.optLockComp);
+        btn.classList.toggle('is-locked', locked);
+        btn.textContent = locked ? '🔒 Item Pinned' : '🔓 Switchable';
+      });
+    }
+
+    function hidePlanPanels(promptText = '') {
+      if (els.kpiGrid) els.kpiGrid.hidden = true;
+      if (els.itemsPanel) els.itemsPanel.hidden = true;
+      if (els.movesPanel) els.movesPanel.hidden = true;
+      if (els.toolsPanel) els.toolsPanel.hidden = true;
+      if (els.blueprintPanel) els.blueprintPanel.hidden = true;
+      if (els.emptyPrompt) {
+        els.emptyPrompt.hidden = false;
+        if (promptText) {
+          els.emptyPrompt.innerHTML = `<p>${promptText}</p>`;
+        }
+      }
+    }
+
+    function runOptimizerNow() {
+      if (!optState.data || optState.computing || optState.loading) return;
+      optState.computing = true;
+      updateHeaderAndRunBar();
+
+      // Defer one tick so the browser paints "Optimizing…" immediately
+      setTimeout(() => {
+        try {
+          const data = optState.data;
+          const invTools = getCombinedInventoryTools();
+          const t0 = performance.now();
+          const plan = optimizeFullPortfolio({
+            employees: data.employees,
+            companies: data.companies,
+            gameItems: data.gameItems,
+            producibleCodes: data.producibleCodes,
+            officialPrices: data.officialPrices,
+            orderbooksByCode: data.orderbooksByCode,
+            sharedHistoryByCode: data.sharedHistoryByCode,
+            localHistoryByCode: getLocalMarketHistory(),
+            inventoryTools: invTools,
+            horizonDays: optState.horizonDays,
+            pricingMode: optState.pricingMode,
+            stabilityMode: optState.stabilityMode,
+            allowItemChanges: optState.allowItemChanges,
+            ignoreSpecialization: optState.ignoreSpecialization,
+            includeEquippedReassign: optState.includeEquippedReassign,
+            respectContractLocks: optState.respectContractLocks,
+            lockedEmployeeIds: optState.manualLockedEmpIds,
+            lockedCompanyIds: optState.lockedCompIds,
+            changeItemCost: data.changeItemCost,
+          });
+          optState.lastComputeMs = Math.max(1, Math.round(performance.now() - t0));
+          optState.lastPlan = plan;
+          optState.dirty = false;
+          renderPlanResults(plan);
+        } finally {
+          optState.computing = false;
+          updateHeaderAndRunBar();
+        }
+      }, 0);
+    }
+
+    function renderPlanResults(plan) {
+      const { escapeHtml, fmtNum } = host.ui;
+      const data = optState.data;
+      if (!data || !plan) return;
+      if (els.emptyPrompt) els.emptyPrompt.hidden = true;
 
       // KPI Strip
       els.kpiGrid.hidden = false;
@@ -17461,54 +17627,57 @@ __exports.default = {
         .join('');
     }
 
-    // Event listeners
+    // Event listeners (changing options NEVER blocks the UI — user clicks Run Optimizer when ready)
+    if (els.runBtn) {
+      els.runBtn.addEventListener('click', runOptimizerNow);
+    }
     if (els.horizonSelect) {
       els.horizonSelect.addEventListener('change', () => {
         optState.horizonDays = Number(els.horizonSelect.value) || 30;
         savePrefs();
-        renderOptimizer();
+        markOptionsDirty();
       });
     }
     if (els.pricingSelect) {
       els.pricingSelect.addEventListener('change', () => {
         optState.pricingMode = els.pricingSelect.value;
         savePrefs();
-        renderOptimizer();
+        markOptionsDirty();
       });
     }
     if (els.stabilitySelect) {
       els.stabilitySelect.addEventListener('change', () => {
         optState.stabilityMode = els.stabilitySelect.value;
         savePrefs();
-        renderOptimizer();
+        markOptionsDirty();
       });
     }
     if (els.chkAllowItems) {
       els.chkAllowItems.addEventListener('change', () => {
         optState.allowItemChanges = els.chkAllowItems.checked;
         savePrefs();
-        renderOptimizer();
+        markOptionsDirty();
       });
     }
     if (els.chkIgnoreSpec) {
       els.chkIgnoreSpec.addEventListener('change', () => {
         optState.ignoreSpecialization = els.chkIgnoreSpec.checked;
         savePrefs();
-        renderOptimizer();
+        markOptionsDirty();
       });
     }
     if (els.chkRespectLocks) {
       els.chkRespectLocks.addEventListener('change', () => {
         optState.respectContractLocks = els.chkRespectLocks.checked;
         savePrefs();
-        renderOptimizer();
+        markOptionsDirty();
       });
     }
     if (els.chkReassignTools) {
       els.chkReassignTools.addEventListener('change', () => {
         optState.includeEquippedReassign = els.chkReassignTools.checked;
         savePrefs();
-        renderOptimizer();
+        markOptionsDirty();
       });
     }
 
@@ -17521,7 +17690,7 @@ __exports.default = {
         if (!Number.isInteger(idx) || idx < 0 || idx >= HAMMER_TIERS.length) return;
         optState.rarityCounts[idx] = Math.max(0, Math.min(99, (optState.rarityCounts[idx] || 0) + delta));
         saveInventoryHammers();
-        renderOptimizer();
+        markOptionsDirty();
       });
     }
 
@@ -17530,7 +17699,7 @@ __exports.default = {
         optState.rarityCounts = [0, 0, 0, 0, 0, 0];
         optState.manualTools = [];
         saveInventoryHammers();
-        renderOptimizer();
+        markOptionsDirty();
       });
     }
 
@@ -17550,7 +17719,7 @@ __exports.default = {
         });
         els.toolBonusInput.value = '';
         saveInventoryHammers();
-        renderOptimizer();
+        markOptionsDirty();
       });
     }
 
@@ -17560,7 +17729,7 @@ __exports.default = {
         if (!btn) return;
         optState.manualTools = optState.manualTools.filter((t) => t.id !== btn.dataset.optRemoveTool);
         saveInventoryHammers();
-        renderOptimizer();
+        markOptionsDirty();
       });
     }
 
@@ -17572,7 +17741,7 @@ __exports.default = {
           if (optState.manualLockedEmpIds.has(id)) optState.manualLockedEmpIds.delete(id);
           else optState.manualLockedEmpIds.add(id);
           saveLocks();
-          renderOptimizer();
+          markOptionsDirty();
           return;
         }
         const compBtn = e.target.closest('[data-opt-lock-comp]');
@@ -17581,7 +17750,7 @@ __exports.default = {
           if (optState.lockedCompIds.has(id)) optState.lockedCompIds.delete(id);
           else optState.lockedCompIds.add(id);
           saveLocks();
-          renderOptimizer();
+          markOptionsDirty();
         }
       });
     }
@@ -17589,11 +17758,11 @@ __exports.default = {
     return {
       init() {
         loadPrefs();
-        renderHammerControls();
+        updateHeaderAndRunBar();
       },
       onActivate({ skipAutoCarry } = {}) {
         loadPrefs(); // Re-read shared hammers/locks if edited in Employee Manager
-        renderHammerControls();
+        updateHeaderAndRunBar();
         if (skipAutoCarry || optState.loading) return;
         const apiKey = host.api.getActiveApiKey();
         if (
@@ -17606,8 +17775,6 @@ __exports.default = {
           host.player.handleLoadPlayer(null, { forcedIdentifier: '' });
         } else if (!optState.data) {
           host.ui.setConnectionCollapsed(false);
-        } else {
-          renderOptimizer();
         }
       },
       onApiKeyVerified({ apiKey, isInitialRestore, isActiveTool } = {}) {
@@ -17619,6 +17786,7 @@ __exports.default = {
       },
       async customLoadPlayer({ identifier, apiKey, opts = {} }) {
         optState.loading = true;
+        updateHeaderAndRunBar();
         host.ui.showBanner('Loading companies, employees, and live market orderbooks…', 'info');
         try {
           const data = await loadCompanyOptimizerData(apiKey, {
@@ -17631,6 +17799,8 @@ __exports.default = {
             },
           });
           optState.data = data;
+          optState.lastPlan = null;
+          optState.dirty = false;
           optState.loadedUserId = data.ownerUser?.id || '';
           optState.loadedApiKey = apiKey;
 
@@ -17649,23 +17819,28 @@ __exports.default = {
             host.ui.setConnectionCollapsed(true);
           }
 
-          renderOptimizer();
+          hidePlanPanels(
+            `Loaded <strong>${data.companies.length} companies</strong> &amp; <strong>${data.employees.length} employees</strong> for <strong>${host.ui.escapeHtml(data.ownerUser?.username || 'player')}</strong>. Configure options &amp; spare hammers above, then click <strong>Run Optimizer</strong>.`
+          );
+          updateHeaderAndRunBar();
+
           const spareCount = getCombinedInventoryTools().length;
           const modeNote = data.usingOwnToken
             ? `${data.equippedToolsCount} equipped + ${spareCount} spare hammers`
             : 'public roster (add your own Player API key to read equipped hammers & hidden traits)';
           host.ui.showBanner(
-            `Optimized ${data.companies.length} companies & ${data.employees.length} employees for ${data.ownerUser?.username || 'player'} (${modeNote}).`,
+            `Loaded ${data.companies.length} companies & ${data.employees.length} employees for ${data.ownerUser?.username || 'player'} (${modeNote}). Click Run Optimizer when ready.`,
             'success'
           );
         } catch (err) {
           host.ui.showBanner(err?.message || 'Failed to load Company Optimizer data.', 'error');
         } finally {
           optState.loading = false;
+          updateHeaderAndRunBar();
         }
       },
       isBusy() {
-        return optState.loading;
+        return optState.loading || optState.computing;
       },
     };
   },

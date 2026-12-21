@@ -764,7 +764,9 @@ export function optimizeFullPortfolio({
     homeEffectsById.set(e.id, evaluatePlacementEffects(e, others, comp));
   }
 
-  // Evaluates a single company's daily series [0..days-1] (real cc, effective cc, PP)
+  // Evaluates a single company's daily series [0..days-1] (real cc, effective cc, PP).
+  // Fast path: once all staff reach steady state (max spec & past 3d habit / tenure milestones),
+  // reuse the steady day value instead of recomputing identical days 21..90!
   const evaluateCompanySeries = (cid, itemMap, empMap, toolMap) => {
     const baseComp = compById.get(cid);
     const itemCode = itemMap[cid] || baseComp.itemCode;
@@ -774,11 +776,39 @@ export function optimizeFullPortfolio({
     const effCcPerPP = getEffCcPerPP(itemCode);
     const passiveEngineDayPP = (Number(comp.autoEngineLvl) || 0) * 24;
 
-    const dailyRealCC = new Array(days).fill(0);
-    const dailyEffCC = new Array(days).fill(0);
-    const dailyPP = new Array(days).fill(0);
+    const dailyRealCC = new Array(days);
+    const dailyEffCC = new Array(days);
+    const dailyPP = new Array(days);
 
-    for (let d = 1; d <= days; d++) {
+    if (staff.length === 0) {
+      dailyPP.fill(passiveEngineDayPP);
+      dailyRealCC.fill(passiveEngineDayPP * realCcPerPP);
+      dailyEffCC.fill(passiveEngineDayPP * effCcPerPP);
+      return { dailyRealCC, dailyEffCC, dailyPP };
+    }
+
+    // Determine earliest day after which every employee in `staff` is completely constant
+    let steadyDay = 1;
+    for (const e of staff) {
+      const moved = comp.id !== e.companyId;
+      if (!ignoreSpecialization) {
+        const baseSpec = Number(e.specializations?.[itemCode]) || 0;
+        if (baseSpec < MAX_SPEC_PCT) {
+          const speed = hasTrait(e, 'quickStudy') ? 2 : 1;
+          const rampEnd = 1 + Math.ceil((MAX_SPEC_PCT - baseSpec) / speed);
+          if (rampEnd > steadyDay) steadyDay = rampEnd;
+        }
+      }
+      if (moved) {
+        if (hasTrait(e, 'creatureOfHabit') && HABIT_PENALTY_DAYS + 1 > steadyDay) steadyDay = HABIT_PENALTY_DAYS + 1;
+        if (hasTrait(e, 'veteran') && 31 > steadyDay) steadyDay = 31;
+        if (hasTrait(e, 'diamondInTheRough') && 41 > steadyDay) steadyDay = 41;
+        if (hasTrait(e, 'burnout') && 61 > steadyDay) steadyDay = 61;
+      }
+    }
+    const maxEvalDay = Math.min(days, steadyDay);
+
+    for (let d = 1; d <= maxEvalDay; d++) {
       let dayPP = passiveEngineDayPP;
       for (const e of staff) {
         const others = staff.filter((o) => o.id !== e.id);
@@ -793,6 +823,17 @@ export function optimizeFullPortfolio({
       dailyPP[d - 1] = dayPP;
       dailyRealCC[d - 1] = dayPP * realCcPerPP;
       dailyEffCC[d - 1] = dayPP * effCcPerPP;
+    }
+
+    if (maxEvalDay < days) {
+      const sPP = dailyPP[maxEvalDay - 1];
+      const sReal = dailyRealCC[maxEvalDay - 1];
+      const sEff = dailyEffCC[maxEvalDay - 1];
+      for (let i = maxEvalDay; i < days; i++) {
+        dailyPP[i] = sPP;
+        dailyRealCC[i] = sReal;
+        dailyEffCC[i] = sEff;
+      }
     }
 
     return { dailyRealCC, dailyEffCC, dailyPP };

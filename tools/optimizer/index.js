@@ -6,12 +6,12 @@
  * swaps / 3-way rotations, and universal Hammer assignments in one unified plan.
  */
 
-import { loadCompanyOptimizerData } from './api.js?v=1.0.33-dev';
+import { loadCompanyOptimizerData } from './api.js?v=1.0.34-dev';
 import {
   HAMMER_TIERS,
   formatTraitLabel,
   optimizeFullPortfolio,
-} from './engine.js?v=1.0.33-dev';
+} from './engine.js?v=1.0.34-dev';
 
 const STORAGE_KEYS = {
   inventoryHammers: 'toolagen_inventory_hammers_v1', // Shared with Employee Manager!
@@ -94,6 +94,11 @@ const templateHtml = `
             <button type="submit" class="btn btn-ghost" id="btn-opt-add-tool">+ Add %</button>
             <div class="emp-manual-tool-chips" id="opt-manual-tool-chips"></div>
           </form>
+        </div>
+
+        <div class="opt-run-bar" id="opt-run-bar">
+          <span class="opt-run-hint mono" id="opt-run-hint">Load a player above to begin</span>
+          <button type="button" class="btn btn-primary" id="btn-opt-run" disabled>Run Optimizer</button>
         </div>
 
         <div class="emp-inv-note" id="opt-token-note" hidden></div>
@@ -207,6 +212,8 @@ export default {
       manualToolForm: document.getElementById('opt-manual-tool-form'),
       toolBonusInput: document.getElementById('opt-tool-bonus-input'),
       manualToolChips: document.getElementById('opt-manual-tool-chips'),
+      runBtn: document.getElementById('btn-opt-run'),
+      runHint: document.getElementById('opt-run-hint'),
       tokenNote: document.getElementById('opt-token-note'),
       emptyPrompt: document.getElementById('opt-empty-prompt'),
       statCompanies: document.getElementById('opt-stat-companies'),
@@ -240,6 +247,10 @@ export default {
     const optState = {
       data: null,
       loading: false,
+      computing: false,
+      dirty: false,
+      lastPlan: null,
+      lastComputeMs: 0,
       loadedUserId: '',
       loadedApiKey: '',
       horizonDays: 30,
@@ -452,20 +463,24 @@ export default {
       }
     }
 
-    function renderOptimizer() {
-      const { escapeHtml, fmtNum } = host.ui;
+    function updateHeaderAndRunBar() {
       const data = optState.data;
       const invTools = getCombinedInventoryTools();
       renderHammerControls();
 
       if (!data) {
-        if (els.emptyPrompt) els.emptyPrompt.hidden = false;
+        if (els.runBtn) {
+          els.runBtn.disabled = true;
+          els.runBtn.textContent = 'Run Optimizer';
+        }
+        if (els.runHint) {
+          els.runHint.className = 'opt-run-hint mono';
+          els.runHint.textContent = 'Load a player above to begin';
+        }
         return;
       }
 
-      if (els.emptyPrompt) els.emptyPrompt.hidden = true;
       if (els.switchFeeLabel) els.switchFeeLabel.textContent = String(data.changeItemCost || 5);
-
       els.statCompanies.textContent = String(data.companies.length);
       els.statEmployees.textContent = String(data.employees.length);
       els.statHammers.textContent = data.usingOwnToken
@@ -484,27 +499,121 @@ export default {
         }
       }
 
-      const plan = optimizeFullPortfolio({
-        employees: data.employees,
-        companies: data.companies,
-        gameItems: data.gameItems,
-        producibleCodes: data.producibleCodes,
-        officialPrices: data.officialPrices,
-        orderbooksByCode: data.orderbooksByCode,
-        sharedHistoryByCode: data.sharedHistoryByCode,
-        localHistoryByCode: getLocalMarketHistory(),
-        inventoryTools: invTools,
-        horizonDays: optState.horizonDays,
-        pricingMode: optState.pricingMode,
-        stabilityMode: optState.stabilityMode,
-        allowItemChanges: optState.allowItemChanges,
-        ignoreSpecialization: optState.ignoreSpecialization,
-        includeEquippedReassign: optState.includeEquippedReassign,
-        respectContractLocks: optState.respectContractLocks,
-        lockedEmployeeIds: optState.manualLockedEmpIds,
-        lockedCompanyIds: optState.lockedCompIds,
-        changeItemCost: data.changeItemCost,
+      if (els.runBtn) {
+        els.runBtn.disabled = optState.loading || optState.computing;
+        if (optState.computing) {
+          els.runBtn.textContent = 'Optimizing…';
+        } else if (optState.lastPlan && optState.dirty) {
+          els.runBtn.textContent = 'Re-optimize';
+        } else if (optState.lastPlan) {
+          els.runBtn.textContent = 'Re-optimize';
+        } else {
+          els.runBtn.textContent = 'Run Optimizer';
+        }
+      }
+
+      if (els.runHint) {
+        if (optState.computing) {
+          els.runHint.className = 'opt-run-hint mono';
+          els.runHint.textContent = 'Calculating optimal companies, moves & hammers…';
+        } else if (optState.lastPlan && optState.dirty) {
+          els.runHint.className = 'opt-run-hint mono text-warn';
+          els.runHint.textContent = 'Options changed — click Re-optimize to update plan';
+        } else if (optState.lastPlan) {
+          els.runHint.className = 'opt-run-hint mono text-safe';
+          els.runHint.textContent = `Plan up to date (${optState.lastComputeMs} ms)`;
+        } else {
+          els.runHint.className = 'opt-run-hint mono';
+          els.runHint.textContent = `Ready (${data.companies.length} companies, ${data.employees.length} staff) — click Run Optimizer`;
+        }
+      }
+    }
+
+    function markOptionsDirty() {
+      optState.dirty = true;
+      updateHeaderAndRunBar();
+      // If a plan is already displayed, update lock button states in the Blueprint without re-running the solver
+      if (optState.lastPlan) {
+        renderBlueprintLockStatesOnly();
+      }
+    }
+
+    function renderBlueprintLockStatesOnly() {
+      if (!els.blueprintList) return;
+      els.blueprintList.querySelectorAll('[data-opt-lock-emp]').forEach((btn) => {
+        const locked = optState.manualLockedEmpIds.has(btn.dataset.optLockEmp);
+        btn.classList.toggle('is-locked', locked);
+        btn.textContent = locked ? '🔒 Locked' : '🔓 Movable';
       });
+      els.blueprintList.querySelectorAll('[data-opt-lock-comp]').forEach((btn) => {
+        const locked = optState.lockedCompIds.has(btn.dataset.optLockComp);
+        btn.classList.toggle('is-locked', locked);
+        btn.textContent = locked ? '🔒 Item Pinned' : '🔓 Switchable';
+      });
+    }
+
+    function hidePlanPanels(promptText = '') {
+      if (els.kpiGrid) els.kpiGrid.hidden = true;
+      if (els.itemsPanel) els.itemsPanel.hidden = true;
+      if (els.movesPanel) els.movesPanel.hidden = true;
+      if (els.toolsPanel) els.toolsPanel.hidden = true;
+      if (els.blueprintPanel) els.blueprintPanel.hidden = true;
+      if (els.emptyPrompt) {
+        els.emptyPrompt.hidden = false;
+        if (promptText) {
+          els.emptyPrompt.innerHTML = `<p>${promptText}</p>`;
+        }
+      }
+    }
+
+    function runOptimizerNow() {
+      if (!optState.data || optState.computing || optState.loading) return;
+      optState.computing = true;
+      updateHeaderAndRunBar();
+
+      // Defer one tick so the browser paints "Optimizing…" immediately
+      setTimeout(() => {
+        try {
+          const data = optState.data;
+          const invTools = getCombinedInventoryTools();
+          const t0 = performance.now();
+          const plan = optimizeFullPortfolio({
+            employees: data.employees,
+            companies: data.companies,
+            gameItems: data.gameItems,
+            producibleCodes: data.producibleCodes,
+            officialPrices: data.officialPrices,
+            orderbooksByCode: data.orderbooksByCode,
+            sharedHistoryByCode: data.sharedHistoryByCode,
+            localHistoryByCode: getLocalMarketHistory(),
+            inventoryTools: invTools,
+            horizonDays: optState.horizonDays,
+            pricingMode: optState.pricingMode,
+            stabilityMode: optState.stabilityMode,
+            allowItemChanges: optState.allowItemChanges,
+            ignoreSpecialization: optState.ignoreSpecialization,
+            includeEquippedReassign: optState.includeEquippedReassign,
+            respectContractLocks: optState.respectContractLocks,
+            lockedEmployeeIds: optState.manualLockedEmpIds,
+            lockedCompanyIds: optState.lockedCompIds,
+            changeItemCost: data.changeItemCost,
+          });
+          optState.lastComputeMs = Math.max(1, Math.round(performance.now() - t0));
+          optState.lastPlan = plan;
+          optState.dirty = false;
+          renderPlanResults(plan);
+        } finally {
+          optState.computing = false;
+          updateHeaderAndRunBar();
+        }
+      }, 0);
+    }
+
+    function renderPlanResults(plan) {
+      const { escapeHtml, fmtNum } = host.ui;
+      const data = optState.data;
+      if (!data || !plan) return;
+      if (els.emptyPrompt) els.emptyPrompt.hidden = true;
 
       // KPI Strip
       els.kpiGrid.hidden = false;
@@ -766,54 +875,57 @@ export default {
         .join('');
     }
 
-    // Event listeners
+    // Event listeners (changing options NEVER blocks the UI — user clicks Run Optimizer when ready)
+    if (els.runBtn) {
+      els.runBtn.addEventListener('click', runOptimizerNow);
+    }
     if (els.horizonSelect) {
       els.horizonSelect.addEventListener('change', () => {
         optState.horizonDays = Number(els.horizonSelect.value) || 30;
         savePrefs();
-        renderOptimizer();
+        markOptionsDirty();
       });
     }
     if (els.pricingSelect) {
       els.pricingSelect.addEventListener('change', () => {
         optState.pricingMode = els.pricingSelect.value;
         savePrefs();
-        renderOptimizer();
+        markOptionsDirty();
       });
     }
     if (els.stabilitySelect) {
       els.stabilitySelect.addEventListener('change', () => {
         optState.stabilityMode = els.stabilitySelect.value;
         savePrefs();
-        renderOptimizer();
+        markOptionsDirty();
       });
     }
     if (els.chkAllowItems) {
       els.chkAllowItems.addEventListener('change', () => {
         optState.allowItemChanges = els.chkAllowItems.checked;
         savePrefs();
-        renderOptimizer();
+        markOptionsDirty();
       });
     }
     if (els.chkIgnoreSpec) {
       els.chkIgnoreSpec.addEventListener('change', () => {
         optState.ignoreSpecialization = els.chkIgnoreSpec.checked;
         savePrefs();
-        renderOptimizer();
+        markOptionsDirty();
       });
     }
     if (els.chkRespectLocks) {
       els.chkRespectLocks.addEventListener('change', () => {
         optState.respectContractLocks = els.chkRespectLocks.checked;
         savePrefs();
-        renderOptimizer();
+        markOptionsDirty();
       });
     }
     if (els.chkReassignTools) {
       els.chkReassignTools.addEventListener('change', () => {
         optState.includeEquippedReassign = els.chkReassignTools.checked;
         savePrefs();
-        renderOptimizer();
+        markOptionsDirty();
       });
     }
 
@@ -826,7 +938,7 @@ export default {
         if (!Number.isInteger(idx) || idx < 0 || idx >= HAMMER_TIERS.length) return;
         optState.rarityCounts[idx] = Math.max(0, Math.min(99, (optState.rarityCounts[idx] || 0) + delta));
         saveInventoryHammers();
-        renderOptimizer();
+        markOptionsDirty();
       });
     }
 
@@ -835,7 +947,7 @@ export default {
         optState.rarityCounts = [0, 0, 0, 0, 0, 0];
         optState.manualTools = [];
         saveInventoryHammers();
-        renderOptimizer();
+        markOptionsDirty();
       });
     }
 
@@ -855,7 +967,7 @@ export default {
         });
         els.toolBonusInput.value = '';
         saveInventoryHammers();
-        renderOptimizer();
+        markOptionsDirty();
       });
     }
 
@@ -865,7 +977,7 @@ export default {
         if (!btn) return;
         optState.manualTools = optState.manualTools.filter((t) => t.id !== btn.dataset.optRemoveTool);
         saveInventoryHammers();
-        renderOptimizer();
+        markOptionsDirty();
       });
     }
 
@@ -877,7 +989,7 @@ export default {
           if (optState.manualLockedEmpIds.has(id)) optState.manualLockedEmpIds.delete(id);
           else optState.manualLockedEmpIds.add(id);
           saveLocks();
-          renderOptimizer();
+          markOptionsDirty();
           return;
         }
         const compBtn = e.target.closest('[data-opt-lock-comp]');
@@ -886,7 +998,7 @@ export default {
           if (optState.lockedCompIds.has(id)) optState.lockedCompIds.delete(id);
           else optState.lockedCompIds.add(id);
           saveLocks();
-          renderOptimizer();
+          markOptionsDirty();
         }
       });
     }
@@ -894,11 +1006,11 @@ export default {
     return {
       init() {
         loadPrefs();
-        renderHammerControls();
+        updateHeaderAndRunBar();
       },
       onActivate({ skipAutoCarry } = {}) {
         loadPrefs(); // Re-read shared hammers/locks if edited in Employee Manager
-        renderHammerControls();
+        updateHeaderAndRunBar();
         if (skipAutoCarry || optState.loading) return;
         const apiKey = host.api.getActiveApiKey();
         if (
@@ -911,8 +1023,6 @@ export default {
           host.player.handleLoadPlayer(null, { forcedIdentifier: '' });
         } else if (!optState.data) {
           host.ui.setConnectionCollapsed(false);
-        } else {
-          renderOptimizer();
         }
       },
       onApiKeyVerified({ apiKey, isInitialRestore, isActiveTool } = {}) {
@@ -924,6 +1034,7 @@ export default {
       },
       async customLoadPlayer({ identifier, apiKey, opts = {} }) {
         optState.loading = true;
+        updateHeaderAndRunBar();
         host.ui.showBanner('Loading companies, employees, and live market orderbooks…', 'info');
         try {
           const data = await loadCompanyOptimizerData(apiKey, {
@@ -936,6 +1047,8 @@ export default {
             },
           });
           optState.data = data;
+          optState.lastPlan = null;
+          optState.dirty = false;
           optState.loadedUserId = data.ownerUser?.id || '';
           optState.loadedApiKey = apiKey;
 
@@ -954,23 +1067,28 @@ export default {
             host.ui.setConnectionCollapsed(true);
           }
 
-          renderOptimizer();
+          hidePlanPanels(
+            `Loaded <strong>${data.companies.length} companies</strong> &amp; <strong>${data.employees.length} employees</strong> for <strong>${host.ui.escapeHtml(data.ownerUser?.username || 'player')}</strong>. Configure options &amp; spare hammers above, then click <strong>Run Optimizer</strong>.`
+          );
+          updateHeaderAndRunBar();
+
           const spareCount = getCombinedInventoryTools().length;
           const modeNote = data.usingOwnToken
             ? `${data.equippedToolsCount} equipped + ${spareCount} spare hammers`
             : 'public roster (add your own Player API key to read equipped hammers & hidden traits)';
           host.ui.showBanner(
-            `Optimized ${data.companies.length} companies & ${data.employees.length} employees for ${data.ownerUser?.username || 'player'} (${modeNote}).`,
+            `Loaded ${data.companies.length} companies & ${data.employees.length} employees for ${data.ownerUser?.username || 'player'} (${modeNote}). Click Run Optimizer when ready.`,
             'success'
           );
         } catch (err) {
           host.ui.showBanner(err?.message || 'Failed to load Company Optimizer data.', 'error');
         } finally {
           optState.loading = false;
+          updateHeaderAndRunBar();
         }
       },
       isBusy() {
-        return optState.loading;
+        return optState.loading || optState.computing;
       },
     };
   },
