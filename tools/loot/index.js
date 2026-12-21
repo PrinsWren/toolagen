@@ -5,13 +5,13 @@
  * rounds, close-round snipes, and bounties — with a toggle to limit results
  * strictly to what your current HP, Food, Skills & Armor can actually reach.
  */
-import { loadLootVultureData } from './api.js?v=1.0.44-dev';
+import { loadLootVultureData } from './api.js?v=1.0.45-dev';
 import {
   FOOD_OPTIONS,
   AMMO_OPTIONS,
   computePlayerCombatCapability,
   scoreBattleOpportunities,
-} from './engine.js?v=1.0.44-dev';
+} from './engine.js?v=1.0.45-dev';
 
 const STORAGE_KEY = 'toolagen_loot_vulture_prefs_v1';
 

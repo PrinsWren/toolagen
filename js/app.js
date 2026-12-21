@@ -20,7 +20,7 @@ import {
   openNativeExternalUrl,
   onAndroidResume,
   registerNativeBackHandler,
-} from './native-bridge.js?v=1.0.44-dev';
+} from './native-bridge.js?v=1.0.45-dev';
 import {
   loadPlayerProfile,
   refreshPlayerStats,
@@ -31,8 +31,8 @@ import {
   searchPlayerSuggestions,
   rankPlayerSuggestions,
   extractUserIdFromInput,
-} from './warera-api.js?v=1.0.44-dev';
-import { REGISTERED_TOOLS } from './tools-registry.js?v=1.0.44-dev';
+} from './warera-api.js?v=1.0.45-dev';
+import { REGISTERED_TOOLS } from './tools-registry.js?v=1.0.45-dev';
 
 const STORAGE_KEYS = {
   token: 'warera_tools_api_key_v1',
@@ -43,6 +43,8 @@ const STORAGE_KEYS = {
   activeTab: 'warera_tools_active_tab_v1',
   customTheme: 'toolagen_custom_theme_v1',
   visibleTabs: 'toolagen_visible_tabs_v1',
+  topbarOrder: 'toolagen_topbar_order_v1',
+  devTasks: 'toolagen_dev_private_tasks_v1',
   unreadNotifs: 'toolagen_unread_notifs_v1',
 };
 
@@ -138,6 +140,26 @@ const els = {
   goHomeBtn: document.getElementById('btn-go-home'),
   toolTabsNav: document.getElementById('tool-tabs'),
   homeToolsGrid: document.getElementById('home-tools-grid'),
+  homeReorderBtn: document.getElementById('btn-home-reorder-bar'),
+  homeReorderPanel: document.getElementById('home-reorder-panel'),
+  homeReorderList: document.getElementById('home-reorder-list'),
+  homeReorderResetBtn: document.getElementById('btn-home-reorder-reset'),
+  homeReorderDoneBtn: document.getElementById('btn-home-reorder-done'),
+
+  devTasksWrap: document.getElementById('dev-tasks-wrap'),
+  devTasksToggleBtn: document.getElementById('btn-dev-tasks-toggle'),
+  devTasksBadge: document.getElementById('dev-tasks-badge'),
+  devTasksDropdown: document.getElementById('dev-tasks-dropdown'),
+  devTasksMdBtn: document.getElementById('btn-dev-tasks-md'),
+  devTasksClearDoneBtn: document.getElementById('btn-dev-tasks-clear-done'),
+  devTasksForm: document.getElementById('dev-tasks-form'),
+  devTasksInput: document.getElementById('dev-tasks-input'),
+  devTasksFilters: document.getElementById('dev-tasks-filters'),
+  devTasksList: document.getElementById('dev-tasks-list'),
+  devTasksMdBox: document.getElementById('dev-tasks-md-box'),
+  devTasksMdText: document.getElementById('dev-tasks-md-text'),
+  devTasksCopyMdBtn: document.getElementById('btn-dev-tasks-copy-md'),
+  devTasksImportMdBtn: document.getElementById('btn-dev-tasks-import-md'),
   playerMetaContainer: document.getElementById('player-meta-container'),
   toolViewsContainer: document.getElementById('tool-views-container'),
   viewHome: document.getElementById('tool-view-home'),
@@ -536,6 +558,7 @@ function setApiDropdownOpen(open) {
     if (els.themeDropdown && !els.themeDropdown.hidden) setThemeDropdownOpen(false);
     if (els.contactDropdown && !els.contactDropdown.hidden) setContactDropdownOpen(false);
     if (els.notifDropdown && !els.notifDropdown.hidden) setNotifDropdownOpen(false);
+    if (els.devTasksDropdown && !els.devTasksDropdown.hidden) setDevTasksDropdownOpen(false);
   }
   els.apiDropdown.hidden = !open;
   els.apiMenuToggle.setAttribute('aria-expanded', String(open));
@@ -1328,6 +1351,7 @@ function setThemeDropdownOpen(open) {
     if (!els.apiDropdown.hidden) setApiDropdownOpen(false);
     if (els.contactDropdown && !els.contactDropdown.hidden) setContactDropdownOpen(false);
     if (els.notifDropdown && !els.notifDropdown.hidden) setNotifDropdownOpen(false);
+    if (els.devTasksDropdown && !els.devTasksDropdown.hidden) setDevTasksDropdownOpen(false);
   }
   els.themeDropdown.hidden = !open;
   els.themeToggleBtn.setAttribute('aria-expanded', String(open));
@@ -1379,10 +1403,28 @@ els.themeResetBtn.addEventListener('click', () => {
   applyCustomTheme(DEFAULT_THEME.base, DEFAULT_THEME.accent);
 });
 
-// === Homescreen Pinned Topbar Tools ===
+// === Homescreen Pinned & Ordered Topbar Tools ===
 const pinnedTabsState = {
   pinned: {},
+  order: [],
 };
+let dragReorderToolId = null;
+
+function normalizeTopbarOrder(rawOrder) {
+  const validIds = Array.from(tabElsById.keys());
+  const validSet = new Set(validIds);
+  const out = [];
+  if (Array.isArray(rawOrder)) {
+    for (const id of rawOrder) {
+      const k = String(id || '');
+      if (validSet.has(k) && !out.includes(k)) out.push(k);
+    }
+  }
+  for (const id of validIds) {
+    if (!out.includes(id)) out.push(id);
+  }
+  return out;
+}
 
 function loadPinnedTabsPrefs() {
   try {
@@ -1393,6 +1435,12 @@ function loadPinnedTabsPrefs() {
       }
     }
   } catch (_) {}
+  try {
+    const rawOrder = JSON.parse(localStorage.getItem(STORAGE_KEYS.topbarOrder) || 'null');
+    pinnedTabsState.order = normalizeTopbarOrder(rawOrder);
+  } catch (_) {
+    pinnedTabsState.order = normalizeTopbarOrder(null);
+  }
 }
 
 function savePinnedTabsPrefs() {
@@ -1401,16 +1449,30 @@ function savePinnedTabsPrefs() {
   } catch (_) {}
 }
 
+function saveTopbarOrderPrefs() {
+  try {
+    localStorage.setItem(STORAGE_KEYS.topbarOrder, JSON.stringify(pinnedTabsState.order));
+  } catch (_) {}
+}
+
 function applyPinnedTabsUI() {
-  for (const [key, tabEl] of tabElsById.entries()) {
+  pinnedTabsState.order = normalizeTopbarOrder(pinnedTabsState.order);
+  for (const key of pinnedTabsState.order) {
+    const tabEl = tabElsById.get(key);
     const isPinned = Boolean(pinnedTabsState.pinned[key]);
-    if (tabEl) tabEl.hidden = !isPinned;
+    if (tabEl) {
+      tabEl.hidden = !isPinned;
+      els.toolTabsNav.appendChild(tabEl);
+    }
     const pinBtn = homePinBtnsById.get(key);
     if (pinBtn) {
       pinBtn.classList.toggle('is-pinned', isPinned);
       pinBtn.setAttribute('aria-pressed', String(isPinned));
       pinBtn.title = isPinned ? 'Pinned to top bar (click to unpin)' : 'Unpinned from top bar (click to pin)';
     }
+  }
+  if (els.homeReorderPanel && !els.homeReorderPanel.hidden) {
+    renderHomeReorderList();
   }
   if (typeof syncToolTabsOverflow === 'function') syncToolTabsOverflow();
 }
@@ -1422,6 +1484,364 @@ function togglePinnedTool(toolId) {
   applyPinnedTabsUI();
 }
 
+function movePinnedToolInOrder(toolId, delta) {
+  const pinnedOrder = pinnedTabsState.order.filter((id) => Boolean(pinnedTabsState.pinned[id]));
+  const idx = pinnedOrder.indexOf(toolId);
+  const targetIdx = idx + delta;
+  if (idx < 0 || targetIdx < 0 || targetIdx >= pinnedOrder.length) return;
+  const swapId = pinnedOrder[targetIdx];
+  const fullA = pinnedTabsState.order.indexOf(toolId);
+  const fullB = pinnedTabsState.order.indexOf(swapId);
+  if (fullA < 0 || fullB < 0) return;
+  const copy = [...pinnedTabsState.order];
+  [copy[fullA], copy[fullB]] = [copy[fullB], copy[fullA]];
+  pinnedTabsState.order = copy;
+  saveTopbarOrderPrefs();
+  applyPinnedTabsUI();
+}
+
+function insertToolBeforeInOrder(dragId, targetId) {
+  if (!dragId || !targetId || dragId === targetId) return;
+  const copy = pinnedTabsState.order.filter((id) => id !== dragId);
+  const targetIdx = copy.indexOf(targetId);
+  if (targetIdx < 0) return;
+  copy.splice(targetIdx, 0, dragId);
+  pinnedTabsState.order = copy;
+  saveTopbarOrderPrefs();
+  applyPinnedTabsUI();
+}
+
+function renderHomeReorderList() {
+  if (!els.homeReorderList) return;
+  const pinnedOrder = pinnedTabsState.order.filter((id) => Boolean(pinnedTabsState.pinned[id]));
+  if (pinnedOrder.length === 0) {
+    els.homeReorderList.innerHTML =
+      '<div class="home-reorder-empty">No tools are currently pinned. Pin tools using the pin icon on any card below.</div>';
+    return;
+  }
+  els.homeReorderList.innerHTML = pinnedOrder
+    .map((id, idx) => {
+      const tool = toolsById.get(id);
+      if (!tool) return '';
+      const catMeta = CATEGORY_META[tool.category || 'war'] || CATEGORY_META.war;
+      return `
+        <div class="home-reorder-row" draggable="true" data-reorder-id="${escapeHtml(id)}">
+          <span class="home-reorder-handle" aria-hidden="true">⋮⋮</span>
+          <span class="home-reorder-label">${catMeta.iconSvg(13)}<span>${escapeHtml(tool.name)}</span></span>
+          <div class="home-reorder-row-btns">
+            <button type="button" class="dt-icon-btn" data-reorder-move="${escapeHtml(id)}" data-reorder-dir="-1" title="Move left / up"${idx === 0 ? ' disabled' : ''}>↑</button>
+            <button type="button" class="dt-icon-btn" data-reorder-move="${escapeHtml(id)}" data-reorder-dir="1" title="Move right / down"${idx === pinnedOrder.length - 1 ? ' disabled' : ''}>↓</button>
+          </div>
+        </div>
+      `;
+    })
+    .join('');
+}
+
+function setHomeReorderPanelOpen(open) {
+  if (!els.homeReorderPanel || !els.homeReorderBtn) return;
+  els.homeReorderPanel.hidden = !open;
+  els.homeReorderBtn.setAttribute('aria-expanded', String(open));
+  if (open) renderHomeReorderList();
+}
+
+function wireHomeReorderEvents() {
+  if (els.homeReorderBtn) {
+    els.homeReorderBtn.addEventListener('click', () => {
+      setHomeReorderPanelOpen(els.homeReorderPanel.hidden);
+    });
+  }
+  if (els.homeReorderDoneBtn) {
+    els.homeReorderDoneBtn.addEventListener('click', () => setHomeReorderPanelOpen(false));
+  }
+  if (els.homeReorderResetBtn) {
+    els.homeReorderResetBtn.addEventListener('click', () => {
+      pinnedTabsState.order = REGISTERED_TOOLS.filter((t) => t && t.id).map((t) => t.id);
+      saveTopbarOrderPrefs();
+      applyPinnedTabsUI();
+    });
+  }
+  if (els.homeReorderList) {
+    els.homeReorderList.addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-reorder-move]');
+      if (!btn || btn.disabled) return;
+      movePinnedToolInOrder(btn.dataset.reorderMove, Number(btn.dataset.reorderDir) || 0);
+    });
+    els.homeReorderList.addEventListener('dragstart', (e) => {
+      const row = e.target.closest('.home-reorder-row');
+      if (!row) return;
+      dragReorderToolId = row.dataset.reorderId;
+      row.classList.add('is-dragging');
+      if (e.dataTransfer) {
+        e.dataTransfer.effectAllowed = 'move';
+        e.dataTransfer.setData('text/plain', dragReorderToolId);
+      }
+    });
+    els.homeReorderList.addEventListener('dragover', (e) => {
+      const row = e.target.closest('.home-reorder-row');
+      if (!row || !dragReorderToolId || row.dataset.reorderId === dragReorderToolId) return;
+      e.preventDefault();
+      els.homeReorderList.querySelectorAll('.is-drag-over').forEach((el) => el.classList.remove('is-drag-over'));
+      row.classList.add('is-drag-over');
+    });
+    els.homeReorderList.addEventListener('dragleave', (e) => {
+      const row = e.target.closest('.home-reorder-row');
+      if (row) row.classList.remove('is-drag-over');
+    });
+    els.homeReorderList.addEventListener('drop', (e) => {
+      const row = e.target.closest('.home-reorder-row');
+      if (!row || !dragReorderToolId) return;
+      e.preventDefault();
+      const targetId = row.dataset.reorderId;
+      row.classList.remove('is-drag-over');
+      insertToolBeforeInOrder(dragReorderToolId, targetId);
+      dragReorderToolId = null;
+    });
+    els.homeReorderList.addEventListener('dragend', () => {
+      dragReorderToolId = null;
+      els.homeReorderList
+        .querySelectorAll('.is-dragging, .is-drag-over')
+        .forEach((el) => el.classList.remove('is-dragging', 'is-drag-over'));
+    });
+  }
+}
+
+// === DEV-Only Private Local Task List (100% browser localStorage, never committed) ===
+const devTasksState = {
+  items: [],
+  filter: 'all',
+  mdOpen: false,
+};
+
+function makeDevTaskId() {
+  return `t_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
+}
+
+function loadDevTasks() {
+  try {
+    const raw = JSON.parse(localStorage.getItem(STORAGE_KEYS.devTasks) || '[]');
+    if (Array.isArray(raw)) {
+      devTasksState.items = raw
+        .filter((it) => it && typeof it === 'object' && typeof it.text === 'string')
+        .map((it) => ({ id: String(it.id || makeDevTaskId()), text: it.text, done: Boolean(it.done) }));
+    }
+  } catch (_) {
+    devTasksState.items = [];
+  }
+}
+
+function saveDevTasks() {
+  try {
+    localStorage.setItem(STORAGE_KEYS.devTasks, JSON.stringify(devTasksState.items));
+  } catch (_) {}
+  updateDevTasksBadge();
+}
+
+function updateDevTasksBadge() {
+  if (!els.devTasksBadge) return;
+  const openCount = devTasksState.items.filter((it) => !it.done).length;
+  els.devTasksBadge.textContent = String(openCount);
+  els.devTasksBadge.hidden = openCount === 0;
+}
+
+function exportDevTasksMarkdown() {
+  return devTasksState.items.map((it) => `- [${it.done ? 'x' : ' '}] ${it.text}`).join('\n');
+}
+
+function renderDevTasks() {
+  updateDevTasksBadge();
+  if (els.devTasksFilters) {
+    els.devTasksFilters.querySelectorAll('[data-dt-filter]').forEach((btn) => {
+      btn.classList.toggle('is-active', btn.dataset.dtFilter === devTasksState.filter);
+    });
+  }
+  if (els.devTasksMdBox) {
+    els.devTasksMdBox.hidden = !devTasksState.mdOpen;
+    if (els.devTasksMdBtn) els.devTasksMdBtn.setAttribute('aria-expanded', String(devTasksState.mdOpen));
+    if (devTasksState.mdOpen && els.devTasksMdText && document.activeElement !== els.devTasksMdText) {
+      els.devTasksMdText.value = exportDevTasksMarkdown();
+    }
+  }
+  if (!els.devTasksList) return;
+  const filtered = devTasksState.items.filter((it) => {
+    if (devTasksState.filter === 'open') return !it.done;
+    if (devTasksState.filter === 'done') return it.done;
+    return true;
+  });
+  if (filtered.length === 0) {
+    els.devTasksList.innerHTML = `<div class="dt-empty">${
+      devTasksState.items.length === 0
+        ? 'No tasks yet. Add one above or click MD to paste a checklist.'
+        : 'No tasks match this filter.'
+    }</div>`;
+    return;
+  }
+  els.devTasksList.innerHTML = filtered
+    .map((it) => {
+      const fullIdx = devTasksState.items.indexOf(it);
+      return `
+        <div class="dt-row${it.done ? ' is-done' : ''}" data-dt-row="${escapeHtml(it.id)}">
+          <input type="checkbox" class="dt-chk" data-dt-toggle="${escapeHtml(it.id)}"${it.done ? ' checked' : ''} aria-label="Mark task done" />
+          <input type="text" class="dt-text-input" data-dt-edit="${escapeHtml(it.id)}" value="${escapeHtml(it.text)}" aria-label="Edit task" />
+          <div class="dt-row-btns">
+            <button type="button" class="dt-icon-btn" data-dt-up="${escapeHtml(it.id)}" title="Move up"${fullIdx <= 0 ? ' disabled' : ''}>↑</button>
+            <button type="button" class="dt-icon-btn" data-dt-down="${escapeHtml(it.id)}" title="Move down"${fullIdx >= devTasksState.items.length - 1 ? ' disabled' : ''}>↓</button>
+            <button type="button" class="dt-icon-btn is-del" data-dt-del="${escapeHtml(it.id)}" title="Delete task">×</button>
+          </div>
+        </div>
+      `;
+    })
+    .join('');
+}
+
+function setDevTasksDropdownOpen(open) {
+  if (!els.devTasksDropdown || !els.devTasksToggleBtn) return;
+  if (open) {
+    if (!els.apiDropdown.hidden) setApiDropdownOpen(false);
+    if (!els.themeDropdown.hidden) setThemeDropdownOpen(false);
+    if (els.contactDropdown && !els.contactDropdown.hidden) setContactDropdownOpen(false);
+    if (els.notifDropdown && !els.notifDropdown.hidden) setNotifDropdownOpen(false);
+    renderDevTasks();
+  }
+  els.devTasksDropdown.hidden = !open;
+  els.devTasksToggleBtn.setAttribute('aria-expanded', String(open));
+  if (open && els.devTasksInput) {
+    setTimeout(() => els.devTasksInput.focus(), 10);
+  }
+}
+
+function wireDevTasksEvents() {
+  if (!els.devTasksToggleBtn || !els.devTasksDropdown) return;
+  els.devTasksToggleBtn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    setDevTasksDropdownOpen(els.devTasksDropdown.hidden);
+  });
+  if (els.devTasksForm) {
+    els.devTasksForm.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const text = (els.devTasksInput?.value || '').trim();
+      if (!text) return;
+      devTasksState.items.unshift({ id: makeDevTaskId(), text, done: false });
+      els.devTasksInput.value = '';
+      saveDevTasks();
+      renderDevTasks();
+      els.devTasksInput.focus();
+    });
+  }
+  if (els.devTasksFilters) {
+    els.devTasksFilters.addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-dt-filter]');
+      if (!btn) return;
+      devTasksState.filter = btn.dataset.dtFilter || 'all';
+      renderDevTasks();
+    });
+  }
+  if (els.devTasksMdBtn) {
+    els.devTasksMdBtn.addEventListener('click', () => {
+      devTasksState.mdOpen = !devTasksState.mdOpen;
+      renderDevTasks();
+    });
+  }
+  if (els.devTasksClearDoneBtn) {
+    els.devTasksClearDoneBtn.addEventListener('click', () => {
+      devTasksState.items = devTasksState.items.filter((it) => !it.done);
+      saveDevTasks();
+      renderDevTasks();
+    });
+  }
+  if (els.devTasksCopyMdBtn) {
+    els.devTasksCopyMdBtn.addEventListener('click', async () => {
+      const md = exportDevTasksMarkdown();
+      if (els.devTasksMdText) els.devTasksMdText.value = md;
+      try {
+        await navigator.clipboard.writeText(md);
+        showBanner('Copied private task list as Markdown.', 'success');
+      } catch (_) {
+        els.devTasksMdText?.select();
+      }
+    });
+  }
+  if (els.devTasksImportMdBtn) {
+    els.devTasksImportMdBtn.addEventListener('click', () => {
+      const raw = els.devTasksMdText?.value || '';
+      const parsed = [];
+      for (const line of raw.split(/\r?\n/)) {
+        const m = /^\s*(?:[-*]\s+)?\[( |x|X)\]\s+(.+?)\s*$/.exec(line);
+        if (m) {
+          parsed.push({ id: makeDevTaskId(), done: m[1].toLowerCase() === 'x', text: m[2] });
+        }
+      }
+      if (parsed.length === 0) return;
+      devTasksState.items = parsed;
+      saveDevTasks();
+      renderDevTasks();
+    });
+  }
+  if (els.devTasksList) {
+    els.devTasksList.addEventListener('change', (e) => {
+      const chk = e.target.closest('[data-dt-toggle]');
+      if (!chk) return;
+      const item = devTasksState.items.find((it) => it.id === chk.dataset.dtToggle);
+      if (!item) return;
+      item.done = chk.checked;
+      saveDevTasks();
+      renderDevTasks();
+    });
+    els.devTasksList.addEventListener('input', (e) => {
+      const inp = e.target.closest('[data-dt-edit]');
+      if (!inp) return;
+      const item = devTasksState.items.find((it) => it.id === inp.dataset.dtEdit);
+      if (!item) return;
+      item.text = inp.value;
+      saveDevTasks();
+    });
+    els.devTasksList.addEventListener('click', (e) => {
+      const del = e.target.closest('[data-dt-del]');
+      if (del) {
+        devTasksState.items = devTasksState.items.filter((it) => it.id !== del.dataset.dtDel);
+        saveDevTasks();
+        renderDevTasks();
+        return;
+      }
+      const up = e.target.closest('[data-dt-up]');
+      if (up && !up.disabled) {
+        const i = devTasksState.items.findIndex((it) => it.id === up.dataset.dtUp);
+        if (i > 0) {
+          [devTasksState.items[i - 1], devTasksState.items[i]] = [devTasksState.items[i], devTasksState.items[i - 1]];
+          saveDevTasks();
+          renderDevTasks();
+        }
+        return;
+      }
+      const down = e.target.closest('[data-dt-down]');
+      if (down && !down.disabled) {
+        const i = devTasksState.items.findIndex((it) => it.id === down.dataset.dtDown);
+        if (i >= 0 && i < devTasksState.items.length - 1) {
+          [devTasksState.items[i + 1], devTasksState.items[i]] = [devTasksState.items[i], devTasksState.items[i + 1]];
+          saveDevTasks();
+          renderDevTasks();
+        }
+      }
+    });
+  }
+  document.addEventListener('click', (e) => {
+    if (
+      els.devTasksDropdown &&
+      !els.devTasksDropdown.hidden &&
+      els.devTasksWrap &&
+      !els.devTasksWrap.contains(e.target)
+    ) {
+      setDevTasksDropdownOpen(false);
+    }
+  });
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && els.devTasksDropdown && !els.devTasksDropdown.hidden) {
+      setDevTasksDropdownOpen(false);
+      els.devTasksToggleBtn.focus();
+    }
+  });
+}
+
 // === Contact / Bug & Suggestion Feedback Menu ===
 let contactType = 'suggestion';
 
@@ -1431,6 +1851,7 @@ function setContactDropdownOpen(open) {
     if (!els.apiDropdown.hidden) setApiDropdownOpen(false);
     if (!els.themeDropdown.hidden) setThemeDropdownOpen(false);
     if (els.notifDropdown && !els.notifDropdown.hidden) setNotifDropdownOpen(false);
+    if (els.devTasksDropdown && !els.devTasksDropdown.hidden) setDevTasksDropdownOpen(false);
     if (els.contactStatus) els.contactStatus.hidden = true;
   }
   els.contactDropdown.hidden = !open;
@@ -1908,6 +2329,7 @@ function setNotifDropdownOpen(open) {
     if (!els.apiDropdown.hidden) setApiDropdownOpen(false);
     if (!els.themeDropdown.hidden) setThemeDropdownOpen(false);
     if (els.contactDropdown && !els.contactDropdown.hidden) setContactDropdownOpen(false);
+    if (els.devTasksDropdown && !els.devTasksDropdown.hidden) setDevTasksDropdownOpen(false);
     if (unreadNotifs.length > 0) {
       dropdownSeenNotifs = [...unreadNotifs, ...dropdownSeenNotifs].slice(0, 10);
       unreadNotifs = [];
@@ -2088,6 +2510,17 @@ async function init() {
   } catch (_) {}
 
   const isDevBuild = typeof window !== 'undefined' && /\/dev(\/|$)/.test(window.location.pathname || '');
+  const isLocalPreview =
+    typeof window !== 'undefined' &&
+    (/^(localhost|127\.0\.0\.1)$/i.test(window.location.hostname || '') || window.location.protocol === 'file:');
+  if (els.devTasksWrap) {
+    els.devTasksWrap.hidden = !(isDevBuild || isLocalPreview);
+    if (!els.devTasksWrap.hidden) {
+      loadDevTasks();
+      renderDevTasks();
+      wireDevTasksEvents();
+    }
+  }
   if (isAndroidApp()) {
     if (els.footerVersion) els.footerVersion.textContent = 'v1.0.0 Android';
     if (els.branchSwitchSep) els.branchSwitchSep.hidden = false;
@@ -2140,6 +2573,10 @@ async function init() {
       setNotifDropdownOpen(false);
       return true;
     }
+    if (els.devTasksDropdown && !els.devTasksDropdown.hidden) {
+      setDevTasksDropdownOpen(false);
+      return true;
+    }
     if (state.activeView !== 'home') {
       setActiveToolTab('home');
       return true;
@@ -2150,6 +2587,7 @@ async function init() {
   loadUnreadNotifs();
   loadPinnedTabsPrefs();
   applyPinnedTabsUI();
+  wireHomeReorderEvents();
   syncToolTabsOverflow();
   setActiveToolTab(savedTab, { skipAutoCarry: true });
   syncManualInputsFromPlayer();

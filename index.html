@@ -33,7 +33,7 @@
       }
     })();
   </script>
-  <link rel="stylesheet" href="./css/styles.css?v=1.0.44-dev" />
+  <link rel="stylesheet" href="./css/styles.css?v=1.0.45-dev" />
 </head>
 <body>
   <header class="topbar">
@@ -69,6 +69,53 @@
             <span class="brand-title">Toolagen</span>
             <span class="dev-pill" id="dev-branch-pill" hidden>DEV</span>
           </button>
+
+          <div class="dev-tasks-wrap" id="dev-tasks-wrap" hidden>
+            <button type="button" class="dev-tasks-btn" id="btn-dev-tasks-toggle" aria-expanded="false" aria-haspopup="true" aria-controls="dev-tasks-dropdown" aria-label="Private local task list" title="Private local task list (saved only in this browser)">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <rect x="3" y="5" width="6" height="6" rx="1"/>
+                <path d="m3 17 2 2 4-4"/>
+                <path d="M13 6h8"/>
+                <path d="M13 12h8"/>
+                <path d="M13 18h8"/>
+              </svg>
+              <span class="dev-tasks-badge mono" id="dev-tasks-badge" hidden>0</span>
+            </button>
+
+            <div class="dev-tasks-dropdown" id="dev-tasks-dropdown" hidden role="dialog" aria-label="Private local task list">
+              <div class="dt-header">
+                <div>
+                  <div class="api-dropdown-title">Private Tasks</div>
+                  <div class="dt-sub">Local to this browser only</div>
+                </div>
+                <div class="dt-head-actions">
+                  <button type="button" class="btn btn-ghost dt-mini-btn" id="btn-dev-tasks-md" aria-expanded="false" title="Import or export Markdown">MD</button>
+                  <button type="button" class="btn btn-ghost dt-mini-btn" id="btn-dev-tasks-clear-done" title="Remove completed tasks">Clear done</button>
+                </div>
+              </div>
+
+              <form class="dt-add-form" id="dev-tasks-form" autocomplete="off">
+                <input type="text" id="dev-tasks-input" class="dt-add-input" placeholder="Add a task and press Enter…" aria-label="New task" />
+                <button type="submit" class="btn btn-primary dt-add-btn">+ Add</button>
+              </form>
+
+              <div class="dt-filters" id="dev-tasks-filters" role="group" aria-label="Filter tasks">
+                <button type="button" class="dt-filter-btn is-active" data-dt-filter="all">All</button>
+                <button type="button" class="dt-filter-btn" data-dt-filter="open">Open</button>
+                <button type="button" class="dt-filter-btn" data-dt-filter="done">Done</button>
+              </div>
+
+              <div class="dt-list" id="dev-tasks-list"></div>
+
+              <div class="dt-md-box" id="dev-tasks-md-box" hidden>
+                <textarea id="dev-tasks-md-text" class="dt-md-text mono" rows="5" placeholder="- [ ] Paste Markdown checklist items here&#10;- [x] Completed task" aria-label="Markdown checklist"></textarea>
+                <div class="dt-md-actions">
+                  <button type="button" class="btn btn-ghost dt-mini-btn" id="btn-dev-tasks-copy-md">Copy MD</button>
+                  <button type="button" class="btn btn-primary dt-mini-btn" id="btn-dev-tasks-import-md">Import MD</button>
+                </div>
+              </div>
+            </div>
+          </div>
         </div>
 
         <nav class="tool-tabs" id="tool-tabs" aria-label="Pinned tools"></nav>
@@ -249,6 +296,24 @@
         <p class="home-subtitle">WarEra tools by Bornagen</p>
       </div>
 
+      <div class="home-bar-actions">
+        <button type="button" class="btn btn-ghost home-reorder-btn" id="btn-home-reorder-bar" aria-expanded="false" aria-controls="home-reorder-panel">⇅ Reorder Top Bar</button>
+      </div>
+
+      <section class="panel home-reorder-panel" id="home-reorder-panel" hidden aria-label="Reorder pinned top bar tools">
+        <div class="home-reorder-head">
+          <div>
+            <h2 class="panel-title">Top Bar Order (Pinned Tools)</h2>
+            <p class="home-reorder-hint">Drag rows or use ↑ / ↓ arrows to reorder pinned tabs in the top bar.</p>
+          </div>
+          <div class="home-reorder-actions">
+            <button type="button" class="btn btn-ghost dt-mini-btn" id="btn-home-reorder-reset">Reset order</button>
+            <button type="button" class="btn btn-primary dt-mini-btn" id="btn-home-reorder-done">Done</button>
+          </div>
+        </div>
+        <div class="home-reorder-list" id="home-reorder-list"></div>
+      </section>
+
       <div class="home-tools-grid" id="home-tools-grid"></div>
     </div>
 
@@ -366,6 +431,6 @@
     </p>
   </main>
 
-  <script type="module" src="./js/app.js?v=1.0.44-dev"></script>
+  <script type="module" src="./js/app.js?v=1.0.45-dev"></script>
 </body>
 </html>

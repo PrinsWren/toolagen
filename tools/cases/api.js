@@ -10,7 +10,7 @@ import {
   normalizePlayer,
   extractUserIdFromInput,
   searchPlayerSuggestions,
-} from '../../js/warera-api.js?v=1.0.44-dev';
+} from '../../js/warera-api.js?v=1.0.45-dev';
 
 function summarizeOrderbook(raw) {
   const buyLevels = Array.isArray(raw?.buyOrders) ? raw.buyOrders : [];

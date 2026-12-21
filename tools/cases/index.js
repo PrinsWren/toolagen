@@ -5,14 +5,14 @@
  * case-opening luck scores, per-case-type toggles, and side-by-side General
  * vs Your-Luck verdicts.
  */
-import { loadCaseMarketOnly, loadCaseLuckData } from './api.js?v=1.0.44-dev';
+import { loadCaseMarketOnly, loadCaseLuckData } from './api.js?v=1.0.45-dev';
 import {
   CASE_PROFILES,
   RARITY_ORDER,
   RARITY_LABELS,
   formatDropName,
   computeCaseLuckStats,
-} from './engine.js?v=1.0.44-dev';
+} from './engine.js?v=1.0.45-dev';
 
 const STORAGE_KEY = 'toolagen_case_luck_prefs_v1';
 
