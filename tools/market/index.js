@@ -6,8 +6,8 @@
  * profitability across Instant (Bid/Ask), Limit (Ask/Bid), Mid, and Official Avg modes.
  */
 
-import { loadMarketData, fetchItemRecentTrades } from './api.js?v=1.0.22-dev';
-import { PRICING_MODES, buildMarketRows } from './engine.js?v=1.0.22-dev';
+import { loadMarketData, fetchItemRecentTrades } from './api.js?v=1.0.23-dev';
+import { PRICING_MODES, buildMarketRows } from './engine.js?v=1.0.23-dev';
 
 const STORAGE_KEYS = {
   history: 'toolagen_market_history_v1',

@@ -57,11 +57,12 @@ export function formatItemLabel(code) {
  */
 export function computeItemProfitability(itemCode, gameItems, marketSnapByCode, mode = 'instant', taxPct = 0) {
   const cfg = gameItems?.[itemCode];
-  if (!cfg || (cfg.type !== 'raw' && cfg.type !== 'product')) {
+  const rawPP = Number(cfg?.productionPoints);
+  if (!cfg || (cfg.type !== 'raw' && cfg.type !== 'product') || !Number.isFinite(rawPP) || rawPP <= 0) {
     return null;
   }
 
-  const ppPerUnit = Math.max(0.0001, Number(cfg.productionPoints) || 1);
+  const ppPerUnit = rawPP;
   const snap = marketSnapByCode[itemCode] || {};
 
   const pickOutputPrice = (s) => {
@@ -196,7 +197,13 @@ export function buildMarketRows({
   const rows = itemCodes.map((code) => {
     const snap = marketSnapByCode[code];
     const cfg = gameItems?.[code] || {};
-    const type = cfg.type === 'raw' ? 'raw' : cfg.type === 'product' ? 'product' : 'other';
+    const hasProdPoints = Number.isFinite(Number(cfg.productionPoints)) && Number(cfg.productionPoints) > 0;
+    const type =
+      hasProdPoints && cfg.type === 'raw'
+        ? 'raw'
+        : hasProdPoints && cfg.type === 'product'
+          ? 'product'
+          : 'other';
     const isProducible = type === 'raw' || type === 'product';
 
     const profitByMode = isProducible
