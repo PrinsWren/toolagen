@@ -11,10 +11,10 @@
  *   python3 scripts/manage-tool.py disable <toolId>
  */
 
-import edgingTool from '../tools/edging/index.js?v=1.0.20';
-import bountyTool from '../tools/bounty/index.js?v=1.0.20';
-import giveawaysTool from '../tools/giveaways/index.js?v=1.0.20';
-import employeesTool from '../tools/employees/index.js?v=1.0.20';
+import edgingTool from '../tools/edging/index.js?v=1.0.21';
+import bountyTool from '../tools/bounty/index.js?v=1.0.21';
+import giveawaysTool from '../tools/giveaways/index.js?v=1.0.21';
+import employeesTool from '../tools/employees/index.js?v=1.0.21';
 
 export const REGISTERED_TOOLS = [
   edgingTool,

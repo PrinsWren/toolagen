@@ -2,7 +2,7 @@
  * Toolagen — Employee Manager Tool Module
  */
 
-import { loadEmployeeManagerData } from './api.js?v=1.0.20';
+import { loadEmployeeManagerData } from './api.js?v=1.0.21';
 import {
   HAMMER_TIERS,
   formatTraitLabel,
@@ -10,7 +10,7 @@ import {
   computeCurrentRosterHourlyPP,
   optimizeToolAssignments,
   optimizeCompanyMoves,
-} from './engine.js?v=1.0.20';
+} from './engine.js?v=1.0.21';
 
 const STORAGE_KEYS = {
   inventoryHammers: 'toolagen_inventory_hammers_v1',
@@ -548,8 +548,14 @@ export default {
                   actionBadge = '<span class="ga-badge is-danger">Unequip hammer (net loss!)</span>';
                   detailLine = `${escapeHtml(curLabel)} suppresses Improviser (+25% bare) — unequipping gains ${fmtSigned(row.deltaFromCurrentPP, 2, ' PP/hr')}`;
                 } else if (row.action === 'unequip') {
-                  actionBadge = '<span class="ga-badge is-keyword">Move hammer higher up</span>';
-                  detailLine = `Current: ${escapeHtml(curLabel)} → Generates more value on a higher-ranked employee`;
+                  const destLabel = row.movedToEmployeeName
+                    ? `Move hammer to ${escapeHtml(row.movedToEmployeeName)}`
+                    : 'Move hammer higher up';
+                  const destCompSuffix = row.movedToCompanyName ? ` (${escapeHtml(row.movedToCompanyName)})` : '';
+                  actionBadge = `<span class="ga-badge is-keyword">${destLabel}</span>`;
+                  detailLine = row.movedToEmployeeName
+                    ? `Current: ${escapeHtml(curLabel)} → Reassign to ${escapeHtml(row.movedToEmployeeName)}${destCompSuffix} for higher output`
+                    : `Current: ${escapeHtml(curLabel)} → Generates more value on a higher-ranked employee`;
                 }
 
                 const otherTraits = (emp.traits || [])
@@ -603,7 +609,10 @@ export default {
       // 3. Render Company Move & Swap Recommendations
       els.movesPanel.hidden = false;
       const unitLabel = metric === 'cc' ? 'cc' : 'PP';
-      const totalNetGain = moveOpt.recommendations.reduce((s, r) => s + r.netHorizonMetric, 0);
+      const totalNetGain =
+        Number.isFinite(moveOpt.totalNetHorizonMetric)
+          ? moveOpt.totalNetHorizonMetric
+          : moveOpt.recommendations.reduce((s, r) => s + r.netHorizonMetric, 0);
       const lockedSuffix = moveOpt.lockedCount > 0 ? ` · ${moveOpt.lockedCount} locked` : '';
       els.movesCount.textContent =
         moveOpt.recommendations.length > 0
@@ -615,15 +624,30 @@ export default {
       } else {
         els.moveRecs.innerHTML = moveOpt.recommendations
           .map((rec) => {
-            const title =
-              rec.type === 'swap'
-                ? `Swap ${escapeHtml(rec.employee.name)} (${escapeHtml(rec.fromCompany.name)}) ⇄ ${escapeHtml(rec.swapEmployee.name)} (${escapeHtml(rec.toCompany.name)})`
-                : `Move ${escapeHtml(rec.employee.name)}: ${escapeHtml(rec.fromCompany.name)} → ${escapeHtml(rec.toCompany.name)}`;
+            let title = '';
+            let typeBadge = 'Move';
+            if (rec.type === 'swap') {
+              typeBadge = 'Swap';
+              title = `Swap ${escapeHtml(rec.employee.name)} (${escapeHtml(rec.fromCompany.name)}) ⇄ ${escapeHtml(rec.swapEmployee.name)} (${escapeHtml(rec.toCompany.name)})`;
+            } else if (rec.type === 'rotation' && Array.isArray(rec.moves) && rec.moves.length >= 3) {
+              typeBadge = `${rec.moves.length}-way Rotation`;
+              title =
+                'Rotate: ' +
+                rec.moves
+                  .map(
+                    (m) =>
+                      `${escapeHtml(m.employee.name)} (${escapeHtml(m.fromCompany.name)} → ${escapeHtml(m.toCompany.name)})`
+                  )
+                  .join(' · ');
+            } else {
+              title = `Move ${escapeHtml(rec.employee.name)}: ${escapeHtml(rec.fromCompany.name)} → ${escapeHtml(rec.toCompany.name)}`;
+            }
 
-            const involvedTraits = [
-              ...(rec.employee.traits || []),
-              ...(rec.swapEmployee?.traits || []),
-            ];
+            const involvedEmps =
+              Array.isArray(rec.moves) && rec.moves.length > 0
+                ? rec.moves.map((m) => m.employee)
+                : [rec.employee, rec.swapEmployee].filter(Boolean);
+            const involvedTraits = involvedEmps.flatMap((e) => e.traits || []);
             const seenCodes = new Set();
             const traitPills = involvedTraits
               .filter((t) => {
@@ -653,7 +677,7 @@ export default {
                     </div>
                   </div>
                   <div class="ga-badges">
-                    <span class="ga-badge">${rec.type === 'swap' ? 'Swap' : 'Move'}</span>
+                    <span class="ga-badge">${typeBadge}</span>
                     ${rec.worseInitially ? '<span class="ga-badge is-keyword">Worse at first</span>' : '<span class="ga-badge is-embedded">Immediate gain</span>'}
                     ${traitPills}
                   </div>
