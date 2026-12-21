@@ -3637,6 +3637,38 @@ select {
   white-space: nowrap;
 }
 
+.mkt-th-sortable {
+  cursor: pointer;
+  user-select: none;
+  transition: color 120ms ease, background 120ms ease;
+}
+
+.mkt-th-sortable:hover {
+  color: var(--text);
+  background: var(--hover-bg);
+}
+
+.mkt-th-sortable.is-sorted {
+  color: var(--accent-text);
+}
+
+.mkt-th-inner {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.mkt-sort-arrow {
+  font-size: 9.5px;
+  opacity: 0.45;
+  line-height: 1;
+}
+
+.mkt-th-sortable:hover .mkt-sort-arrow,
+.mkt-th-sortable.is-sorted .mkt-sort-arrow {
+  opacity: 1;
+}
+
 .mkt-table td {
   padding: 9px 10px;
   border-bottom: 1px solid var(--border);

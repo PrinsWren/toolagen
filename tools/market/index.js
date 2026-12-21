@@ -6,8 +6,8 @@
  * profitability across Instant (Bid/Ask), Limit (Ask/Bid), Mid, and Official Avg modes.
  */
 
-import { loadMarketData, fetchItemRecentTrades } from './api.js?v=1.0.23-dev';
-import { PRICING_MODES, buildMarketRows } from './engine.js?v=1.0.23-dev';
+import { loadMarketData, fetchItemRecentTrades } from './api.js?v=1.0.24-dev';
+import { PRICING_MODES, buildMarketRows } from './engine.js?v=1.0.24-dev';
 
 const STORAGE_KEYS = {
   history: 'toolagen_market_history_v1',
@@ -59,10 +59,11 @@ const templateHtml = `
               <label for="mkt-sort-select"><span>Sort By</span></label>
               <select id="mkt-sort-select" class="ga-select">
                 <option value="ccPerPP" selected>Best Net cc/PP</option>
-                <option value="midVsAvg">Live vs Avg Gap (%)</option>
-                <option value="spread">Tightest Spread (%)</option>
                 <option value="bestBid">Best Buy (Bid)</option>
                 <option value="bestAsk">Best Sell (Ask)</option>
+                <option value="spread">Spread (%)</option>
+                <option value="officialAvg">Official Avg</option>
+                <option value="trend">Trend (%)</option>
                 <option value="name">Name (A–Z)</option>
               </select>
             </div>
@@ -504,30 +505,33 @@ export default {
         return true;
       });
 
-      // Sort rows
+      // Sort rows (null/missing values always stay at the bottom)
       const dir = mktState.sortDir === 'asc' ? 1 : -1;
+      const getNumericSortVal = (r, key) => {
+        if (key === 'ccPerPP') return r.netCcPerPP;
+        if (key === 'bestBid') return r.bestBid;
+        if (key === 'bestAsk') return r.bestAsk;
+        if (key === 'spread') return r.spreadPct;
+        if (key === 'officialAvg') return r.officialAvg > 0 ? r.officialAvg : null;
+        if (key === 'trend') return r.trendSource === 'history' ? r.trendPct : r.midVsAvgPct;
+        if (key === 'midVsAvg') return r.midVsAvgPct;
+        return r.netCcPerPP;
+      };
+
       filtered.sort((a, b) => {
         const key = mktState.sortBy;
         if (key === 'name') {
-          return a.label.localeCompare(b.label) * (mktState.sortDir === 'desc' ? -1 : 1);
+          return a.label.localeCompare(b.label) * dir;
         }
-        if (key === 'spread') {
-          const av = a.spreadPct ?? Infinity;
-          const bv = b.spreadPct ?? Infinity;
-          return (av - bv) * (mktState.sortDir === 'desc' ? 1 : -1); // tightest first by default
-        }
-        if (key === 'midVsAvg') {
-          const av = a.midVsAvgPct ?? -Infinity;
-          const bv = b.midVsAvgPct ?? -Infinity;
-          return (Math.abs(av) - Math.abs(bv)) * dir;
-        }
-        const getVal = (r) => {
-          if (key === 'ccPerPP') return r.netCcPerPP ?? -Infinity;
-          if (key === 'bestBid') return r.bestBid ?? -Infinity;
-          if (key === 'bestAsk') return r.bestAsk ?? -Infinity;
-          return r.netCcPerPP ?? -Infinity;
-        };
-        return (getVal(a) - getVal(b)) * dir;
+        const av = getNumericSortVal(a, key);
+        const bv = getNumericSortVal(b, key);
+        const aMissing = av === null || av === undefined || !Number.isFinite(av);
+        const bMissing = bv === null || bv === undefined || !Number.isFinite(bv);
+        if (aMissing && bMissing) return a.label.localeCompare(b.label);
+        if (aMissing) return 1;
+        if (bMissing) return -1;
+        if (av === bv) return a.label.localeCompare(b.label);
+        return (av - bv) * dir;
       });
 
       if (els.rowCount) {
@@ -644,17 +648,24 @@ export default {
         })
         .join('');
 
+      const renderSortTh = (key, label, colCls) => {
+        const active = mktState.sortBy === key;
+        const ariaSort = active ? (mktState.sortDir === 'asc' ? 'ascending' : 'descending') : 'none';
+        const arrow = active ? (mktState.sortDir === 'asc' ? '▲' : '▼') : '⇅';
+        return `<th class="${colCls} mkt-th-sortable${active ? ' is-sorted' : ''}" data-mkt-sort="${key}" role="button" tabindex="0" aria-sort="${ariaSort}" title="Sort by ${escapeHtml(label)} (click again to reverse)"><span class="mkt-th-inner"><span>${escapeHtml(label)}</span><span class="mkt-sort-arrow" aria-hidden="true">${arrow}</span></span></th>`;
+      };
+
       els.tableWrap.innerHTML = `
         <table class="mkt-table">
           <thead>
             <tr>
-              <th class="mkt-col-item">Item</th>
-              <th class="mkt-col-num">Best Buy (Bid)</th>
-              <th class="mkt-col-num">Best Sell (Ask)</th>
-              <th class="mkt-col-num">Spread</th>
-              <th class="mkt-col-num">Official Avg</th>
-              <th class="mkt-col-trend">Trend</th>
-              <th class="mkt-col-num">Net cc/PP (${escapeHtml(modeShort)})</th>
+              ${renderSortTh('name', 'Item', 'mkt-col-item')}
+              ${renderSortTh('bestBid', 'Best Buy (Bid)', 'mkt-col-num')}
+              ${renderSortTh('bestAsk', 'Best Sell (Ask)', 'mkt-col-num')}
+              ${renderSortTh('spread', 'Spread', 'mkt-col-num')}
+              ${renderSortTh('officialAvg', 'Official Avg', 'mkt-col-num')}
+              ${renderSortTh('trend', 'Trend', 'mkt-col-trend')}
+              ${renderSortTh('ccPerPP', `Net cc/PP (${modeShort})`, 'mkt-col-num')}
             </tr>
           </thead>
           <tbody>${bodyHtml}</tbody>
@@ -770,10 +781,25 @@ export default {
         renderMarket();
       });
     }
+    function toggleColumnSort(key) {
+      if (!key) return;
+      if (mktState.sortBy === key) {
+        mktState.sortDir = mktState.sortDir === 'desc' ? 'asc' : 'desc';
+      } else {
+        mktState.sortBy = key;
+        mktState.sortDir = key === 'name' || key === 'spread' ? 'asc' : 'desc';
+      }
+      if (els.sortSelect && Array.from(els.sortSelect.options).some((o) => o.value === key)) {
+        els.sortSelect.value = key;
+      }
+      renderMarket();
+    }
+
     if (els.sortSelect) {
       els.sortSelect.addEventListener('change', () => {
-        mktState.sortBy = els.sortSelect.value;
-        mktState.sortDir = mktState.sortBy === 'name' ? 'asc' : 'desc';
+        const key = els.sortSelect.value;
+        mktState.sortBy = key;
+        mktState.sortDir = key === 'name' || key === 'spread' ? 'asc' : 'desc';
         renderMarket();
       });
     }
@@ -793,6 +819,11 @@ export default {
     }
     if (els.tableWrap) {
       els.tableWrap.addEventListener('click', (e) => {
+        const sortTh = e.target.closest('[data-mkt-sort]');
+        if (sortTh) {
+          toggleColumnSort(sortTh.dataset.mktSort);
+          return;
+        }
         const tradeBtn = e.target.closest('[data-load-trades]');
         if (tradeBtn) {
           e.stopPropagation();
@@ -807,6 +838,12 @@ export default {
       });
       els.tableWrap.addEventListener('keydown', (e) => {
         if (e.key !== 'Enter' && e.key !== ' ') return;
+        const sortTh = e.target.closest('[data-mkt-sort]');
+        if (sortTh) {
+          e.preventDefault();
+          toggleColumnSort(sortTh.dataset.mktSort);
+          return;
+        }
         const row = e.target.closest('[data-mkt-expand]');
         if (!row) return;
         e.preventDefault();
