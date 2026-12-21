@@ -9,6 +9,7 @@ tools/
   muhelper/     # index.js, api.js
   giveaways/    # index.js, api.js
   employees/    # index.js, api.js, engine.js
+  market/       # index.js, api.js, engine.js
 ```
 
 All tools are mounted dynamically by `js/app.js` from the single manifest `js/tools-registry.js`.

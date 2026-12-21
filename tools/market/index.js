@@ -1,0 +1,836 @@
+/**
+ * Toolagen — Market View Tool Module
+ *
+ * Full live WarEra orderbook view (best buy/sell, spread, depth, divergence vs
+ * WarEra's publicized average), price trend sparklines, and net cc/PP company
+ * profitability across Instant (Bid/Ask), Limit (Ask/Bid), Mid, and Official Avg modes.
+ */
+
+import { loadMarketData, fetchItemRecentTrades } from './api.js?v=1.0.22-dev';
+import { PRICING_MODES, buildMarketRows } from './engine.js?v=1.0.22-dev';
+
+const STORAGE_KEYS = {
+  history: 'toolagen_market_history_v1',
+  prefs: 'toolagen_market_prefs_v1',
+};
+
+const HISTORY_MIN_INTERVAL_MS = 5 * 60 * 1000; // Save at most 1 snapshot per 5 min
+const HISTORY_MAX_POINTS = 72;
+
+const templateHtml = `
+      <section class="panel mkt-controls-panel" aria-labelledby="mkt-heading">
+        <div class="panel-header">
+          <div>
+            <h2 class="panel-title" id="mkt-heading">Market View</h2>
+          </div>
+          <div class="player-actions">
+            <select id="mkt-autorefresh-select" class="ga-select mkt-compact-select" aria-label="Auto-refresh interval" title="Auto-refresh interval">
+              <option value="0" selected>Auto: Off</option>
+              <option value="120">Auto: 2m</option>
+              <option value="300">Auto: 5m</option>
+            </select>
+            <button type="button" class="btn btn-primary" id="btn-mkt-refresh">Refresh</button>
+          </div>
+        </div>
+
+        <div class="mkt-mode-row">
+          <div class="field mkt-mode-field">
+            <span>Pricing Basis <span class="mkt-hint-inline">(live orderbook vs official avg)</span></span>
+            <div class="emp-metric-toggle mkt-mode-toggle" id="mkt-mode-toggle" role="group" aria-label="Market pricing basis">
+              <button type="button" class="emp-metric-btn is-active" data-mkt-mode="instant" title="Sell output at Best Buy Order (Bid), buy raw inputs at Best Sell Order (Ask)">Instant (Bid/Ask)</button>
+              <button type="button" class="emp-metric-btn" data-mkt-mode="limit" title="List output at Best Sell Order (Ask), order raw inputs at Best Buy Order (Bid)">Limit (Ask/Bid)</button>
+              <button type="button" class="emp-metric-btn" data-mkt-mode="mid" title="Live orderbook midpoint between Best Bid and Best Ask">Live Mid</button>
+              <button type="button" class="emp-metric-btn" data-mkt-mode="official" title="WarEra publicized trailing average (for comparison)">Official Avg</button>
+            </div>
+          </div>
+
+          <div class="mkt-filters-inline">
+            <div class="field">
+              <label for="mkt-cat-select"><span>Items</span></label>
+              <select id="mkt-cat-select" class="ga-select">
+                <option value="producible" selected>Producible (Raw &amp; Products)</option>
+                <option value="raw">Raw Materials Only</option>
+                <option value="product">Manufactured Only</option>
+                <option value="all">All Market (incl. Cases)</option>
+              </select>
+            </div>
+
+            <div class="field">
+              <label for="mkt-sort-select"><span>Sort By</span></label>
+              <select id="mkt-sort-select" class="ga-select">
+                <option value="ccPerPP" selected>Best Net cc/PP</option>
+                <option value="midVsAvg">Live vs Avg Gap (%)</option>
+                <option value="spread">Tightest Spread (%)</option>
+                <option value="bestBid">Best Buy (Bid)</option>
+                <option value="bestAsk">Best Sell (Ask)</option>
+                <option value="name">Name (A–Z)</option>
+              </select>
+            </div>
+
+            <div class="field mkt-tax-field">
+              <label for="mkt-tax-input"><span>Fee / Tax %</span></label>
+              <div class="input-wrap">
+                <input id="mkt-tax-input" type="number" min="0" max="50" step="0.5" value="0" />
+              </div>
+            </div>
+
+            <div class="field mkt-search-field">
+              <label for="mkt-search-input"><span>Search</span></label>
+              <div class="input-wrap">
+                <input id="mkt-search-input" type="text" placeholder="Lead, bread, fish…" spellcheck="false" autocomplete="off" />
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="status-banner" id="mkt-status-banner" hidden role="status" aria-live="polite"></div>
+      </section>
+
+      <!-- KPI Summary Strip -->
+      <section class="mkt-kpi-grid" id="mkt-kpi-grid" hidden aria-label="Market highlights">
+        <div class="mkt-kpi-card">
+          <span class="mkt-kpi-label">Best Raw Company</span>
+          <strong class="mkt-kpi-value" id="mkt-kpi-best-raw">—</strong>
+          <span class="mkt-kpi-sub mono" id="mkt-kpi-best-raw-sub">—</span>
+        </div>
+        <div class="mkt-kpi-card">
+          <span class="mkt-kpi-label">Best Manufactured</span>
+          <strong class="mkt-kpi-value" id="mkt-kpi-best-prod">—</strong>
+          <span class="mkt-kpi-sub mono" id="mkt-kpi-best-prod-sub">—</span>
+        </div>
+        <div class="mkt-kpi-card">
+          <span class="mkt-kpi-label">Biggest Live vs Avg Gap</span>
+          <strong class="mkt-kpi-value" id="mkt-kpi-divergence">—</strong>
+          <span class="mkt-kpi-sub mono" id="mkt-kpi-divergence-sub">—</span>
+        </div>
+        <div class="mkt-kpi-card">
+          <span class="mkt-kpi-label">Orderbook Snapshot</span>
+          <strong class="mkt-kpi-value" id="mkt-kpi-snapshot">—</strong>
+          <span class="mkt-kpi-sub mono" id="mkt-kpi-snapshot-sub">Click any row for orderbook</span>
+        </div>
+      </section>
+
+      <!-- Main Market Table -->
+      <section class="panel mkt-table-panel" id="mkt-table-panel" aria-label="Live market prices and cc per PP">
+        <div class="panel-header">
+          <div>
+            <h3 class="panel-title">Live Orderbook &amp; Company Profitability</h3>
+          </div>
+          <div class="emp-header-actions">
+            <span class="ga-badge mono" id="mkt-row-count">0 items</span>
+          </div>
+        </div>
+
+        <div class="mkt-table-scroll" id="mkt-table-wrap">
+          <div class="ga-empty-state" id="mkt-empty-state">
+            <p>Loading live WarEra orderbooks…</p>
+          </div>
+        </div>
+      </section>
+`;
+
+export default {
+  id: 'market',
+  name: 'Market View',
+  shortName: 'Market',
+  pageTitle: 'Toolagen — Market View',
+  category: 'eco',
+  homeTag: 'Orderbook & Profit/PP',
+  description:
+    'Live WarEra buy/sell orderbooks, price trends, and true net cc/PP profitability so you can pick the best goods for your companies.',
+  homeCta: 'Open market →',
+  usesPlayerBar: false,
+  supportsManualOverride: false,
+  supportsDemoMode: false,
+  supportsNotifications: false,
+  templateHtml,
+
+  create(host) {
+    const els = {
+      refreshBtn: document.getElementById('btn-mkt-refresh'),
+      autoRefreshSelect: document.getElementById('mkt-autorefresh-select'),
+      modeBtns: Array.from(host.root.querySelectorAll('[data-mkt-mode]')),
+      catSelect: document.getElementById('mkt-cat-select'),
+      sortSelect: document.getElementById('mkt-sort-select'),
+      taxInput: document.getElementById('mkt-tax-input'),
+      searchInput: document.getElementById('mkt-search-input'),
+      statusBanner: document.getElementById('mkt-status-banner'),
+      kpiGrid: document.getElementById('mkt-kpi-grid'),
+      kpiBestRaw: document.getElementById('mkt-kpi-best-raw'),
+      kpiBestRawSub: document.getElementById('mkt-kpi-best-raw-sub'),
+      kpiBestProd: document.getElementById('mkt-kpi-best-prod'),
+      kpiBestProdSub: document.getElementById('mkt-kpi-best-prod-sub'),
+      kpiDivergence: document.getElementById('mkt-kpi-divergence'),
+      kpiDivergenceSub: document.getElementById('mkt-kpi-divergence-sub'),
+      kpiSnapshot: document.getElementById('mkt-kpi-snapshot'),
+      kpiSnapshotSub: document.getElementById('mkt-kpi-snapshot-sub'),
+      rowCount: document.getElementById('mkt-row-count'),
+      tableWrap: document.getElementById('mkt-table-wrap'),
+      emptyState: document.getElementById('mkt-empty-state'),
+    };
+
+    const mktState = {
+      data: null,
+      loading: false,
+      pricingMode: 'instant', // 'instant' | 'limit' | 'mid' | 'official'
+      category: 'producible',
+      sortBy: 'ccPerPP',
+      sortDir: 'desc',
+      taxPct: 0,
+      search: '',
+      expandedCode: null,
+      historyByCode: {},
+      tradesByCode: {}, // { [code]: { loading, error, trades } }
+      autoRefreshTimer: null,
+      autoRefreshSec: 0,
+    };
+
+    function loadPrefs() {
+      try {
+        const raw = JSON.parse(localStorage.getItem(STORAGE_KEYS.prefs) || 'null');
+        if (raw && typeof raw === 'object') {
+          if (['instant', 'limit', 'mid', 'official'].includes(raw.pricingMode)) {
+            mktState.pricingMode = raw.pricingMode;
+          }
+          if (['producible', 'raw', 'product', 'all'].includes(raw.category)) {
+            mktState.category = raw.category;
+          }
+          if (Number.isFinite(Number(raw.taxPct))) {
+            mktState.taxPct = Math.max(0, Math.min(50, Number(raw.taxPct)));
+          }
+        }
+      } catch (_) {}
+
+      try {
+        const hist = JSON.parse(localStorage.getItem(STORAGE_KEYS.history) || 'null');
+        if (hist && typeof hist === 'object') {
+          mktState.historyByCode = hist;
+        }
+      } catch (_) {}
+
+      applyPrefControls();
+    }
+
+    function savePrefs() {
+      try {
+        localStorage.setItem(
+          STORAGE_KEYS.prefs,
+          JSON.stringify({
+            pricingMode: mktState.pricingMode,
+            category: mktState.category,
+            taxPct: mktState.taxPct,
+          })
+        );
+      } catch (_) {}
+    }
+
+    function saveHistory() {
+      try {
+        localStorage.setItem(STORAGE_KEYS.history, JSON.stringify(mktState.historyByCode));
+      } catch (_) {}
+    }
+
+    function recordHistorySnapshot(rows, fetchedAt) {
+      let changed = false;
+      for (const r of rows) {
+        if (!Number.isFinite(r.midPrice) || r.midPrice <= 0) continue;
+        const arr = Array.isArray(mktState.historyByCode[r.code]) ? mktState.historyByCode[r.code] : [];
+        const last = arr[arr.length - 1];
+        if (!last || fetchedAt - last.ts >= HISTORY_MIN_INTERVAL_MS) {
+          arr.push({
+            ts: fetchedAt,
+            mid: Number(r.midPrice.toFixed(5)),
+            bid: r.bestBid !== null ? Number(r.bestBid.toFixed(5)) : null,
+            ask: r.bestAsk !== null ? Number(r.bestAsk.toFixed(5)) : null,
+            avg: Number(r.officialAvg.toFixed(5)),
+          });
+          while (arr.length > HISTORY_MAX_POINTS) arr.shift();
+          mktState.historyByCode[r.code] = arr;
+          changed = true;
+        }
+      }
+      if (changed) saveHistory();
+    }
+
+    function applyPrefControls() {
+      els.modeBtns.forEach((btn) => {
+        btn.classList.toggle('is-active', btn.dataset.mktMode === mktState.pricingMode);
+      });
+      if (els.catSelect) els.catSelect.value = mktState.category;
+      if (els.sortSelect) els.sortSelect.value = mktState.sortBy;
+      if (els.taxInput) els.taxInput.value = String(mktState.taxPct);
+    }
+
+    function setBanner(msg, type = 'ok') {
+      if (!els.statusBanner) return;
+      if (!msg) {
+        els.statusBanner.hidden = true;
+        els.statusBanner.textContent = '';
+        return;
+      }
+      els.statusBanner.className = `status-banner is-${type}`;
+      els.statusBanner.textContent = msg;
+      els.statusBanner.hidden = false;
+    }
+
+    function fmtPrice(val) {
+      if (val === null || val === undefined || !Number.isFinite(val)) return '—';
+      if (val >= 10) return val.toFixed(2);
+      if (val >= 1) return val.toFixed(3);
+      return val.toFixed(4);
+    }
+
+    function fmtCcPerPP(val) {
+      if (val === null || val === undefined || !Number.isFinite(val)) return '—';
+      const sign = val < 0 ? '−' : '';
+      const abs = Math.abs(val);
+      return `${sign}${abs.toFixed(4)}`;
+    }
+
+    function fmtCompactQty(q) {
+      if (!Number.isFinite(q) || q <= 0) return '0';
+      if (q >= 1_000_000) return `${(q / 1_000_000).toFixed(1)}M`;
+      if (q >= 10_000) return `${Math.round(q / 1_000)}k`;
+      if (q >= 1_000) return `${(q / 1_000).toFixed(1)}k`;
+      return String(Math.round(q));
+    }
+
+    function fmtSignedPct(val, decimals = 1) {
+      if (val === null || val === undefined || !Number.isFinite(val)) return '—';
+      const sign = val > 0 ? '+' : '';
+      return `${sign}${val.toFixed(decimals)}%`;
+    }
+
+    function buildSparklineSvg(points, width = 76, height = 22) {
+      if (!Array.isArray(points) || points.length < 2) return '';
+      const vals = points.map((p) => p.price);
+      const minV = Math.min(...vals);
+      const maxV = Math.max(...vals);
+      const span = maxV - minV || 1;
+      const pad = 2;
+      const coords = vals.map((v, idx) => {
+        const x = pad + (idx / (vals.length - 1)) * (width - pad * 2);
+        const y = height - pad - ((v - minV) / span) * (height - pad * 2);
+        return `${x.toFixed(1)},${y.toFixed(1)}`;
+      });
+      const delta = vals[vals.length - 1] - vals[0];
+      const stroke =
+        Math.abs(delta) < 1e-6
+          ? 'var(--text-muted)'
+          : delta > 0
+            ? 'var(--safe)'
+            : 'var(--danger)';
+      return `<svg class="mkt-sparkline" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" aria-hidden="true"><polyline fill="none" stroke="${stroke}" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" points="${coords.join(' ')}" /></svg>`;
+    }
+
+    function renderOrderbookSide(levels, side) {
+      if (!levels || levels.length === 0) {
+        return `<div class="mkt-ob-empty">No open ${side === 'buy' ? 'buy' : 'sell'} orders</div>`;
+      }
+      const maxQty = Math.max(...levels.slice(0, 8).map((l) => l.quantity), 1);
+      return levels
+        .slice(0, 8)
+        .map((lvl) => {
+          const pctWidth = Math.max(4, Math.min(100, (lvl.quantity / maxQty) * 100));
+          return `
+            <div class="mkt-ob-row is-${side}">
+              <span class="mkt-ob-bar" style="width:${pctWidth.toFixed(1)}%;"></span>
+              <span class="mkt-ob-price mono">${fmtPrice(lvl.price)}</span>
+              <span class="mkt-ob-qty mono">${lvl.quantity.toLocaleString()}${lvl.orderCount > 1 ? ` <span class="mkt-ob-orders">(${lvl.orderCount})</span>` : ''}</span>
+            </div>
+          `;
+        })
+        .join('');
+    }
+
+    function renderExpandedDrawer(row) {
+      const { escapeHtml } = host.ui;
+      const hasApiKey = Boolean(host.getApiKey && host.getApiKey());
+      const tradeEntry = mktState.tradesByCode[row.code];
+
+      let profitBlockHtml = '';
+      if (row.isProducible && row.profitByMode) {
+        const modeCards = PRICING_MODES.map((m) => {
+          const p = row.profitByMode[m.id];
+          if (!p) return '';
+          const activeCls = m.id === mktState.pricingMode ? ' is-active' : '';
+          const valCls = p.netCcPerPP < 0 ? 'text-danger' : 'text-safe';
+          return `
+            <div class="mkt-mode-compare-card${activeCls}">
+              <span class="mkt-mode-compare-label">${escapeHtml(m.shortLabel)}</span>
+              <strong class="mono ${valCls}">${fmtCcPerPP(p.netCcPerPP)} cc/PP</strong>
+              <span class="mkt-mode-compare-sub mono">Net ${fmtPrice(p.netPerUnit)} / unit</span>
+            </div>
+          `;
+        }).join('');
+
+        const activeP = row.activeProfit;
+        const recipeRows =
+          activeP.inputsBreakdown.length > 0
+            ? activeP.inputsBreakdown
+                .map(
+                  (inp) =>
+                    `<div class="mkt-recipe-line"><span>${inp.quantity}× ${escapeHtml(inp.label)} @ ${fmtPrice(inp.unitPrice)}</span><strong class="mono">−${fmtPrice(inp.totalCost)} cc</strong></div>`
+                )
+                .join('')
+            : '<div class="mkt-recipe-line"><span>Raw extraction (no input materials)</span><strong class="mono">0.0000 cc</strong></div>';
+
+        profitBlockHtml = `
+          <div class="mkt-drawer-section">
+            <div class="mkt-drawer-title">Company Profitability (${activeP.ppPerUnit} PP / unit)</div>
+            <div class="mkt-mode-compare-grid">${modeCards}</div>
+            <div class="mkt-recipe-box">
+              <div class="mkt-recipe-line"><span>Sale revenue (${escapeHtml(PRICING_MODES.find((m) => m.id === mktState.pricingMode)?.shortLabel || '')}${mktState.taxPct > 0 ? `, −${mktState.taxPct}% fee` : ''})</span><strong class="mono text-safe">+${fmtPrice(activeP.afterTaxSale)} cc</strong></div>
+              ${recipeRows}
+              <div class="mkt-recipe-line is-total"><span>Net profit / unit (${activeP.ppPerUnit} PP)</span><strong class="mono ${activeP.netPerUnit < 0 ? 'text-danger' : 'text-safe'}">${activeP.netPerUnit >= 0 ? '+' : '−'}${fmtPrice(Math.abs(activeP.netPerUnit))} cc (${fmtCcPerPP(activeP.netCcPerPP)} cc/PP)</strong></div>
+            </div>
+          </div>
+        `;
+      }
+
+      let tradesHtml = '';
+      if (tradeEntry?.loading) {
+        tradesHtml = '<div class="mkt-trades-note">Loading executed trades from WarEra…</div>';
+      } else if (tradeEntry?.error) {
+        tradesHtml = `<div class="mkt-trades-note is-warn">${escapeHtml(tradeEntry.error)}</div>`;
+      } else if (Array.isArray(tradeEntry?.trades)) {
+        if (tradeEntry.trades.length === 0) {
+          tradesHtml = '<div class="mkt-trades-note">No recent executed trades returned for this item.</div>';
+        } else {
+          const pts = tradeEntry.trades.map((t) => ({ ts: t.timestampMs, price: t.price }));
+          const first = pts[0].price;
+          const last = pts[pts.length - 1].price;
+          const pct = first > 0 ? ((last - first) / first) * 100 : 0;
+          const totalVol = tradeEntry.trades.reduce((s, t) => s + t.quantity, 0);
+          const vwap =
+            totalVol > 0
+              ? tradeEntry.trades.reduce((s, t) => s + t.price * t.quantity, 0) / totalVol
+              : last;
+          tradesHtml = `
+            <div class="mkt-trades-summary">
+              ${buildSparklineSvg(pts, 130, 28)}
+              <span class="mono">Last ${tradeEntry.trades.length} trades: <strong class="${pct >= 0 ? 'text-safe' : 'text-danger'}">${fmtSignedPct(pct, 2)}</strong> · VWAP <strong>${fmtPrice(vwap)}</strong> · Vol <strong>${fmtCompactQty(totalVol)}</strong></span>
+            </div>
+          `;
+        }
+      } else if (hasApiKey) {
+        tradesHtml = `<button type="button" class="btn btn-ghost mkt-load-trades-btn" data-load-trades="${escapeHtml(row.code)}">Load recent executed trades (Private API)</button>`;
+      } else {
+        tradesHtml =
+          '<div class="mkt-trades-note">Add your Private API key in the top-right API menu to inspect executed trade history, or keep refreshing to build local trend sparklines automatically.</div>';
+      }
+
+      return `
+        <tr class="mkt-drawer-row">
+          <td colspan="7">
+            <div class="mkt-drawer">
+              <div class="mkt-ob-grid">
+                <div class="mkt-ob-col">
+                  <div class="mkt-drawer-title">Top Buy Orders (Bids · Instant Sell Here)</div>
+                  ${renderOrderbookSide(row.buyLevels, 'buy')}
+                </div>
+                <div class="mkt-ob-col">
+                  <div class="mkt-drawer-title">Top Sell Orders (Asks · Instant Buy Here)</div>
+                  ${renderOrderbookSide(row.sellLevels, 'sell')}
+                </div>
+              </div>
+              ${profitBlockHtml}
+              <div class="mkt-drawer-section mkt-trades-section">
+                <div class="mkt-drawer-title">Executed Trade Trend</div>
+                ${tradesHtml}
+              </div>
+            </div>
+          </td>
+        </tr>
+      `;
+    }
+
+    function renderMarket() {
+      const { escapeHtml } = host.ui;
+      if (!mktState.data) return;
+
+      const built = buildMarketRows({
+        itemCodes: mktState.data.itemCodes,
+        officialPrices: mktState.data.officialPrices,
+        orderbooksByCode: mktState.data.orderbooksByCode,
+        gameItems: mktState.data.gameItems,
+        historyByCode: mktState.historyByCode,
+        pricingMode: mktState.pricingMode,
+        taxPct: mktState.taxPct,
+      });
+
+      // Update KPI cards
+      if (els.kpiGrid) els.kpiGrid.hidden = false;
+      if (built.bestRaw) {
+        els.kpiBestRaw.textContent = built.bestRaw.label;
+        els.kpiBestRawSub.textContent = `${fmtCcPerPP(built.bestRaw.netCcPerPP)} cc/PP · Bid ${fmtPrice(built.bestRaw.bestBid)}`;
+      } else {
+        els.kpiBestRaw.textContent = '—';
+        els.kpiBestRawSub.textContent = 'No data';
+      }
+
+      if (built.bestProduct) {
+        els.kpiBestProd.textContent = built.bestProduct.label;
+        els.kpiBestProdSub.textContent = `${fmtCcPerPP(built.bestProduct.netCcPerPP)} cc/PP · Net ${fmtPrice(built.bestProduct.activeProfit.netPerUnit)}/u`;
+      } else {
+        els.kpiBestProd.textContent = '—';
+        els.kpiBestProdSub.textContent = 'No data';
+      }
+
+      if (built.biggestDivergence) {
+        const d = built.biggestDivergence;
+        els.kpiDivergence.textContent = d.label;
+        els.kpiDivergenceSub.textContent = `${fmtSignedPct(d.midVsAvgPct, 1)} vs avg (Mid ${fmtPrice(d.midPrice)} vs ${fmtPrice(d.officialAvg)})`;
+      } else {
+        els.kpiDivergence.textContent = '—';
+        els.kpiDivergenceSub.textContent = '—';
+      }
+
+      const tStr = new Date(mktState.data.fetchedAt).toLocaleTimeString([], {
+        hour: '2-digit',
+        minute: '2-digit',
+        second: '2-digit',
+      });
+      els.kpiSnapshot.textContent = `${built.rows.length} items live`;
+      els.kpiSnapshotSub.textContent = `Updated ${tStr} · Click any row for orderbook`;
+
+      // Filter rows
+      const q = mktState.search.trim().toLowerCase();
+      let filtered = built.rows.filter((r) => {
+        if (mktState.category === 'producible' && !r.isProducible) return false;
+        if (mktState.category === 'raw' && r.type !== 'raw') return false;
+        if (mktState.category === 'product' && r.type !== 'product') return false;
+        if (q && !r.label.toLowerCase().includes(q) && !r.code.toLowerCase().includes(q)) return false;
+        return true;
+      });
+
+      // Sort rows
+      const dir = mktState.sortDir === 'asc' ? 1 : -1;
+      filtered.sort((a, b) => {
+        const key = mktState.sortBy;
+        if (key === 'name') {
+          return a.label.localeCompare(b.label) * (mktState.sortDir === 'desc' ? -1 : 1);
+        }
+        if (key === 'spread') {
+          const av = a.spreadPct ?? Infinity;
+          const bv = b.spreadPct ?? Infinity;
+          return (av - bv) * (mktState.sortDir === 'desc' ? 1 : -1); // tightest first by default
+        }
+        if (key === 'midVsAvg') {
+          const av = a.midVsAvgPct ?? -Infinity;
+          const bv = b.midVsAvgPct ?? -Infinity;
+          return (Math.abs(av) - Math.abs(bv)) * dir;
+        }
+        const getVal = (r) => {
+          if (key === 'ccPerPP') return r.netCcPerPP ?? -Infinity;
+          if (key === 'bestBid') return r.bestBid ?? -Infinity;
+          if (key === 'bestAsk') return r.bestAsk ?? -Infinity;
+          return r.netCcPerPP ?? -Infinity;
+        };
+        return (getVal(a) - getVal(b)) * dir;
+      });
+
+      if (els.rowCount) {
+        els.rowCount.textContent = `${filtered.length} ${filtered.length === 1 ? 'item' : 'items'}`;
+      }
+
+      if (filtered.length === 0) {
+        els.tableWrap.innerHTML =
+          '<div class="ga-empty-state"><p>No market items match your current filter.</p></div>';
+        return;
+      }
+
+      const modeShort = PRICING_MODES.find((m) => m.id === mktState.pricingMode)?.shortLabel || 'Instant';
+
+      const bodyHtml = filtered
+        .map((r) => {
+          const isExpanded = mktState.expandedCode === r.code;
+          const typeBadge =
+            r.type === 'raw'
+              ? '<span class="mkt-type-pill is-raw">Raw</span>'
+              : r.type === 'product'
+                ? '<span class="mkt-type-pill is-prod">Product</span>'
+                : '<span class="mkt-type-pill">Market</span>';
+
+          const spreadCls =
+            r.spreadPct === null
+              ? ''
+              : r.spreadPct <= 2
+                ? 'text-safe'
+                : r.spreadPct >= 8
+                  ? 'text-warn'
+                  : '';
+
+          const gapCls =
+            r.midVsAvgPct === null
+              ? ''
+              : r.midVsAvgPct >= 1
+                ? 'text-safe'
+                : r.midVsAvgPct <= -1
+                  ? 'text-danger'
+                  : '';
+
+          let trendCellHtml = '';
+          if (r.trendSource === 'history' && r.trendPoints.length >= 2) {
+            const tCls = r.trendPct > 0.05 ? 'text-safe' : r.trendPct < -0.05 ? 'text-danger' : '';
+            trendCellHtml = `
+              <div class="mkt-trend-cell" title="Local recorded mid-price trend over ${escapeHtml(r.trendSpanLabel || 'session')} (${r.trendPoints.length} snapshots)">
+                ${buildSparklineSvg(r.trendPoints)}
+                <span class="mono mkt-sub-line ${tCls}">${fmtSignedPct(r.trendPct, 1)}${r.trendSpanLabel ? ` · ${escapeHtml(r.trendSpanLabel)}` : ''}</span>
+              </div>
+            `;
+          } else {
+            const pLabel =
+              r.midVsAvgPct === null
+                ? '—'
+                : r.midVsAvgPct >= 1
+                  ? 'Above avg'
+                  : r.midVsAvgPct <= -1
+                    ? 'Below avg'
+                    : 'Near avg';
+            trendCellHtml = `
+              <div class="mkt-trend-cell" title="Comparing live orderbook midpoint against WarEra official average. Refresh later to build local sparklines.">
+                <span class="mono ${gapCls}">${fmtSignedPct(r.midVsAvgPct, 1)}</span>
+                <span class="mkt-sub-line">${pLabel}</span>
+              </div>
+            `;
+          }
+
+          let ccPerPPHtml = '<span class="mkt-sub-line">—</span>';
+          if (r.isProducible && Number.isFinite(r.netCcPerPP)) {
+            const valCls = r.netCcPerPP < 0 ? 'text-danger' : 'text-safe';
+            const avgDiff =
+              Number.isFinite(r.officialCcPerPP) && mktState.pricingMode !== 'official'
+                ? `<span class="mkt-sub-line mono" title="Official WarEra Avg cc/PP">Avg ${fmtCcPerPP(r.officialCcPerPP)}</span>`
+                : '';
+            ccPerPPHtml = `
+              <strong class="mono mkt-ccpp-val ${valCls}">${fmtCcPerPP(r.netCcPerPP)}</strong>
+              ${avgDiff}
+            `;
+          }
+
+          return `
+            <tr class="mkt-row${isExpanded ? ' is-expanded' : ''}" data-mkt-expand="${escapeHtml(r.code)}" tabindex="0" role="button" aria-expanded="${String(isExpanded)}">
+              <td class="mkt-col-item">
+                <div class="mkt-item-main">
+                  <span class="mkt-chevron" aria-hidden="true">${isExpanded ? '▾' : '▸'}</span>
+                  <div>
+                    <div class="mkt-item-name">${escapeHtml(r.label)} ${typeBadge}</div>
+                    <div class="mkt-sub-line">${escapeHtml(r.recipeSummary)}</div>
+                  </div>
+                </div>
+              </td>
+              <td class="mkt-col-num">
+                <div class="mono mkt-price-val text-safe">${fmtPrice(r.bestBid)}</div>
+                <div class="mkt-sub-line mono">${fmtCompactQty(r.bidAtBestQty)} @ best</div>
+              </td>
+              <td class="mkt-col-num">
+                <div class="mono mkt-price-val">${fmtPrice(r.bestAsk)}</div>
+                <div class="mkt-sub-line mono">${fmtCompactQty(r.askAtBestQty)} @ best</div>
+              </td>
+              <td class="mkt-col-num">
+                <div class="mono ${spreadCls}">${r.spreadPct !== null ? `${r.spreadPct.toFixed(1)}%` : '—'}</div>
+                <div class="mkt-sub-line mono">${r.spreadAbs !== null ? fmtPrice(r.spreadAbs) : '—'}</div>
+              </td>
+              <td class="mkt-col-num">
+                <div class="mono">${fmtPrice(r.officialAvg)}</div>
+                <div class="mkt-sub-line mono ${gapCls}">${fmtSignedPct(r.midVsAvgPct, 1)} live</div>
+              </td>
+              <td class="mkt-col-trend">${trendCellHtml}</td>
+              <td class="mkt-col-num mkt-col-ccpp">${ccPerPPHtml}</td>
+            </tr>
+            ${isExpanded ? renderExpandedDrawer(r) : ''}
+          `;
+        })
+        .join('');
+
+      els.tableWrap.innerHTML = `
+        <table class="mkt-table">
+          <thead>
+            <tr>
+              <th class="mkt-col-item">Item</th>
+              <th class="mkt-col-num">Best Buy (Bid)</th>
+              <th class="mkt-col-num">Best Sell (Ask)</th>
+              <th class="mkt-col-num">Spread</th>
+              <th class="mkt-col-num">Official Avg</th>
+              <th class="mkt-col-trend">Trend</th>
+              <th class="mkt-col-num">Net cc/PP (${escapeHtml(modeShort)})</th>
+            </tr>
+          </thead>
+          <tbody>${bodyHtml}</tbody>
+        </table>
+      `;
+    }
+
+    async function refreshMarket({ silent = false } = {}) {
+      if (mktState.loading) return;
+      mktState.loading = true;
+      if (els.refreshBtn) {
+        els.refreshBtn.disabled = true;
+        els.refreshBtn.textContent = 'Loading…';
+      }
+      if (!silent) {
+        setBanner('Fetching live WarEra orderbooks…', 'loading');
+      }
+
+      try {
+        const apiKey = host.getApiKey ? host.getApiKey() : '';
+        const data = await loadMarketData(apiKey, {
+          orderLimit: 12,
+          onProgress: (done, total) => {
+            if (!silent && total > 0) {
+              setBanner(`Loading live orderbooks (${done}/${total} items)…`, 'loading');
+            }
+          },
+        });
+        mktState.data = data;
+
+        // Record local price snapshot for trend sparklines
+        const tempBuilt = buildMarketRows({
+          itemCodes: data.itemCodes,
+          officialPrices: data.officialPrices,
+          orderbooksByCode: data.orderbooksByCode,
+          gameItems: data.gameItems,
+          historyByCode: mktState.historyByCode,
+          pricingMode: mktState.pricingMode,
+          taxPct: mktState.taxPct,
+        });
+        recordHistorySnapshot(tempBuilt.rows, data.fetchedAt);
+
+        renderMarket();
+        setBanner('', 'ok');
+      } catch (err) {
+        setBanner(err?.message || 'Failed to load WarEra market data.', 'error');
+        if (!mktState.data && els.tableWrap) {
+          els.tableWrap.innerHTML =
+            '<div class="ga-empty-state"><p>Could not load market orderbooks. Click <strong>Refresh</strong> to retry.</p></div>';
+        }
+      } finally {
+        mktState.loading = false;
+        if (els.refreshBtn) {
+          els.refreshBtn.disabled = false;
+          els.refreshBtn.textContent = 'Refresh';
+        }
+      }
+    }
+
+    async function loadTradesForItem(code) {
+      if (!code) return;
+      const apiKey = host.getApiKey ? host.getApiKey() : '';
+      mktState.tradesByCode[code] = { loading: true, error: null, trades: null };
+      renderMarket();
+      try {
+        const trades = await fetchItemRecentTrades(code, apiKey, 30);
+        mktState.tradesByCode[code] = { loading: false, error: null, trades };
+      } catch (err) {
+        mktState.tradesByCode[code] = {
+          loading: false,
+          error: err?.message || 'Failed to load recent trades.',
+          trades: null,
+        };
+      }
+      renderMarket();
+    }
+
+    function updateAutoRefresh() {
+      if (mktState.autoRefreshTimer) {
+        clearInterval(mktState.autoRefreshTimer);
+        mktState.autoRefreshTimer = null;
+      }
+      const sec = Number(els.autoRefreshSelect?.value) || 0;
+      mktState.autoRefreshSec = sec;
+      if (sec > 0) {
+        mktState.autoRefreshTimer = setInterval(() => {
+          if (host.getActiveView() === 'market') {
+            refreshMarket({ silent: true });
+          }
+        }, sec * 1000);
+      }
+    }
+
+    // Event bindings
+    if (els.refreshBtn) {
+      els.refreshBtn.addEventListener('click', () => refreshMarket({ silent: false }));
+    }
+    if (els.autoRefreshSelect) {
+      els.autoRefreshSelect.addEventListener('change', updateAutoRefresh);
+    }
+    els.modeBtns.forEach((btn) => {
+      btn.addEventListener('click', () => {
+        mktState.pricingMode = btn.dataset.mktMode || 'instant';
+        savePrefs();
+        applyPrefControls();
+        renderMarket();
+      });
+    });
+    if (els.catSelect) {
+      els.catSelect.addEventListener('change', () => {
+        mktState.category = els.catSelect.value;
+        savePrefs();
+        renderMarket();
+      });
+    }
+    if (els.sortSelect) {
+      els.sortSelect.addEventListener('change', () => {
+        mktState.sortBy = els.sortSelect.value;
+        mktState.sortDir = mktState.sortBy === 'name' ? 'asc' : 'desc';
+        renderMarket();
+      });
+    }
+    if (els.taxInput) {
+      els.taxInput.addEventListener('input', () => {
+        const v = Number(els.taxInput.value);
+        mktState.taxPct = Number.isFinite(v) ? Math.max(0, Math.min(50, v)) : 0;
+        savePrefs();
+        renderMarket();
+      });
+    }
+    if (els.searchInput) {
+      els.searchInput.addEventListener('input', () => {
+        mktState.search = els.searchInput.value;
+        renderMarket();
+      });
+    }
+    if (els.tableWrap) {
+      els.tableWrap.addEventListener('click', (e) => {
+        const tradeBtn = e.target.closest('[data-load-trades]');
+        if (tradeBtn) {
+          e.stopPropagation();
+          loadTradesForItem(tradeBtn.dataset.loadTrades);
+          return;
+        }
+        const row = e.target.closest('[data-mkt-expand]');
+        if (!row) return;
+        const code = row.dataset.mktExpand;
+        mktState.expandedCode = mktState.expandedCode === code ? null : code;
+        renderMarket();
+      });
+      els.tableWrap.addEventListener('keydown', (e) => {
+        if (e.key !== 'Enter' && e.key !== ' ') return;
+        const row = e.target.closest('[data-mkt-expand]');
+        if (!row) return;
+        e.preventDefault();
+        const code = row.dataset.mktExpand;
+        mktState.expandedCode = mktState.expandedCode === code ? null : code;
+        renderMarket();
+      });
+    }
+
+    loadPrefs();
+
+    return {
+      onActivate() {
+        if (!mktState.data && !mktState.loading) {
+          refreshMarket({ silent: false });
+        }
+      },
+      onApiKeyChange() {
+        // Re-render expanded drawer if open (e.g. to show Load Recent Trades button)
+        if (mktState.data) renderMarket();
+      },
+      isBusy() {
+        return mktState.loading;
+      },
+    };
+  },
+};
