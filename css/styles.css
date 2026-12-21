@@ -4272,3 +4272,103 @@ select {
     grid-template-columns: 1fr;
   }
 }
+
+/* Homescreen Pin Toggle (subtle top-right pin on existing home cards) */
+.home-tool-card-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.home-pin-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border-radius: var(--radius-sm);
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text-dim);
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: color 130ms ease, background 130ms ease, border-color 130ms ease, transform 130ms ease;
+}
+
+.home-pin-btn:hover {
+  color: var(--text);
+  background: var(--surface-inset);
+  border-color: var(--border-strong);
+}
+
+.home-pin-btn.is-pinned {
+  color: var(--accent);
+}
+
+.home-pin-btn.is-pinned svg {
+  fill: currentColor;
+  fill-opacity: 0.22;
+}
+
+/* Company Optimizer Hammer Assigner full overview disclosure */
+.opt-all-hammers-details {
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border);
+}
+
+.opt-all-hammers-summary {
+  cursor: pointer;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--text-muted);
+  user-select: none;
+  padding: 4px 2px;
+  transition: color 120ms ease;
+}
+
+.opt-all-hammers-summary:hover {
+  color: var(--text);
+}
+
+/* Sitewide UI/UX micro-polish */
+:is(button, a, input, select, textarea, [role="button"]):focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.panel {
+  transition: border-color 160ms ease, box-shadow 160ms ease;
+}
+
+.emp-rec-card {
+  transition: border-color 140ms ease, background 140ms ease, opacity 140ms ease;
+}
+
+.emp-rec-card:hover {
+  border-color: var(--border-strong);
+}
+
+.mkt-kpi-card {
+  transition: border-color 140ms ease, transform 140ms ease;
+}
+
+.mkt-kpi-card:hover {
+  border-color: var(--border-strong);
+}
+
+.mkt-table thead th {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: var(--surface-2, var(--surface));
+}
+
+.opt-mode-btn.is-active {
+  background: var(--accent-dim, rgba(34, 197, 94, 0.14));
+  border-color: var(--accent);
+  color: var(--text);
+  font-weight: 600;
+}

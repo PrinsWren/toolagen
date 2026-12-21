@@ -207,9 +207,15 @@ function buildPriceHistoryStats(liveMid, sharedSeries = [], localSeries = [], ex
   }
 
   const vals = points.map((p) => p.price);
-  const minPrice = Math.min(...vals);
-  const maxPrice = Math.max(...vals);
-  const meanPrice = vals.reduce((a, b) => a + b, 0) / vals.length;
+  const sortedVals = [...vals].sort((a, b) => a - b);
+  const midIdx = Math.floor(sortedVals.length / 2);
+  const medianPrice =
+    sortedVals.length % 2 === 1
+      ? sortedVals[midIdx]
+      : (sortedVals[midIdx - 1] + sortedVals[midIdx]) / 2;
+  const minPrice = sortedVals[0];
+  const maxPrice = sortedVals[sortedVals.length - 1];
+  const meanPrice = medianPrice > 0 ? medianPrice : vals.reduce((a, b) => a + b, 0) / vals.length;
   const rangePct = meanPrice > 0 ? ((maxPrice - minPrice) / meanPrice) * 100 : 0;
   const vsHistMeanPct = meanPrice > 0 && liveMid > 0 ? ((liveMid - meanPrice) / meanPrice) * 100 : 0;
   const percentileInRange =

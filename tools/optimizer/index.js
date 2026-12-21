@@ -6,14 +6,14 @@
  * swaps / 3-way rotations, and universal Hammer assignments in one unified plan.
  */
 
-import { loadCompanyOptimizerData } from './api.js?v=1.0.40-dev';
+import { loadCompanyOptimizerData } from './api.js?v=1.0.41-dev';
 import {
   HAMMER_TIERS,
   ITEM_LABELS,
   formatItemLabel,
   formatTraitLabel,
   optimizeFullPortfolio,
-} from './engine.js?v=1.0.40-dev';
+} from './engine.js?v=1.0.41-dev';
 
 const STORAGE_KEYS = {
   inventoryHammers: 'toolagen_inventory_hammers_v1', // Shared with Employee Manager!
@@ -34,6 +34,14 @@ const RUN_MODE_NOTES = {
     'Hammer Assigner only: keeps your current company items and employee placements fixed, and only optimizes equipped + spare hammer assignments. Note: running Full Optimizer usually earns more by matching hammers to optimized placements.',
   resources_only:
     'Resource Calculator only: keeps your current employees and hammers fixed, and only recommends which items each company should produce (factoring in switch fees & price stability). Note: running Full Optimizer usually earns more by moving matching Specialists to switched companies.',
+};
+
+const RUN_MODE_BTN_LABELS = {
+  full: { run: 'Run Full Optimizer', rerun: 'Re-optimize Portfolio' },
+  self_sufficiency: { run: 'Plan Self-Sufficiency', rerun: 'Re-plan Self-Sufficiency' },
+  employees_only: { run: 'Find Employee Moves', rerun: 'Re-check Employee Moves' },
+  hammers_only: { run: 'Assign Hammers', rerun: 'Re-assign Hammers' },
+  resources_only: { run: 'Calculate Best Items', rerun: 'Recalculate Items' },
 };
 
 const GOAL_ITEM_ORDER = [
@@ -108,7 +116,7 @@ const templateHtml = `
         </div>
 
         <div class="opt-settings-grid">
-          <div class="field">
+          <div class="field" id="opt-field-horizon">
             <label for="opt-horizon-select"><span>Horizon</span></label>
             <select id="opt-horizon-select" class="ga-select">
               <option value="14">14 days</option>
@@ -118,7 +126,15 @@ const templateHtml = `
             </select>
           </div>
 
-          <div class="field">
+          <div class="field" id="opt-field-metric" hidden>
+            <label for="opt-metric-select"><span>Optimize For</span></label>
+            <select id="opt-metric-select" class="ga-select">
+              <option value="cc" selected>Profit (cc/day)</option>
+              <option value="pp">Raw Output (PP/h)</option>
+            </select>
+          </div>
+
+          <div class="field" id="opt-field-pricing">
             <label for="opt-pricing-select"><span>Market Pricing</span></label>
             <select id="opt-pricing-select" class="ga-select">
               <option value="instant" selected>Instant (Bid / Ask)</option>
@@ -128,7 +144,7 @@ const templateHtml = `
             </select>
           </div>
 
-          <div class="field">
+          <div class="field" id="opt-field-stability">
             <label for="opt-stability-select"><span>Price Stability Guard</span></label>
             <select id="opt-stability-select" class="ga-select">
               <option value="conservative">Conservative (Avoid spikes)</option>
@@ -159,7 +175,7 @@ const templateHtml = `
 
         <div class="emp-hammer-inv-box opt-hammer-box" id="opt-hammer-box">
           <div class="emp-hammer-inv-head">
-            <span class="emp-hammer-inv-title">Spare Inventory Hammers <span class="emp-hammer-inv-hint">(shared locally with Employee Manager — auto-assigned to optimal employees)</span></span>
+            <span class="emp-hammer-inv-title">Spare Inventory Hammers <span class="emp-hammer-inv-hint">(saved locally — auto-assigned to optimal employees)</span></span>
             <button type="button" class="btn btn-ghost emp-clear-hammers-btn" id="btn-opt-clear-hammers" hidden>Clear spare</button>
           </div>
           <div class="emp-hammer-tier-grid" id="opt-hammer-tier-grid"></div>
@@ -188,16 +204,16 @@ const templateHtml = `
       <!-- Portfolio Impact Summary Strip -->
       <section class="mkt-kpi-grid" id="opt-kpi-grid" hidden aria-label="Optimized portfolio impact">
         <div class="mkt-kpi-card">
-          <span class="mkt-kpi-label">Current Profit</span>
+          <span class="mkt-kpi-label" id="opt-kpi-current-label">Current Profit</span>
           <strong class="mkt-kpi-value mono" id="opt-kpi-current">—</strong>
           <span class="mkt-kpi-sub mono" id="opt-kpi-current-sub">Live orderbook rate</span>
         </div>
         <div class="mkt-kpi-card">
-          <span class="mkt-kpi-label">Optimized Steady Profit</span>
+          <span class="mkt-kpi-label" id="opt-kpi-optimized-label">Optimized Steady Profit</span>
           <strong class="mkt-kpi-value mono text-safe" id="opt-kpi-optimized">—</strong>
           <span class="mkt-kpi-sub mono" id="opt-kpi-optimized-sub">—</span>
         </div>
-        <div class="mkt-kpi-card">
+        <div class="mkt-kpi-card" id="opt-kpi-switch-card">
           <span class="mkt-kpi-label">Upfront Switch Cost</span>
           <strong class="mkt-kpi-value mono" id="opt-kpi-switch-cost">0 cc</strong>
           <span class="mkt-kpi-sub mono" id="opt-kpi-switch-sub">0 item switches</span>
@@ -251,6 +267,10 @@ const templateHtml = `
           <span class="ga-badge" id="opt-tools-count">0 changes</span>
         </div>
         <div class="emp-rec-list" id="opt-tools-list"></div>
+        <details class="opt-all-hammers-details" id="opt-all-hammers-details" hidden>
+          <summary class="opt-all-hammers-summary" id="opt-all-hammers-summary">Show all employee hammer assignments</summary>
+          <div class="emp-rec-list" id="opt-all-hammers-list" style="margin-top:8px;"></div>
+        </details>
       </section>
 
       <!-- 4. Final Optimized Blueprint -->
@@ -305,6 +325,11 @@ export default {
       lblRespectLocks: document.getElementById('opt-lbl-respect-locks'),
       lblReassignTools: document.getElementById('opt-lbl-reassign-tools'),
       hammerBox: document.getElementById('opt-hammer-box'),
+      fieldHorizon: document.getElementById('opt-field-horizon'),
+      fieldMetric: document.getElementById('opt-field-metric'),
+      fieldPricing: document.getElementById('opt-field-pricing'),
+      fieldStability: document.getElementById('opt-field-stability'),
+      metricSelect: document.getElementById('opt-metric-select'),
       horizonSelect: document.getElementById('opt-horizon-select'),
       pricingSelect: document.getElementById('opt-pricing-select'),
       stabilitySelect: document.getElementById('opt-stability-select'),
@@ -327,10 +352,13 @@ export default {
       statHammers: document.getElementById('opt-stat-hammers'),
       statMgmt: document.getElementById('opt-stat-mgmt'),
       kpiGrid: document.getElementById('opt-kpi-grid'),
+      kpiCurrentLabel: document.getElementById('opt-kpi-current-label'),
       kpiCurrent: document.getElementById('opt-kpi-current'),
       kpiCurrentSub: document.getElementById('opt-kpi-current-sub'),
+      kpiOptimizedLabel: document.getElementById('opt-kpi-optimized-label'),
       kpiOptimized: document.getElementById('opt-kpi-optimized'),
       kpiOptimizedSub: document.getElementById('opt-kpi-optimized-sub'),
+      kpiSwitchCard: document.getElementById('opt-kpi-switch-card'),
       kpiSwitchCost: document.getElementById('opt-kpi-switch-cost'),
       kpiSwitchSub: document.getElementById('opt-kpi-switch-sub'),
       kpiNetLabel: document.getElementById('opt-kpi-net-label'),
@@ -343,8 +371,14 @@ export default {
       movesCount: document.getElementById('opt-moves-count'),
       movesList: document.getElementById('opt-moves-list'),
       toolsPanel: document.getElementById('opt-tools-panel'),
+      toolsHeading: document.getElementById('opt-tools-heading'),
       toolsCount: document.getElementById('opt-tools-count'),
       toolsList: document.getElementById('opt-tools-list'),
+      allHammersDetails: document.getElementById('opt-all-hammers-details'),
+      allHammersSummary: document.getElementById('opt-all-hammers-summary'),
+      allHammersList: document.getElementById('opt-all-hammers-list'),
+      itemsHeading: document.getElementById('opt-items-heading'),
+      movesHeading: document.getElementById('opt-moves-heading'),
       blueprintPanel: document.getElementById('opt-blueprint-panel'),
       blueprintCount: document.getElementById('opt-blueprint-count'),
       blueprintList: document.getElementById('opt-blueprint-list'),
@@ -363,6 +397,7 @@ export default {
       pricingMode: 'instant',
       stabilityMode: 'balanced',
       runMode: 'full',
+      optMetric: 'cc',
       selfSupplyRawInputs: false,
       goals: [],
       allowItemChanges: true,
@@ -397,6 +432,7 @@ export default {
           if (['full', 'self_sufficiency', 'employees_only', 'hammers_only', 'resources_only'].includes(raw.runMode)) {
             optState.runMode = raw.runMode;
           }
+          if (['cc', 'pp'].includes(raw.optMetric)) optState.optMetric = raw.optMetric;
           if (typeof raw.selfSupplyRawInputs === 'boolean') optState.selfSupplyRawInputs = raw.selfSupplyRawInputs;
           if (typeof raw.allowItemChanges === 'boolean') optState.allowItemChanges = raw.allowItemChanges;
           if (typeof raw.ignoreSpecialization === 'boolean') optState.ignoreSpecialization = raw.ignoreSpecialization;
@@ -451,6 +487,7 @@ export default {
       } catch (_) {}
 
       if (els.horizonSelect) els.horizonSelect.value = String(optState.horizonDays);
+      if (els.metricSelect) els.metricSelect.value = optState.optMetric;
       if (els.pricingSelect) els.pricingSelect.value = optState.pricingMode;
       if (els.stabilitySelect) els.stabilitySelect.value = optState.stabilityMode;
       if (els.chkSelfSupplyRaw) els.chkSelfSupplyRaw.checked = optState.selfSupplyRawInputs;
@@ -469,6 +506,7 @@ export default {
             pricingMode: optState.pricingMode,
             stabilityMode: optState.stabilityMode,
             runMode: optState.runMode,
+            optMetric: optState.optMetric,
             selfSupplyRawInputs: optState.selfSupplyRawInputs,
             allowItemChanges: optState.allowItemChanges,
             ignoreSpecialization: optState.ignoreSpecialization,
@@ -634,7 +672,13 @@ export default {
         }
       }
 
-      // Show only relevant toggles & hammer controls for the selected mode
+      // Show only relevant settings, toggles & hammer controls for the selected mode
+      const isSubEmpOrHam = mode === 'employees_only' || mode === 'hammers_only';
+      const usingRawPP = isSubEmpOrHam && optState.optMetric === 'pp';
+      if (els.fieldHorizon) els.fieldHorizon.hidden = mode === 'hammers_only';
+      if (els.fieldMetric) els.fieldMetric.hidden = !isSubEmpOrHam;
+      if (els.fieldPricing) els.fieldPricing.hidden = usingRawPP;
+      if (els.fieldStability) els.fieldStability.hidden = isSubEmpOrHam;
       if (els.lblAllowItems) els.lblAllowItems.hidden = mode !== 'full';
       if (els.lblIgnoreSpec) els.lblIgnoreSpec.hidden = mode === 'hammers_only';
       if (els.lblRespectLocks) els.lblRespectLocks.hidden = mode === 'hammers_only' || mode === 'resources_only';
@@ -681,15 +725,14 @@ export default {
 
       if (els.runBtn) {
         const missingGoals = optState.runMode === 'self_sufficiency' && optState.goals.length === 0;
+        const labels = RUN_MODE_BTN_LABELS[optState.runMode] || RUN_MODE_BTN_LABELS.full;
         els.runBtn.disabled = optState.loading || optState.computing || missingGoals;
         if (optState.computing) {
           els.runBtn.textContent = 'Optimizing…';
-        } else if (optState.lastPlan && optState.dirty) {
-          els.runBtn.textContent = 'Re-optimize';
         } else if (optState.lastPlan) {
-          els.runBtn.textContent = 'Re-optimize';
+          els.runBtn.textContent = labels.rerun;
         } else {
-          els.runBtn.textContent = 'Run Optimizer';
+          els.runBtn.textContent = labels.run;
         }
       }
 
@@ -777,6 +820,7 @@ export default {
             pricingMode: optState.pricingMode,
             stabilityMode: optState.stabilityMode,
             runMode: optState.runMode,
+            optMetric: optState.optMetric,
             selfSufficiencyGoals: optState.goals,
             selfSupplyRawInputs: optState.selfSupplyRawInputs,
             ownerSkills: data.ownerSkills,
@@ -806,31 +850,44 @@ export default {
       if (!data || !plan) return;
       if (els.emptyPrompt) els.emptyPrompt.hidden = true;
 
-      // KPI Strip
+      // KPI Strip (adapts cleanly to Profit cc/d vs Raw Output PP/d)
+      const isPP = plan.optMetric === 'pp';
+      const unitDay = isPP ? 'PP/d' : 'cc/d';
+      const unitTot = isPP ? 'PP' : 'cc';
+      const mode = plan.runMode || 'full';
       els.kpiGrid.hidden = false;
-      els.kpiCurrent.textContent = `${fmtNum(plan.currentDailyCC, 2)} cc/d`;
+      if (els.kpiCurrentLabel) els.kpiCurrentLabel.textContent = isPP ? 'Current Output' : 'Current Profit';
+      if (els.kpiOptimizedLabel) els.kpiOptimizedLabel.textContent = isPP ? 'Optimized Steady Output' : 'Optimized Steady Profit';
+      if (els.kpiSwitchCard) els.kpiSwitchCard.hidden = mode === 'employees_only' || mode === 'hammers_only';
+      els.kpiCurrent.textContent = `${fmtNum(plan.currentDailyCC, isPP ? 1 : 2)} ${unitDay}`;
       els.kpiCurrentSub.textContent = `${data.companies.length} companies · ${data.employees.length} staff`;
-      els.kpiOptimized.textContent = `${fmtNum(plan.optimizedSteadyDailyCC, 2)} cc/d`;
+      els.kpiOptimized.textContent = `${fmtNum(plan.optimizedSteadyDailyCC, isPP ? 1 : 2)} ${unitDay}`;
       const pctLift =
         plan.currentDailyCC > 0.01 ? ((plan.steadyDailyGainCC / plan.currentDailyCC) * 100).toFixed(1) : '0.0';
       if (plan.steadyDailyGainCC > 0.005) {
-        els.kpiOptimizedSub.textContent = `${fmtSigned(plan.steadyDailyGainCC, 2, ' cc/d')} (+${pctLift}%)`;
+        els.kpiOptimizedSub.textContent = `${fmtSigned(plan.steadyDailyGainCC, isPP ? 1 : 2, ` ${unitDay}`)} (+${pctLift}%)`;
       } else if (plan.steadyDailyGainCC < -0.005) {
-        els.kpiOptimizedSub.textContent = `${fmtSigned(plan.steadyDailyGainCC, 2, ' cc/d')} (${pctLift}%) · Goal trade-off`;
+        els.kpiOptimizedSub.textContent = `${fmtSigned(plan.steadyDailyGainCC, isPP ? 1 : 2, ` ${unitDay}`)} (${pctLift}%) · Goal trade-off`;
       } else {
         els.kpiOptimizedSub.textContent = 'Already at optimal steady rate';
       }
       els.kpiSwitchCost.textContent = `${fmtNum(plan.switchCostCC, 0)} cc`;
       els.kpiSwitchSub.textContent = `${plan.itemChanges.length} ${plan.itemChanges.length === 1 ? 'company switch' : 'company switches'}`;
-      els.kpiNetLabel.textContent = `Net Gain (${plan.horizonDays}d)`;
-      if (plan.totalNetHorizonCC > 0.05) {
-        els.kpiNet.textContent = fmtSigned(plan.totalNetHorizonCC, 1, ' cc');
+      els.kpiNetLabel.textContent = mode === 'hammers_only' ? `Daily Gain (${unitDay})` : `Net Gain (${plan.horizonDays}d)`;
+      if (mode === 'hammers_only') {
+        els.kpiNet.textContent =
+          plan.steadyDailyGainCC > 0.005 ? fmtSigned(plan.steadyDailyGainCC, isPP ? 1 : 2, ` ${unitDay}`) : 'Optimal';
+        els.kpiNet.className = 'mkt-kpi-value mono text-safe';
+        els.kpiBreakeven.textContent =
+          plan.toolChanges.length > 0 ? `${plan.toolChanges.length} hammer ${plan.toolChanges.length === 1 ? 'change' : 'changes'} · Instant` : 'Hammers already optimal';
+      } else if (plan.totalNetHorizonCC > 0.05) {
+        els.kpiNet.textContent = fmtSigned(plan.totalNetHorizonCC, 1, ` ${unitTot}`);
         els.kpiNet.className = 'mkt-kpi-value mono text-safe';
         els.kpiBreakeven.textContent = plan.portfolioBreakEvenDay
           ? `Break-even: Day ${plan.portfolioBreakEvenDay}`
           : `Break-even: >${plan.horizonDays}d`;
       } else if (plan.totalNetHorizonCC < -0.05) {
-        els.kpiNet.textContent = fmtSigned(plan.totalNetHorizonCC, 1, ' cc');
+        els.kpiNet.textContent = fmtSigned(plan.totalNetHorizonCC, 1, ` ${unitTot}`);
         els.kpiNet.className = 'mkt-kpi-value mono text-warn';
         els.kpiBreakeven.textContent = 'Cost of self-sufficiency goals';
       } else {
@@ -895,10 +952,18 @@ export default {
         }
       }
 
-      const mode = plan.runMode || 'full';
       const showItems = mode === 'full' || mode === 'self_sufficiency' || mode === 'resources_only';
       const showMoves = mode === 'full' || mode === 'self_sufficiency' || mode === 'employees_only';
       const showTools = mode === 'full' || mode === 'self_sufficiency' || mode === 'hammers_only';
+      if (els.itemsHeading) {
+        els.itemsHeading.textContent = mode === 'resources_only' ? 'Recommended Company Production' : '1. Company Production Changes';
+      }
+      if (els.movesHeading) {
+        els.movesHeading.textContent = mode === 'employees_only' ? 'Employee Moves & Swaps' : '2. Employee Moves & Swaps';
+      }
+      if (els.toolsHeading) {
+        els.toolsHeading.textContent = mode === 'hammers_only' ? 'Hammer Assignments' : '3. Hammer Assignments (Optimal Final Placement)';
+      }
 
       // 1. Company Item Switches
       els.itemsPanel.hidden = !showItems;
@@ -1087,6 +1152,46 @@ export default {
           .join('');
       }
 
+      // Optional full employee hammer overview inside Hammer Assigner mode
+      if (els.allHammersDetails && els.allHammersList) {
+        const allRows = Array.isArray(plan.toolRows) ? plan.toolRows : [];
+        if (mode === 'hammers_only' && allRows.length > 0) {
+          els.allHammersDetails.hidden = false;
+          if (els.allHammersSummary) {
+            els.allHammersSummary.textContent = `All employee hammer assignments (${allRows.length} employees)`;
+          }
+          els.allHammersList.innerHTML = allRows
+            .map((r) => {
+              const curL = r.currentTool ? fmtToolLabel(r.currentTool) : 'None';
+              const recL = r.recommendedTool ? fmtToolLabel(r.recommendedTool) : 'None';
+              const statusTxt =
+                r.action === 'keep'
+                  ? '<span class="ga-badge is-embedded">Keep ✓</span>'
+                  : r.action === 'none'
+                    ? '<span class="ga-badge">No hammer</span>'
+                    : `<span class="ga-badge is-keyword">${escapeHtml(recL)}</span>`;
+              return `
+                <div class="emp-rec-card">
+                  <div class="emp-rec-top">
+                    <div>
+                      <div class="emp-rec-title">${escapeHtml(r.employee.name)} <span style="font-weight:400; color:var(--text-muted);">· ${escapeHtml(r.finalCompany.name)} (${escapeHtml(r.finalItemLabel)}) · Prod ${fmtNum(r.employee.P, 0)}</span></div>
+                      <div class="emp-rec-sub">Current: ${escapeHtml(curL)} → Recommended: ${escapeHtml(recL)}</div>
+                    </div>
+                    <div class="ga-badges">
+                      ${r.isHandy ? '<span class="ga-badge is-embedded">Handy (+40%)</span>' : ''}
+                      ${r.isImproviser ? '<span class="ga-badge is-keyword">Improviser (+25% bare)</span>' : ''}
+                      ${statusTxt}
+                    </div>
+                  </div>
+                </div>
+              `;
+            })
+            .join('');
+        } else {
+          els.allHammersDetails.hidden = true;
+        }
+      }
+
       // 4. Optimized Company Blueprint
       els.blueprintPanel.hidden = false;
       els.blueprintCount.textContent = `${plan.blueprint.length} ${plan.blueprint.length === 1 ? 'company' : 'companies'}`;
@@ -1211,6 +1316,13 @@ export default {
     if (els.horizonSelect) {
       els.horizonSelect.addEventListener('change', () => {
         optState.horizonDays = Number(els.horizonSelect.value) || 30;
+        savePrefs();
+        markOptionsDirty();
+      });
+    }
+    if (els.metricSelect) {
+      els.metricSelect.addEventListener('change', () => {
+        optState.optMetric = els.metricSelect.value === 'pp' ? 'pp' : 'cc';
         savePrefs();
         markOptionsDirty();
       });

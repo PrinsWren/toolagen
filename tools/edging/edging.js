@@ -63,7 +63,15 @@ export function resolveClockTargetMs(nowMs, targetHour, targetMinute) {
   ).getTime();
 
   if (candidate <= nowMs) {
-    return candidate + 24 * HOUR_MS;
+    return new Date(
+      d.getFullYear(),
+      d.getMonth(),
+      d.getDate() + 1,
+      targetHour,
+      targetMinute,
+      0,
+      0
+    ).getTime();
   }
   return candidate;
 }

@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>Toolagen — WarEra Tools by Bornagen</title>
-  <meta name="description" content="WarEra companion tools by Bornagen: Edging Calculator, Bounty Hunter, Giveaway Finder, Employee Manager, Market View, and Company Optimizer." />
+  <meta name="description" content="WarEra companion tools by Bornagen: Edging Calculator, Bounty Hunter, Giveaway Finder, Market View, and Company Optimizer." />
   <meta property="og:title" content="Toolagen — WarEra Tools by Bornagen" />
   <meta property="og:description" content="Read-only WarEra companion tools for edging, bounty & MU contract alerts, giveaway discovery, market orderbooks, and company optimization." />
   <meta property="og:type" content="website" />
@@ -33,7 +33,7 @@
       }
     })();
   </script>
-  <link rel="stylesheet" href="./css/styles.css?v=1.0.40-dev" />
+  <link rel="stylesheet" href="./css/styles.css?v=1.0.41-dev" />
 </head>
 <body>
   <header class="topbar">
@@ -69,25 +69,9 @@
             <span class="brand-title">Toolagen</span>
             <span class="dev-pill" id="dev-branch-pill" hidden>DEV</span>
           </button>
-
-          <div class="nav-filter-wrap" id="nav-filter-wrap">
-            <button type="button" class="nav-filter-btn" id="btn-nav-filter" aria-expanded="false" aria-haspopup="true" aria-controls="nav-filter-dropdown" aria-label="Filter tools shown in top bar" title="Filter top bar tools">
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"/>
-              </svg>
-            </button>
-
-            <div class="nav-filter-dropdown" id="nav-filter-dropdown" hidden role="dialog" aria-label="Filter top bar tools">
-              <div class="theme-dropdown-header">
-                <span class="api-dropdown-title">Top Bar Tools</span>
-                <button type="button" class="btn btn-ghost theme-reset-btn" id="btn-nav-filter-all">Show all</button>
-              </div>
-              <div id="nav-filter-groups"></div>
-            </div>
-          </div>
         </div>
 
-        <nav class="tool-tabs" id="tool-tabs" aria-label="Tools"></nav>
+        <nav class="tool-tabs" id="tool-tabs" aria-label="Pinned tools"></nav>
       </div>
 
       <div class="topbar-controls">
@@ -382,6 +366,6 @@
     </p>
   </main>
 
-  <script type="module" src="./js/app.js?v=1.0.40-dev"></script>
+  <script type="module" src="./js/app.js?v=1.0.41-dev"></script>
 </body>
 </html>

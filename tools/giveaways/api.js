@@ -1,7 +1,7 @@
 /**
  * Toolagen — Giveaway Finder API Scanner
  */
-import { trpcGet, userLiteCache } from '../../js/warera-api.js?v=1.0.40-dev';
+import { trpcGet, userLiteCache } from '../../js/warera-api.js?v=1.0.41-dev';
 
 function extractGiveawayIds(html) {
   if (!html || typeof html !== 'string') return [];
@@ -87,7 +87,7 @@ export async function scanArticlesForGiveaways(
       const giveawayIds = extractGiveawayIds(art.content);
       const plainText = stripHtmlToText(art.content);
       const title = String(art.title || 'Untitled article').trim();
-      const hasKeyword = /\b(giveaway|give\s*away|raffle)\b/i.test(`${title} ${plainText}`);
+      const hasKeyword = /\b(giveaway|give\s*away|raffle|lotter(?:y|ie)|gewinnspiel|sorteo|concours|loteria|airdrop)\b/i.test(`${title} ${plainText}`);
 
       if (giveawayIds.length > 0 || hasKeyword) {
         const authorId = typeof art.author === 'string' ? art.author : art.author?._id || '';
@@ -122,9 +122,9 @@ export async function scanArticlesForGiveaways(
     if (reachedCutoff || !cursor) break;
   }
 
-  // Hydrate author usernames for matched giveaways using userLiteCache (polite batches of 5, capped at 25)
+  // Hydrate author usernames for matched giveaways using userLiteCache (polite batches of 5, capped at 25 uncached)
   const missingAuthors = Array.from(
-    new Set(matches.filter((m) => m.authorId && !m.authorName).map((m) => m.authorId))
+    new Set(matches.filter((m) => m.authorId && !m.authorName && !userLiteCache.has(m.authorId)).map((m) => m.authorId))
   ).slice(0, 25);
 
   for (let i = 0; i < missingAuthors.length; i += 5) {

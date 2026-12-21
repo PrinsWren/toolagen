@@ -20,7 +20,7 @@ import {
   openNativeExternalUrl,
   onAndroidResume,
   registerNativeBackHandler,
-} from './native-bridge.js?v=1.0.40-dev';
+} from './native-bridge.js?v=1.0.41-dev';
 import {
   loadPlayerProfile,
   refreshPlayerStats,
@@ -31,8 +31,8 @@ import {
   searchPlayerSuggestions,
   rankPlayerSuggestions,
   extractUserIdFromInput,
-} from './warera-api.js?v=1.0.40-dev';
-import { REGISTERED_TOOLS } from './tools-registry.js?v=1.0.40-dev';
+} from './warera-api.js?v=1.0.41-dev';
+import { REGISTERED_TOOLS } from './tools-registry.js?v=1.0.41-dev';
 
 const STORAGE_KEYS = {
   token: 'warera_tools_api_key_v1',
@@ -131,13 +131,6 @@ const VALID_TABS = new Set(['home']);
 // Shell DOM References
 const els = {
   goHomeBtn: document.getElementById('btn-go-home'),
-  navFilterWrap: document.getElementById('nav-filter-wrap'),
-  navFilterBtn: document.getElementById('btn-nav-filter'),
-  navFilterDropdown: document.getElementById('nav-filter-dropdown'),
-  navFilterAllBtn: document.getElementById('btn-nav-filter-all'),
-  navFilterGroups: document.getElementById('nav-filter-groups'),
-  navFilterCatChks: [],
-  navFilterToolChks: [],
   toolTabsNav: document.getElementById('tool-tabs'),
   homeToolsGrid: document.getElementById('home-tools-grid'),
   playerMetaContainer: document.getElementById('player-meta-container'),
@@ -362,23 +355,26 @@ function isAnyToolBusy() {
   return false;
 }
 
+const homePinBtnsById = new Map();
+
+function pinIconSvg(size = 13) {
+  return `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 17v5"/><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/></svg>`;
+}
+
 // === Dynamic Tool Mounting ===
 function mountRegisteredTools() {
-  const navFilterStateVisible = {};
-  const byCategory = new Map();
+  const pinnedDefaults = {};
 
   for (const tool of REGISTERED_TOOLS) {
     if (!tool || !tool.id) continue;
     toolsById.set(tool.id, tool);
     VALID_TABS.add(tool.id);
     if (tool.usesPlayerBar) PLAYER_TOOLS.add(tool.id);
-    navFilterStateVisible[tool.id] = true;
+    pinnedDefaults[tool.id] = true;
 
     const cat = tool.category || 'war';
-    if (!byCategory.has(cat)) byCategory.set(cat, []);
-    byCategory.get(cat).push(tool);
 
-    // 1. Topbar tool tab
+    // 1. Topbar tool tab (shown only when pinned)
     const catMeta = CATEGORY_META[cat] || CATEGORY_META.war;
     const tabBtn = document.createElement('button');
     tabBtn.type = 'button';
@@ -391,21 +387,39 @@ function mountRegisteredTools() {
     els.toolTabsNav.appendChild(tabBtn);
     tabElsById.set(tool.id, tabBtn);
 
-    // 2. Home overview card
-    const cardBtn = document.createElement('button');
-    cardBtn.type = 'button';
-    cardBtn.className = 'home-tool-card';
-    cardBtn.dataset.openTool = tool.id;
-    cardBtn.innerHTML = `
+    // 2. Home overview card (always visible on homescreen; pin toggle controls topbar)
+    const cardEl = document.createElement('div');
+    cardEl.className = 'home-tool-card';
+    cardEl.setAttribute('role', 'button');
+    cardEl.tabIndex = 0;
+    cardEl.dataset.openTool = tool.id;
+    cardEl.innerHTML = `
       <div>
-        <span class="home-tool-tag">${catMeta.iconSvg(12)} ${escapeHtml(catMeta.label)} · ${escapeHtml(tool.homeTag || '')}</span>
+        <div class="home-tool-card-top">
+          <span class="home-tool-tag">${catMeta.iconSvg(12)} ${escapeHtml(catMeta.label)} · ${escapeHtml(tool.homeTag || '')}</span>
+          <button type="button" class="home-pin-btn is-pinned" data-pin-tool="${escapeHtml(tool.id)}" aria-pressed="true" aria-label="Pin ${escapeHtml(tool.name)} to top bar" title="Pinned to top bar (click to unpin)">${pinIconSvg(13)}</button>
+        </div>
         <h2 class="home-tool-name">${escapeHtml(tool.name)}</h2>
         <p class="home-tool-desc">${escapeHtml(tool.description || '')}</p>
       </div>
       <span class="home-tool-cta">${escapeHtml(tool.homeCta || 'Open tool →')}</span>
     `;
-    cardBtn.addEventListener('click', () => setActiveToolTab(tool.id));
-    els.homeToolsGrid.appendChild(cardBtn);
+    const pinBtn = cardEl.querySelector('[data-pin-tool]');
+    if (pinBtn) {
+      pinBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        togglePinnedTool(tool.id);
+      });
+      homePinBtnsById.set(tool.id, pinBtn);
+    }
+    cardEl.addEventListener('click', () => setActiveToolTab(tool.id));
+    cardEl.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        setActiveToolTab(tool.id);
+      }
+    });
+    els.homeToolsGrid.appendChild(cardEl);
 
     // 3. Player summary strip meta chips (if tool provides them)
     if (tool.playerMetaHtml && els.playerMetaContainer) {
@@ -428,43 +442,7 @@ function mountRegisteredTools() {
     viewElsById.set(tool.id, viewEl);
   }
 
-  // 5. Topbar Filter dropdown groups (only render categories that have >= 1 tool)
-  const orderedCats = [
-    ...CATEGORY_ORDER.filter((c) => byCategory.has(c)),
-    ...Array.from(byCategory.keys()).filter((c) => !CATEGORY_ORDER.includes(c)),
-  ];
-  if (els.navFilterGroups) {
-    els.navFilterGroups.innerHTML = orderedCats
-      .map((cat) => {
-        const catMeta = CATEGORY_META[cat] || { label: cat, iconSvg: () => '' };
-        const itemsHtml = byCategory
-          .get(cat)
-          .map(
-            (t) => `
-            <label class="checkbox-label">
-              <input type="checkbox" data-filter-tool="${escapeHtml(t.id)}" data-tool-cat="${escapeHtml(cat)}" checked />
-              <span>${escapeHtml(t.name)}</span>
-            </label>
-          `
-          )
-          .join('');
-        return `
-          <div class="nav-filter-group">
-            <label class="checkbox-label nav-filter-cat-label">
-              <input type="checkbox" data-filter-cat="${escapeHtml(cat)}" checked />
-              ${catMeta.iconSvg(13)}
-              <span>${escapeHtml(catMeta.label)}</span>
-            </label>
-            <div class="nav-filter-items">${itemsHtml}</div>
-          </div>
-        `;
-      })
-      .join('');
-    els.navFilterCatChks = Array.from(els.navFilterGroups.querySelectorAll('[data-filter-cat]'));
-    els.navFilterToolChks = Array.from(els.navFilterGroups.querySelectorAll('[data-filter-tool]'));
-  }
-
-  // 6. Instantiate each tool plugin with its scoped host API
+  // 5. Instantiate each tool plugin with its scoped host API
   for (const tool of REGISTERED_TOOLS) {
     if (!tool || !tool.id || typeof tool.create !== 'function') continue;
     const host = {
@@ -519,7 +497,7 @@ function mountRegisteredTools() {
     toolInstances.set(tool.id, instance);
   }
 
-  return navFilterStateVisible;
+  return pinnedDefaults;
 }
 
 // === Global Render Orchestrator ===
@@ -551,7 +529,6 @@ function setApiDropdownOpen(open) {
   if (open) {
     if (els.themeDropdown && !els.themeDropdown.hidden) setThemeDropdownOpen(false);
     if (els.contactDropdown && !els.contactDropdown.hidden) setContactDropdownOpen(false);
-    if (els.navFilterDropdown && !els.navFilterDropdown.hidden) setNavFilterDropdownOpen(false);
     if (els.notifDropdown && !els.notifDropdown.hidden) setNotifDropdownOpen(false);
   }
   els.apiDropdown.hidden = !open;
@@ -1344,7 +1321,6 @@ function setThemeDropdownOpen(open) {
   if (open) {
     if (!els.apiDropdown.hidden) setApiDropdownOpen(false);
     if (els.contactDropdown && !els.contactDropdown.hidden) setContactDropdownOpen(false);
-    if (els.navFilterDropdown && !els.navFilterDropdown.hidden) setNavFilterDropdownOpen(false);
     if (els.notifDropdown && !els.notifDropdown.hidden) setNotifDropdownOpen(false);
   }
   els.themeDropdown.hidden = !open;
@@ -1397,122 +1373,47 @@ els.themeResetBtn.addEventListener('click', () => {
   applyCustomTheme(DEFAULT_THEME.base, DEFAULT_THEME.accent);
 });
 
-// === Top-Left Topbar Tool Filter (Dynamically Driven by Registered Tools) ===
-const navFilterState = {
-  visible: {},
+// === Homescreen Pinned Topbar Tools ===
+const pinnedTabsState = {
+  pinned: {},
 };
 
-function setNavFilterDropdownOpen(open) {
-  if (!els.navFilterDropdown || !els.navFilterBtn) return;
-  if (open) {
-    if (!els.apiDropdown.hidden) setApiDropdownOpen(false);
-    if (!els.themeDropdown.hidden) setThemeDropdownOpen(false);
-    if (els.contactDropdown && !els.contactDropdown.hidden) setContactDropdownOpen(false);
-    if (els.notifDropdown && !els.notifDropdown.hidden) setNotifDropdownOpen(false);
-  }
-  els.navFilterDropdown.hidden = !open;
-  els.navFilterBtn.setAttribute('aria-expanded', String(open));
-}
-
-function loadNavFilterPrefs() {
+function loadPinnedTabsPrefs() {
   try {
     const raw = JSON.parse(localStorage.getItem(STORAGE_KEYS.visibleTabs) || 'null');
     if (raw && typeof raw === 'object') {
-      for (const k of Object.keys(navFilterState.visible)) {
-        if (k in raw) navFilterState.visible[k] = Boolean(raw[k]);
+      for (const k of Object.keys(pinnedTabsState.pinned)) {
+        if (k in raw) pinnedTabsState.pinned[k] = Boolean(raw[k]);
       }
     }
   } catch (_) {}
 }
 
-function saveNavFilterPrefs() {
+function savePinnedTabsPrefs() {
   try {
-    localStorage.setItem(STORAGE_KEYS.visibleTabs, JSON.stringify(navFilterState.visible));
+    localStorage.setItem(STORAGE_KEYS.visibleTabs, JSON.stringify(pinnedTabsState.pinned));
   } catch (_) {}
 }
 
-function applyNavFilterUI() {
-  let anyHidden = false;
+function applyPinnedTabsUI() {
   for (const [key, tabEl] of tabElsById.entries()) {
-    const show = Boolean(navFilterState.visible[key]);
-    if (tabEl) tabEl.hidden = !show;
-    if (!show) anyHidden = true;
-  }
-
-  els.navFilterToolChks.forEach((chk) => {
-    const k = chk.dataset.filterTool;
-    if (k in navFilterState.visible) chk.checked = Boolean(navFilterState.visible[k]);
-  });
-
-  els.navFilterCatChks.forEach((catChk) => {
-    const cat = catChk.dataset.filterCat;
-    const catTools = els.navFilterToolChks.filter((t) => t.dataset.toolCat === cat);
-    const checkedCount = catTools.filter((t) => navFilterState.visible[t.dataset.filterTool]).length;
-    catChk.checked = checkedCount === catTools.length && catTools.length > 0;
-    catChk.indeterminate = checkedCount > 0 && checkedCount < catTools.length;
-  });
-
-  if (els.navFilterBtn) {
-    els.navFilterBtn.classList.toggle('is-filtered', anyHidden);
+    const isPinned = Boolean(pinnedTabsState.pinned[key]);
+    if (tabEl) tabEl.hidden = !isPinned;
+    const pinBtn = homePinBtnsById.get(key);
+    if (pinBtn) {
+      pinBtn.classList.toggle('is-pinned', isPinned);
+      pinBtn.setAttribute('aria-pressed', String(isPinned));
+      pinBtn.title = isPinned ? 'Pinned to top bar (click to unpin)' : 'Unpinned from top bar (click to pin)';
+    }
   }
   if (typeof syncToolTabsOverflow === 'function') syncToolTabsOverflow();
 }
 
-function wireNavFilterEvents() {
-  if (els.navFilterBtn) {
-    els.navFilterBtn.addEventListener('click', (e) => {
-      e.stopPropagation();
-      setNavFilterDropdownOpen(els.navFilterDropdown.hidden);
-    });
-  }
-
-  els.navFilterCatChks.forEach((catChk) => {
-    catChk.addEventListener('change', () => {
-      const cat = catChk.dataset.filterCat;
-      const checked = catChk.checked;
-      els.navFilterToolChks
-        .filter((t) => t.dataset.toolCat === cat)
-        .forEach((t) => {
-          navFilterState.visible[t.dataset.filterTool] = checked;
-        });
-      saveNavFilterPrefs();
-      applyNavFilterUI();
-    });
-  });
-
-  els.navFilterToolChks.forEach((toolChk) => {
-    toolChk.addEventListener('change', () => {
-      const k = toolChk.dataset.filterTool;
-      if (k in navFilterState.visible) {
-        navFilterState.visible[k] = toolChk.checked;
-        saveNavFilterPrefs();
-        applyNavFilterUI();
-      }
-    });
-  });
-
-  if (els.navFilterAllBtn) {
-    els.navFilterAllBtn.addEventListener('click', () => {
-      for (const k of Object.keys(navFilterState.visible)) {
-        navFilterState.visible[k] = true;
-      }
-      saveNavFilterPrefs();
-      applyNavFilterUI();
-    });
-  }
-
-  document.addEventListener('click', (e) => {
-    if (els.navFilterDropdown && !els.navFilterDropdown.hidden && !els.navFilterWrap.contains(e.target)) {
-      setNavFilterDropdownOpen(false);
-    }
-  });
-
-  document.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape' && els.navFilterDropdown && !els.navFilterDropdown.hidden) {
-      setNavFilterDropdownOpen(false);
-      els.navFilterBtn.focus();
-    }
-  });
+function togglePinnedTool(toolId) {
+  if (!(toolId in pinnedTabsState.pinned)) return;
+  pinnedTabsState.pinned[toolId] = !pinnedTabsState.pinned[toolId];
+  savePinnedTabsPrefs();
+  applyPinnedTabsUI();
 }
 
 // === Contact / Bug & Suggestion Feedback Menu ===
@@ -1523,7 +1424,6 @@ function setContactDropdownOpen(open) {
   if (open) {
     if (!els.apiDropdown.hidden) setApiDropdownOpen(false);
     if (!els.themeDropdown.hidden) setThemeDropdownOpen(false);
-    if (els.navFilterDropdown && !els.navFilterDropdown.hidden) setNavFilterDropdownOpen(false);
     if (els.notifDropdown && !els.notifDropdown.hidden) setNotifDropdownOpen(false);
     if (els.contactStatus) els.contactStatus.hidden = true;
   }
@@ -2002,7 +1902,6 @@ function setNotifDropdownOpen(open) {
     if (!els.apiDropdown.hidden) setApiDropdownOpen(false);
     if (!els.themeDropdown.hidden) setThemeDropdownOpen(false);
     if (els.contactDropdown && !els.contactDropdown.hidden) setContactDropdownOpen(false);
-    if (els.navFilterDropdown && !els.navFilterDropdown.hidden) setNavFilterDropdownOpen(false);
     if (unreadNotifs.length > 0) {
       dropdownSeenNotifs = [...unreadNotifs, ...dropdownSeenNotifs].slice(0, 10);
       unreadNotifs = [];
@@ -2159,8 +2058,7 @@ document.addEventListener('keydown', (e) => {
 // === Bootstrap & Initialization ===
 async function init() {
   // Mount all tools from js/tools-registry.js before restoring state
-  navFilterState.visible = mountRegisteredTools();
-  wireNavFilterEvents();
+  pinnedTabsState.pinned = mountRegisteredTools();
 
   let savedToken = '';
   let savedTab = 'home';
@@ -2232,10 +2130,6 @@ async function init() {
       setContactDropdownOpen(false);
       return true;
     }
-    if (els.navFilterDropdown && !els.navFilterDropdown.hidden) {
-      setNavFilterDropdownOpen(false);
-      return true;
-    }
     if (els.notifDropdown && !els.notifDropdown.hidden) {
       setNotifDropdownOpen(false);
       return true;
@@ -2248,8 +2142,8 @@ async function init() {
   });
 
   loadUnreadNotifs();
-  loadNavFilterPrefs();
-  applyNavFilterUI();
+  loadPinnedTabsPrefs();
+  applyPinnedTabsUI();
   syncToolTabsOverflow();
   setActiveToolTab(savedTab, { skipAutoCarry: true });
   syncManualInputsFromPlayer();

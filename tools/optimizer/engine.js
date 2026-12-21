@@ -686,6 +686,7 @@ export function optimizeFullPortfolio({
   pricingMode = 'instant',
   stabilityMode = 'balanced',
   runMode = 'full', // 'full' | 'self_sufficiency' | 'employees_only' | 'hammers_only' | 'resources_only'
+  optMetric = 'cc', // 'cc' (profit cc/day) | 'pp' (raw PP/h, for employees_only / hammers_only)
   allowItemChanges = true,
   ignoreSpecialization = false,
   includeEquippedReassign = true,
@@ -733,11 +734,14 @@ export function optimizeFullPortfolio({
   });
 
   const candidateItemCodes = Array.from(econByCode.keys());
+  const useRawPPMetric = optMetric === 'pp' && (runMode === 'employees_only' || runMode === 'hammers_only');
   const getRealCcPerPP = (itemCode) => {
+    if (useRawPPMetric) return 1;
     const e = econByCode.get(itemCode);
     return e ? e.realCcPerPP : 0;
   };
   const getEffCcPerPP = (itemCode) => {
+    if (useRawPPMetric) return 1;
     const e = econByCode.get(itemCode);
     return e ? e.effectiveCcPerPP : 0;
   };
@@ -2219,8 +2223,10 @@ export function optimizeFullPortfolio({
     itemChanges,
     moveSteps,
     toolChanges,
+    toolRows,
     blueprint,
     selfSufficiencyReport,
     econByCode,
+    optMetric: useRawPPMetric ? 'pp' : 'cc',
   };
 }
