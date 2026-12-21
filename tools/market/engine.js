@@ -137,11 +137,113 @@ function fmtCompactCC(v) {
 }
 
 /**
- * Evaluates whether an item's live price is supported by real buy demand or is
- * spiking / capped by sell walls and likely to drop — calibrated to WarEra's actual
- * live orderbook spreads (0.1–2%), avg divergence (-2% to +2%+), and buy/sell depth.
+ * Merges shared 14-day history snapshots, local snapshots, and executed trade history
+ * into a unified historical price summary (`min`, `max`, `mean`, `rangePct`,
+ * `vsHistMeanPct`, `percentileInRange`, `points`).
  */
-export function evaluatePriceStability(snap, trendPoints = []) {
+function buildPriceHistoryStats(liveMid, sharedSeries = [], localSeries = [], executedTrades = null) {
+  // Prefer executed trades if they have >= 5 points and span longer than snapshots,
+  // otherwise merge shared 14d snapshots + local snapshots (deduped within 15 min)
+  const snapPoints = [];
+  for (const pt of [...(Array.isArray(sharedSeries) ? sharedSeries : []), ...(Array.isArray(localSeries) ? localSeries : [])]) {
+    const ts = Number(pt?.ts) || 0;
+    const price = Number(pt?.mid ?? pt?.avg ?? pt?.price) || 0;
+    if (ts > 0 && price > 0) {
+      snapPoints.push({ ts, price });
+    }
+  }
+  snapPoints.sort((a, b) => a.ts - b.ts);
+  const mergedSnaps = [];
+  for (const pt of snapPoints) {
+    const prev = mergedSnaps[mergedSnaps.length - 1];
+    if (!prev || pt.ts - prev.ts >= 15 * 60_000) {
+      mergedSnaps.push(pt);
+    } else {
+      mergedSnaps[mergedSnaps.length - 1] = pt;
+    }
+  }
+
+  const tradePoints = Array.isArray(executedTrades)
+    ? executedTrades
+        .filter((t) => t && Number.isFinite(t.price) && t.price > 0)
+        .map((t) => ({ ts: Number(t.timestampMs) || 0, price: Number(t.price) }))
+        .sort((a, b) => a.ts - b.ts)
+    : [];
+
+  const snapSpanMs =
+    mergedSnaps.length >= 2 ? mergedSnaps[mergedSnaps.length - 1].ts - mergedSnaps[0].ts : 0;
+  const tradeSpanMs =
+    tradePoints.length >= 2 ? tradePoints[tradePoints.length - 1].ts - tradePoints[0].ts : 0;
+
+  let points = mergedSnaps;
+  let source = 'snapshots';
+  let spanMs = snapSpanMs;
+  if (tradePoints.length >= 4 && (snapSpanMs < 6 * 3600_000 || tradeSpanMs >= snapSpanMs)) {
+    points = tradePoints;
+    source = 'trades';
+    spanMs = tradeSpanMs;
+  }
+
+  // Only treat snapshots as meaningful price history if they span >= 2 hours (or >= 4 executed trades)
+  const hasMeaningfulHistory =
+    (source === 'trades' && points.length >= 4) ||
+    (source === 'snapshots' && points.length >= 2 && spanMs >= 2 * 3600_000);
+
+  if (!hasMeaningfulHistory) {
+    return {
+      hasHistory: false,
+      source,
+      pointCount: points.length,
+      points,
+      spanMs,
+      spanLabel: spanMs > 0 ? formatSpanLabel(spanMs) : '',
+      minPrice: null,
+      maxPrice: null,
+      meanPrice: null,
+      rangePct: null,
+      vsHistMeanPct: null,
+      percentileInRange: null,
+    };
+  }
+
+  const vals = points.map((p) => p.price);
+  const minPrice = Math.min(...vals);
+  const maxPrice = Math.max(...vals);
+  const meanPrice = vals.reduce((a, b) => a + b, 0) / vals.length;
+  const rangePct = meanPrice > 0 ? ((maxPrice - minPrice) / meanPrice) * 100 : 0;
+  const vsHistMeanPct = meanPrice > 0 && liveMid > 0 ? ((liveMid - meanPrice) / meanPrice) * 100 : 0;
+  const percentileInRange =
+    maxPrice > minPrice ? Math.max(0, Math.min(1, (liveMid - minPrice) / (maxPrice - minPrice))) : 0.5;
+
+  const spanLabel =
+    spanMs >= 3600_000
+      ? formatSpanLabel(spanMs)
+      : source === 'trades'
+        ? `${points.length} trades`
+        : formatSpanLabel(spanMs);
+
+  return {
+    hasHistory: true,
+    source,
+    pointCount: points.length,
+    points,
+    spanMs,
+    spanLabel,
+    minPrice,
+    maxPrice,
+    meanPrice,
+    rangePct,
+    vsHistMeanPct,
+    percentileInRange,
+  };
+}
+
+/**
+ * Evaluates whether an item's live price is supported by BOTH its price history
+ * (not spiking above historical mean / not wildly volatile) AND real buy-side
+ * orderbook depth.
+ */
+export function evaluatePriceStability(snap, historyStats = null) {
   const midVsAvg = Number.isFinite(snap.midVsAvgPct) ? snap.midVsAvgPct : 0;
   const bidVsAvg = Number.isFinite(snap.bidVsAvgPct) ? snap.bidVsAvgPct : midVsAvg;
   const askVsAvg = Number.isFinite(snap.askVsAvgPct) ? snap.askVsAvgPct : midVsAvg;
@@ -159,57 +261,57 @@ export function evaluatePriceStability(snap, trendPoints = []) {
   const bidToAskRatio =
     askDepthCC > 0 ? bidDepthCC / askDepthCC : bidDepthCC > 0 ? 10 : 1;
 
-  // Bid cliff: how far the price drops from Best Bid to the deepest visible bid level
   const lowestVisibleBid = buyLevels.length > 0 ? buyLevels[buyLevels.length - 1].price : null;
   const bidCliffPct =
     snap.bestBid > 0 && lowestVisibleBid !== null
       ? ((snap.bestBid - lowestVisibleBid) / snap.bestBid) * 100
       : null;
 
-  // Only consider local history volatility if snapshots span at least 6 hours
-  let longTermRangePct = null;
-  let longTermSpanMs = 0;
-  if (Array.isArray(trendPoints) && trendPoints.length >= 3) {
-    const spanMs = trendPoints[trendPoints.length - 1].ts - trendPoints[0].ts;
-    if (spanMs >= 6 * 3600_000) {
-      longTermSpanMs = spanMs;
-      const vals = trendPoints.map((p) => p.price);
-      const minV = Math.min(...vals);
-      const maxV = Math.max(...vals);
-      const meanV = vals.reduce((a, b) => a + b, 0) / vals.length;
-      if (meanV > 0) {
-        longTermRangePct = ((maxV - minV) / meanV) * 100;
-      }
-    }
-  }
+  const hasHist = Boolean(historyStats && historyStats.hasHistory);
+  const histRangePct = hasHist ? historyStats.rangePct : null;
+  const vsHistMeanPct = hasHist ? historyStats.vsHistMeanPct : null;
+  const histPctile = hasHist ? historyStats.percentileInRange : null;
+  const histSpan = hasHist ? historyStats.spanLabel : '';
 
-  // Calibrated score (0..100): higher = stronger buy support & safer to switch a company to
+  // Calibrated score (0..100): combines price history stability + orderbook support
   let score = 68;
 
-  // 1. Orderbook buy/sell depth balance (strongest live signal in WarEra)
-  if (bidToAskRatio >= 3.0) score += 24;
-  else if (bidToAskRatio >= 2.0) score += 18;
-  else if (bidToAskRatio >= 1.5) score += 12;
-  else if (bidToAskRatio >= 1.1) score += 5;
-  else if (bidToAskRatio <= 0.4) score -= 28;
-  else if (bidToAskRatio <= 0.65) score -= 18;
-  else if (bidToAskRatio <= 0.85) score -= 8;
+  // 1. Orderbook buy/sell depth balance
+  if (bidToAskRatio >= 3.0) score += 22;
+  else if (bidToAskRatio >= 2.0) score += 16;
+  else if (bidToAskRatio >= 1.5) score += 10;
+  else if (bidToAskRatio >= 1.1) score += 4;
+  else if (bidToAskRatio <= 0.4) score -= 24;
+  else if (bidToAskRatio <= 0.65) score -= 16;
+  else if (bidToAskRatio <= 0.85) score -= 7;
 
-  // 2. Price deviation vs WarEra trailing avg (upward spikes are risky to switch into)
-  if (midVsAvg >= 2.5) score -= 28;
-  else if (midVsAvg >= 1.5) score -= 20;
-  else if (midVsAvg >= 0.8) score -= 10;
-  else if (midVsAvg <= -1.2) score -= 6;
+  // 2. Price history volatility & spike-vs-history (when history is available)
+  if (hasHist) {
+    if (histRangePct >= 15) score -= 26;
+    else if (histRangePct >= 8) score -= 16;
+    else if (histRangePct >= 4) score -= 8;
+    else if (histRangePct <= 2.5) score += 8;
 
-  // 3. Top-of-book buy wall vs sell wall (detects thin top bids & heavy sell walls)
+    if (vsHistMeanPct >= 5) score -= 24;
+    else if (vsHistMeanPct >= 2.5) score -= 14;
+    else if (vsHistMeanPct <= -3) score -= 6;
+  }
+
+  // 3. Deviation vs WarEra trailing avg
+  if (midVsAvg >= 2.5) score -= 24;
+  else if (midVsAvg >= 1.5) score -= 18;
+  else if (midVsAvg >= 0.8) score -= 9;
+  else if (midVsAvg <= -1.2) score -= 5;
+
+  // 4. Top-of-book buy wall vs sell wall
   const heavySellWall = askAtBestCC >= 5000 && askAtBestCC >= bidAtBestCC * 3;
-  if (heavySellWall) score -= 14;
-  if (bidAtBestCC >= 10_000) score += 8;
-  else if (bidAtBestCC >= 2_000) score += 4;
-  else if (bidAtBestCC < 100) score -= 14;
-  else if (bidAtBestCC < 500) score -= 7;
+  if (heavySellWall) score -= 13;
+  if (bidAtBestCC >= 10_000) score += 6;
+  else if (bidAtBestCC >= 2_000) score += 3;
+  else if (bidAtBestCC < 100) score -= 12;
+  else if (bidAtBestCC < 500) score -= 6;
 
-  // 4. Spread & thin-book penalty
+  // 5. Spread & thin-book penalty
   if (spreadPct === null) score -= 25;
   else if (spreadPct >= 5) score -= 20;
   else if (spreadPct >= 2.5) score -= 10;
@@ -219,20 +321,27 @@ export function evaluatePriceStability(snap, trendPoints = []) {
   if (bidCliffPct !== null && bidCliffPct > 2.5) {
     score -= Math.min(12, (bidCliffPct - 2.5) * 2.5);
   }
-  if (longTermRangePct !== null && longTermRangePct > 5) {
-    score -= Math.min(15, (longTermRangePct - 5) * 1.5);
-  }
 
   score = Math.max(0, Math.min(100, Math.round(score)));
 
-  // Classify into clear, non-redundant live market states
+  // Classify into clear actionable states
   const isThinBook =
     snap.bestBid === null ||
     snap.bestAsk === null ||
     (spreadPct !== null && spreadPct >= 6) ||
     bidDepthCC < 500;
 
-  const isSpike =
+  const isHistSpike =
+    hasHist &&
+    (vsHistMeanPct >= 3.5 || (vsHistMeanPct >= 2.0 && histPctile >= 0.85 && histRangePct >= 3.5));
+
+  const isHistVolatile = hasHist && histRangePct >= 10;
+
+  const isHistDip =
+    hasHist &&
+    (vsHistMeanPct <= -3.5 || (vsHistMeanPct <= -2.0 && histPctile <= 0.15 && histRangePct >= 3.5));
+
+  const isOrderbookSpike =
     midVsAvg >= 2.5 ||
     (midVsAvg >= 1.3 && (bidToAskRatio < 1.0 || bidAtBestCC < 600)) ||
     (askVsAvg >= 2.5 && bidToAskRatio < 0.8);
@@ -242,8 +351,8 @@ export function evaluatePriceStability(snap, trendPoints = []) {
     heavySellWall ||
     (midVsAvg >= 0.7 && bidToAskRatio < 0.85);
 
-  const isDip = midVsAvg <= -1.0 || bidVsAvg <= -1.5;
-  const isStrongDemand = bidToAskRatio >= 1.5 && midVsAvg < 1.5 && !heavySellWall;
+  const isDip = isHistDip || midVsAvg <= -1.0 || bidVsAvg <= -1.5;
+  const isStrongDemand = bidToAskRatio >= 1.5 && midVsAvg < 1.5 && !heavySellWall && !isHistVolatile;
 
   let status = 'steady'; // 'stable' | 'steady' | 'spike' | 'volatile' | 'dip'
   let label = 'Balanced';
@@ -255,11 +364,22 @@ export function evaluatePriceStability(snap, trendPoints = []) {
       ? `Buy ${bidToAskRatio.toFixed(1)}×`
       : `Sell ${(1 / Math.max(0.01, bidToAskRatio)).toFixed(1)}×`;
 
-  if (isSpike) {
+  const histSuffix = hasHist ? ` · ${histRangePct.toFixed(1)}% ${histSpan} range` : '';
+
+  if (isHistSpike || isOrderbookSpike) {
     status = 'spike';
     label = 'Spike Risk';
-    subLabel = `+${midVsAvg.toFixed(1)}% · ${ratioStr}`;
-    advice = `Trading +${midVsAvg.toFixed(1)}% above WarEra’s average with ${bidToAskRatio < 1 ? `heavier sell volume (${ratioStr})` : 'thin top buy support'} (${fmtCompactCC(bidAtBestCC)} cc at best bid). Likely to pull back — wait before switching a company to this.`;
+    subLabel = isHistSpike
+      ? `+${vsHistMeanPct.toFixed(1)}% vs ${histSpan} avg`
+      : `+${midVsAvg.toFixed(1)}% · ${ratioStr}`;
+    advice = isHistSpike
+      ? `Currently trading +${vsHistMeanPct.toFixed(1)}% above its ${histSpan} historical average (near the top of its ${histRangePct.toFixed(1)}% range, ${ratioStr}). High risk of dropping back down — avoid switching a company to this.`
+      : `Trading +${midVsAvg.toFixed(1)}% above WarEra’s average with ${bidToAskRatio < 1 ? `heavier sell volume (${ratioStr})` : 'thin top buy support'} (${fmtCompactCC(bidAtBestCC)} cc at best bid). Likely to pull back — wait before switching a company to this.`;
+  } else if (isHistVolatile) {
+    status = 'volatile';
+    label = 'Volatile';
+    subLabel = `${histRangePct.toFixed(1)}% ${histSpan} swing`;
+    advice = `Price has swung ${histRangePct.toFixed(1)}% over the last ${histSpan} (${ratioStr} current book). Unpredictable for long-term company specialization.`;
   } else if (isThinBook) {
     status = 'volatile';
     label = 'Thin Book';
@@ -268,8 +388,12 @@ export function evaluatePriceStability(snap, trendPoints = []) {
   } else if (isDip) {
     status = 'dip';
     label = 'Dipping';
-    subLabel = `${midVsAvg.toFixed(1)}% · ${ratioStr}`;
-    advice = `Trading ${Math.abs(midVsAvg).toFixed(1)}% below WarEra’s average (${ratioStr} orderbook depth). Weaker to sell right now, though cheaper if you need to buy this as an input.`;
+    subLabel = isHistDip
+      ? `${vsHistMeanPct.toFixed(1)}% vs ${histSpan} avg`
+      : `${midVsAvg.toFixed(1)}% · ${ratioStr}`;
+    advice = isHistDip
+      ? `Trading ${Math.abs(vsHistMeanPct).toFixed(1)}% below its ${histSpan} historical average (${ratioStr} book). Weaker to sell right now, though cheap if buying as an input.`
+      : `Trading ${Math.abs(midVsAvg).toFixed(1)}% below WarEra’s average (${ratioStr} orderbook depth). Weaker to sell right now, though cheaper if you need to buy this as an input.`;
   } else if (isSellPressure) {
     status = 'volatile';
     label = heavySellWall ? 'Sell Wall' : 'Sell Pressure';
@@ -277,18 +401,22 @@ export function evaluatePriceStability(snap, trendPoints = []) {
       ? `${fmtCompactCC(askAtBestCC)} cc ask · ${ratioStr}`
       : `${ratioStr} · ${fmtCompactCC(bidAtBestCC)} cc bid`;
     advice = heavySellWall
-      ? `Large ${fmtCompactCC(askAtBestCC)} cc sell wall sitting at the best ask vs only ${fmtCompactCC(bidAtBestCC)} cc at best bid (${ratioStr} total depth). Upside is capped and price may drift down.`
-      : `Sellers outweigh buyers (${ratioStr}: ${fmtCompactCC(askDepthCC)} cc asks vs ${fmtCompactCC(bidDepthCC)} cc bids). Price is under downward pressure.`;
+      ? `Large ${fmtCompactCC(askAtBestCC)} cc sell wall sitting at the best ask vs only ${fmtCompactCC(bidAtBestCC)} cc at best bid (${ratioStr} total depth${histSuffix}). Upside is capped and price may drift down.`
+      : `Sellers outweigh buyers (${ratioStr}: ${fmtCompactCC(askDepthCC)} cc asks vs ${fmtCompactCC(bidDepthCC)} cc bids${histSuffix}). Price is under downward pressure.`;
   } else if (isStrongDemand) {
     status = 'stable';
     label = 'Strong Demand';
-    subLabel = `${ratioStr} · ${fmtCompactCC(bidAtBestCC)} cc bid`;
-    advice = `Buyers strongly outweigh sellers (${ratioStr}: ${fmtCompactCC(bidDepthCC)} cc bids vs ${fmtCompactCC(askDepthCC)} cc asks) near WarEra’s baseline (${midVsAvg >= 0 ? '+' : ''}${midVsAvg.toFixed(1)}%). Well-supported price to switch a company to.`;
+    subLabel = hasHist
+      ? `${ratioStr} · ${histRangePct.toFixed(1)}% ${histSpan} rng`
+      : `${ratioStr} · ${fmtCompactCC(bidAtBestCC)} cc bid`;
+    advice = `Buyers strongly outweigh sellers (${ratioStr}: ${fmtCompactCC(bidDepthCC)} cc bids vs ${fmtCompactCC(askDepthCC)} cc asks)${hasHist ? ` with a tight ${histRangePct.toFixed(1)}% range over ${histSpan}` : ` near WarEra’s baseline (${midVsAvg >= 0 ? '+' : ''}${midVsAvg.toFixed(1)}%)`}. Well-supported price to switch a company to.`;
   } else {
     status = 'steady';
     label = 'Balanced';
-    subLabel = `${ratioStr} · ${fmtCompactCC(bidAtBestCC)} cc bid`;
-    advice = `Balanced two-sided orderbook (${ratioStr}) closely aligned with WarEra’s baseline (${midVsAvg >= 0 ? '+' : ''}${midVsAvg.toFixed(1)}%) and ${spreadPct !== null ? `${spreadPct.toFixed(1)}%` : '—'} spread.`;
+    subLabel = hasHist
+      ? `${ratioStr} · ${histRangePct.toFixed(1)}% ${histSpan} rng`
+      : `${ratioStr} · ${fmtCompactCC(bidAtBestCC)} cc bid`;
+    advice = `Balanced two-sided orderbook (${ratioStr})${hasHist ? ` with ${histRangePct.toFixed(1)}% historical range over ${histSpan}` : ` closely aligned with WarEra’s baseline (${midVsAvg >= 0 ? '+' : ''}${midVsAvg.toFixed(1)}%)`}.`;
   }
 
   return {
@@ -303,8 +431,16 @@ export function evaluatePriceStability(snap, trendPoints = []) {
     askDepthCC,
     bidToAskRatio,
     bidCliffPct,
-    longTermRangePct,
-    longTermSpanLabel: longTermSpanMs > 0 ? formatSpanLabel(longTermSpanMs) : '',
+    hasHistory: hasHist,
+    historySource: historyStats?.source || 'snapshots',
+    historyPointCount: historyStats?.pointCount || 0,
+    historyPoints: historyStats?.points || [],
+    historyMin: historyStats?.minPrice ?? null,
+    historyMax: historyStats?.maxPrice ?? null,
+    historyMean: historyStats?.meanPrice ?? null,
+    longTermRangePct: histRangePct,
+    vsHistMeanPct,
+    longTermSpanLabel: histSpan,
   };
 }
 
@@ -318,6 +454,8 @@ export function buildMarketRows({
   orderbooksByCode = {},
   gameItems = {},
   historyByCode = {},
+  sharedHistoryByCode = {},
+  tradesByCode = {},
   pricingMode = 'instant',
   taxPct = 0,
 }) {
@@ -416,7 +554,13 @@ export function buildMarketRows({
       }
     }
 
-    const stability = evaluatePriceStability(snap, trendPoints);
+    const historyStats = buildPriceHistoryStats(
+      snap.midPrice,
+      sharedHistoryByCode[code],
+      historyByCode[code],
+      tradesByCode[code]?.trades || null
+    );
+    const stability = evaluatePriceStability(snap, historyStats);
 
     const recipeSummary =
       isProducible && activeProfit

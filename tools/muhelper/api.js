@@ -1,7 +1,7 @@
 /**
  * Toolagen — MU Helper API Scanner
  */
-import { trpcGet, sessionCache, normalizePlayer } from '../../js/warera-api.js?v=1.0.27-dev';
+import { trpcGet, sessionCache, normalizePlayer } from '../../js/warera-api.js?v=1.0.28-dev';
 
 const muHelpUserCache = new Map(); // userId -> { ts, profile }
 const MU_HELP_USER_CACHE_TTL_MS = 60_000;

@@ -8,7 +8,33 @@
  * when a Private API key is configured.
  */
 
-import { trpcGet, fetchGameConfig } from '../../js/warera-api.js?v=1.0.27-dev';
+import { trpcGet, fetchGameConfig } from '../../js/warera-api.js?v=1.0.28-dev';
+
+const SHARED_HISTORY_URL =
+  'https://raw.githubusercontent.com/PrinsWren/toolagen/market-data/market-history.json';
+
+/**
+ * Fetches the shared 14-day market price history collected on the `market-data` branch.
+ * Gracefully returns an empty map if offline or unavailable.
+ */
+export async function fetchSharedMarketHistory() {
+  try {
+    const bucket = Math.floor(Date.now() / 300_000); // 5-min cache bust
+    const res = await fetch(`${SHARED_HISTORY_URL}?t=${bucket}`, {
+      method: 'GET',
+      credentials: 'omit',
+      cache: 'no-store',
+    });
+    if (!res.ok) return { items: {}, updatedAt: 0 };
+    const json = await res.json();
+    return {
+      items: json && typeof json.items === 'object' ? json.items : {},
+      updatedAt: Number(json?.updatedAt) || 0,
+    };
+  } catch (_) {
+    return { items: {}, updatedAt: 0 };
+  }
+}
 
 /**
  * Aggregates raw order rows at identical price levels into clean depth levels.
@@ -148,4 +174,48 @@ export async function fetchItemRecentTrades(itemCode, apiKey = '', limit = 30) {
   // Sort oldest -> newest for trend sparkline
   trades.sort((a, b) => a.timestampMs - b.timestampMs);
   return trades;
+}
+
+/**
+ * Fetches recent executed trades across multiple items in polite batches of 5
+ * (requires Private API key).
+ */
+export async function loadAllItemsTradeHistory(
+  itemCodes = [],
+  apiKey = '',
+  { limit = 50, onProgress = null } = {}
+) {
+  const clean = (apiKey || '').trim();
+  if (!clean) {
+    const err = new Error('Add your Private API key in the top-right API menu to scan executed trade history.');
+    err.code = 'AUTH_ERROR';
+    throw err;
+  }
+
+  const tradesByCode = {};
+  const batchSize = 5;
+  let done = 0;
+
+  for (let i = 0; i < itemCodes.length; i += batchSize) {
+    const batch = itemCodes.slice(i, i + batchSize);
+    const results = await Promise.all(
+      batch.map(async (code) => {
+        try {
+          const trades = await fetchItemRecentTrades(code, clean, limit);
+          return { code, trades, error: null };
+        } catch (err) {
+          return { code, trades: null, error: err?.message || 'Failed' };
+        }
+      })
+    );
+    for (const r of results) {
+      tradesByCode[r.code] = { loading: false, error: r.error, trades: r.trades };
+      done += 1;
+    }
+    if (typeof onProgress === 'function') {
+      onProgress(done, itemCodes.length);
+    }
+  }
+
+  return tradesByCode;
 }

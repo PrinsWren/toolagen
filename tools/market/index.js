@@ -6,8 +6,13 @@
  * profitability across Instant (Bid/Ask), Limit (Ask/Bid), Mid, and Official Avg modes.
  */
 
-import { loadMarketData, fetchItemRecentTrades } from './api.js?v=1.0.27-dev';
-import { PRICING_MODES, buildMarketRows } from './engine.js?v=1.0.27-dev';
+import {
+  loadMarketData,
+  fetchSharedMarketHistory,
+  fetchItemRecentTrades,
+  loadAllItemsTradeHistory,
+} from './api.js?v=1.0.28-dev';
+import { PRICING_MODES, buildMarketRows } from './engine.js?v=1.0.28-dev';
 
 const STORAGE_KEYS = {
   history: 'toolagen_market_history_v1',
@@ -24,6 +29,7 @@ const templateHtml = `
             <h2 class="panel-title" id="mkt-heading">Market View</h2>
           </div>
           <div class="player-actions">
+            <button type="button" class="btn btn-ghost" id="btn-mkt-scan-trades" title="Scan WarEra executed trade history for all producible items (requires Private API key)">Scan Trade History</button>
             <select id="mkt-autorefresh-select" class="ga-select mkt-compact-select" aria-label="Auto-refresh interval" title="Auto-refresh interval">
               <option value="0" selected>Auto: Off</option>
               <option value="120">Auto: 2m</option>
@@ -149,6 +155,7 @@ export default {
   create(host) {
     const els = {
       refreshBtn: document.getElementById('btn-mkt-refresh'),
+      scanTradesBtn: document.getElementById('btn-mkt-scan-trades'),
       autoRefreshSelect: document.getElementById('mkt-autorefresh-select'),
       modeBtns: Array.from(host.root.querySelectorAll('[data-mkt-mode]')),
       catSelect: document.getElementById('mkt-cat-select'),
@@ -173,6 +180,7 @@ export default {
     const mktState = {
       data: null,
       loading: false,
+      scanningTrades: false,
       pricingMode: 'instant', // 'instant' | 'limit' | 'mid' | 'official'
       category: 'producible',
       sortBy: 'ccPerPP',
@@ -181,6 +189,7 @@ export default {
       search: '',
       expandedCode: null,
       historyByCode: {},
+      sharedHistoryByCode: {},
       tradesByCode: {}, // { [code]: { loading, error, trades } }
       autoRefreshTimer: null,
       autoRefreshSec: 0,
@@ -473,19 +482,34 @@ export default {
             : st.status === 'volatile' || st.status === 'rising'
               ? 'is-keyword'
               : '';
+      const histChartHtml =
+        st.hasHistory && st.historyPoints.length >= 2
+          ? `
+            <div class="mkt-trades-summary" style="margin-bottom:8px;">
+              ${buildSparklineSvg(st.historyPoints, 150, 30)}
+              <span class="mono">
+                ${escapeHtml(st.longTermSpanLabel)} (${st.historySource === 'trades' ? `${st.historyPointCount} trades` : `${st.historyPointCount} pts`}):
+                Low <strong>${fmtPrice(st.historyMin)}</strong> · Avg <strong>${fmtPrice(st.historyMean)}</strong> · High <strong>${fmtPrice(st.historyMax)}</strong>
+                (<strong class="${st.vsHistMeanPct >= 2 ? 'text-warn' : st.vsHistMeanPct <= -2 ? 'text-danger' : 'text-safe'}">${fmtSignedPct(st.vsHistMeanPct, 1)} vs avg</strong>)
+              </span>
+            </div>
+          `
+          : '';
+
       const stabilityBlockHtml = `
         <div class="mkt-drawer-section">
           <div class="mkt-mvb-head" style="margin-bottom:6px;">
             <span class="mkt-drawer-title" style="margin-bottom:0;">Price Stability &amp; Switch Risk</span>
             <span class="ga-badge ${stabBadgeCls}">${escapeHtml(st.label)} · ${st.score}/100</span>
           </div>
+          ${histChartHtml}
           <p class="mkt-mvb-text" style="margin-bottom:8px;">${escapeHtml(st.advice)}</p>
           <div class="mkt-stab-metrics">
-            <span class="mkt-stab-chip">vs Avg: <strong class="mono">${fmtSignedPct(row.midVsAvgPct, 1)}</strong></span>
+            <span class="mkt-stab-chip">vs Official Avg: <strong class="mono">${fmtSignedPct(row.midVsAvgPct, 1)}</strong></span>
             <span class="mkt-stab-chip">Buy / Sell Depth: <strong class="mono">${st.bidToAskRatio >= 1 ? `Buy ${st.bidToAskRatio.toFixed(1)}×` : `Sell ${(1 / Math.max(0.01, st.bidToAskRatio)).toFixed(1)}×`}</strong></span>
             <span class="mkt-stab-chip">Top Bid / Ask: <strong class="mono">${fmtCompactQty(st.bidAtBestCC)} / ${fmtCompactQty(st.askAtBestCC)} cc</strong></span>
             <span class="mkt-stab-chip">Visible Depth: <strong class="mono">${fmtCompactQty(st.bidDepthCC)} / ${fmtCompactQty(st.askDepthCC)} cc</strong></span>
-            ${st.longTermRangePct !== null ? `<span class="mkt-stab-chip">${escapeHtml(st.longTermSpanLabel)} Range: <strong class="mono">${st.longTermRangePct.toFixed(1)}%</strong></span>` : ''}
+            ${st.longTermRangePct !== null ? `<span class="mkt-stab-chip">${escapeHtml(st.longTermSpanLabel)} Swing: <strong class="mono">${st.longTermRangePct.toFixed(1)}%</strong></span>` : ''}
           </div>
         </div>
       `;
@@ -526,6 +550,8 @@ export default {
         orderbooksByCode: mktState.data.orderbooksByCode,
         gameItems: mktState.data.gameItems,
         historyByCode: mktState.historyByCode,
+        sharedHistoryByCode: mktState.sharedHistoryByCode,
+        tradesByCode: mktState.tradesByCode,
         pricingMode: mktState.pricingMode,
         taxPct: mktState.taxPct,
       });
@@ -749,15 +775,21 @@ export default {
 
       try {
         const apiKey = host.getApiKey ? host.getApiKey() : '';
-        const data = await loadMarketData(apiKey, {
-          orderLimit: 12,
-          onProgress: (done, total) => {
-            if (!silent && total > 0) {
-              setBanner(`Loading live orderbooks (${done}/${total} items)…`, 'loading');
-            }
-          },
-        });
+        const [data, sharedHist] = await Promise.all([
+          loadMarketData(apiKey, {
+            orderLimit: 12,
+            onProgress: (done, total) => {
+              if (!silent && total > 0) {
+                setBanner(`Loading live orderbooks (${done}/${total} items)…`, 'loading');
+              }
+            },
+          }),
+          fetchSharedMarketHistory(),
+        ]);
         mktState.data = data;
+        if (sharedHist && sharedHist.items) {
+          mktState.sharedHistoryByCode = sharedHist.items;
+        }
 
         // Record local price snapshot for trend sparklines
         const tempBuilt = buildMarketRows({
@@ -766,6 +798,8 @@ export default {
           orderbooksByCode: data.orderbooksByCode,
           gameItems: data.gameItems,
           historyByCode: mktState.historyByCode,
+          sharedHistoryByCode: mktState.sharedHistoryByCode,
+          tradesByCode: mktState.tradesByCode,
           pricingMode: mktState.pricingMode,
           taxPct: mktState.taxPct,
         });
@@ -822,9 +856,50 @@ export default {
       }
     }
 
+    async function scanAllTradeHistory() {
+      if (mktState.scanningTrades || !mktState.data) return;
+      const apiKey = host.getApiKey ? host.getApiKey() : '';
+      if (!apiKey) {
+        setBanner('Add your Private API key in the top-right API menu to scan WarEra executed trade history.', 'error');
+        return;
+      }
+      const targetCodes = mktState.data.itemCodes.filter((c) => {
+        const cfg = mktState.data.gameItems?.[c];
+        return cfg && (cfg.type === 'raw' || cfg.type === 'product') && Number(cfg.productionPoints) > 0;
+      });
+      mktState.scanningTrades = true;
+      if (els.scanTradesBtn) {
+        els.scanTradesBtn.disabled = true;
+        els.scanTradesBtn.textContent = 'Scanning…';
+      }
+      setBanner(`Scanning executed trade history (0/${targetCodes.length} items)…`, 'loading');
+      try {
+        const map = await loadAllItemsTradeHistory(targetCodes, apiKey, {
+          limit: 50,
+          onProgress: (done, total) => {
+            setBanner(`Scanning executed trade history (${done}/${total} items)…`, 'loading');
+          },
+        });
+        Object.assign(mktState.tradesByCode, map);
+        renderMarket();
+        setBanner(`Loaded executed trade history for ${targetCodes.length} producible items.`, 'ok');
+      } catch (err) {
+        setBanner(err?.message || 'Failed to scan executed trade history.', 'error');
+      } finally {
+        mktState.scanningTrades = false;
+        if (els.scanTradesBtn) {
+          els.scanTradesBtn.disabled = false;
+          els.scanTradesBtn.textContent = 'Scan Trade History';
+        }
+      }
+    }
+
     // Event bindings
     if (els.refreshBtn) {
       els.refreshBtn.addEventListener('click', () => refreshMarket({ silent: false }));
+    }
+    if (els.scanTradesBtn) {
+      els.scanTradesBtn.addEventListener('click', scanAllTradeHistory);
     }
     if (els.autoRefreshSelect) {
       els.autoRefreshSelect.addEventListener('change', updateAutoRefresh);
@@ -896,8 +971,12 @@ export default {
         const row = e.target.closest('[data-mkt-expand]');
         if (!row) return;
         const code = row.dataset.mktExpand;
-        mktState.expandedCode = mktState.expandedCode === code ? null : code;
+        const opening = mktState.expandedCode !== code;
+        mktState.expandedCode = opening ? code : null;
         renderMarket();
+        if (opening && host.getApiKey && host.getApiKey() && !mktState.tradesByCode[code]) {
+          loadTradesForItem(code);
+        }
       });
       els.tableWrap.addEventListener('keydown', (e) => {
         if (e.key !== 'Enter' && e.key !== ' ') return;

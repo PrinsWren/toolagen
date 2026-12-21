@@ -1,0 +1,51 @@
+name: Collect Market Price History
+
+on:
+  schedule:
+    - cron: '0 */2 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: market-history
+  cancel-in-progress: false
+
+jobs:
+  collect:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout scripts from current ref
+        uses: actions/checkout@v4
+        with:
+          path: repo
+
+      - name: Checkout market-data orphan branch
+        run: |
+          git clone --depth 1 --branch market-data "https://x-access-token:${GITHUB_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" data-branch 2>/dev/null || (
+            mkdir -p data-branch
+            cd data-branch
+            git init
+            git checkout --orphan market-data
+            git remote add origin "https://x-access-token:${GITHUB_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+          )
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Collect live WarEra market snapshot
+        run: |
+          python3 repo/scripts/collect-market-history.py data-branch/market-history.json
+
+      - name: Push updated market-history.json to market-data branch
+        run: |
+          cd data-branch
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add market-history.json
+          if ! git diff --cached --quiet; then
+            git commit -m "Update WarEra market history snapshot"
+            git push origin market-data
+          else
+            echo "No changes to push."
+          fi
