@@ -12857,15 +12857,18 @@ function formatSpanLabel(ms) {
   return `${Math.round(hrs / 24)}d`;
 }
 
+function fmtCompactCC(v) {
+  if (!Number.isFinite(v) || v <= 0) return '0';
+  if (v >= 1_000_000) return `${(v / 1_000_000).toFixed(1)}M`;
+  if (v >= 10_000) return `${Math.round(v / 1_000)}k`;
+  if (v >= 1_000) return `${(v / 1_000).toFixed(1)}k`;
+  return String(Math.round(v));
+}
+
 /**
- * Evaluates whether an item's live price is stable enough to switch a company to,
- * or if it's spiking / thin / likely to drop back down.
- *
- * Uses structural market signals available immediately on load:
- *  - Live Mid / Bid / Ask deviation vs WarEra's longer-term official average
- *  - Bid-Ask spread %
- *  - Top-of-book & total bid-wall liquidity in cc + bid cliff %
- *  - Multi-hour (>= 6h) local snapshot volatility when available (ignores short noise)
+ * Evaluates whether an item's live price is supported by real buy demand or is
+ * spiking / capped by sell walls and likely to drop — calibrated to WarEra's actual
+ * live orderbook spreads (0.1–2%), avg divergence (-2% to +2%+), and buy/sell depth.
  */
 function evaluatePriceStability(snap, trendPoints = []) {
   const midVsAvg = Number.isFinite(snap.midVsAvgPct) ? snap.midVsAvgPct : 0;
@@ -12878,8 +12881,12 @@ function evaluatePriceStability(snap, trendPoints = []) {
 
   const bidAtBestCC =
     snap.bestBid !== null && snap.bidAtBestQty > 0 ? snap.bestBid * snap.bidAtBestQty : 0;
+  const askAtBestCC =
+    snap.bestAsk !== null && snap.askAtBestQty > 0 ? snap.bestAsk * snap.askAtBestQty : 0;
   const bidDepthCC = buyLevels.reduce((s, l) => s + l.price * l.quantity, 0);
   const askDepthCC = sellLevels.reduce((s, l) => s + l.price * l.quantity, 0);
+  const bidToAskRatio =
+    askDepthCC > 0 ? bidDepthCC / askDepthCC : bidDepthCC > 0 ? 10 : 1;
 
   // Bid cliff: how far the price drops from Best Bid to the deepest visible bid level
   const lowestVisibleBid = buyLevels.length > 0 ? buyLevels[buyLevels.length - 1].price : null;
@@ -12888,7 +12895,7 @@ function evaluatePriceStability(snap, trendPoints = []) {
       ? ((snap.bestBid - lowestVisibleBid) / snap.bestBid) * 100
       : null;
 
-  // Only consider local history volatility if snapshots span at least 6 hours (ignore 5-30m noise)
+  // Only consider local history volatility if snapshots span at least 6 hours
   let longTermRangePct = null;
   let longTermSpanMs = 0;
   if (Array.isArray(trendPoints) && trendPoints.length >= 3) {
@@ -12905,88 +12912,112 @@ function evaluatePriceStability(snap, trendPoints = []) {
     }
   }
 
-  // Compute stability score (0..100, higher = safer/more stable to switch a company to)
-  let score = 100;
-  score -= Math.min(45, Math.abs(midVsAvg) * 3.2);
-  if (midVsAvg > 3) {
-    // Extra penalty for upward spikes (likely to revert downward after you switch)
-    score -= Math.min(20, (midVsAvg - 3) * 2.0);
+  // Calibrated score (0..100): higher = stronger buy support & safer to switch a company to
+  let score = 68;
+
+  // 1. Orderbook buy/sell depth balance (strongest live signal in WarEra)
+  if (bidToAskRatio >= 3.0) score += 24;
+  else if (bidToAskRatio >= 2.0) score += 18;
+  else if (bidToAskRatio >= 1.5) score += 12;
+  else if (bidToAskRatio >= 1.1) score += 5;
+  else if (bidToAskRatio <= 0.4) score -= 28;
+  else if (bidToAskRatio <= 0.65) score -= 18;
+  else if (bidToAskRatio <= 0.85) score -= 8;
+
+  // 2. Price deviation vs WarEra trailing avg (upward spikes are risky to switch into)
+  if (midVsAvg >= 2.5) score -= 28;
+  else if (midVsAvg >= 1.5) score -= 20;
+  else if (midVsAvg >= 0.8) score -= 10;
+  else if (midVsAvg <= -1.2) score -= 6;
+
+  // 3. Top-of-book buy wall vs sell wall (detects thin top bids & heavy sell walls)
+  const heavySellWall = askAtBestCC >= 5000 && askAtBestCC >= bidAtBestCC * 3;
+  if (heavySellWall) score -= 14;
+  if (bidAtBestCC >= 10_000) score += 8;
+  else if (bidAtBestCC >= 2_000) score += 4;
+  else if (bidAtBestCC < 100) score -= 14;
+  else if (bidAtBestCC < 500) score -= 7;
+
+  // 4. Spread & thin-book penalty
+  if (spreadPct === null) score -= 25;
+  else if (spreadPct >= 5) score -= 20;
+  else if (spreadPct >= 2.5) score -= 10;
+  else if (spreadPct <= 0.6) score += 4;
+
+  if (bidDepthCC < 1000) score -= 12;
+  if (bidCliffPct !== null && bidCliffPct > 2.5) {
+    score -= Math.min(12, (bidCliffPct - 2.5) * 2.5);
   }
-  if (spreadPct !== null) {
-    score -= Math.min(28, Math.max(0, spreadPct - 1.5) * 2.4);
-  } else {
-    score -= 25;
+  if (longTermRangePct !== null && longTermRangePct > 5) {
+    score -= Math.min(15, (longTermRangePct - 5) * 1.5);
   }
-  if (bidAtBestCC < 100) score -= 12;
-  else if (bidAtBestCC < 500) score -= 5;
-  if (bidDepthCC < 250) score -= 15;
-  if (bidCliffPct !== null && bidCliffPct > 3) {
-    score -= Math.min(15, (bidCliffPct - 3) * 1.5);
-  }
-  if (longTermRangePct !== null && longTermRangePct > 6) {
-    score -= Math.min(15, (longTermRangePct - 6) * 1.0);
-  }
+
   score = Math.max(0, Math.min(100, Math.round(score)));
 
-  // Classify actionable verdict
+  // Classify into clear, non-redundant live market states
   const isThinBook =
-    (spreadPct !== null && spreadPct >= 10) ||
-    bidDepthCC < 150 ||
     snap.bestBid === null ||
-    snap.bestAsk === null;
+    snap.bestAsk === null ||
+    (spreadPct !== null && spreadPct >= 6) ||
+    bidDepthCC < 500;
 
   const isSpike =
-    midVsAvg >= 7 ||
-    bidVsAvg >= 7 ||
-    askVsAvg >= 12 ||
-    (midVsAvg >= 4 && (bidAtBestCC < 150 || (bidCliffPct !== null && bidCliffPct >= 5)));
+    midVsAvg >= 2.5 ||
+    (midVsAvg >= 1.3 && (bidToAskRatio < 1.0 || bidAtBestCC < 600)) ||
+    (askVsAvg >= 2.5 && bidToAskRatio < 0.8);
 
-  const isDip = midVsAvg <= -5 || bidVsAvg <= -6;
+  const isSellPressure =
+    bidToAskRatio <= 0.68 ||
+    heavySellWall ||
+    (midVsAvg >= 0.7 && bidToAskRatio < 0.85);
 
-  let status = 'stable'; // 'stable' | 'steady' | 'rising' | 'spike' | 'volatile' | 'dip'
-  let label = 'Stable';
-  let subLabel = 'Safe to switch';
-  let advice =
-    'Live orderbook closely tracks WarEra’s baseline with tight spread and solid buy-wall support — safe to switch a company to.';
+  const isDip = midVsAvg <= -1.0 || bidVsAvg <= -1.5;
+  const isStrongDemand = bidToAskRatio >= 1.5 && midVsAvg < 1.5 && !heavySellWall;
+
+  let status = 'steady'; // 'stable' | 'steady' | 'spike' | 'volatile' | 'dip'
+  let label = 'Balanced';
+  let subLabel = '';
+  let advice = '';
+
+  const ratioStr =
+    bidToAskRatio >= 1
+      ? `Buy ${bidToAskRatio.toFixed(1)}×`
+      : `Sell ${(1 / Math.max(0.01, bidToAskRatio)).toFixed(1)}×`;
 
   if (isSpike) {
     status = 'spike';
     label = 'Spike Risk';
-    subLabel =
-      midVsAvg >= 4
-        ? `+${midVsAvg.toFixed(1)}% vs avg · May drop`
-        : 'Thin bids · May drop';
-    advice = `Price is trading noticeably above WarEra’s baseline (${midVsAvg >= 0 ? '+' : ''}${midVsAvg.toFixed(1)}% mid vs avg${bidAtBestCC < 250 ? ' with a thin top buy wall' : ''}). High chance of dropping back down — wait before switching a company to this.`;
-  } else if (isThinBook || (longTermRangePct !== null && longTermRangePct >= 15)) {
+    subLabel = `+${midVsAvg.toFixed(1)}% · ${ratioStr}`;
+    advice = `Trading +${midVsAvg.toFixed(1)}% above WarEra’s average with ${bidToAskRatio < 1 ? `heavier sell volume (${ratioStr})` : 'thin top buy support'} (${fmtCompactCC(bidAtBestCC)} cc at best bid). Likely to pull back — wait before switching a company to this.`;
+  } else if (isThinBook) {
     status = 'volatile';
-    label = 'Thin / Volatile';
-    subLabel =
-      spreadPct !== null && spreadPct >= 10
-        ? `${spreadPct.toFixed(1)}% spread · Thin`
-        : 'Shallow buy wall';
-    advice = `Orderbook is thin or has a wide spread (${spreadPct !== null ? `${spreadPct.toFixed(1)}%` : 'one-sided'}). A few trades can swing the price sharply — risky to rely on for company output.`;
+    label = 'Thin Book';
+    subLabel = `${spreadPct !== null ? `${spreadPct.toFixed(1)}% spread` : 'One-sided'} · ${fmtCompactCC(bidDepthCC)} cc`;
+    advice = `Shallow orderbook (${fmtCompactCC(bidDepthCC)} cc visible bids). A few trades can move the price sharply — risky for steady company output.`;
   } else if (isDip) {
     status = 'dip';
     label = 'Dipping';
-    subLabel = `${midVsAvg.toFixed(1)}% vs avg`;
-    advice = `Trading ${Math.abs(midVsAvg).toFixed(1)}% below WarEra’s baseline. Weak for selling output right now, though cheap if you need to buy this as an input.`;
-  } else if (midVsAvg >= 3) {
-    status = 'rising';
-    label = 'Elevated';
-    subLabel = `+${midVsAvg.toFixed(1)}% vs avg · Watch`;
-    advice = `Trading +${midVsAvg.toFixed(1)}% above baseline with decent liquidity. Watch whether buy orders hold before committing a company long-term.`;
-  } else if (score >= 78 && (spreadPct === null || spreadPct <= 4)) {
+    subLabel = `${midVsAvg.toFixed(1)}% · ${ratioStr}`;
+    advice = `Trading ${Math.abs(midVsAvg).toFixed(1)}% below WarEra’s average (${ratioStr} orderbook depth). Weaker to sell right now, though cheaper if you need to buy this as an input.`;
+  } else if (isSellPressure) {
+    status = 'volatile';
+    label = heavySellWall ? 'Sell Wall' : 'Sell Pressure';
+    subLabel = heavySellWall
+      ? `${fmtCompactCC(askAtBestCC)} cc ask · ${ratioStr}`
+      : `${ratioStr} · ${fmtCompactCC(bidAtBestCC)} cc bid`;
+    advice = heavySellWall
+      ? `Large ${fmtCompactCC(askAtBestCC)} cc sell wall sitting at the best ask vs only ${fmtCompactCC(bidAtBestCC)} cc at best bid (${ratioStr} total depth). Upside is capped and price may drift down.`
+      : `Sellers outweigh buyers (${ratioStr}: ${fmtCompactCC(askDepthCC)} cc asks vs ${fmtCompactCC(bidDepthCC)} cc bids). Price is under downward pressure.`;
+  } else if (isStrongDemand) {
     status = 'stable';
-    label = 'Stable';
-    subLabel = `${bidDepthCC >= 2000 ? 'Deep · ' : ''}Safe to switch`;
-    advice =
-      'Live orderbook closely tracks WarEra’s baseline with a tight spread and healthy buy-wall depth — reliable choice to switch a company to.';
+    label = 'Strong Demand';
+    subLabel = `${ratioStr} · ${fmtCompactCC(bidAtBestCC)} cc bid`;
+    advice = `Buyers strongly outweigh sellers (${ratioStr}: ${fmtCompactCC(bidDepthCC)} cc bids vs ${fmtCompactCC(askDepthCC)} cc asks) near WarEra’s baseline (${midVsAvg >= 0 ? '+' : ''}${midVsAvg.toFixed(1)}%). Well-supported price to switch a company to.`;
   } else {
     status = 'steady';
-    label = 'Steady';
-    subLabel = `${spreadPct !== null ? `${spreadPct.toFixed(1)}% spread` : 'Moderate'}`;
-    advice =
-      'Reasonably close to WarEra’s baseline with moderate spread and liquidity — generally fine to switch a company to.';
+    label = 'Balanced';
+    subLabel = `${ratioStr} · ${fmtCompactCC(bidAtBestCC)} cc bid`;
+    advice = `Balanced two-sided orderbook (${ratioStr}) closely aligned with WarEra’s baseline (${midVsAvg >= 0 ? '+' : ''}${midVsAvg.toFixed(1)}%) and ${spreadPct !== null ? `${spreadPct.toFixed(1)}%` : '—'} spread.`;
   }
 
   return {
@@ -12996,8 +13027,10 @@ function evaluatePriceStability(snap, trendPoints = []) {
     advice,
     score,
     bidAtBestCC,
+    askAtBestCC,
     bidDepthCC,
     askDepthCC,
+    bidToAskRatio,
     bidCliffPct,
     longTermRangePct,
     longTermSpanLabel: longTermSpanMs > 0 ? formatSpanLabel(longTermSpanMs) : '',
@@ -13708,9 +13741,9 @@ __exports.default = {
           <p class="mkt-mvb-text" style="margin-bottom:8px;">${escapeHtml(st.advice)}</p>
           <div class="mkt-stab-metrics">
             <span class="mkt-stab-chip">vs Avg: <strong class="mono">${fmtSignedPct(row.midVsAvgPct, 1)}</strong></span>
-            <span class="mkt-stab-chip">Top Bid Wall: <strong class="mono">${fmtCompactQty(st.bidAtBestCC)} cc</strong></span>
-            <span class="mkt-stab-chip">Visible Bid Depth: <strong class="mono">${fmtCompactQty(st.bidDepthCC)} cc</strong></span>
-            ${st.bidCliffPct !== null ? `<span class="mkt-stab-chip">Bid Cliff: <strong class="mono">−${st.bidCliffPct.toFixed(1)}%</strong></span>` : ''}
+            <span class="mkt-stab-chip">Buy / Sell Depth: <strong class="mono">${st.bidToAskRatio >= 1 ? `Buy ${st.bidToAskRatio.toFixed(1)}×` : `Sell ${(1 / Math.max(0.01, st.bidToAskRatio)).toFixed(1)}×`}</strong></span>
+            <span class="mkt-stab-chip">Top Bid / Ask: <strong class="mono">${fmtCompactQty(st.bidAtBestCC)} / ${fmtCompactQty(st.askAtBestCC)} cc</strong></span>
+            <span class="mkt-stab-chip">Visible Depth: <strong class="mono">${fmtCompactQty(st.bidDepthCC)} / ${fmtCompactQty(st.askDepthCC)} cc</strong></span>
             ${st.longTermRangePct !== null ? `<span class="mkt-stab-chip">${escapeHtml(st.longTermSpanLabel)} Range: <strong class="mono">${st.longTermRangePct.toFixed(1)}%</strong></span>` : ''}
           </div>
         </div>

@@ -6,8 +6,8 @@
  * profitability across Instant (Bid/Ask), Limit (Ask/Bid), Mid, and Official Avg modes.
  */
 
-import { loadMarketData, fetchItemRecentTrades } from './api.js?v=1.0.26-dev';
-import { PRICING_MODES, buildMarketRows } from './engine.js?v=1.0.26-dev';
+import { loadMarketData, fetchItemRecentTrades } from './api.js?v=1.0.27-dev';
+import { PRICING_MODES, buildMarketRows } from './engine.js?v=1.0.27-dev';
 
 const STORAGE_KEYS = {
   history: 'toolagen_market_history_v1',
@@ -482,9 +482,9 @@ export default {
           <p class="mkt-mvb-text" style="margin-bottom:8px;">${escapeHtml(st.advice)}</p>
           <div class="mkt-stab-metrics">
             <span class="mkt-stab-chip">vs Avg: <strong class="mono">${fmtSignedPct(row.midVsAvgPct, 1)}</strong></span>
-            <span class="mkt-stab-chip">Top Bid Wall: <strong class="mono">${fmtCompactQty(st.bidAtBestCC)} cc</strong></span>
-            <span class="mkt-stab-chip">Visible Bid Depth: <strong class="mono">${fmtCompactQty(st.bidDepthCC)} cc</strong></span>
-            ${st.bidCliffPct !== null ? `<span class="mkt-stab-chip">Bid Cliff: <strong class="mono">−${st.bidCliffPct.toFixed(1)}%</strong></span>` : ''}
+            <span class="mkt-stab-chip">Buy / Sell Depth: <strong class="mono">${st.bidToAskRatio >= 1 ? `Buy ${st.bidToAskRatio.toFixed(1)}×` : `Sell ${(1 / Math.max(0.01, st.bidToAskRatio)).toFixed(1)}×`}</strong></span>
+            <span class="mkt-stab-chip">Top Bid / Ask: <strong class="mono">${fmtCompactQty(st.bidAtBestCC)} / ${fmtCompactQty(st.askAtBestCC)} cc</strong></span>
+            <span class="mkt-stab-chip">Visible Depth: <strong class="mono">${fmtCompactQty(st.bidDepthCC)} / ${fmtCompactQty(st.askDepthCC)} cc</strong></span>
             ${st.longTermRangePct !== null ? `<span class="mkt-stab-chip">${escapeHtml(st.longTermSpanLabel)} Range: <strong class="mono">${st.longTermRangePct.toFixed(1)}%</strong></span>` : ''}
           </div>
         </div>
