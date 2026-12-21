@@ -9904,6 +9904,37 @@ const TRAIT_NAMES = {
 
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 
+const EMP_ITEM_LABELS = {
+  limestone: 'Limestone',
+  grain: 'Grain',
+  livestock: 'Livestock',
+  fish: 'Fish',
+  iron: 'Iron',
+  coca: 'Plant',
+  lead: 'Lead',
+  petroleum: 'Petroleum',
+  wood: 'Wood',
+  concrete: 'Concrete',
+  steel: 'Steel',
+  bread: 'Bread',
+  steak: 'Steak',
+  cookedFish: 'Cooked Fish',
+  lightAmmo: 'Light Ammo',
+  ammo: 'Ammo',
+  heavyAmmo: 'Heavy Ammo',
+  cocain: 'Pill',
+  oil: 'Oil',
+  paper: 'Paper',
+};
+
+function formatItemLabel(code) {
+  if (!code || code === '—') return '—';
+  if (EMP_ITEM_LABELS[code]) return EMP_ITEM_LABELS[code];
+  return String(code)
+    .replace(/([a-z])([A-Z])/g, '$1 $2')
+    .replace(/^./, (c) => c.toUpperCase());
+}
+
 function hasTrait(emp, code) {
   return Array.isArray(emp?.traits) && emp.traits.some((t) => (typeof t === 'string' ? t : t?.code) === code);
 }
@@ -10942,6 +10973,7 @@ function optimizeToolAssignments({
 
 __exports["HAMMER_TIERS"] = HAMMER_TIERS;
 __exports["TRAIT_NAMES"] = TRAIT_NAMES;
+__exports["formatItemLabel"] = formatItemLabel;
 __exports["hasTrait"] = hasTrait;
 __exports["getTraitArg"] = getTraitArg;
 __exports["formatTraitLabel"] = formatTraitLabel;
@@ -10960,7 +10992,7 @@ __exports["optimizeToolAssignments"] = optimizeToolAssignments;
  * Toolagen — Employee Manager Tool Module
  */
 const { loadEmployeeManagerData } = __require("tools/employees/api.js");
-const { HAMMER_TIERS, formatTraitLabel, computeValuePerPP, computeCurrentRosterHourlyPP, optimizeToolAssignments, optimizeCompanyMoves } = __require("tools/employees/engine.js");
+const { HAMMER_TIERS, formatItemLabel, formatTraitLabel, computeValuePerPP, computeCurrentRosterHourlyPP, optimizeToolAssignments, optimizeCompanyMoves } = __require("tools/employees/engine.js");
 const STORAGE_KEYS = {
   inventoryHammers: 'toolagen_inventory_hammers_v1',
   collapsedPanels: 'toolagen_emp_collapsed_panels_v1',
@@ -11548,7 +11580,7 @@ __exports.default = {
                 <div class="emp-tool-comp-head">
                   <span class="emp-tool-comp-name">${escapeHtml(group.comp.name)}</span>
                   <div class="ga-badges">
-                    <span class="ga-badge">${escapeHtml(group.comp.itemCode || '—')}</span>
+                    <span class="ga-badge">${escapeHtml(formatItemLabel(group.comp.itemCode))}</span>
                     <span class="ga-badge mono">${group.items.length} ${group.items.length === 1 ? 'change' : 'changes'}</span>
                   </div>
                 </div>
@@ -11713,7 +11745,7 @@ __exports.default = {
               <div class="emp-company-head">
                 <span class="emp-company-name">${escapeHtml(comp.name)}</span>
                 <div class="ga-badges">
-                  <span class="ga-badge">${escapeHtml(comp.itemCode || '—')}${valInfo.ccPerPP > 0 ? ` · ${fmtNum(valInfo.ccPerPP, 2)} cc/PP` : ''}</span>
+                  <span class="ga-badge">${escapeHtml(formatItemLabel(comp.itemCode))}${valInfo.ccPerPP > 0 ? ` · ${fmtNum(valInfo.ccPerPP, 2)} cc/PP` : ''}</span>
                   <span class="ga-badge mono">${workers.length}/${comp.maxSlots}</span>
                   ${comp.manager?.active ? `<span class="ga-badge is-embedded">Mgr L${comp.manager.level}</span>` : ''}
                   ${comp.isHomeCountry ? '<span class="ga-badge is-embedded">Home +5%</span>' : ''}
@@ -12162,7 +12194,7 @@ const ITEM_LABELS = {
   livestock: 'Livestock',
   fish: 'Fish',
   iron: 'Iron',
-  coca: 'Coca',
+  coca: 'Plant',
   lead: 'Lead',
   petroleum: 'Petroleum',
   wood: 'Wood',
@@ -12174,7 +12206,7 @@ const ITEM_LABELS = {
   lightAmmo: 'Light Ammo',
   ammo: 'Ammo',
   heavyAmmo: 'Heavy Ammo',
-  cocain: 'Cocain',
+  cocain: 'Pill',
   oil: 'Oil',
   paper: 'Paper',
   scraps: 'Scraps',
@@ -14439,7 +14471,7 @@ const ITEM_LABELS = {
   livestock: 'Livestock',
   fish: 'Fish',
   iron: 'Iron',
-  coca: 'Coca',
+  coca: 'Plant',
   lead: 'Lead',
   petroleum: 'Petroleum',
   wood: 'Wood',
@@ -14451,7 +14483,7 @@ const ITEM_LABELS = {
   lightAmmo: 'Light Ammo',
   ammo: 'Ammo',
   heavyAmmo: 'Heavy Ammo',
-  cocain: 'Cocain',
+  cocain: 'Pill',
   oil: 'Oil',
   paper: 'Paper',
 };
@@ -14533,7 +14565,11 @@ function getTraitArg(emp, code) {
 
 function formatTraitLabel(t) {
   const code = typeof t === 'string' ? t : t?.code || '';
-  return TRAIT_NAMES[code] || code;
+  const name = TRAIT_NAMES[code] || code;
+  if (code === 'specialist' && typeof t === 'object' && t?.arg) {
+    return `${name} (${formatItemLabel(t.arg)})`;
+  }
+  return name;
 }
 
 function isWorkingTool(tool) {
@@ -16591,7 +16627,7 @@ const templateHtml = `
           <div class="emp-hammer-inv-head">
             <span class="emp-hammer-inv-title">Daily Self-Sufficiency Goals <span class="emp-hammer-inv-hint">(target items/day — leftover companies optimize for max profit)</span></span>
             <div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap;">
-              <button type="button" class="btn btn-ghost emp-clear-hammers-btn" id="btn-opt-goal-preset">War Kit Preset (50 Ammo · 5 Steak · 1 Cocain)</button>
+              <button type="button" class="btn btn-ghost emp-clear-hammers-btn" id="btn-opt-goal-preset">War Kit Preset (50 Ammo · 5 Steak · 1 Pill)</button>
               <button type="button" class="btn btn-ghost emp-clear-hammers-btn" id="btn-opt-clear-goals" hidden>Clear goals</button>
             </div>
           </div>

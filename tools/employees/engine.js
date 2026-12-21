@@ -93,6 +93,37 @@ export const TRAIT_NAMES = {
 
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 
+const EMP_ITEM_LABELS = {
+  limestone: 'Limestone',
+  grain: 'Grain',
+  livestock: 'Livestock',
+  fish: 'Fish',
+  iron: 'Iron',
+  coca: 'Plant',
+  lead: 'Lead',
+  petroleum: 'Petroleum',
+  wood: 'Wood',
+  concrete: 'Concrete',
+  steel: 'Steel',
+  bread: 'Bread',
+  steak: 'Steak',
+  cookedFish: 'Cooked Fish',
+  lightAmmo: 'Light Ammo',
+  ammo: 'Ammo',
+  heavyAmmo: 'Heavy Ammo',
+  cocain: 'Pill',
+  oil: 'Oil',
+  paper: 'Paper',
+};
+
+export function formatItemLabel(code) {
+  if (!code || code === '—') return '—';
+  if (EMP_ITEM_LABELS[code]) return EMP_ITEM_LABELS[code];
+  return String(code)
+    .replace(/([a-z])([A-Z])/g, '$1 $2')
+    .replace(/^./, (c) => c.toUpperCase());
+}
+
 export function hasTrait(emp, code) {
   return Array.isArray(emp?.traits) && emp.traits.some((t) => (typeof t === 'string' ? t : t?.code) === code);
 }

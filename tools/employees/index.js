@@ -2,15 +2,16 @@
  * Toolagen — Employee Manager Tool Module
  */
 
-import { loadEmployeeManagerData } from './api.js?v=1.0.38-dev';
+import { loadEmployeeManagerData } from './api.js?v=1.0.39-dev';
 import {
   HAMMER_TIERS,
+  formatItemLabel,
   formatTraitLabel,
   computeValuePerPP,
   computeCurrentRosterHourlyPP,
   optimizeToolAssignments,
   optimizeCompanyMoves,
-} from './engine.js?v=1.0.38-dev';
+} from './engine.js?v=1.0.39-dev';
 
 const STORAGE_KEYS = {
   inventoryHammers: 'toolagen_inventory_hammers_v1',
@@ -599,7 +600,7 @@ export default {
                 <div class="emp-tool-comp-head">
                   <span class="emp-tool-comp-name">${escapeHtml(group.comp.name)}</span>
                   <div class="ga-badges">
-                    <span class="ga-badge">${escapeHtml(group.comp.itemCode || '—')}</span>
+                    <span class="ga-badge">${escapeHtml(formatItemLabel(group.comp.itemCode))}</span>
                     <span class="ga-badge mono">${group.items.length} ${group.items.length === 1 ? 'change' : 'changes'}</span>
                   </div>
                 </div>
@@ -764,7 +765,7 @@ export default {
               <div class="emp-company-head">
                 <span class="emp-company-name">${escapeHtml(comp.name)}</span>
                 <div class="ga-badges">
-                  <span class="ga-badge">${escapeHtml(comp.itemCode || '—')}${valInfo.ccPerPP > 0 ? ` · ${fmtNum(valInfo.ccPerPP, 2)} cc/PP` : ''}</span>
+                  <span class="ga-badge">${escapeHtml(formatItemLabel(comp.itemCode))}${valInfo.ccPerPP > 0 ? ` · ${fmtNum(valInfo.ccPerPP, 2)} cc/PP` : ''}</span>
                   <span class="ga-badge mono">${workers.length}/${comp.maxSlots}</span>
                   ${comp.manager?.active ? `<span class="ga-badge is-embedded">Mgr L${comp.manager.level}</span>` : ''}
                   ${comp.isHomeCountry ? '<span class="ga-badge is-embedded">Home +5%</span>' : ''}

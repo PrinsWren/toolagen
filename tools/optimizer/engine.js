@@ -37,7 +37,7 @@ export const ITEM_LABELS = {
   livestock: 'Livestock',
   fish: 'Fish',
   iron: 'Iron',
-  coca: 'Coca',
+  coca: 'Plant',
   lead: 'Lead',
   petroleum: 'Petroleum',
   wood: 'Wood',
@@ -49,7 +49,7 @@ export const ITEM_LABELS = {
   lightAmmo: 'Light Ammo',
   ammo: 'Ammo',
   heavyAmmo: 'Heavy Ammo',
-  cocain: 'Cocain',
+  cocain: 'Pill',
   oil: 'Oil',
   paper: 'Paper',
 };
@@ -131,7 +131,11 @@ export function getTraitArg(emp, code) {
 
 export function formatTraitLabel(t) {
   const code = typeof t === 'string' ? t : t?.code || '';
-  return TRAIT_NAMES[code] || code;
+  const name = TRAIT_NAMES[code] || code;
+  if (code === 'specialist' && typeof t === 'object' && t?.arg) {
+    return `${name} (${formatItemLabel(t.arg)})`;
+  }
+  return name;
 }
 
 export function isWorkingTool(tool) {

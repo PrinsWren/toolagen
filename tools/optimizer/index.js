@@ -6,14 +6,14 @@
  * swaps / 3-way rotations, and universal Hammer assignments in one unified plan.
  */
 
-import { loadCompanyOptimizerData } from './api.js?v=1.0.38-dev';
+import { loadCompanyOptimizerData } from './api.js?v=1.0.39-dev';
 import {
   HAMMER_TIERS,
   ITEM_LABELS,
   formatItemLabel,
   formatTraitLabel,
   optimizeFullPortfolio,
-} from './engine.js?v=1.0.38-dev';
+} from './engine.js?v=1.0.39-dev';
 
 const STORAGE_KEYS = {
   inventoryHammers: 'toolagen_inventory_hammers_v1', // Shared with Employee Manager!
@@ -87,7 +87,7 @@ const templateHtml = `
           <div class="emp-hammer-inv-head">
             <span class="emp-hammer-inv-title">Daily Self-Sufficiency Goals <span class="emp-hammer-inv-hint">(target items/day — leftover companies optimize for max profit)</span></span>
             <div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap;">
-              <button type="button" class="btn btn-ghost emp-clear-hammers-btn" id="btn-opt-goal-preset">War Kit Preset (50 Ammo · 5 Steak · 1 Cocain)</button>
+              <button type="button" class="btn btn-ghost emp-clear-hammers-btn" id="btn-opt-goal-preset">War Kit Preset (50 Ammo · 5 Steak · 1 Pill)</button>
               <button type="button" class="btn btn-ghost emp-clear-hammers-btn" id="btn-opt-clear-goals" hidden>Clear goals</button>
             </div>
           </div>
