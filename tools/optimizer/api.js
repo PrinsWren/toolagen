@@ -18,7 +18,7 @@ import {
   extractUserIdFromInput,
   searchPlayerSuggestions,
   normalizePlayer,
-} from '../../js/warera-api.js?v=1.0.35-dev';
+} from '../../js/warera-api.js?v=1.0.36-dev';
 
 const SHARED_HISTORY_URL =
   'https://raw.githubusercontent.com/PrinsWren/toolagen/market-data/market-history.json';
@@ -305,11 +305,22 @@ export async function loadCompanyOptimizerData(
   const officialPrices = pricesRes && typeof pricesRes === 'object' ? pricesRes : {};
   const regions = regionsRes && typeof regionsRes === 'object' ? regionsRes : {};
 
-  // Owner Management points
+  // Owner Management, Production & Energy skills (for Self-Work fallback in Self-Sufficiency mode)
   const mgmtSkill = ownerUser?.skills?.management;
   const ownerMgmtLvl = Number(mgmtSkill?.level ?? 0) || 0;
   const ownerMgmtPts = Number(mgmtSkill?.value ?? (mgmtSkill?.level != null ? ownerMgmtLvl + 1 : 0)) || 0;
   const ownerCountryId = String(ownerUser?.country || '');
+
+  const prodSkill = ownerUser?.skills?.production || {};
+  const energySkill = ownerUser?.skills?.energy || {};
+  const ownerSkills = {
+    prodLevel: Number(prodSkill.level ?? 0) || 0,
+    prodTotal: Number(prodSkill.total ?? prodSkill.value ?? 30) || 30,
+    prodHourlyRegen: Number(prodSkill.hourlyBarRegen ?? 3) || 3,
+    energyLevel: Number(energySkill.level ?? 0) || 0,
+    energyTotal: Number(energySkill.total ?? energySkill.value ?? 100) || 100,
+    energyHourlyRegen: Number(energySkill.hourlyBarRegen ?? 10) || 10,
+  };
 
   const rawCompIds = Array.isArray(compListRes?.items)
     ? compListRes.items
@@ -468,6 +479,7 @@ export async function loadCompanyOptimizerData(
     foods: extractFoodConfigs(gameConfig),
     ownerManagementLvl: ownerMgmtLvl,
     ownerManagementPts: ownerMgmtPts,
+    ownerSkills,
     usingOwnToken,
     equippedToolsCount,
     fetchedAt: Date.now(),

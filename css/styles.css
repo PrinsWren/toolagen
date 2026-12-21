@@ -4087,6 +4087,55 @@ select {
   gap: 10px;
 }
 
+.opt-mode-bar {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 12px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--border);
+}
+
+.opt-mode-tabs {
+  flex-wrap: wrap;
+}
+
+.opt-mode-note {
+  margin: 0;
+  font-size: 12px;
+  color: var(--text-muted);
+  line-height: 1.4;
+}
+
+.opt-goals-box {
+  padding: 10px 12px;
+  border-radius: var(--radius-md);
+  background: var(--surface-inset);
+  border: 1px solid var(--border);
+  margin-bottom: 12px;
+}
+
+.opt-goals-box[hidden] {
+  display: none;
+}
+
+.opt-goal-form {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-top: 8px;
+}
+
+.opt-goal-form .ga-select {
+  width: auto;
+  min-width: 145px;
+}
+
+.opt-goal-qty-wrap {
+  width: 96px;
+}
+
 .opt-toggles-row {
   margin-top: 10px;
 }

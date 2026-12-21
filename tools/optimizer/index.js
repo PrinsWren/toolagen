@@ -6,20 +6,62 @@
  * swaps / 3-way rotations, and universal Hammer assignments in one unified plan.
  */
 
-import { loadCompanyOptimizerData } from './api.js?v=1.0.35-dev';
+import { loadCompanyOptimizerData } from './api.js?v=1.0.36-dev';
 import {
   HAMMER_TIERS,
+  ITEM_LABELS,
+  formatItemLabel,
   formatTraitLabel,
   optimizeFullPortfolio,
-} from './engine.js?v=1.0.35-dev';
+} from './engine.js?v=1.0.36-dev';
 
 const STORAGE_KEYS = {
   inventoryHammers: 'toolagen_inventory_hammers_v1', // Shared with Employee Manager!
   marketHistory: 'toolagen_market_history_v1',       // Shared with Market View!
   prefs: 'toolagen_opt_prefs_v1',
+  goals: 'toolagen_opt_goals_v1',
   lockedEmpIds: 'toolagen_emp_locked_v1',            // Shared contract locks!
   lockedCompIds: 'toolagen_opt_locked_comps_v1',
 };
+
+const RUN_MODE_NOTES = {
+  full: '★ Recommended for maximum profit: jointly optimizes company items, employee traits/moves, and hammers together so cross-synergies (like pairing a Specialist with a switched company and a Legendary hammer) are never missed.',
+  self_sufficiency:
+    'Self-Sufficiency mode: pins the minimum companies needed to hit your daily production goals (using your region deposits & matching traits), suggests Self-Work based on your Production & Energy skills if a goal falls short, and maximizes profit on all leftover companies.',
+  employees_only:
+    'Employee Mover only: keeps your current company items and hammers fixed, and only optimizes employee moves, swaps, and 3-way rotations. Note: running Full Optimizer usually earns more by pairing traits with better items.',
+  hammers_only:
+    'Hammer Assigner only: keeps your current company items and employee placements fixed, and only optimizes equipped + spare hammer assignments. Note: running Full Optimizer usually earns more by matching hammers to optimized placements.',
+  resources_only:
+    'Resource Calculator only: keeps your current employees and hammers fixed, and only recommends which items each company should produce (factoring in switch fees & price stability). Note: running Full Optimizer usually earns more by moving matching Specialists to switched companies.',
+};
+
+const GOAL_ITEM_ORDER = [
+  'ammo',
+  'lightAmmo',
+  'heavyAmmo',
+  'steak',
+  'bread',
+  'cookedFish',
+  'cocain',
+  'steel',
+  'concrete',
+  'oil',
+  'paper',
+  'lead',
+  'iron',
+  'limestone',
+  'grain',
+  'livestock',
+  'fish',
+  'coca',
+  'petroleum',
+  'wood',
+];
+
+const GOAL_ITEM_OPTIONS_HTML = GOAL_ITEM_ORDER.filter((code) => ITEM_LABELS[code])
+  .map((code) => `<option value="${code}">${ITEM_LABELS[code]}</option>`)
+  .join('');
 
 const playerMetaHtml = `
             <span class="meta-chip">Companies <strong class="mono" id="opt-stat-companies">0</strong></span>
@@ -30,6 +72,41 @@ const playerMetaHtml = `
 
 const templateHtml = `
       <section class="panel emp-settings-panel" aria-label="Company optimizer options">
+        <div class="opt-mode-bar" role="tablist" aria-label="Optimizer mode">
+          <div class="opt-mode-tabs" id="opt-mode-tabs">
+            <button type="button" class="btn btn-ghost opt-mode-btn is-active" data-opt-mode="full" role="tab" aria-selected="true">Full Optimizer ★</button>
+            <button type="button" class="btn btn-ghost opt-mode-btn" data-opt-mode="self_sufficiency" role="tab" aria-selected="false">Self-Sufficiency</button>
+            <button type="button" class="btn btn-ghost opt-mode-btn" data-opt-mode="employees_only" role="tab" aria-selected="false">Employee Mover</button>
+            <button type="button" class="btn btn-ghost opt-mode-btn" data-opt-mode="hammers_only" role="tab" aria-selected="false">Hammer Assigner</button>
+            <button type="button" class="btn btn-ghost opt-mode-btn" data-opt-mode="resources_only" role="tab" aria-selected="false">Resource Calculator</button>
+          </div>
+          <div class="opt-mode-note" id="opt-mode-note"></div>
+        </div>
+
+        <div class="opt-goals-box" id="opt-goals-box" hidden>
+          <div class="emp-hammer-inv-head">
+            <span class="emp-hammer-inv-title">Daily Self-Sufficiency Goals <span class="emp-hammer-inv-hint">(target items/day — leftover companies optimize for max profit)</span></span>
+            <div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap;">
+              <button type="button" class="btn btn-ghost emp-clear-hammers-btn" id="btn-opt-goal-preset">War Kit Preset (50 Ammo · 5 Steak · 1 Cocain)</button>
+              <button type="button" class="btn btn-ghost emp-clear-hammers-btn" id="btn-opt-clear-goals" hidden>Clear goals</button>
+            </div>
+          </div>
+          <form class="opt-goal-form" id="opt-goal-form" autocomplete="off">
+            <select id="opt-goal-item-select" class="ga-select" aria-label="Goal item">
+              ${GOAL_ITEM_OPTIONS_HTML}
+            </select>
+            <div class="input-wrap opt-goal-qty-wrap">
+              <input id="opt-goal-qty-input" type="number" min="1" max="100000" step="1" value="50" placeholder="Qty/day" aria-label="Daily quantity" />
+            </div>
+            <button type="submit" class="btn btn-ghost" id="btn-opt-add-goal">+ Add Goal</button>
+            <label class="checkbox-label" title="Also allocate companies to produce the raw materials required by manufactured goals (e.g. Lead for Ammo)">
+              <input type="checkbox" id="opt-chk-self-supply-raw" />
+              <span>Also produce raw inputs myself</span>
+            </label>
+          </form>
+          <div class="emp-manual-tool-chips" id="opt-goal-chips"></div>
+        </div>
+
         <div class="opt-settings-grid">
           <div class="field">
             <label for="opt-horizon-select"><span>Horizon</span></label>
@@ -62,25 +139,25 @@ const templateHtml = `
         </div>
 
         <div class="emp-toggles-row opt-toggles-row">
-          <label class="checkbox-label">
+          <label class="checkbox-label" id="opt-lbl-allow-items">
             <input type="checkbox" id="opt-chk-allow-items" checked />
             <span>Optimize company items (<span id="opt-switch-fee-label">5</span> cc switch fee)</span>
           </label>
-          <label class="checkbox-label" title="Treat all employees as having equal specialization so the optimizer finds the best long-term steady-state setup without clinging to old item specs">
+          <label class="checkbox-label" id="opt-lbl-ignore-spec" title="Treat all employees as having equal specialization so the optimizer finds the best long-term steady-state setup without clinging to old item specs">
             <input type="checkbox" id="opt-chk-ignore-spec" />
             <span>Ignore specialization</span>
           </label>
-          <label class="checkbox-label">
+          <label class="checkbox-label" id="opt-lbl-respect-locks">
             <input type="checkbox" id="opt-chk-respect-locks" checked />
             <span>Respect 10-day contract locks</span>
           </label>
-          <label class="checkbox-label">
+          <label class="checkbox-label" id="opt-lbl-reassign-tools">
             <input type="checkbox" id="opt-chk-reassign-tools" checked />
             <span>Reassign equipped hammers</span>
           </label>
         </div>
 
-        <div class="emp-hammer-inv-box opt-hammer-box">
+        <div class="emp-hammer-inv-box opt-hammer-box" id="opt-hammer-box">
           <div class="emp-hammer-inv-head">
             <span class="emp-hammer-inv-title">Spare Inventory Hammers <span class="emp-hammer-inv-hint">(shared locally with Employee Manager — auto-assigned to optimal employees)</span></span>
             <button type="button" class="btn btn-ghost emp-clear-hammers-btn" id="btn-opt-clear-hammers" hidden>Clear spare</button>
@@ -130,6 +207,17 @@ const templateHtml = `
           <strong class="mkt-kpi-value mono text-safe" id="opt-kpi-net">—</strong>
           <span class="mkt-kpi-sub mono" id="opt-kpi-breakeven">—</span>
         </div>
+      </section>
+
+      <!-- 0. Self-Sufficiency Goals & Self-Work Report -->
+      <section class="panel" id="opt-goals-report-panel" hidden aria-labelledby="opt-goals-report-heading">
+        <div class="panel-header">
+          <div>
+            <h3 class="panel-title" id="opt-goals-report-heading">Self-Sufficiency Goals &amp; Self-Work Plan</h3>
+          </div>
+          <span class="ga-badge" id="opt-goals-report-badge">—</span>
+        </div>
+        <div class="emp-rec-list" id="opt-goals-report-list"></div>
       </section>
 
       <!-- 1. Company Item Switches -->
@@ -199,6 +287,24 @@ export default {
 
   create(host) {
     const els = {
+      modeTabs: document.getElementById('opt-mode-tabs'),
+      modeNote: document.getElementById('opt-mode-note'),
+      goalsBox: document.getElementById('opt-goals-box'),
+      goalForm: document.getElementById('opt-goal-form'),
+      goalItemSelect: document.getElementById('opt-goal-item-select'),
+      goalQtyInput: document.getElementById('opt-goal-qty-input'),
+      goalPresetBtn: document.getElementById('btn-opt-goal-preset'),
+      clearGoalsBtn: document.getElementById('btn-opt-clear-goals'),
+      chkSelfSupplyRaw: document.getElementById('opt-chk-self-supply-raw'),
+      goalChips: document.getElementById('opt-goal-chips'),
+      goalsReportPanel: document.getElementById('opt-goals-report-panel'),
+      goalsReportBadge: document.getElementById('opt-goals-report-badge'),
+      goalsReportList: document.getElementById('opt-goals-report-list'),
+      lblAllowItems: document.getElementById('opt-lbl-allow-items'),
+      lblIgnoreSpec: document.getElementById('opt-lbl-ignore-spec'),
+      lblRespectLocks: document.getElementById('opt-lbl-respect-locks'),
+      lblReassignTools: document.getElementById('opt-lbl-reassign-tools'),
+      hammerBox: document.getElementById('opt-hammer-box'),
       horizonSelect: document.getElementById('opt-horizon-select'),
       pricingSelect: document.getElementById('opt-pricing-select'),
       stabilitySelect: document.getElementById('opt-stability-select'),
@@ -256,6 +362,9 @@ export default {
       horizonDays: 30,
       pricingMode: 'instant',
       stabilityMode: 'balanced',
+      runMode: 'full',
+      selfSupplyRawInputs: false,
+      goals: [],
       allowItemChanges: true,
       ignoreSpecialization: false,
       respectContractLocks: true,
@@ -285,6 +394,10 @@ export default {
           if (['conservative', 'balanced', 'aggressive'].includes(raw.stabilityMode)) {
             optState.stabilityMode = raw.stabilityMode;
           }
+          if (['full', 'self_sufficiency', 'employees_only', 'hammers_only', 'resources_only'].includes(raw.runMode)) {
+            optState.runMode = raw.runMode;
+          }
+          if (typeof raw.selfSupplyRawInputs === 'boolean') optState.selfSupplyRawInputs = raw.selfSupplyRawInputs;
           if (typeof raw.allowItemChanges === 'boolean') optState.allowItemChanges = raw.allowItemChanges;
           if (typeof raw.ignoreSpecialization === 'boolean') optState.ignoreSpecialization = raw.ignoreSpecialization;
           if (typeof raw.respectContractLocks === 'boolean') optState.respectContractLocks = raw.respectContractLocks;
@@ -328,9 +441,19 @@ export default {
         if (Array.isArray(rawCompLocks)) optState.lockedCompIds = new Set(rawCompLocks.map(String));
       } catch (_) {}
 
+      try {
+        const rawGoals = JSON.parse(localStorage.getItem(STORAGE_KEYS.goals) || '[]');
+        if (Array.isArray(rawGoals)) {
+          optState.goals = rawGoals
+            .filter((g) => g && g.itemCode && ITEM_LABELS[g.itemCode] && Number(g.qtyPerDay) > 0)
+            .map((g) => ({ itemCode: String(g.itemCode), qtyPerDay: Math.max(1, Math.round(Number(g.qtyPerDay))) }));
+        }
+      } catch (_) {}
+
       if (els.horizonSelect) els.horizonSelect.value = String(optState.horizonDays);
       if (els.pricingSelect) els.pricingSelect.value = optState.pricingMode;
       if (els.stabilitySelect) els.stabilitySelect.value = optState.stabilityMode;
+      if (els.chkSelfSupplyRaw) els.chkSelfSupplyRaw.checked = optState.selfSupplyRawInputs;
       if (els.chkAllowItems) els.chkAllowItems.checked = optState.allowItemChanges;
       if (els.chkIgnoreSpec) els.chkIgnoreSpec.checked = optState.ignoreSpecialization;
       if (els.chkRespectLocks) els.chkRespectLocks.checked = optState.respectContractLocks;
@@ -345,12 +468,20 @@ export default {
             horizonDays: optState.horizonDays,
             pricingMode: optState.pricingMode,
             stabilityMode: optState.stabilityMode,
+            runMode: optState.runMode,
+            selfSupplyRawInputs: optState.selfSupplyRawInputs,
             allowItemChanges: optState.allowItemChanges,
             ignoreSpecialization: optState.ignoreSpecialization,
             respectContractLocks: optState.respectContractLocks,
             includeEquippedReassign: optState.includeEquippedReassign,
           })
         );
+      } catch (_) {}
+    }
+
+    function saveGoals() {
+      try {
+        localStorage.setItem(STORAGE_KEYS.goals, JSON.stringify(optState.goals));
       } catch (_) {}
     }
 
@@ -464,9 +595,57 @@ export default {
       }
     }
 
+    function renderModeAndGoalsUI() {
+      const { escapeHtml, fmtNum } = host.ui;
+      const mode = optState.runMode;
+
+      if (els.modeTabs) {
+        els.modeTabs.querySelectorAll('[data-opt-mode]').forEach((btn) => {
+          const active = btn.dataset.optMode === mode;
+          btn.classList.toggle('is-active', active);
+          btn.setAttribute('aria-selected', String(active));
+        });
+      }
+      if (els.modeNote) {
+        els.modeNote.textContent = RUN_MODE_NOTES[mode] || RUN_MODE_NOTES.full;
+        els.modeNote.classList.toggle('is-recommended', mode === 'full');
+      }
+      if (els.goalsBox) {
+        els.goalsBox.hidden = mode !== 'self_sufficiency';
+      }
+      if (els.clearGoalsBtn) {
+        els.clearGoalsBtn.hidden = optState.goals.length === 0;
+      }
+      if (els.goalChips) {
+        if (optState.goals.length === 0) {
+          els.goalChips.innerHTML =
+            '<span style="color:var(--text-muted); font-size:12px;">No daily goals yet — add an item above or click War Kit Preset.</span>';
+        } else {
+          els.goalChips.innerHTML = optState.goals
+            .map(
+              (g) => `
+              <span class="player-chip is-pinned">
+                <span class="player-chip-load mono" style="cursor:default;">${fmtNum(g.qtyPerDay, 0)}/day ${escapeHtml(formatItemLabel(g.itemCode))}</span>
+                <button type="button" class="player-chip-pin" data-opt-remove-goal="${escapeHtml(g.itemCode)}" title="Remove goal">×</button>
+              </span>
+            `
+            )
+            .join('');
+        }
+      }
+
+      // Show only relevant toggles & hammer controls for the selected mode
+      if (els.lblAllowItems) els.lblAllowItems.hidden = mode !== 'full';
+      if (els.lblIgnoreSpec) els.lblIgnoreSpec.hidden = mode === 'hammers_only';
+      if (els.lblRespectLocks) els.lblRespectLocks.hidden = mode === 'hammers_only' || mode === 'resources_only';
+      if (els.lblReassignTools) els.lblReassignTools.hidden = mode === 'employees_only' || mode === 'resources_only';
+      if (els.hammerBox) els.hammerBox.hidden = mode === 'employees_only' || mode === 'resources_only';
+    }
+
     function updateHeaderAndRunBar() {
       const data = optState.data;
       const invTools = getCombinedInventoryTools();
+      renderModeAndGoalsUI();
       renderHammerControls();
 
       if (!data) {
@@ -501,7 +680,8 @@ export default {
       }
 
       if (els.runBtn) {
-        els.runBtn.disabled = optState.loading || optState.computing;
+        const missingGoals = optState.runMode === 'self_sufficiency' && optState.goals.length === 0;
+        els.runBtn.disabled = optState.loading || optState.computing || missingGoals;
         if (optState.computing) {
           els.runBtn.textContent = 'Optimizing…';
         } else if (optState.lastPlan && optState.dirty) {
@@ -514,9 +694,13 @@ export default {
       }
 
       if (els.runHint) {
+        const missingGoals = optState.runMode === 'self_sufficiency' && optState.goals.length === 0;
         if (optState.computing) {
           els.runHint.className = 'opt-run-hint mono';
           els.runHint.textContent = 'Calculating optimal companies, moves & hammers…';
+        } else if (missingGoals) {
+          els.runHint.className = 'opt-run-hint mono text-warn';
+          els.runHint.textContent = 'Add at least 1 daily goal above (or click War Kit Preset)';
         } else if (optState.lastPlan && optState.dirty) {
           els.runHint.className = 'opt-run-hint mono text-warn';
           els.runHint.textContent = 'Options changed — click Re-optimize to update plan';
@@ -555,6 +739,7 @@ export default {
 
     function hidePlanPanels(promptText = '') {
       if (els.kpiGrid) els.kpiGrid.hidden = true;
+      if (els.goalsReportPanel) els.goalsReportPanel.hidden = true;
       if (els.itemsPanel) els.itemsPanel.hidden = true;
       if (els.movesPanel) els.movesPanel.hidden = true;
       if (els.toolsPanel) els.toolsPanel.hidden = true;
@@ -591,6 +776,10 @@ export default {
             horizonDays: optState.horizonDays,
             pricingMode: optState.pricingMode,
             stabilityMode: optState.stabilityMode,
+            runMode: optState.runMode,
+            selfSufficiencyGoals: optState.goals,
+            selfSupplyRawInputs: optState.selfSupplyRawInputs,
+            ownerSkills: data.ownerSkills,
             allowItemChanges: optState.allowItemChanges,
             ignoreSpecialization: optState.ignoreSpecialization,
             includeEquippedReassign: optState.includeEquippedReassign,
@@ -640,8 +829,63 @@ export default {
             : `Break-even: >${plan.horizonDays}d`
           : 'No profitable changes found';
 
+      // 0. Self-Sufficiency Goals & Self-Work Report
+      const ssRep = plan.selfSufficiencyReport;
+      if (els.goalsReportPanel) {
+        if (!ssRep) {
+          els.goalsReportPanel.hidden = true;
+        } else {
+          els.goalsReportPanel.hidden = false;
+          const summaryTxt = ssRep.allMetByCompanies
+            ? 'All goals met by companies ✓'
+            : ssRep.feasibleWithSelfWork
+              ? `Self-Work: ${ssRep.totalSelfWorkActions}×/day (${ssRep.totalSelfWorkEnergy}/${Math.round(ssRep.dailyEnergyRegen)} Energy)`
+              : `Shortfall · Prod Lvl ${ssRep.ownerProdLevel} (${fmtNum(ssRep.ownerProdTotal, 0)} PP/work)`;
+          els.goalsReportBadge.textContent = summaryTxt;
+          els.goalsReportList.innerHTML = ssRep.goals
+            .map((g) => {
+              let statusBadge = '';
+              let advice = '';
+              if (g.status === 'met') {
+                statusBadge = '<span class="ga-badge is-embedded">Met by companies ✓</span>';
+                advice = `Produced by ${escapeHtml(g.producingCompanies.join(', '))} (${fmtNum(g.achievedQty, 1)}/${fmtNum(g.targetQty, 0)} per day).`;
+              } else if (g.status === 'self_work') {
+                statusBadge = `<span class="ga-badge is-keyword">Self-work ${g.workActionsPerDay}×/day (${g.energyPerDay} Energy)</span>`;
+                advice = `Companies cover ${fmtNum(g.achievedQty, 1)}/${fmtNum(g.targetQty, 0)}/day. Self-work ${g.workActionsPerDay}×/day in ${escapeHtml(g.producingCompanies[0])} (${fmtNum(g.ppPerWork, 1)} PP/work at Prod Lvl ${ssRep.ownerProdLevel}) or buy shortfall for ~${fmtNum(g.marketBuyShortfallCC, 2)} cc/d.`;
+              } else {
+                statusBadge = `<span class="ga-badge is-danger">Shortfall (−${fmtNum(g.shortfallQty, 1)}/day)</span>`;
+                const swHint =
+                  g.producingCompanies.length > 0
+                    ? `Self-work needs ${g.workActionsPerDay}×/day (${g.energyPerDay} Energy vs ${Math.round(ssRep.dailyEnergyRegen)} daily regen).`
+                    : 'Not enough companies to assign one to this item.';
+                advice = `${swHint} Buy shortfall on market for ~${fmtNum(g.marketBuyShortfallCC, 2)} cc/d.`;
+              }
+              return `
+                <div class="emp-rec-card${g.status === 'shortfall' ? ' is-loss' : ''}">
+                  <div class="emp-rec-top">
+                    <div>
+                      <div class="emp-rec-title">${escapeHtml(g.label)} <span style="font-weight:400; color:var(--text-muted);">· Goal: ${fmtNum(g.targetQty, 0)}/day (${fmtNum(g.requiredDailyPP, 0)} PP/d)</span></div>
+                      <div class="emp-rec-sub">${advice}</div>
+                    </div>
+                    <div class="ga-badges">
+                      ${g.isAutoRawInput ? '<span class="ga-badge">Auto raw input</span>' : ''}
+                      ${statusBadge}
+                    </div>
+                  </div>
+                </div>
+              `;
+            })
+            .join('');
+        }
+      }
+
+      const mode = plan.runMode || 'full';
+      const showItems = mode === 'full' || mode === 'self_sufficiency' || mode === 'resources_only';
+      const showMoves = mode === 'full' || mode === 'self_sufficiency' || mode === 'employees_only';
+      const showTools = mode === 'full' || mode === 'self_sufficiency' || mode === 'hammers_only';
+
       // 1. Company Item Switches
-      els.itemsPanel.hidden = false;
+      els.itemsPanel.hidden = !showItems;
       els.itemsCount.textContent =
         plan.itemChanges.length > 0
           ? `${plan.itemChanges.length} ${plan.itemChanges.length === 1 ? 'switch' : 'switches'} · −${fmtNum(plan.switchCostCC, 0)} cc fee`
@@ -700,7 +944,7 @@ export default {
       }
 
       // 2. Employee Moves & Swaps
-      els.movesPanel.hidden = false;
+      els.movesPanel.hidden = !showMoves;
       els.movesCount.textContent =
         plan.moveSteps.length > 0
           ? `${plan.moveSteps.length} ${plan.moveSteps.length === 1 ? 'step' : 'steps'}${plan.lockedEmpCount > 0 ? ` · ${plan.lockedEmpCount} locked` : ''}`
@@ -775,7 +1019,7 @@ export default {
       }
 
       // 3. Hammer Assignments
-      els.toolsPanel.hidden = false;
+      els.toolsPanel.hidden = !showTools;
       els.toolsCount.textContent = `${plan.totalToolsScanned} ${plan.totalToolsScanned === 1 ? 'hammer' : 'hammers'} · ${plan.toolChanges.length} ${plan.toolChanges.length === 1 ? 'change' : 'changes'}`;
 
       if (plan.toolChanges.length === 0) {
@@ -887,6 +1131,64 @@ export default {
     }
 
     // Event listeners (changing options NEVER blocks the UI — user clicks Run Optimizer when ready)
+    if (els.modeTabs) {
+      els.modeTabs.addEventListener('click', (e) => {
+        const btn = e.target.closest('[data-opt-mode]');
+        if (!btn) return;
+        const nextMode = btn.dataset.optMode;
+        if (!nextMode || nextMode === optState.runMode) return;
+        optState.runMode = nextMode;
+        savePrefs();
+        markOptionsDirty();
+      });
+    }
+    if (els.goalForm) {
+      els.goalForm.addEventListener('submit', (e) => {
+        e.preventDefault();
+        const itemCode = els.goalItemSelect?.value;
+        const qtyPerDay = Math.round(Number(els.goalQtyInput?.value));
+        if (!itemCode || !ITEM_LABELS[itemCode] || !Number.isFinite(qtyPerDay) || qtyPerDay <= 0) return;
+        const existing = optState.goals.find((g) => g.itemCode === itemCode);
+        if (existing) existing.qtyPerDay = qtyPerDay;
+        else optState.goals.push({ itemCode, qtyPerDay });
+        saveGoals();
+        markOptionsDirty();
+      });
+    }
+    if (els.goalChips) {
+      els.goalChips.addEventListener('click', (e) => {
+        const btn = e.target.closest('[data-opt-remove-goal]');
+        if (!btn) return;
+        optState.goals = optState.goals.filter((g) => g.itemCode !== btn.dataset.optRemoveGoal);
+        saveGoals();
+        markOptionsDirty();
+      });
+    }
+    if (els.goalPresetBtn) {
+      els.goalPresetBtn.addEventListener('click', () => {
+        optState.goals = [
+          { itemCode: 'ammo', qtyPerDay: 50 },
+          { itemCode: 'steak', qtyPerDay: 5 },
+          { itemCode: 'cocain', qtyPerDay: 1 },
+        ];
+        saveGoals();
+        markOptionsDirty();
+      });
+    }
+    if (els.clearGoalsBtn) {
+      els.clearGoalsBtn.addEventListener('click', () => {
+        optState.goals = [];
+        saveGoals();
+        markOptionsDirty();
+      });
+    }
+    if (els.chkSelfSupplyRaw) {
+      els.chkSelfSupplyRaw.addEventListener('change', () => {
+        optState.selfSupplyRawInputs = els.chkSelfSupplyRaw.checked;
+        savePrefs();
+        markOptionsDirty();
+      });
+    }
     if (els.runBtn) {
       els.runBtn.addEventListener('click', runOptimizerNow);
     }
