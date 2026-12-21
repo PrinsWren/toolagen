@@ -6,14 +6,14 @@
  * swaps / 3-way rotations, and universal Hammer assignments in one unified plan.
  */
 
-import { loadCompanyOptimizerData } from './api.js?v=1.0.39-dev';
+import { loadCompanyOptimizerData } from './api.js?v=1.0.40-dev';
 import {
   HAMMER_TIERS,
   ITEM_LABELS,
   formatItemLabel,
   formatTraitLabel,
   optimizeFullPortfolio,
-} from './engine.js?v=1.0.39-dev';
+} from './engine.js?v=1.0.40-dev';
 
 const STORAGE_KEYS = {
   inventoryHammers: 'toolagen_inventory_hammers_v1', // Shared with Employee Manager!
@@ -852,7 +852,13 @@ export default {
               ? `Self-Work: ${ssRep.totalSelfWorkActions}×/day (${ssRep.totalSelfWorkEnergy}/${Math.round(ssRep.dailyEnergyRegen)} Energy)`
               : `Shortfall · Prod Lvl ${ssRep.ownerProdLevel} (${fmtNum(ssRep.ownerProdTotal, 0)} PP/work)`;
           els.goalsReportBadge.textContent = summaryTxt;
-          els.goalsReportList.innerHTML = ssRep.goals
+          const publicWarnHtml =
+            !data.usingOwnToken && data.employees.length === 0
+              ? '<div class="emp-inv-note is-warn" style="margin-bottom:8px;">Public API mode hides your employees (only Automated Engines are counted). Enter your Player API key in the top-right API menu so your employees &amp; hammers count toward Self-Sufficiency.</div>'
+              : '';
+          els.goalsReportList.innerHTML =
+            publicWarnHtml +
+            ssRep.goals
             .map((g) => {
               let statusBadge = '';
               let advice = '';

@@ -2,7 +2,7 @@
  * Toolagen — Employee Manager Tool Module
  */
 
-import { loadEmployeeManagerData } from './api.js?v=1.0.39-dev';
+import { loadEmployeeManagerData } from './api.js?v=1.0.40-dev';
 import {
   HAMMER_TIERS,
   formatItemLabel,
@@ -11,7 +11,7 @@ import {
   computeCurrentRosterHourlyPP,
   optimizeToolAssignments,
   optimizeCompanyMoves,
-} from './engine.js?v=1.0.39-dev';
+} from './engine.js?v=1.0.40-dev';
 
 const STORAGE_KEYS = {
   inventoryHammers: 'toolagen_inventory_hammers_v1',

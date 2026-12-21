@@ -963,6 +963,78 @@ export function optimizeFullPortfolio({
       }
     }
 
+    // Self-Sufficiency hammer polish: greedily reassign/swap hammers whenever doing so
+    // eliminates Self-Work actions, closes an unmet goal, or cuts remaining goal PP deficit!
+    if (goalTargets.length > 0 && validEmps.length > 0 && poolToAssign.length > 0) {
+      const ownerProdTot = Math.max(1, Number(ownerSkills?.prodTotal) || 30);
+      const maxCompB = companies.reduce((m, c) => Math.max(m, Number(c.baseCompanyBonusPct) || 0), 0);
+      const evalHammerPenalty = (tMap) => {
+        const ppByItem = new Map();
+        const bonusByItem = new Map();
+        for (const c of companies) {
+          const ic = itemMap[c.id];
+          const vc = withCompanyItem(c, ic, gameItems);
+          const staff = membersOf(c.id, empMap);
+          let dayPP = (Number(vc.autoEngineLvl) || 0) * 24;
+          for (const e of staff) {
+            const others = staff.filter((o) => o.id !== e.id);
+            dayPP +=
+              computeEmployeePlacementOutput(e, others, vc, homeEffectsById.get(e.id), {
+                dayIndex: toolEvalDay,
+                toolOverride: tMap[e.id] || null,
+                ignoreSpecialization,
+              }).ptsH * 24;
+          }
+          ppByItem.set(ic, (ppByItem.get(ic) || 0) + dayPP);
+          bonusByItem.set(ic, Math.max(bonusByItem.get(ic) || 0, vc.companyBonusPct || 0));
+        }
+        let sw = 0;
+        let unmet = 0;
+        let def = 0;
+        for (const g of goalTargets) {
+          const d = Math.max(0, g.requiredDailyPP - (ppByItem.get(g.itemCode) || 0));
+          if (d > 0.05) {
+            unmet++;
+            def += d;
+            const ppPerWork = ownerProdTot * (1 + (bonusByItem.get(g.itemCode) ?? maxCompB) / 100);
+            sw += Math.ceil(d / Math.max(1, ppPerWork));
+          }
+        }
+        return sw * 1e6 + unmet * 1e4 + def * 10;
+      };
+
+      let curPen = evalHammerPenalty(assigned);
+      if (curPen > 0) {
+        const canReassignEmp = (e) => includeEquippedReassign || !(e.tool && isWorkingTool(e.tool));
+        for (let pass = 0; pass < 12 && curPen > 0; pass++) {
+          let bestMove = null;
+          let bestPen = curPen - 0.5;
+          // Try swapping hammers between any two movable employees
+          for (let i = 0; i < validEmps.length; i++) {
+            const eA = validEmps[i];
+            if (!canReassignEmp(eA)) continue;
+            for (let j = i + 1; j < validEmps.length; j++) {
+              const eB = validEmps[j];
+              if (!canReassignEmp(eB)) continue;
+              const tA = assigned[eA.id] || null;
+              const tB = assigned[eB.id] || null;
+              if ((tA?.id || null) === (tB?.id || null)) continue;
+              if (itemMap[empMap[eA.id]] === itemMap[empMap[eB.id]]) continue;
+              const trial = { ...assigned, [eA.id]: tB, [eB.id]: tA };
+              const pen = evalHammerPenalty(trial);
+              if (pen < bestPen) {
+                bestPen = pen;
+                bestMove = trial;
+              }
+            }
+          }
+          if (!bestMove) break;
+          Object.assign(assigned, bestMove);
+          curPen = bestPen;
+        }
+      }
+    }
+
     // Equal-% normalization so nobody swaps a +X% hammer for another +X% hammer
     for (const emp of validEmps) {
       if (!emp.tool || !isWorkingTool(emp.tool)) continue;
@@ -1184,10 +1256,15 @@ export function optimizeFullPortfolio({
     }
   }
 
-  // Helper: total unmet daily PP across all Self-Sufficiency goals (0 when not in self_sufficiency mode)
-  const computeGoalDeficitPP = (itemsMap, empMap, toolsMap, baseCache = null, touchedSet = null) => {
-    if (goalTargets.length === 0) return 0;
+  // Helper: lexicographic Self-Sufficiency penalty (minimizes Self-Work actions first,
+  // then number of unmet goals, then total PP deficit; 0 when all goals are met by companies!)
+  const ssOwnerProdTotal = Math.max(1, Number(ownerSkills?.prodTotal) || 30);
+  const ssMaxCompanyBonus = companies.reduce((m, c) => Math.max(m, Number(c.baseCompanyBonusPct) || 0), 0);
+
+  const computeSelfSufficiencyPenalty = (itemsMap, empMap, toolsMap, baseCache = null, touchedSet = null) => {
+    if (goalTargets.length === 0) return { penalty: 0, totalSelfWork: 0, unmetGoals: 0, deficitPP: 0 };
     const ppByItem = new Map();
+    const bonusByItem = new Map();
     for (const c of companies) {
       const code = itemsMap[c.id];
       const s =
@@ -1195,14 +1272,32 @@ export function optimizeFullPortfolio({
           ? baseCache.get(c.id)
           : evaluateCompanySeries(c.id, itemsMap, empMap, toolsMap);
       ppByItem.set(code, (ppByItem.get(code) || 0) + (s.dailyPP[days - 1] || 0));
+      const vc = withCompanyItem(c, code, gameItems);
+      bonusByItem.set(code, Math.max(bonusByItem.get(code) || 0, vc.companyBonusPct || 0));
     }
-    let deficit = 0;
+    let totalSelfWork = 0;
+    let unmetGoals = 0;
+    let deficitPP = 0;
     for (const g of goalTargets) {
       const got = ppByItem.get(g.itemCode) || 0;
-      if (got < g.requiredDailyPP) deficit += g.requiredDailyPP - got;
+      const d = Math.max(0, g.requiredDailyPP - got);
+      if (d > 0.05) {
+        unmetGoals++;
+        deficitPP += d;
+        const ppPerWork = ssOwnerProdTotal * (1 + (bonusByItem.get(g.itemCode) ?? ssMaxCompanyBonus) / 100);
+        totalSelfWork += Math.ceil(d / Math.max(1, ppPerWork));
+      }
     }
-    return deficit;
+    return {
+      penalty: totalSelfWork * 1e6 + unmetGoals * 1e4 + deficitPP * 10,
+      totalSelfWork,
+      unmetGoals,
+      deficitPP,
+    };
   };
+
+  const computeGoalDeficitPP = (itemsMap, empMap, toolsMap, baseCache = null, touchedSet = null) =>
+    computeSelfSufficiencyPenalty(itemsMap, empMap, toolsMap, baseCache, touchedSet).deficitPP;
 
   // Helper: run full alternating optimization + role-swap + pruning from a given starting (startItems, startEmp)
   const runOptimizationFromSeed = (startItems, startEmp) => {
@@ -1232,17 +1327,17 @@ export function optimizeFullPortfolio({
         for (const c of companies) {
           seriesCache.set(c.id, evaluateCompanySeries(c.id, curItems, curEmp, curTools));
         }
-        const curGoalDeficit = goalTargets.length > 0 ? computeGoalDeficitPP(curItems, curEmp, curTools, seriesCache) : 0;
+        const curSS = goalTargets.length > 0 ? computeSelfSufficiencyPenalty(curItems, curEmp, curTools, seriesCache) : null;
 
         let bestCandidate = null;
         const consider = (nextEmp, touchedCids) => {
           const stats = evaluateStateDelta(curItems, curEmp, curTools, curItems, nextEmp, curTools, touchedCids, seriesCache);
-          if (goalTargets.length > 0) {
-            const nextDeficit = computeGoalDeficitPP(curItems, nextEmp, curTools, seriesCache, new Set(touchedCids));
-            const deficitDrop = curGoalDeficit - nextDeficit;
-            if (deficitDrop < -0.05) return; // Never worsen a Self-Sufficiency goal shortfall!
-            if (deficitDrop > 0.05) {
-              const score = deficitDrop * 10000 + stats.netHorizonEffCC;
+          if (curSS) {
+            const nextSS = computeSelfSufficiencyPenalty(curItems, nextEmp, curTools, seriesCache, new Set(touchedCids));
+            const penDrop = curSS.penalty - nextSS.penalty;
+            if (penDrop < -0.5) return; // Never worsen Self-Work actions, unmet goals, or PP deficit!
+            if (penDrop > 0.5) {
+              const score = penDrop * 100 + stats.netHorizonEffCC;
               if (!bestCandidate || score > bestCandidate.score) {
                 bestCandidate = { nextEmp, score, netHorizonEffCC: stats.netHorizonEffCC };
               }
@@ -1296,6 +1391,40 @@ export function optimizeFullPortfolio({
           if (!bestCandidate) break;
           Object.assign(curEmp, bestCandidate.nextEmp);
           changedThisPass = true;
+        }
+      }
+
+      // Step B2 (Self-Sufficiency): Swap items between any two user-unlocked goal companies
+      // so high-AE / high-bonus / matching-deposit companies always serve the tightest goals!
+      if (goalTargets.length > 0 && effectiveAllowItemChanges) {
+        const isUserLockedComp = (cid) => Boolean(lockedCompanyIds && lockedCompanyIds.has(cid));
+        let swappedGoal = true;
+        for (let gPass = 0; gPass < 10 && swappedGoal; gPass++) {
+          swappedGoal = false;
+          const baseSS = computeSelfSufficiencyPenalty(curItems, curEmp, curTools);
+          if (baseSS.penalty <= 0) break;
+          let bestSwap = null;
+          let bestPen = baseSS.penalty - 0.5;
+          for (let i = 0; i < companies.length; i++) {
+            const cA = companies[i];
+            if (isUserLockedComp(cA.id)) continue;
+            for (let j = i + 1; j < companies.length; j++) {
+              const cB = companies[j];
+              if (isUserLockedComp(cB.id)) continue;
+              if (curItems[cA.id] === curItems[cB.id]) continue;
+              const trialItems = { ...curItems, [cA.id]: curItems[cB.id], [cB.id]: curItems[cA.id] };
+              const nextSS = computeSelfSufficiencyPenalty(trialItems, curEmp, curTools);
+              if (nextSS.penalty < bestPen) {
+                bestPen = nextSS.penalty;
+                bestSwap = trialItems;
+              }
+            }
+          }
+          if (bestSwap) {
+            Object.assign(curItems, bestSwap);
+            swappedGoal = true;
+            changedThisPass = true;
+          }
         }
       }
 
@@ -1542,9 +1671,9 @@ export function optimizeFullPortfolio({
         if (membersOf(homeCid, curEmp).length >= compById.get(homeCid).maxSlots) continue;
         const reverted = { ...curEmp, [emp.id]: homeCid };
         if (goalTargets.length > 0) {
-          const beforeDef = computeGoalDeficitPP(curItems, curEmp, curTools);
-          const afterDef = computeGoalDeficitPP(curItems, reverted, curTools);
-          if (afterDef > beforeDef + 0.05) continue;
+          const beforePen = computeSelfSufficiencyPenalty(curItems, curEmp, curTools).penalty;
+          const afterPen = computeSelfSufficiencyPenalty(curItems, reverted, curTools).penalty;
+          if (afterPen > beforePen + 0.5) continue;
         }
         const stats = evaluateStateDelta(curItems, curEmp, curTools, curItems, reverted, curTools, [targetCid, homeCid]);
         if (stats.netHorizonRealCC >= -0.05) {
