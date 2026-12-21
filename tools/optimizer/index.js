@@ -6,14 +6,14 @@
  * swaps / 3-way rotations, and universal Hammer assignments in one unified plan.
  */
 
-import { loadCompanyOptimizerData } from './api.js?v=1.0.37-dev';
+import { loadCompanyOptimizerData } from './api.js?v=1.0.38-dev';
 import {
   HAMMER_TIERS,
   ITEM_LABELS,
   formatItemLabel,
   formatTraitLabel,
   optimizeFullPortfolio,
-} from './engine.js?v=1.0.37-dev';
+} from './engine.js?v=1.0.38-dev';
 
 const STORAGE_KEYS = {
   inventoryHammers: 'toolagen_inventory_hammers_v1', // Shared with Employee Manager!
@@ -27,7 +27,7 @@ const STORAGE_KEYS = {
 const RUN_MODE_NOTES = {
   full: '★ Recommended for maximum profit: jointly optimizes company items, employee traits/moves, and hammers together so cross-synergies (like pairing a Specialist with a switched company and a Legendary hammer) are never missed.',
   self_sufficiency:
-    'Self-Sufficiency mode: pins the minimum companies needed to hit your daily production goals (using your region deposits & matching traits), suggests Self-Work based on your Production & Energy skills if a goal falls short, and maximizes profit on all leftover companies.',
+    'Self-Sufficiency mode: maximizes Automated Engines (AE), employees, and hammers to hit your daily production goals first — Self-Work is only suggested as a last resort when full company capacity cannot cover a goal — and optimizes any leftover companies for maximum profit.',
   employees_only:
     'Employee Mover only: keeps your current company items and hammers fixed, and only optimizes employee moves, swaps, and 3-way rotations. Note: running Full Optimizer usually earns more by pairing traits with better items.',
   hammers_only:
@@ -860,8 +860,8 @@ export default {
                 statusBadge = '<span class="ga-badge is-embedded">Met by companies ✓</span>';
                 advice = `Produced by ${escapeHtml(g.producingCompanies.join(', '))} (${fmtNum(g.achievedQty, 1)}/${fmtNum(g.targetQty, 0)} per day).`;
               } else if (g.status === 'self_work') {
-                statusBadge = `<span class="ga-badge is-keyword">Self-work ${g.workActionsPerDay}×/day (${g.energyPerDay} Energy)</span>`;
-                advice = `Companies cover ${fmtNum(g.achievedQty, 1)}/${fmtNum(g.targetQty, 0)}/day. Self-work ${g.workActionsPerDay}×/day in ${escapeHtml(g.producingCompanies[0])} (${fmtNum(g.ppPerWork, 1)} PP/work at Prod Lvl ${ssRep.ownerProdLevel}) or buy shortfall for ~${fmtNum(g.marketBuyShortfallCC, 2)} cc/d.`;
+                statusBadge = `<span class="ga-badge is-keyword">Last resort: Self-work ${g.workActionsPerDay}×/day (${g.energyPerDay} Energy)</span>`;
+                advice = `All available AE &amp; employees cover ${fmtNum(g.achievedQty, 1)}/${fmtNum(g.targetQty, 0)}/day. As a last resort, self-work ${g.workActionsPerDay}×/day in ${escapeHtml(g.producingCompanies[0])} (${fmtNum(g.ppPerWork, 1)} PP/work at Prod Lvl ${ssRep.ownerProdLevel}) or buy shortfall for ~${fmtNum(g.marketBuyShortfallCC, 2)} cc/d.`;
               } else {
                 statusBadge = `<span class="ga-badge is-danger">Shortfall (−${fmtNum(g.shortfallQty, 1)}/day)</span>`;
                 const swHint =

@@ -854,6 +854,9 @@ export function optimizeFullPortfolio({
     return { dailyRealCC, dailyEffCC, dailyPP };
   };
 
+  // Self-Sufficiency targets (populated below when runMode === 'self_sufficiency')
+  const goalTargets = [];
+
   // Optimal Hungarian hammer matching for a given (itemMap, empMap)
   // Moving hammers is FREE and instant, so hammers always maximize REAL cc/day!
   const toolEvalDay = Math.min(days, 10);
@@ -885,6 +888,35 @@ export function optimizeFullPortfolio({
     }
 
     if (validEmps.length > 0 && poolToAssign.length > 0) {
+      // In Self-Sufficiency mode, detect which goal items are still short bare-handed so hammers close gaps first!
+      const shortGoalItems = new Set();
+      if (goalTargets.length > 0) {
+        const barePPByItem = new Map();
+        for (const c of companies) {
+          const ic = itemMap[c.id];
+          const vc = withCompanyItem(c, ic, gameItems);
+          const staff = membersOf(c.id, empMap);
+          let dayPP = (Number(vc.autoEngineLvl) || 0) * 24;
+          for (const e of staff) {
+            const others = staff.filter((o) => o.id !== e.id);
+            const hFx = homeEffectsById.get(e.id);
+            const kept = !includeEquippedReassign ? assigned[e.id] || null : null;
+            dayPP +=
+              computeEmployeePlacementOutput(e, others, vc, hFx, {
+                dayIndex: toolEvalDay,
+                toolOverride: kept,
+                ignoreSpecialization,
+              }).ptsH * 24;
+          }
+          barePPByItem.set(ic, (barePPByItem.get(ic) || 0) + dayPP);
+        }
+        for (const g of goalTargets) {
+          if ((barePPByItem.get(g.itemCode) || 0) < g.requiredDailyPP - 0.05) {
+            shortGoalItems.add(g.itemCode);
+          }
+        }
+      }
+
       const weights = validEmps.map((emp) => {
         const cid = empMap[emp.id];
         const itemCode = itemMap[cid];
@@ -892,7 +924,9 @@ export function optimizeFullPortfolio({
         const others = membersOf(cid, empMap).filter((o) => o.id !== emp.id);
         const homeFx = homeEffectsById.get(emp.id);
         const realCcPerPP = getRealCcPerPP(itemCode);
-        if (realCcPerPP <= 0) return poolToAssign.map(() => 0); // Never assign hammers to a money-losing item!
+        const isShortGoal = shortGoalItems.has(itemCode);
+        if (realCcPerPP <= 0 && !isShortGoal) return poolToAssign.map(() => 0); // Never assign hammers to a money-losing non-goal item!
+        const unitWeight = Math.max(0, realCcPerPP) + (isShortGoal ? 50 : 0);
         const keptExisting = !includeEquippedReassign ? assigned[emp.id] || null : null;
         const refOut = computeEmployeePlacementOutput(emp, others, comp, homeFx, {
           dayIndex: toolEvalDay,
@@ -910,10 +944,10 @@ export function optimizeFullPortfolio({
           }).ptsH;
           const deltaPP = withOut - refOut;
           if (deltaPP <= 1e-5) return 0;
-          const deltaCC = deltaPP * 24 * realCcPerPP;
+          const deltaVal = deltaPP * 24 * unitWeight;
           const keepOwnTie = tool.currentOwnerId === emp.id ? 1e-4 : 0;
           const samePctTie = curToolPct > 0 && Math.abs((Number(tool.bonusPct) || 0) - curToolPct) < 0.05 ? 5e-5 : 0;
-          return deltaCC + keepOwnTie + samePctTie;
+          return deltaVal + keepOwnTie + samePctTie;
         });
       });
 
@@ -1012,7 +1046,6 @@ export function optimizeFullPortfolio({
   const unlockedEmps = effectiveOptimizeMoves ? validEmps.filter((e) => !isEmpLocked(e)) : [];
 
   // === SELF-SUFFICIENCY PRE-ALLOCATION (when runMode === 'self_sufficiency') ===
-  const goalTargets = [];
   const goalSeedItems = { ...initialItems };
   const goalAssignedCompIdsByItem = new Map();
 
@@ -1057,12 +1090,17 @@ export function optimizeFullPortfolio({
       validEmps.length > 0
         ? validEmps.reduce((sum, e) => sum + ((e.P || 0) / PROD_DIVISOR) * 24, 0) / validEmps.length
         : 0;
+    const shareableEmpsPerGoal = validEmps.length / Math.max(1, goalTargets.length);
     for (const c of companies) {
       const s = evaluateCompanySeries(c.id, initialItems, initialAssign, initialTools);
       const curPP = s.dailyPP[days - 1] || (Number(c.autoEngineLvl) || 0) * 24;
       const mult = 1 + (Number(c.baseCompanyBonusPct) || 0) / 100;
-      const maxSlotPP = (Number(c.autoEngineLvl) || 0) * 24 + (Number(c.maxSlots) || 1) * avgEmpDailyPP * mult;
-      estCompMaxPP.set(c.id, Math.max(curPP, maxSlotPP));
+      const realisticSlots = Math.min(
+        Number(c.maxSlots) || 1,
+        Math.max(membersOf(c.id, initialAssign).length, shareableEmpsPerGoal)
+      );
+      const estSlotPP = (Number(c.autoEngineLvl) || 0) * 24 + realisticSlots * avgEmpDailyPP * mult;
+      estCompMaxPP.set(c.id, Math.max(curPP, estSlotPP));
     }
 
     const usedCompIds = new Set();
@@ -1555,6 +1593,72 @@ export function optimizeFullPortfolio({
         altSolution.totalStats.netHorizonRealCC > bestSolution.totalStats.netHorizonRealCC + 0.05
       ) {
         bestSolution = altSolution;
+      }
+    }
+  }
+
+  // Post-Pass Self-Sufficiency Rescue: exhaust ALL remaining unlocked companies (AE + employees + hammers)
+  // to cover any remaining goal shortfall BEFORE ever falling back to Self-Work!
+  if (runMode === 'self_sufficiency' && goalTargets.length > 0) {
+    for (let rescueStep = 0; rescueStep < companies.length; rescueStep++) {
+      const curDeficit = computeGoalDeficitPP(
+        bestSolution.curItems,
+        bestSolution.curEmp,
+        bestSolution.curTools
+      );
+      if (curDeficit <= 0.05) break;
+
+      // Find the goal with the largest remaining PP deficit
+      const ppByItem = new Map();
+      for (const c of companies) {
+        const s = evaluateCompanySeries(c.id, bestSolution.curItems, bestSolution.curEmp, bestSolution.curTools);
+        const ic = bestSolution.curItems[c.id];
+        ppByItem.set(ic, (ppByItem.get(ic) || 0) + (s.dailyPP[days - 1] || 0));
+      }
+      let worstGoal = null;
+      let worstDef = 0;
+      for (const g of goalTargets) {
+        const def = g.requiredDailyPP - (ppByItem.get(g.itemCode) || 0);
+        if (def > worstDef + 0.05) {
+          worstDef = def;
+          worstGoal = g;
+        }
+      }
+      if (!worstGoal) break;
+
+      // Recruit the best remaining unlocked company (preferring high AE, deposit match, and staff capacity)
+      const freeComps = companies.filter(
+        (c) => !isCompLocked(c.id) && bestSolution.curItems[c.id] !== worstGoal.itemCode
+      );
+      if (freeComps.length === 0) break;
+
+      freeComps.sort((a, b) => {
+        const scoreFree = (c) => {
+          const aePP = (Number(c.autoEngineLvl) || 0) * 24;
+          const staffPP =
+            evaluateCompanySeries(
+              c.id,
+              bestSolution.curItems,
+              bestSolution.curEmp,
+              bestSolution.curTools
+            ).dailyPP[days - 1] || 0;
+          const depBonus = c.depositItemCode === worstGoal.itemCode ? 60 : 0;
+          const sameInit = initialItems[c.id] === worstGoal.itemCode ? 40 : 0;
+          return aePP * 2 + staffPP + depBonus + sameInit + (Number(c.maxSlots) || 0) * 5;
+        };
+        return scoreFree(b) - scoreFree(a);
+      });
+
+      const recruited = freeComps[0];
+      const nextSeedItems = { ...bestSolution.curItems, [recruited.id]: worstGoal.itemCode };
+      effectiveLockedCompIds.add(recruited.id);
+      const rescued = runOptimizationFromSeed(nextSeedItems, bestSolution.curEmp);
+      const nextDeficit = computeGoalDeficitPP(rescued.curItems, rescued.curEmp, rescued.curTools);
+      if (nextDeficit < curDeficit - 0.05) {
+        bestSolution = rescued;
+      } else {
+        effectiveLockedCompIds.delete(recruited.id);
+        break;
       }
     }
   }
