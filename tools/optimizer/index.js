@@ -6,14 +6,14 @@
  * swaps / 3-way rotations, and universal Hammer assignments in one unified plan.
  */
 
-import { loadCompanyOptimizerData } from './api.js?v=1.0.36-dev';
+import { loadCompanyOptimizerData } from './api.js?v=1.0.37-dev';
 import {
   HAMMER_TIERS,
   ITEM_LABELS,
   formatItemLabel,
   formatTraitLabel,
   optimizeFullPortfolio,
-} from './engine.js?v=1.0.36-dev';
+} from './engine.js?v=1.0.37-dev';
 
 const STORAGE_KEYS = {
   inventoryHammers: 'toolagen_inventory_hammers_v1', // Shared with Employee Manager!
@@ -813,21 +813,31 @@ export default {
       els.kpiOptimized.textContent = `${fmtNum(plan.optimizedSteadyDailyCC, 2)} cc/d`;
       const pctLift =
         plan.currentDailyCC > 0.01 ? ((plan.steadyDailyGainCC / plan.currentDailyCC) * 100).toFixed(1) : '0.0';
-      els.kpiOptimizedSub.textContent =
-        plan.steadyDailyGainCC > 0.005
-          ? `${fmtSigned(plan.steadyDailyGainCC, 2, ' cc/d')} (+${pctLift}%)`
-          : 'Already at optimal steady rate';
+      if (plan.steadyDailyGainCC > 0.005) {
+        els.kpiOptimizedSub.textContent = `${fmtSigned(plan.steadyDailyGainCC, 2, ' cc/d')} (+${pctLift}%)`;
+      } else if (plan.steadyDailyGainCC < -0.005) {
+        els.kpiOptimizedSub.textContent = `${fmtSigned(plan.steadyDailyGainCC, 2, ' cc/d')} (${pctLift}%) · Goal trade-off`;
+      } else {
+        els.kpiOptimizedSub.textContent = 'Already at optimal steady rate';
+      }
       els.kpiSwitchCost.textContent = `${fmtNum(plan.switchCostCC, 0)} cc`;
       els.kpiSwitchSub.textContent = `${plan.itemChanges.length} ${plan.itemChanges.length === 1 ? 'company switch' : 'company switches'}`;
       els.kpiNetLabel.textContent = `Net Gain (${plan.horizonDays}d)`;
-      els.kpiNet.textContent =
-        plan.totalNetHorizonCC > 0.05 ? fmtSigned(plan.totalNetHorizonCC, 1, ' cc') : 'Optimal';
-      els.kpiBreakeven.textContent =
-        plan.totalNetHorizonCC > 0.05
-          ? plan.portfolioBreakEvenDay
-            ? `Break-even: Day ${plan.portfolioBreakEvenDay}`
-            : `Break-even: >${plan.horizonDays}d`
-          : 'No profitable changes found';
+      if (plan.totalNetHorizonCC > 0.05) {
+        els.kpiNet.textContent = fmtSigned(plan.totalNetHorizonCC, 1, ' cc');
+        els.kpiNet.className = 'mkt-kpi-value mono text-safe';
+        els.kpiBreakeven.textContent = plan.portfolioBreakEvenDay
+          ? `Break-even: Day ${plan.portfolioBreakEvenDay}`
+          : `Break-even: >${plan.horizonDays}d`;
+      } else if (plan.totalNetHorizonCC < -0.05) {
+        els.kpiNet.textContent = fmtSigned(plan.totalNetHorizonCC, 1, ' cc');
+        els.kpiNet.className = 'mkt-kpi-value mono text-warn';
+        els.kpiBreakeven.textContent = 'Cost of self-sufficiency goals';
+      } else {
+        els.kpiNet.textContent = 'Optimal';
+        els.kpiNet.className = 'mkt-kpi-value mono text-safe';
+        els.kpiBreakeven.textContent = 'No profitable changes found';
+      }
 
       // 0. Self-Sufficiency Goals & Self-Work Report
       const ssRep = plan.selfSufficiencyReport;
