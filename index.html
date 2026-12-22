@@ -20,19 +20,25 @@
     (function () {
       var mode = 'light';
       try {
-        var saved = localStorage.getItem('wrr_field_unit_mode_v1');
-        if (saved === 'dark' || saved === 'light') mode = saved;
+        var raw = localStorage.getItem('toolagen_field_unit_theme_v2');
+        if (raw) {
+          var parsed = JSON.parse(raw);
+          if (parsed && (parsed.mode === 'dark' || parsed.mode === 'light')) mode = parsed.mode;
+        } else {
+          var legacy = localStorage.getItem('wrr_field_unit_mode_v1');
+          if (legacy === 'dark' || legacy === 'light') mode = legacy;
+        }
       } catch (_) {}
-      window.__FU_INIT_MODE = mode;
+      window.__FU_INIT_THEME = { mode: mode };
       document.documentElement.setAttribute('data-theme', mode);
     })();
   </script>
-  <link rel="stylesheet" href="./css/styles.css?v=1.0.53-dev" />
+  <link rel="stylesheet" href="./css/styles.css?v=1.0.54-dev" />
 </head>
 <body class="fu-body" data-fu-mode="light">
   <script>
     (function () {
-      document.body.setAttribute('data-fu-mode', window.__FU_INIT_MODE || 'light');
+      document.body.setAttribute('data-fu-mode', (window.__FU_INIT_THEME && window.__FU_INIT_THEME.mode) || 'light');
     })();
   </script>
 
@@ -47,9 +53,9 @@
               <span class="brand-mark fu-brand-mark" aria-hidden="true">
                 <svg width="24" height="24" viewBox="0 0 64 64" fill="none">
                   <rect x="6" y="6" width="52" height="52" rx="11" fill="#2a2b28" stroke="currentColor" stroke-width="2.5" stroke-opacity="0.35"/>
-                  <circle cx="28" cy="32" r="14" stroke="#c45238" stroke-width="3.5"/>
-                  <line x1="28" y1="14" x2="28" y2="50" stroke="#c45238" stroke-width="2" stroke-opacity="0.65"/>
-                  <line x1="10" y1="32" x2="46" y2="32" stroke="#c45238" stroke-width="2" stroke-opacity="0.65"/>
+                  <circle cx="28" cy="32" r="14" stroke="var(--accent)" stroke-width="3.5"/>
+                  <line x1="28" y1="14" x2="28" y2="50" stroke="var(--accent)" stroke-width="2" stroke-opacity="0.65"/>
+                  <line x1="10" y1="32" x2="46" y2="32" stroke="var(--accent)" stroke-width="2" stroke-opacity="0.65"/>
                   <circle cx="48" cy="20" r="4" fill="#c7ccb3"/>
                 </svg>
               </span>
@@ -110,24 +116,19 @@
             <strong id="fu-next-tick">--:--</strong>
           </div>
           <div class="fu-lcd-cell">
-            <small>Theater</small>
-            <strong id="wrr-stat-summary">742 reg · 28 wars</strong>
+            <small>World</small>
+            <strong><span id="wb-regions">742</span> reg · <span id="wb-occupied">—</span> occ</strong>
           </div>
           <div class="fu-lcd-cell">
-            <small>Occ / War / Res</small>
-            <strong><span id="wb-occupied">—</span> / <span id="wb-wars">—</span> / <span id="wb-res">—</span></strong>
+            <small>Fronts</small>
+            <strong><span id="wb-wars">—</span> war · <span id="wb-res">—</span> res</strong>
           </div>
         </div>
 
-        <!-- Right Utility Controls + Physical Light / Dark Rocker -->
+        <!-- Right Utility Controls (Unified Mode + Accent Dropdown) -->
         <div class="topbar-controls fu-utility-cluster">
-          <button type="button" class="fu-mode-rocker" id="btn-fu-mode-toggle" aria-pressed="false" title="Switch between Ceramic Light and Graphite Dark hardware themes">
-            <span class="rock-opt is-light" data-rock="light">☀ Ceramic</span>
-            <span class="rock-opt is-dark" data-rock="dark">☾ Graphite</span>
-          </button>
-
           <div class="theme-menu-wrap" id="theme-menu-wrap">
-            <button type="button" class="theme-toggle-btn fu-lcd-icon-btn" id="btn-theme-toggle" aria-expanded="false" aria-haspopup="true" aria-controls="theme-dropdown" aria-label="Customize theme colors" title="Customize theme colors">
+            <button type="button" class="theme-toggle-btn fu-lcd-icon-btn" id="btn-theme-toggle" aria-expanded="false" aria-haspopup="true" aria-controls="theme-dropdown" aria-label="Appearance settings" title="Appearance: Light / Dark &amp; Accent">
               <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <path d="M18.37 2.63 14 7l-1.59-1.59a2 2 0 0 0-2.82 0L8 7l9 9 1.59-1.59a2 2 0 0 0 0-2.82L17 10l4.37-4.37a2.12 2.12 0 1 0-3-3Z"/>
                 <path d="M9 8c-2 3-4 3.5-7 4l8 10c2-1 6-5 6-7"/>
@@ -135,26 +136,19 @@
               </svg>
             </button>
 
-            <div class="theme-dropdown" id="theme-dropdown" hidden role="dialog" aria-label="Theme colors">
+            <div class="theme-dropdown" id="theme-dropdown" hidden role="dialog" aria-label="Appearance settings">
               <div class="theme-dropdown-header">
-                <span class="api-dropdown-title">Field Unit Palette</span>
+                <span class="api-dropdown-title">Appearance</span>
                 <button type="button" class="btn btn-ghost theme-reset-btn" id="btn-theme-reset">Reset</button>
               </div>
               <div class="theme-picker-group">
                 <div class="theme-picker-row">
-                  <label for="theme-base-input">Base</label>
-                  <div class="theme-color-control">
-                    <span class="mono theme-hex" id="theme-base-hex">#dad7ce</span>
-                    <input type="color" id="theme-base-input" class="theme-color-input" value="#dad7ce" />
-                  </div>
+                  <label>Mode</label>
+                  <span class="mono theme-hex" id="theme-mode-label">Ceramic Light</span>
                 </div>
-                <div class="theme-swatches" data-swatch-target="base">
-                  <button type="button" class="theme-swatch" data-color="#dad7ce" style="background:#dad7ce;" title="Ceramic Stone"></button>
-                  <button type="button" class="theme-swatch" data-color="#eae8e1" style="background:#eae8e1;" title="Warm Clay"></button>
-                  <button type="button" class="theme-swatch" data-color="#e5e1d5" style="background:#e5e1d5;" title="Sand Paper"></button>
-                  <button type="button" class="theme-swatch" data-color="#111312" style="background:#111312;" title="Anodized Graphite"></button>
-                  <button type="button" class="theme-swatch" data-color="#181b19" style="background:#181b19;" title="Night Olive Slate"></button>
-                  <button type="button" class="theme-swatch" data-color="#1a1816" style="background:#1a1816;" title="Espresso Matte"></button>
+                <div class="fu-mode-seg" role="group" aria-label="Color mode">
+                  <button type="button" class="fu-mode-seg-btn is-active" id="btn-mode-light" data-fu-mode-btn="light">☀ Ceramic</button>
+                  <button type="button" class="fu-mode-seg-btn" id="btn-mode-dark" data-fu-mode-btn="dark">☾ Graphite</button>
                 </div>
               </div>
               <div class="theme-picker-group">
@@ -167,7 +161,7 @@
                 </div>
                 <div class="theme-swatches" data-swatch-target="accent">
                   <button type="button" class="theme-swatch" data-color="#c45238" style="background:#c45238;" title="Signal Terracotta"></button>
-                  <button type="button" class="theme-swatch" data-color="#df6d52" style="background:#df6d52;" title="Night Signal Orange"></button>
+                  <button type="button" class="theme-swatch" data-color="#df6d52" style="background:#df6d52;" title="Night Orange"></button>
                   <button type="button" class="theme-swatch" data-color="#4d6b47" style="background:#4d6b47;" title="Field Olive"></button>
                   <button type="button" class="theme-swatch" data-color="#7eb68b" style="background:#7eb68b;" title="Phosphor Sage"></button>
                   <button type="button" class="theme-swatch" data-color="#a87a24" style="background:#a87a24;" title="Brass Ochre"></button>
@@ -276,17 +270,6 @@
 
       <!-- MAIN HARDWARE WORKSPACE -->
       <main class="page fu-page">
-        <!-- Active Tool Module Breadcrumb Bar (visible inside any tool) -->
-        <div class="fu-active-tool-bar" id="fu-active-tool-bar" hidden>
-          <div class="fu-atb-left">
-            <button type="button" class="fu-back-key mono" id="btn-fu-back-home">← Field Map</button>
-            <span class="fu-atb-sep" aria-hidden="true"></span>
-            <span class="fu-atb-badge mono" id="fu-active-module-code">MOD</span>
-            <strong class="fu-atb-title" id="fu-active-module-label">Tool Module</strong>
-          </div>
-          <div class="fu-atb-right mono" id="fu-active-player-chip">Demo Commander</div>
-        </div>
-
         <!-- HOME VIEW: WRN-06 FIELD MAP + KEYPAD BANKS + EXPANSION BAY -->
         <div class="tool-view" id="tool-view-home">
           <div class="fu-home-deck">
@@ -495,7 +478,7 @@
         </div>
 
         <p class="footer-note fu-footer-note mono">
-          <span>Toolagen <span id="footer-version">v1.0.53-dev</span> · WarEra tools by Bornagen</span>
+          <span>Toolagen <span id="footer-version">v1.0.54-dev</span> · WarEra tools by Bornagen</span>
           <span class="footer-sep" id="branch-switch-sep" aria-hidden="true" hidden>·</span>
           <a href="../" class="footer-link" id="branch-switch-link" hidden>Stable (main)</a>
         </p>
@@ -503,6 +486,6 @@
     </div>
   </div>
 
-  <script type="module" src="./js/app.js?v=1.0.53-dev"></script>
+  <script type="module" src="./js/app.js?v=1.0.54-dev"></script>
 </body>
 </html>

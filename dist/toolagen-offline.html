@@ -20,10 +20,16 @@
     (function () {
       var mode = 'light';
       try {
-        var saved = localStorage.getItem('wrr_field_unit_mode_v1');
-        if (saved === 'dark' || saved === 'light') mode = saved;
+        var raw = localStorage.getItem('toolagen_field_unit_theme_v2');
+        if (raw) {
+          var parsed = JSON.parse(raw);
+          if (parsed && (parsed.mode === 'dark' || parsed.mode === 'light')) mode = parsed.mode;
+        } else {
+          var legacy = localStorage.getItem('wrr_field_unit_mode_v1');
+          if (legacy === 'dark' || legacy === 'light') mode = legacy;
+        }
       } catch (_) {}
-      window.__FU_INIT_MODE = mode;
+      window.__FU_INIT_THEME = { mode: mode };
       document.documentElement.setAttribute('data-theme', mode);
     })();
   </script>
@@ -6357,7 +6363,7 @@ body.is-hr-dragging {
    ============================================================================ */
 
 /* --- LIGHT THEME: Ceramic Stone-Clay --- */
-body.fu-body[data-fu-mode='light']:not(.fu-custom-palette) {
+body.fu-body[data-fu-mode='light'] {
   color-scheme: light;
 
   --fu-desk: #dad7ce;
@@ -6454,7 +6460,7 @@ body.fu-body[data-fu-mode='light']:not(.fu-custom-palette) {
 }
 
 /* --- DARK THEME: Anodized Graphite Night Unit --- */
-body.fu-body[data-fu-mode='dark']:not(.fu-custom-palette) {
+body.fu-body[data-fu-mode='dark'] {
   color-scheme: dark;
 
   --fu-desk: #111312;
@@ -6550,36 +6556,6 @@ body.fu-body[data-fu-mode='dark']:not(.fu-custom-palette) {
   --radius-lg: 12px;
 }
 
-/* Fallback variables when user applies a custom theme color override */
-body.fu-body.fu-custom-palette {
-  --fu-desk: var(--bg);
-  --fu-chassis: var(--surface-elevated);
-  --fu-chassis-border: var(--border);
-  --fu-chassis-hi: rgba(255, 255, 255, 0.08);
-  --fu-chassis-sh: rgba(0, 0, 0, 0.2);
-  --fu-well: var(--surface-inset);
-  --fu-well-border: var(--border);
-  --fu-well-inset: rgba(0, 0, 0, 0.2);
-  --fu-key: var(--surface);
-  --fu-key-hover: var(--surface-elevated);
-  --fu-key-border: var(--border-strong);
-  --fu-key-lip: var(--border-strong);
-  --fu-key-top: rgba(255, 255, 255, 0.12);
-  --fu-bezel: #181a18;
-  --fu-bezel-ctrl: #101210;
-  --fu-bezel-line: #343834;
-  --fu-bezel-text: #e8e6de;
-  --fu-bezel-muted: #9e9c93;
-  --fu-lcd-bg: var(--surface-inset);
-  --fu-lcd-border: var(--border-strong);
-  --fu-lcd-ink: var(--text);
-  --fu-lcd-inset: rgba(0, 0, 0, 0.2);
-  --fu-orange: var(--accent);
-  --fu-olive: var(--safe);
-  --fu-amber: var(--food);
-  --fu-map-sea: #222624;
-}
-
 /* --- OUTER DESK & HARDWARE CHASSIS --- */
 body.fu-body {
   background: var(--fu-desk);
@@ -6626,7 +6602,7 @@ header.topbar.fu-lcd-bar {
   color: var(--fu-lcd-ink);
   border: 2px solid var(--fu-lcd-border);
   border-radius: 12px;
-  padding: 8px 12px;
+  padding: calc(8px + env(safe-area-inset-top, 0px)) 12px 8px;
   box-shadow: inset 0 2px 6px var(--fu-lcd-inset), 0 4px 12px rgba(0, 0, 0, 0.08);
   backdrop-filter: none;
   -webkit-backdrop-filter: none;
@@ -6735,37 +6711,46 @@ header.topbar.fu-lcd-bar {
   flex-wrap: wrap;
 }
 
-/* Physical Light / Dark Rocker Switch */
-.fu-mode-rocker {
-  display: inline-flex;
-  align-items: center;
-  padding: 2px;
-  border-radius: 8px;
-  border: 1.5px solid var(--fu-lcd-border);
-  background: color-mix(in srgb, var(--fu-lcd-ink) 12%, var(--fu-lcd-bg));
-  cursor: pointer;
-  gap: 2px;
-  box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.18);
+/* Unified Mode Segmented Switch (inside Appearance dropdown) */
+.fu-mode-seg {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 5px;
+  padding: 4px;
+  border-radius: 9px;
+  background: var(--fu-well);
+  border: 1px solid var(--fu-well-border);
+  box-shadow: inset 0 2px 4px var(--fu-well-inset);
 }
 
-.fu-mode-rocker .rock-opt {
-  padding: 4px 8px;
-  border-radius: 5px;
+.fu-mode-seg-btn {
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text-muted);
+  border-radius: 6px;
+  padding: 6px 8px;
   font-family: var(--font-mono);
-  font-size: 10.5px;
+  font-size: 11px;
   font-weight: 700;
-  color: var(--fu-lcd-ink);
-  opacity: 0.65;
-  transition: all 140ms ease;
+  cursor: pointer;
   white-space: nowrap;
+  transition: all 120ms ease;
 }
 
-body.fu-body[data-fu-mode='light'] .fu-mode-rocker .is-light,
-body.fu-body[data-fu-mode='dark'] .fu-mode-rocker .is-dark {
-  background: var(--fu-orange);
-  color: #fff;
-  opacity: 1;
-  box-shadow: 0 2px 0 rgba(0, 0, 0, 0.28);
+.fu-mode-seg-btn:hover {
+  color: var(--text);
+}
+
+.fu-mode-seg-btn.is-active {
+  background: var(--fu-key);
+  color: var(--text);
+  border-color: var(--fu-key-border);
+  box-shadow: 0 2px 0 var(--fu-key-lip), inset 0 1px 0 var(--fu-key-top);
+}
+
+.fu-mode-seg-btn.is-active:active {
+  transform: translateY(1px);
+  box-shadow: 0 1px 0 var(--fu-key-lip);
 }
 
 .fu-lcd-icon-btn,
@@ -6903,80 +6888,6 @@ main.page.fu-page {
   width: 100%;
   margin: 0;
   padding: 0;
-}
-
-/* Active Tool Module Header Bar */
-.fu-active-tool-bar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  flex-wrap: wrap;
-  margin-bottom: 12px;
-  padding: 8px 12px;
-  background: var(--fu-well);
-  border: 1px solid var(--fu-well-border);
-  border-radius: 12px;
-  box-shadow: inset 0 2px 4px var(--fu-well-inset);
-}
-
-.fu-atb-left {
-  display: flex;
-  align-items: center;
-  gap: 9px;
-  flex-wrap: wrap;
-}
-
-.fu-back-key {
-  padding: 5px 10px;
-  border-radius: 7px;
-  background: var(--fu-key);
-  border: 1px solid var(--fu-key-border);
-  font-size: 11.5px;
-  font-weight: 700;
-  cursor: pointer;
-  box-shadow: 0 2px 0 var(--fu-key-lip), inset 0 1px 0 var(--fu-key-top);
-}
-
-.fu-back-key:hover {
-  border-color: var(--fu-orange);
-  color: var(--fu-orange);
-}
-
-.fu-back-key:active {
-  transform: translateY(2px);
-  box-shadow: 0 0 0 var(--fu-key-lip);
-}
-
-.fu-atb-sep {
-  width: 1px;
-  height: 18px;
-  background: var(--fu-well-border);
-}
-
-.fu-atb-badge {
-  background: var(--fu-orange);
-  color: #fff;
-  padding: 2px 7px;
-  border-radius: 5px;
-  font-size: 10px;
-  font-weight: 700;
-  letter-spacing: 0.05em;
-}
-
-.fu-atb-title {
-  font-size: 15px;
-  font-weight: 750;
-  letter-spacing: -0.01em;
-}
-
-.fu-atb-right {
-  font-size: 11px;
-  color: var(--text-muted);
-  background: var(--fu-key);
-  border: 1px solid var(--fu-key-border);
-  border-radius: 6px;
-  padding: 3px 9px;
 }
 
 /* --- HOME VIEW: 64% MAP BEZEL + 36% TACTILE KEYPAD --- */
@@ -8025,12 +7936,72 @@ body.fu-body[data-fu-mode='dark'] .wrr-cap-diamond {
   background: var(--hover-bg);
 }
 
+/* Standby Widget Cards (honest state before a tool has scanned) */
+.w-standby {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  flex: 1;
+  justify-content: center;
+}
+
+.w-standby-k {
+  display: inline-flex;
+  align-self: flex-start;
+  font-size: 9px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: var(--surface-inset);
+  border: 1px solid var(--border);
+  color: var(--text-dim);
+}
+
+.w-standby-msg {
+  font-size: 11px;
+  line-height: 1.35;
+  color: var(--text-muted);
+}
+
+.w-standby-btns {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.w-open-cta {
+  align-self: flex-start;
+  padding: 4px 9px;
+  border-radius: 6px;
+  border: 1px solid var(--fu-key-border);
+  background: var(--surface-inset);
+  color: var(--text);
+  font-size: 10.5px;
+  font-weight: 700;
+  cursor: pointer;
+  box-shadow: 0 2px 0 var(--fu-key-lip);
+  transition: border-color 120ms ease, color 120ms ease, transform 70ms ease;
+}
+
+.w-open-cta:hover {
+  border-color: var(--fu-orange);
+  color: var(--accent-text);
+}
+
+.w-open-cta:active {
+  transform: translateY(1px);
+  box-shadow: 0 1px 0 var(--fu-key-lip);
+}
+
 /* Popover dropdowns match hardware chassis */
 .theme-dropdown,
 .contact-dropdown,
 .notif-dropdown,
 .api-dropdown,
 .dev-tasks-dropdown {
+  z-index: 70;
   background: var(--fu-key);
   border: 1.5px solid var(--border-strong);
   border-radius: 12px;
@@ -8103,7 +8074,7 @@ body.fu-body[data-fu-mode='dark'] .wrr-cap-diamond {
 <body class="fu-body" data-fu-mode="light">
   <script>
     (function () {
-      document.body.setAttribute('data-fu-mode', window.__FU_INIT_MODE || 'light');
+      document.body.setAttribute('data-fu-mode', (window.__FU_INIT_THEME && window.__FU_INIT_THEME.mode) || 'light');
     })();
   </script>
 
@@ -8118,9 +8089,9 @@ body.fu-body[data-fu-mode='dark'] .wrr-cap-diamond {
               <span class="brand-mark fu-brand-mark" aria-hidden="true">
                 <svg width="24" height="24" viewBox="0 0 64 64" fill="none">
                   <rect x="6" y="6" width="52" height="52" rx="11" fill="#2a2b28" stroke="currentColor" stroke-width="2.5" stroke-opacity="0.35"/>
-                  <circle cx="28" cy="32" r="14" stroke="#c45238" stroke-width="3.5"/>
-                  <line x1="28" y1="14" x2="28" y2="50" stroke="#c45238" stroke-width="2" stroke-opacity="0.65"/>
-                  <line x1="10" y1="32" x2="46" y2="32" stroke="#c45238" stroke-width="2" stroke-opacity="0.65"/>
+                  <circle cx="28" cy="32" r="14" stroke="var(--accent)" stroke-width="3.5"/>
+                  <line x1="28" y1="14" x2="28" y2="50" stroke="var(--accent)" stroke-width="2" stroke-opacity="0.65"/>
+                  <line x1="10" y1="32" x2="46" y2="32" stroke="var(--accent)" stroke-width="2" stroke-opacity="0.65"/>
                   <circle cx="48" cy="20" r="4" fill="#c7ccb3"/>
                 </svg>
               </span>
@@ -8181,24 +8152,19 @@ body.fu-body[data-fu-mode='dark'] .wrr-cap-diamond {
             <strong id="fu-next-tick">--:--</strong>
           </div>
           <div class="fu-lcd-cell">
-            <small>Theater</small>
-            <strong id="wrr-stat-summary">742 reg · 28 wars</strong>
+            <small>World</small>
+            <strong><span id="wb-regions">742</span> reg · <span id="wb-occupied">—</span> occ</strong>
           </div>
           <div class="fu-lcd-cell">
-            <small>Occ / War / Res</small>
-            <strong><span id="wb-occupied">—</span> / <span id="wb-wars">—</span> / <span id="wb-res">—</span></strong>
+            <small>Fronts</small>
+            <strong><span id="wb-wars">—</span> war · <span id="wb-res">—</span> res</strong>
           </div>
         </div>
 
-        <!-- Right Utility Controls + Physical Light / Dark Rocker -->
+        <!-- Right Utility Controls (Unified Mode + Accent Dropdown) -->
         <div class="topbar-controls fu-utility-cluster">
-          <button type="button" class="fu-mode-rocker" id="btn-fu-mode-toggle" aria-pressed="false" title="Switch between Ceramic Light and Graphite Dark hardware themes">
-            <span class="rock-opt is-light" data-rock="light">☀ Ceramic</span>
-            <span class="rock-opt is-dark" data-rock="dark">☾ Graphite</span>
-          </button>
-
           <div class="theme-menu-wrap" id="theme-menu-wrap">
-            <button type="button" class="theme-toggle-btn fu-lcd-icon-btn" id="btn-theme-toggle" aria-expanded="false" aria-haspopup="true" aria-controls="theme-dropdown" aria-label="Customize theme colors" title="Customize theme colors">
+            <button type="button" class="theme-toggle-btn fu-lcd-icon-btn" id="btn-theme-toggle" aria-expanded="false" aria-haspopup="true" aria-controls="theme-dropdown" aria-label="Appearance settings" title="Appearance: Light / Dark &amp; Accent">
               <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <path d="M18.37 2.63 14 7l-1.59-1.59a2 2 0 0 0-2.82 0L8 7l9 9 1.59-1.59a2 2 0 0 0 0-2.82L17 10l4.37-4.37a2.12 2.12 0 1 0-3-3Z"/>
                 <path d="M9 8c-2 3-4 3.5-7 4l8 10c2-1 6-5 6-7"/>
@@ -8206,26 +8172,19 @@ body.fu-body[data-fu-mode='dark'] .wrr-cap-diamond {
               </svg>
             </button>
 
-            <div class="theme-dropdown" id="theme-dropdown" hidden role="dialog" aria-label="Theme colors">
+            <div class="theme-dropdown" id="theme-dropdown" hidden role="dialog" aria-label="Appearance settings">
               <div class="theme-dropdown-header">
-                <span class="api-dropdown-title">Field Unit Palette</span>
+                <span class="api-dropdown-title">Appearance</span>
                 <button type="button" class="btn btn-ghost theme-reset-btn" id="btn-theme-reset">Reset</button>
               </div>
               <div class="theme-picker-group">
                 <div class="theme-picker-row">
-                  <label for="theme-base-input">Base</label>
-                  <div class="theme-color-control">
-                    <span class="mono theme-hex" id="theme-base-hex">#dad7ce</span>
-                    <input type="color" id="theme-base-input" class="theme-color-input" value="#dad7ce" />
-                  </div>
+                  <label>Mode</label>
+                  <span class="mono theme-hex" id="theme-mode-label">Ceramic Light</span>
                 </div>
-                <div class="theme-swatches" data-swatch-target="base">
-                  <button type="button" class="theme-swatch" data-color="#dad7ce" style="background:#dad7ce;" title="Ceramic Stone"></button>
-                  <button type="button" class="theme-swatch" data-color="#eae8e1" style="background:#eae8e1;" title="Warm Clay"></button>
-                  <button type="button" class="theme-swatch" data-color="#e5e1d5" style="background:#e5e1d5;" title="Sand Paper"></button>
-                  <button type="button" class="theme-swatch" data-color="#111312" style="background:#111312;" title="Anodized Graphite"></button>
-                  <button type="button" class="theme-swatch" data-color="#181b19" style="background:#181b19;" title="Night Olive Slate"></button>
-                  <button type="button" class="theme-swatch" data-color="#1a1816" style="background:#1a1816;" title="Espresso Matte"></button>
+                <div class="fu-mode-seg" role="group" aria-label="Color mode">
+                  <button type="button" class="fu-mode-seg-btn is-active" id="btn-mode-light" data-fu-mode-btn="light">☀ Ceramic</button>
+                  <button type="button" class="fu-mode-seg-btn" id="btn-mode-dark" data-fu-mode-btn="dark">☾ Graphite</button>
                 </div>
               </div>
               <div class="theme-picker-group">
@@ -8238,7 +8197,7 @@ body.fu-body[data-fu-mode='dark'] .wrr-cap-diamond {
                 </div>
                 <div class="theme-swatches" data-swatch-target="accent">
                   <button type="button" class="theme-swatch" data-color="#c45238" style="background:#c45238;" title="Signal Terracotta"></button>
-                  <button type="button" class="theme-swatch" data-color="#df6d52" style="background:#df6d52;" title="Night Signal Orange"></button>
+                  <button type="button" class="theme-swatch" data-color="#df6d52" style="background:#df6d52;" title="Night Orange"></button>
                   <button type="button" class="theme-swatch" data-color="#4d6b47" style="background:#4d6b47;" title="Field Olive"></button>
                   <button type="button" class="theme-swatch" data-color="#7eb68b" style="background:#7eb68b;" title="Phosphor Sage"></button>
                   <button type="button" class="theme-swatch" data-color="#a87a24" style="background:#a87a24;" title="Brass Ochre"></button>
@@ -8347,17 +8306,6 @@ body.fu-body[data-fu-mode='dark'] .wrr-cap-diamond {
 
       <!-- MAIN HARDWARE WORKSPACE -->
       <main class="page fu-page">
-        <!-- Active Tool Module Breadcrumb Bar (visible inside any tool) -->
-        <div class="fu-active-tool-bar" id="fu-active-tool-bar" hidden>
-          <div class="fu-atb-left">
-            <button type="button" class="fu-back-key mono" id="btn-fu-back-home">← Field Map</button>
-            <span class="fu-atb-sep" aria-hidden="true"></span>
-            <span class="fu-atb-badge mono" id="fu-active-module-code">MOD</span>
-            <strong class="fu-atb-title" id="fu-active-module-label">Tool Module</strong>
-          </div>
-          <div class="fu-atb-right mono" id="fu-active-player-chip">Demo Commander</div>
-        </div>
-
         <!-- HOME VIEW: WRN-06 FIELD MAP + KEYPAD BANKS + EXPANSION BAY -->
         <div class="tool-view" id="tool-view-home">
           <div class="fu-home-deck">
@@ -8566,7 +8514,7 @@ body.fu-body[data-fu-mode='dark'] .wrr-cap-diamond {
         </div>
 
         <p class="footer-note fu-footer-note mono">
-          <span>Toolagen <span id="footer-version">v1.0.53-dev</span> · WarEra tools by Bornagen</span>
+          <span>Toolagen <span id="footer-version">v1.0.54-dev</span> · WarEra tools by Bornagen</span>
           <span class="footer-sep" id="branch-switch-sep" aria-hidden="true" hidden>·</span>
           <a href="../" class="footer-link" id="branch-switch-link" hidden>Stable (main)</a>
         </p>
@@ -24050,9 +23998,7 @@ __exports["WARERA_WORLD_GEO"] = WARERA_WORLD_GEO;
  */
 const { WARERA_WORLD_SNAPSHOT } = __require("js/world-snapshot.js");
 const { WARERA_WORLD_GEO } = __require("js/world-geo.js");
-const { syncNativeTheme } = __require("js/native-bridge.js");
 const SVG_NS = 'http://www.w3.org/2000/svg';
-const MODE_STORAGE_KEY = 'wrr_field_unit_mode_v1';
 const WIDGET_STORAGE_KEY = 'wrr_field_unit_widgets_v1';
 const DEFAULT_SLOTS = ['edging', 'wars', 'market', null];
 
@@ -24071,17 +24017,6 @@ const BANK_ASSIGNMENT = {
   press: [
     { id: 'pressroom', code: 'C-01' },
   ],
-};
-
-const TOOL_LABELS = {
-  bounty: { code: 'A-01', name: 'Bounty Hunter' },
-  edging: { code: 'A-02', name: 'Edging Calculator' },
-  loot: { code: 'A-03', name: 'Loot Sniper' },
-  market: { code: 'B-01', name: 'Market View' },
-  optimizer: { code: 'B-02', name: 'Company Optimizer' },
-  cases: { code: 'B-03', name: 'Case Analyser' },
-  giveaways: { code: 'B-04', name: 'Giveaway Finder' },
-  pressroom: { code: 'C-01', name: 'Pressroom' },
 };
 
 const BASE_SCHEME_RGB = {
@@ -24196,18 +24131,6 @@ let layerPing = null;
 let tooltip = null;
 let initialized = false;
 
-function loadMode() {
-  try {
-    const saved = localStorage.getItem(MODE_STORAGE_KEY);
-    if (saved === 'dark' || saved === 'light') return saved;
-  } catch (_) {}
-  return window.__FU_INIT_MODE === 'dark' ? 'dark' : 'light';
-}
-
-function saveMode(m) {
-  try { localStorage.setItem(MODE_STORAGE_KEY, m); } catch (_) {}
-}
-
 function loadSlots() {
   try {
     const raw = JSON.parse(localStorage.getItem(WIDGET_STORAGE_KEY) || 'null');
@@ -24276,60 +24199,19 @@ function countryName(cid) {
   return c ? c[0] : cid ? `Country ${cid.slice(-4)}` : 'Unclaimed';
 }
 
-/* === 1. LIGHT / DARK HARDWARE MODE ENGINE === */
-function applyFieldUnitMode(mode, { persist = true, clearCustom = true } = {}) {
+/* === 1. SYNC MAP PALETTE FROM UNIFIED APP THEME ENGINE === */
+function syncMapTheme(mode) {
   state.mode = mode === 'dark' ? 'dark' : 'light';
-  const isDark = state.mode === 'dark';
-  if (clearCustom) document.body.classList.remove('fu-custom-palette');
-  document.body.setAttribute('data-fu-mode', state.mode);
-  document.documentElement.setAttribute('data-theme', state.mode);
-
-  const rocker = document.getElementById('btn-fu-mode-toggle');
-  if (rocker) {
-    rocker.setAttribute('aria-pressed', String(isDark));
-  }
-
   const pal = getPalette();
   const oceanRect = document.getElementById('wrr-ocean-rect');
   if (oceanRect) oceanRect.setAttribute('fill', pal.ocean);
   const hatchLine = document.getElementById('wrr-occ-hatch-line');
   if (hatchLine) hatchLine.setAttribute('stroke', pal.hatchStroke);
 
-  syncNativeTheme(isDark ? '#111312' : '#dad7ce', isDark);
-
   countryColorCache.clear();
   renderTopEmpires();
   renderMapState();
   renderWidgets();
-
-  if (persist) saveMode(state.mode);
-}
-
-function wireThemeControls() {
-  const rocker = document.getElementById('btn-fu-mode-toggle');
-  if (rocker) {
-    rocker.addEventListener('click', () => {
-      applyFieldUnitMode(state.mode === 'light' ? 'dark' : 'light', { persist: true, clearCustom: true });
-    });
-  }
-
-  const baseInput = document.getElementById('theme-base-input');
-  const accentInput = document.getElementById('theme-accent-input');
-  const resetBtn = document.getElementById('btn-theme-reset');
-  const swatches = document.querySelectorAll('.theme-swatch');
-
-  const enableCustom = () => {
-    document.body.classList.add('fu-custom-palette');
-  };
-  if (baseInput) baseInput.addEventListener('input', enableCustom);
-  if (accentInput) accentInput.addEventListener('input', enableCustom);
-  swatches.forEach((b) => b.addEventListener('click', enableCustom));
-  if (resetBtn) {
-    resetBtn.addEventListener('click', () => {
-      document.body.classList.remove('fu-custom-palette');
-      applyFieldUnitMode(state.mode, { persist: false, clearCustom: true });
-    });
-  }
 }
 
 /* === 2. DISTRIBUTE REAL LIVE TOOL CARDS INTO 3 HARDWARE KEYPAD BANKS === */
@@ -24385,15 +24267,12 @@ function openRealTool(toolId) {
 
 function wireNavigationSync() {
   const homeKey = document.getElementById('fu-home-key');
-  const backBtn = document.getElementById('btn-fu-back-home');
   const realHomeBtn = document.getElementById('btn-go-home');
   const viewHome = document.getElementById('tool-view-home');
-  const activeBar = document.getElementById('fu-active-tool-bar');
-  const viewsContainer = document.getElementById('tool-views-container');
 
-  const goHome = () => { if (realHomeBtn) realHomeBtn.click(); };
-  if (homeKey) homeKey.addEventListener('click', goHome);
-  if (backBtn) backBtn.addEventListener('click', goHome);
+  if (homeKey && realHomeBtn) {
+    homeKey.addEventListener('click', () => realHomeBtn.click());
+  }
 
   const sync = () => {
     const onHome = Boolean(viewHome && !viewHome.hidden);
@@ -24401,25 +24280,11 @@ function wireNavigationSync() {
       homeKey.classList.toggle('is-active', onHome);
       homeKey.setAttribute('aria-current', onHome ? 'page' : 'false');
     }
-    if (activeBar) activeBar.hidden = onHome;
-
-    if (!onHome && viewsContainer) {
-      const visibleView = Array.from(viewsContainer.querySelectorAll('.tool-view')).find((el) => !el.hidden);
-      if (visibleView) {
-        const tid = visibleView.id.replace('tool-view-', '');
-        const meta = TOOL_LABELS[tid] || { code: 'MOD', name: tid.toUpperCase() };
-        setText('fu-active-module-code', meta.code);
-        setText('fu-active-module-label', meta.name);
-      }
-    }
   };
 
   sync();
   if (viewHome) {
     new MutationObserver(sync).observe(viewHome, { attributes: true, attributeFilter: ['hidden'] });
-  }
-  if (viewsContainer) {
-    new MutationObserver(sync).observe(viewsContainer, { attributes: true, subtree: true, childList: true, attributeFilter: ['hidden'] });
   }
 }
 
@@ -24475,7 +24340,7 @@ function rebuildIndexes() {
   }
 
   const totalOcc = state.snap.regions.filter((r) => r[4] !== r[5]).length;
-  setText('wrr-stat-summary', `${state.snap.regions.length} reg · ${state.snap.battles.length} wars`);
+  setText('wb-regions', String(state.snap.regions.length));
   setText('wb-occupied', String(totalOcc));
   setText('wb-wars', String(warCount));
   setText('wb-res', String(resCount));
@@ -24999,34 +24864,89 @@ function widgetContent(id) {
     };
   }
   if (id === 'market') {
+    const kpiGrid = document.getElementById('mkt-kpi-grid');
+    if (kpiGrid && !kpiGrid.hidden) {
+      const bestRaw = document.querySelector('#mkt-kpi-best-raw')?.textContent?.trim() || '—';
+      const bestProd = document.querySelector('#mkt-kpi-best-prod')?.textContent?.trim() || '—';
+      const snap = document.querySelector('#mkt-kpi-snapshot')?.textContent?.trim() || '—';
+      return {
+        title: 'Market cc/PP Pulse', cls: 'eco', toolId: 'market',
+        html: `<div class="w-kv-row mono"><span>Best Raw</span><strong class="up">${escapeHtml(bestRaw)}</strong></div>
+          <div class="w-kv-row mono"><span>Best Crafted</span><strong class="up">${escapeHtml(bestProd)}</strong></div>
+          <div class="w-kv-row mono"><span>Snapshot</span><span>${escapeHtml(snap)}</span></div>`,
+      };
+    }
     return {
       title: 'Market cc/PP Pulse', cls: 'eco', toolId: 'market',
-      html: `<div class="w-kv-row mono"><span>Iron</span><svg width="44" height="14" aria-hidden="true"><polyline fill="none" stroke="${pal.upColor}" stroke-width="1.7" points="0,11 15,9 29,6 44,3"/></svg><span>1.42 <span class="up">+4.2%</span></span></div>
-        <div class="w-kv-row mono"><span>Steak</span><svg width="44" height="14" aria-hidden="true"><polyline fill="none" stroke="${pal.upColor}" stroke-width="1.7" points="0,10 15,9 29,8 44,5"/></svg><span>0.88 <span class="up">+1.1%</span></span></div>
-        <div class="w-kv-row mono"><span>Oil</span><svg width="44" height="14" aria-hidden="true"><polyline fill="none" stroke="${pal.dnColor}" stroke-width="1.7" points="0,4 15,6 29,9 44,11"/></svg><span>2.15 <span class="dn">-0.8%</span></span></div>`,
+      html: `<div class="w-standby">
+        <span class="w-standby-k mono">Standby</span>
+        <span class="w-standby-msg">Open Market View to fetch live buy/sell orderbooks &amp; net cc/PP rankings.</span>
+        <button type="button" class="w-open-cta mono" data-open-real="market">Open Market View ↗</button>
+      </div>`,
     };
   }
   if (id === 'loot') {
+    const cards = document.querySelectorAll('#tool-view-loot .lv-gear-card');
+    if (cards.length > 0) {
+      const claimable = document.querySelectorAll('#tool-view-loot .lv-gear-card.is-claimable-card').length;
+      return {
+        title: 'Loot Sniper Drops', cls: 'war', toolId: 'loot',
+        html: `<div class="w-kv-row mono"><span>Tracked Drops</span><strong>${cards.length}</strong></div>
+          <div class="w-kv-row mono"><span>Reachable Now</span><strong class="up">${claimable}</strong></div>
+          <div class="w-kv-row mono"><span>Status</span><span>Live Scan Ready</span></div>`,
+      };
+    }
     return {
       title: 'Loot Sniper Drops', cls: 'war', toolId: 'loot',
-      html: `<div class="w-kv-row"><span><strong>Rare Weapon</strong> · 38k</span><span class="mono up">Ready</span></div>
-        <div class="w-kv-row"><span><strong>Epic Helmet</strong> · 115k</span><span class="mono" style="color:${pal.resText}">Steak</span></div>
-        <div class="w-kv-row"><span><strong>Boots</strong> · 14k dmg</span><span class="mono up">Ready</span></div>`,
+      html: `<div class="w-standby">
+        <span class="w-standby-k mono">Standby</span>
+        <span class="w-standby-msg">Open Loot Sniper to scan active fronts for easy gear &amp; loot drops.</span>
+        <button type="button" class="w-open-cta mono" data-open-real="loot">Open Loot Sniper ↗</button>
+      </div>`,
     };
   }
   if (id === 'optimizer') {
+    const optGrid = document.getElementById('opt-kpi-grid');
+    if (optGrid && !optGrid.hidden) {
+      const cur = document.querySelector('#opt-kpi-current')?.textContent?.trim() || '—';
+      const opt = document.querySelector('#opt-kpi-optimized')?.textContent?.trim() || '—';
+      const net = document.querySelector('#opt-kpi-net')?.textContent?.trim() || '—';
+      return {
+        title: 'Company Optimizer', cls: 'eco', toolId: 'optimizer',
+        html: `<div class="w-kv-row mono"><span>Current</span><strong>${escapeHtml(cur)}</strong></div>
+          <div class="w-kv-row mono"><span>Optimized</span><strong class="up">${escapeHtml(opt)}</strong></div>
+          <div class="w-kv-row mono"><span>Net (30d)</span><strong class="up">${escapeHtml(net)}</strong></div>`,
+      };
+    }
     return {
       title: 'Company Optimizer', cls: 'eco', toolId: 'optimizer',
-      html: `<div class="w-kv-row mono"><span>Projected Gain</span><strong class="up">+14.2 cc/day</strong></div>
-        <div class="w-kv-row mono"><span>Item Switches</span><span>1 pending</span></div>
-        <div class="w-kv-row mono"><span>Hammer Swaps</span><span>2 upgrades</span></div>`,
+      html: `<div class="w-standby">
+        <span class="w-standby-k mono">Standby</span>
+        <span class="w-standby-msg">Open Company Optimizer to load your portfolio, swaps &amp; hammer upgrades.</span>
+        <button type="button" class="w-open-cta mono" data-open-real="optimizer">Open Optimizer ↗</button>
+      </div>`,
+    };
+  }
+  const gaCards = document.querySelectorAll('#tool-view-giveaways .ga-card');
+  if (gaCards.length > 0) {
+    const joined = document.querySelectorAll('#tool-view-giveaways .ga-card.is-joined').length;
+    return {
+      title: 'Giveaways & Press', cls: 'press', toolId: 'giveaways',
+      html: `<div class="w-kv-row mono"><span>Found Giveaways</span><strong>${gaCards.length}</strong></div>
+        <div class="w-kv-row mono"><span>Unjoined</span><strong class="up">${Math.max(0, gaCards.length - joined)}</strong></div>
+        <div class="w-kv-row mono"><span>Marked Joined</span><span>${joined}</span></div>`,
     };
   }
   return {
     title: 'Giveaways & Press', cls: 'press', toolId: 'giveaways',
-    html: `<div class="w-kv-row"><span>Active Giveaways</span><strong class="mono up">4 unjoined</strong></div>
-      <div class="w-kv-row"><span>Local Drafts</span><strong class="mono">2 saved</strong></div>
-      <div class="w-kv-row"><span>Studio</span><span>Pressroom Ready</span></div>`,
+    html: `<div class="w-standby">
+      <span class="w-standby-k mono">Standby</span>
+      <span class="w-standby-msg">Scan recent articles for giveaways or launch the Pressroom studio.</span>
+      <div class="w-standby-btns">
+        <button type="button" class="w-open-cta mono" data-open-real="giveaways">Giveaways ↗</button>
+        <button type="button" class="w-open-cta mono" data-open-real="pressroom">Pressroom ↗</button>
+      </div>
+    </div>`,
   };
 }
 
@@ -25171,9 +25091,6 @@ function tickTelemetry() {
     setText('fu-next-tick', `${String(Math.floor(secs / 60)).padStart(2, '0')}:${String(secs % 60).padStart(2, '0')}`);
   }
 
-  const playerName = document.getElementById('display-username')?.textContent?.trim();
-  if (playerName) setText('fu-active-player-chip', playerName);
-
   const grid = document.getElementById('fu-widgets-grid');
   if (grid && grid.querySelector('#ww-slider')) {
     updateEdgingWidgetNumbers();
@@ -25184,7 +25101,7 @@ function initFieldUnit() {
   if (initialized) return;
   initialized = true;
 
-  state.mode = loadMode();
+  state.mode = document.body.getAttribute('data-fu-mode') === 'dark' ? 'dark' : 'light';
   state.slots = loadSlots();
 
   viewport = document.getElementById('wrr-map-viewport');
@@ -25199,10 +25116,13 @@ function initFieldUnit() {
   layerPing = document.getElementById('wrr-layer-ping');
   tooltip = document.getElementById('wrr-map-tooltip');
 
-  wireThemeControls();
+  window.addEventListener('toolagen:theme-change', (e) => {
+    syncMapTheme(e?.detail?.mode);
+  });
+
   rebuildIndexes();
   buildBaseSvg();
-  applyFieldUnitMode(state.mode, { persist: false, clearCustom: false });
+  syncMapTheme(state.mode);
   applyTransform();
   wireMapEvents();
 
@@ -25247,6 +25167,8 @@ const { isAndroidApp, getAndroidPermissionStatus, requestAndroidNotificationPerm
 const { loadPlayerProfile, refreshPlayerStats, verifyApiKey, resolveApiKeyOwnerId, getRateState, extractFoodConfigs, searchPlayerSuggestions, rankPlayerSuggestions, extractUserIdFromInput } = __require("js/warera-api.js");
 const { REGISTERED_TOOLS } = __require("js/tools-registry.js");
 const { initFieldUnit } = __require("js/field-unit.js");
+const APP_VERSION = 'v1.0.54-dev';
+
 const STORAGE_KEYS = {
   token: 'warera_tools_api_key_v1',
   identifier: 'warera_tools_player_id_v1',
@@ -25254,16 +25176,21 @@ const STORAGE_KEYS = {
   pinnedPlayers: 'warera_tools_pinned_players_v1',
   recentPlayers: 'warera_tools_recent_players_v1',
   activeTab: 'warera_tools_active_tab_v1',
-  customTheme: 'toolagen_custom_theme_v1',
+  customTheme: 'toolagen_field_unit_theme_v2',
   visibleTabs: 'toolagen_visible_tabs_v1',
   topbarOrder: 'toolagen_topbar_order_v2',
   devTasks: 'toolagen_dev_private_tasks_v1',
   unreadNotifs: 'toolagen_unread_notifs_v1',
 };
 
+const DEFAULT_MODE_ACCENTS = {
+  light: '#c45238',
+  dark: '#df6d52',
+};
+
 const DEFAULT_THEME = {
-  base: '#111315',
-  accent: '#22c55e',
+  mode: 'light',
+  accent: '',
 };
 
 const MAX_PINNED_PLAYERS = 3;
@@ -25405,9 +25332,9 @@ const els = {
   themeMenuWrap: document.getElementById('theme-menu-wrap'),
   themeToggleBtn: document.getElementById('btn-theme-toggle'),
   themeDropdown: document.getElementById('theme-dropdown'),
-  themeBaseInput: document.getElementById('theme-base-input'),
+  themeModeLabel: document.getElementById('theme-mode-label'),
+  themeModeBtns: Array.from(document.querySelectorAll('[data-fu-mode-btn]')),
   themeAccentInput: document.getElementById('theme-accent-input'),
-  themeBaseHex: document.getElementById('theme-base-hex'),
   themeAccentHex: document.getElementById('theme-accent-hex'),
   themeResetBtn: document.getElementById('btn-theme-reset'),
   themeSwatches: Array.from(document.querySelectorAll('.theme-swatch')),
@@ -26500,86 +26427,87 @@ function relLuminance([r, g, b]) {
   return (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255;
 }
 
+const themeState = {
+  mode: 'light',
+  accent: '',
+};
+
 function loadSavedTheme() {
   try {
     const raw = localStorage.getItem(STORAGE_KEYS.customTheme);
     if (raw) {
       const parsed = JSON.parse(raw);
-      return {
-        base: parseHex(parsed?.base) ? parsed.base.toLowerCase() : DEFAULT_THEME.base,
-        accent: parseHex(parsed?.accent) ? parsed.accent.toLowerCase() : DEFAULT_THEME.accent,
-      };
+      const mode = parsed?.mode === 'dark' ? 'dark' : 'light';
+      const accent = parseHex(parsed?.accent) ? parsed.accent.toLowerCase() : '';
+      return { mode, accent };
+    }
+    const legacyMode = localStorage.getItem('wrr_field_unit_mode_v1');
+    if (legacyMode === 'dark' || legacyMode === 'light') {
+      return { mode: legacyMode, accent: '' };
     }
   } catch (_) {}
   return { ...DEFAULT_THEME };
 }
 
-function applyCustomTheme(baseHex, accentHex, { persist = false } = {}) {
-  const baseRgb = parseHex(baseHex) || parseHex(DEFAULT_THEME.base);
-  const accentRgb = parseHex(accentHex) || parseHex(DEFAULT_THEME.accent);
-  const cleanBase = toHex(...baseRgb);
-  const cleanAccent = toHex(...accentRgb);
+function applyFieldTheme(mode, accentHex, { persist = false } = {}) {
+  const cleanMode = mode === 'dark' ? 'dark' : 'light';
+  const customAccent = parseHex(accentHex) ? accentHex.toLowerCase() : '';
+  const effectiveAccent = customAccent || DEFAULT_MODE_ACCENTS[cleanMode];
+  const accentRgb = parseHex(effectiveAccent) || parseHex(DEFAULT_MODE_ACCENTS[cleanMode]);
+  const isDark = cleanMode === 'dark';
 
-  const isDark = relLuminance(baseRgb) < 0.45;
+  themeState.mode = cleanMode;
+  themeState.accent = customAccent;
+
   const root = document.documentElement;
-  root.setAttribute('data-theme', isDark ? 'dark' : 'light');
+  root.setAttribute('data-theme', cleanMode);
+  document.body.setAttribute('data-fu-mode', cleanMode);
 
   const white = [255, 255, 255];
   const black = [0, 0, 0];
+  const accentHover = isDark ? mixRgb(accentRgb, white, 0.1) : mixRgb(accentRgb, black, 0.14);
+  const accentText = isDark ? mixRgb(accentRgb, white, 0.24) : mixRgb(accentRgb, black, 0.16);
+  const onAccent = relLuminance(accentRgb) < 0.56 ? '#ffffff' : '#181412';
 
-  const surface = isDark ? mixRgb(baseRgb, white, 0.055) : mixRgb(baseRgb, white, 0.78);
-  const surfaceElev = isDark ? mixRgb(baseRgb, white, 0.1) : mixRgb(baseRgb, white, 0.48);
-  const surfaceInset = isDark ? mixRgb(baseRgb, black, 0.2) : mixRgb(baseRgb, black, 0.05);
-  const border = isDark ? mixRgb(baseRgb, white, 0.12) : mixRgb(baseRgb, black, 0.11);
-  const borderStrong = isDark ? mixRgb(baseRgb, white, 0.21) : mixRgb(baseRgb, black, 0.21);
-
-  const accentHover = mixRgb(accentRgb, black, 0.14);
-  const accentText = isDark ? mixRgb(accentRgb, white, 0.22) : mixRgb(accentRgb, black, 0.16);
-  const onAccent = relLuminance(accentRgb) < 0.54 ? '#ffffff' : '#141311';
-
-  const setVar = (k, v) => root.style.setProperty(k, v);
-  setVar('--bg', cleanBase);
-  setVar('--topbar-bg', `rgba(${baseRgb[0]}, ${baseRgb[1]}, ${baseRgb[2]}, 0.94)`);
-  setVar('--surface', toHex(...surface));
-  setVar('--surface-elevated', toHex(...surfaceElev));
-  setVar('--surface-inset', toHex(...surfaceInset));
-  setVar('--border', toHex(...border));
-  setVar('--border-strong', toHex(...borderStrong));
-  setVar('--bar-track-bg', toHex(...surfaceInset));
-
-  setVar('--accent', cleanAccent);
+  const setVar = (k, v) => document.body.style.setProperty(k, v);
+  setVar('--fu-orange', effectiveAccent);
+  setVar('--accent', effectiveAccent);
   setVar('--accent-hover', toHex(...accentHover));
-  setVar('--accent-dim', `rgba(${accentRgb[0]}, ${accentRgb[1]}, ${accentRgb[2]}, ${isDark ? 0.15 : 0.11})`);
-  setVar('--accent-border', `rgba(${accentRgb[0]}, ${accentRgb[1]}, ${accentRgb[2]}, 0.36)`);
+  setVar('--accent-dim', `rgba(${accentRgb[0]}, ${accentRgb[1]}, ${accentRgb[2]}, ${isDark ? 0.16 : 0.12})`);
+  setVar('--accent-border', `rgba(${accentRgb[0]}, ${accentRgb[1]}, ${accentRgb[2]}, ${isDark ? 0.38 : 0.34})`);
   setVar('--accent-text', toHex(...accentText));
   setVar('--on-accent', onAccent);
-  setVar('--clock-arc-normal', `rgba(${accentRgb[0]}, ${accentRgb[1]}, ${accentRgb[2]}, 0.56)`);
+  setVar('--clock-arc-normal', `rgba(${accentRgb[0]}, ${accentRgb[1]}, ${accentRgb[2]}, 0.62)`);
 
   const faviconEl = document.getElementById('site-favicon');
   if (faviconEl) {
-    const encAccent = encodeURIComponent(cleanAccent);
+    const encAccent = encodeURIComponent(effectiveAccent);
     faviconEl.href = `data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cdefs%3E%3CclipPath id='g'%3E%3Ccircle cx='32' cy='32' r='26'/%3E%3C/clipPath%3E%3C/defs%3E%3Ccircle cx='32' cy='32' r='26' fill='%234a5058'/%3E%3Cg clip-path='url(%23g)'%3E%3Ccircle cx='26' cy='24' r='21' fill='%23606872' opacity='.55'/%3E%3Cpath d='M12 18c4-3 9-2 11 2 1 3-1 6 1 9 2 3 5 4 4 9-1 4-4 8-7 9-3 0-5-4-4-8 0-3-3-5-5-8-2-4-2-9 0-13Z' fill='%238a929c'/%3E%3Cpath d='M32 11c5-1 11 1 14 5 2 3 1 7-2 9-2 1-4 1-5 3-1 3 3 5 3 9 0 5-3 10-7 11-3 1-6-2-6-6 0-4 2-7 1-10-1-3-4-4-4-8 0-5 2-11 6-13Z' fill='%238a929c'/%3E%3Cpath d='M48 16c5 3 8 9 8 15 0 4-2 8-4 11-2-3-3-7-2-11 1-4-2-6-3-9-1-3 0-5 1-6Z' fill='%23767e88'/%3E%3C/g%3E%3Ccircle cx='32' cy='32' r='26' fill='none' stroke='%239ca3af' stroke-width='1.8'/%3E%3Cpath d='M10 23C10 14 18 9 27 12C30 10 34 9 38 9.5C49.5 11 57 21 56.5 33C56 43 47 50 35 50C43 47.5 47.5 40.5 47.5 32.5C47.5 23 41 17 32.5 17.5C30 17.7 28 18.5 26.5 19.5C27.5 25.5 23.5 31 17 31.5C15.2 31.6 14.5 30.2 15.8 29.2L21 25.2L20.5 20.5L15.8 18.8L11.4 23.2C10.6 24 10 23.8 10 23Z' fill='${encAccent}' stroke='%23111315' stroke-width='2' stroke-linejoin='round' paint-order='stroke'/%3E%3Cpath d='M56.5 32C57.5 44.5 47.5 55.5 34 55.5C25.5 55.5 19 52 14.8 47.2L10.8 49.6L13 35.5L26.5 40.2L22.2 42.6C25.5 46.2 30 48.2 35.5 48C46 47.5 54 41 56.5 32Z' fill='%230b0d10' stroke='%23e5e7eb' stroke-opacity='.35' stroke-width='1.4' stroke-linejoin='round' paint-order='stroke'/%3E%3C/svg%3E`;
   }
 
-  if (els.themeBaseInput) els.themeBaseInput.value = cleanBase;
-  if (els.themeAccentInput) els.themeAccentInput.value = cleanAccent;
-  if (els.themeBaseHex) els.themeBaseHex.textContent = cleanBase;
-  if (els.themeAccentHex) els.themeAccentHex.textContent = cleanAccent;
+  if (els.themeModeLabel) els.themeModeLabel.textContent = isDark ? 'Graphite Dark' : 'Ceramic Light';
+  els.themeModeBtns.forEach((btn) => {
+    const active = btn.dataset.fuModeBtn === cleanMode;
+    btn.classList.toggle('is-active', active);
+    btn.setAttribute('aria-pressed', String(active));
+  });
+
+  if (els.themeAccentInput) els.themeAccentInput.value = effectiveAccent;
+  if (els.themeAccentHex) els.themeAccentHex.textContent = effectiveAccent;
 
   els.themeSwatches.forEach((btn) => {
-    const group = btn.closest('[data-swatch-target]')?.dataset.swatchTarget;
     const color = (btn.dataset.color || '').toLowerCase();
-    const active = group === 'base' ? color === cleanBase : color === cleanAccent;
-    btn.classList.toggle('is-selected', active);
+    btn.classList.toggle('is-selected', color === effectiveAccent);
   });
 
   if (persist) {
     try {
-      localStorage.setItem(STORAGE_KEYS.customTheme, JSON.stringify({ base: cleanBase, accent: cleanAccent }));
+      localStorage.setItem(STORAGE_KEYS.customTheme, JSON.stringify({ mode: cleanMode, accent: customAccent }));
     } catch (_) {}
   }
 
-  syncNativeTheme(cleanBase, isDark);
+  syncNativeTheme(isDark ? '#111312' : '#dad7ce', isDark);
+  window.dispatchEvent(new CustomEvent('toolagen:theme-change', { detail: { mode: cleanMode, accent: effectiveAccent } }));
 }
 
 function setThemeDropdownOpen(open) {
@@ -26611,33 +26539,36 @@ document.addEventListener('keydown', (e) => {
   }
 });
 
-els.themeBaseInput.addEventListener('input', () => {
-  applyCustomTheme(els.themeBaseInput.value, els.themeAccentInput.value, { persist: true });
-});
-
-els.themeAccentInput.addEventListener('input', () => {
-  applyCustomTheme(els.themeBaseInput.value, els.themeAccentInput.value, { persist: true });
-});
-
-els.themeSwatches.forEach((btn) => {
+els.themeModeBtns.forEach((btn) => {
   btn.addEventListener('click', () => {
-    const group = btn.closest('[data-swatch-target]')?.dataset.swatchTarget;
-    const color = btn.dataset.color;
-    if (!color) return;
-    if (group === 'base') {
-      applyCustomTheme(color, els.themeAccentInput.value, { persist: true });
-    } else if (group === 'accent') {
-      applyCustomTheme(els.themeBaseInput.value, color, { persist: true });
-    }
+    const nextMode = btn.dataset.fuModeBtn === 'dark' ? 'dark' : 'light';
+    applyFieldTheme(nextMode, themeState.accent, { persist: true });
   });
 });
 
-els.themeResetBtn.addEventListener('click', () => {
-  try {
-    localStorage.removeItem(STORAGE_KEYS.customTheme);
-  } catch (_) {}
-  applyCustomTheme(DEFAULT_THEME.base, DEFAULT_THEME.accent);
+if (els.themeAccentInput) {
+  els.themeAccentInput.addEventListener('input', () => {
+    applyFieldTheme(themeState.mode, els.themeAccentInput.value, { persist: true });
+  });
+}
+
+els.themeSwatches.forEach((btn) => {
+  btn.addEventListener('click', () => {
+    const color = btn.dataset.color;
+    if (!color) return;
+    applyFieldTheme(themeState.mode, color, { persist: true });
+  });
 });
+
+if (els.themeResetBtn) {
+  els.themeResetBtn.addEventListener('click', () => {
+    try {
+      localStorage.removeItem(STORAGE_KEYS.customTheme);
+      localStorage.removeItem('wrr_field_unit_mode_v1');
+    } catch (_) {}
+    applyFieldTheme(DEFAULT_THEME.mode, DEFAULT_THEME.accent);
+  });
+}
 
 // === Homescreen Pinned & Ordered Topbar Tools ===
 const pinnedTabsState = {
@@ -27840,7 +27771,7 @@ async function init() {
     }
   }
   if (isAndroidApp()) {
-    if (els.footerVersion) els.footerVersion.textContent = 'v1.0.0 Android';
+    if (els.footerVersion) els.footerVersion.textContent = `${APP_VERSION.replace('-dev', '')} Android`;
     if (els.branchSwitchSep) els.branchSwitchSep.hidden = false;
     if (els.branchSwitchLink) {
       els.branchSwitchLink.hidden = false;
@@ -27851,7 +27782,7 @@ async function init() {
     }
   } else if (isDevBuild) {
     if (els.devBranchPill) els.devBranchPill.hidden = false;
-    if (els.footerVersion) els.footerVersion.textContent = 'v1.0.0-dev';
+    if (els.footerVersion) els.footerVersion.textContent = APP_VERSION;
     if (els.branchSwitchSep) els.branchSwitchSep.hidden = false;
     if (els.branchSwitchLink) {
       els.branchSwitchLink.hidden = false;
@@ -27859,12 +27790,13 @@ async function init() {
       els.branchSwitchLink.textContent = 'Stable (main)';
     }
   } else {
+    if (els.footerVersion) els.footerVersion.textContent = APP_VERSION.replace('-dev', '');
     if (els.branchSwitchSep) els.branchSwitchSep.hidden = true;
     if (els.branchSwitchLink) els.branchSwitchLink.hidden = true;
   }
 
   const savedTheme = loadSavedTheme();
-  applyCustomTheme(savedTheme.base, savedTheme.accent);
+  applyFieldTheme(savedTheme.mode, savedTheme.accent);
   loadPlayerHistory();
 
   for (const inst of toolInstances.values()) {

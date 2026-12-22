@@ -6327,7 +6327,7 @@ body.is-hr-dragging {
    ============================================================================ */
 
 /* --- LIGHT THEME: Ceramic Stone-Clay --- */
-body.fu-body[data-fu-mode='light']:not(.fu-custom-palette) {
+body.fu-body[data-fu-mode='light'] {
   color-scheme: light;
 
   --fu-desk: #dad7ce;
@@ -6424,7 +6424,7 @@ body.fu-body[data-fu-mode='light']:not(.fu-custom-palette) {
 }
 
 /* --- DARK THEME: Anodized Graphite Night Unit --- */
-body.fu-body[data-fu-mode='dark']:not(.fu-custom-palette) {
+body.fu-body[data-fu-mode='dark'] {
   color-scheme: dark;
 
   --fu-desk: #111312;
@@ -6520,36 +6520,6 @@ body.fu-body[data-fu-mode='dark']:not(.fu-custom-palette) {
   --radius-lg: 12px;
 }
 
-/* Fallback variables when user applies a custom theme color override */
-body.fu-body.fu-custom-palette {
-  --fu-desk: var(--bg);
-  --fu-chassis: var(--surface-elevated);
-  --fu-chassis-border: var(--border);
-  --fu-chassis-hi: rgba(255, 255, 255, 0.08);
-  --fu-chassis-sh: rgba(0, 0, 0, 0.2);
-  --fu-well: var(--surface-inset);
-  --fu-well-border: var(--border);
-  --fu-well-inset: rgba(0, 0, 0, 0.2);
-  --fu-key: var(--surface);
-  --fu-key-hover: var(--surface-elevated);
-  --fu-key-border: var(--border-strong);
-  --fu-key-lip: var(--border-strong);
-  --fu-key-top: rgba(255, 255, 255, 0.12);
-  --fu-bezel: #181a18;
-  --fu-bezel-ctrl: #101210;
-  --fu-bezel-line: #343834;
-  --fu-bezel-text: #e8e6de;
-  --fu-bezel-muted: #9e9c93;
-  --fu-lcd-bg: var(--surface-inset);
-  --fu-lcd-border: var(--border-strong);
-  --fu-lcd-ink: var(--text);
-  --fu-lcd-inset: rgba(0, 0, 0, 0.2);
-  --fu-orange: var(--accent);
-  --fu-olive: var(--safe);
-  --fu-amber: var(--food);
-  --fu-map-sea: #222624;
-}
-
 /* --- OUTER DESK & HARDWARE CHASSIS --- */
 body.fu-body {
   background: var(--fu-desk);
@@ -6596,7 +6566,7 @@ header.topbar.fu-lcd-bar {
   color: var(--fu-lcd-ink);
   border: 2px solid var(--fu-lcd-border);
   border-radius: 12px;
-  padding: 8px 12px;
+  padding: calc(8px + env(safe-area-inset-top, 0px)) 12px 8px;
   box-shadow: inset 0 2px 6px var(--fu-lcd-inset), 0 4px 12px rgba(0, 0, 0, 0.08);
   backdrop-filter: none;
   -webkit-backdrop-filter: none;
@@ -6705,37 +6675,46 @@ header.topbar.fu-lcd-bar {
   flex-wrap: wrap;
 }
 
-/* Physical Light / Dark Rocker Switch */
-.fu-mode-rocker {
-  display: inline-flex;
-  align-items: center;
-  padding: 2px;
-  border-radius: 8px;
-  border: 1.5px solid var(--fu-lcd-border);
-  background: color-mix(in srgb, var(--fu-lcd-ink) 12%, var(--fu-lcd-bg));
-  cursor: pointer;
-  gap: 2px;
-  box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.18);
+/* Unified Mode Segmented Switch (inside Appearance dropdown) */
+.fu-mode-seg {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 5px;
+  padding: 4px;
+  border-radius: 9px;
+  background: var(--fu-well);
+  border: 1px solid var(--fu-well-border);
+  box-shadow: inset 0 2px 4px var(--fu-well-inset);
 }
 
-.fu-mode-rocker .rock-opt {
-  padding: 4px 8px;
-  border-radius: 5px;
+.fu-mode-seg-btn {
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text-muted);
+  border-radius: 6px;
+  padding: 6px 8px;
   font-family: var(--font-mono);
-  font-size: 10.5px;
+  font-size: 11px;
   font-weight: 700;
-  color: var(--fu-lcd-ink);
-  opacity: 0.65;
-  transition: all 140ms ease;
+  cursor: pointer;
   white-space: nowrap;
+  transition: all 120ms ease;
 }
 
-body.fu-body[data-fu-mode='light'] .fu-mode-rocker .is-light,
-body.fu-body[data-fu-mode='dark'] .fu-mode-rocker .is-dark {
-  background: var(--fu-orange);
-  color: #fff;
-  opacity: 1;
-  box-shadow: 0 2px 0 rgba(0, 0, 0, 0.28);
+.fu-mode-seg-btn:hover {
+  color: var(--text);
+}
+
+.fu-mode-seg-btn.is-active {
+  background: var(--fu-key);
+  color: var(--text);
+  border-color: var(--fu-key-border);
+  box-shadow: 0 2px 0 var(--fu-key-lip), inset 0 1px 0 var(--fu-key-top);
+}
+
+.fu-mode-seg-btn.is-active:active {
+  transform: translateY(1px);
+  box-shadow: 0 1px 0 var(--fu-key-lip);
 }
 
 .fu-lcd-icon-btn,
@@ -6873,80 +6852,6 @@ main.page.fu-page {
   width: 100%;
   margin: 0;
   padding: 0;
-}
-
-/* Active Tool Module Header Bar */
-.fu-active-tool-bar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  flex-wrap: wrap;
-  margin-bottom: 12px;
-  padding: 8px 12px;
-  background: var(--fu-well);
-  border: 1px solid var(--fu-well-border);
-  border-radius: 12px;
-  box-shadow: inset 0 2px 4px var(--fu-well-inset);
-}
-
-.fu-atb-left {
-  display: flex;
-  align-items: center;
-  gap: 9px;
-  flex-wrap: wrap;
-}
-
-.fu-back-key {
-  padding: 5px 10px;
-  border-radius: 7px;
-  background: var(--fu-key);
-  border: 1px solid var(--fu-key-border);
-  font-size: 11.5px;
-  font-weight: 700;
-  cursor: pointer;
-  box-shadow: 0 2px 0 var(--fu-key-lip), inset 0 1px 0 var(--fu-key-top);
-}
-
-.fu-back-key:hover {
-  border-color: var(--fu-orange);
-  color: var(--fu-orange);
-}
-
-.fu-back-key:active {
-  transform: translateY(2px);
-  box-shadow: 0 0 0 var(--fu-key-lip);
-}
-
-.fu-atb-sep {
-  width: 1px;
-  height: 18px;
-  background: var(--fu-well-border);
-}
-
-.fu-atb-badge {
-  background: var(--fu-orange);
-  color: #fff;
-  padding: 2px 7px;
-  border-radius: 5px;
-  font-size: 10px;
-  font-weight: 700;
-  letter-spacing: 0.05em;
-}
-
-.fu-atb-title {
-  font-size: 15px;
-  font-weight: 750;
-  letter-spacing: -0.01em;
-}
-
-.fu-atb-right {
-  font-size: 11px;
-  color: var(--text-muted);
-  background: var(--fu-key);
-  border: 1px solid var(--fu-key-border);
-  border-radius: 6px;
-  padding: 3px 9px;
 }
 
 /* --- HOME VIEW: 64% MAP BEZEL + 36% TACTILE KEYPAD --- */
@@ -7995,12 +7900,72 @@ body.fu-body[data-fu-mode='dark'] .wrr-cap-diamond {
   background: var(--hover-bg);
 }
 
+/* Standby Widget Cards (honest state before a tool has scanned) */
+.w-standby {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  flex: 1;
+  justify-content: center;
+}
+
+.w-standby-k {
+  display: inline-flex;
+  align-self: flex-start;
+  font-size: 9px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: var(--surface-inset);
+  border: 1px solid var(--border);
+  color: var(--text-dim);
+}
+
+.w-standby-msg {
+  font-size: 11px;
+  line-height: 1.35;
+  color: var(--text-muted);
+}
+
+.w-standby-btns {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.w-open-cta {
+  align-self: flex-start;
+  padding: 4px 9px;
+  border-radius: 6px;
+  border: 1px solid var(--fu-key-border);
+  background: var(--surface-inset);
+  color: var(--text);
+  font-size: 10.5px;
+  font-weight: 700;
+  cursor: pointer;
+  box-shadow: 0 2px 0 var(--fu-key-lip);
+  transition: border-color 120ms ease, color 120ms ease, transform 70ms ease;
+}
+
+.w-open-cta:hover {
+  border-color: var(--fu-orange);
+  color: var(--accent-text);
+}
+
+.w-open-cta:active {
+  transform: translateY(1px);
+  box-shadow: 0 1px 0 var(--fu-key-lip);
+}
+
 /* Popover dropdowns match hardware chassis */
 .theme-dropdown,
 .contact-dropdown,
 .notif-dropdown,
 .api-dropdown,
 .dev-tasks-dropdown {
+  z-index: 70;
   background: var(--fu-key);
   border: 1.5px solid var(--border-strong);
   border-radius: 12px;

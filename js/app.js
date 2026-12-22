@@ -20,7 +20,7 @@ import {
   openNativeExternalUrl,
   onAndroidResume,
   registerNativeBackHandler,
-} from './native-bridge.js?v=1.0.53-dev';
+} from './native-bridge.js?v=1.0.54-dev';
 import {
   loadPlayerProfile,
   refreshPlayerStats,
@@ -31,9 +31,11 @@ import {
   searchPlayerSuggestions,
   rankPlayerSuggestions,
   extractUserIdFromInput,
-} from './warera-api.js?v=1.0.53-dev';
-import { REGISTERED_TOOLS } from './tools-registry.js?v=1.0.53-dev';
-import { initFieldUnit } from './field-unit.js?v=1.0.53-dev';
+} from './warera-api.js?v=1.0.54-dev';
+import { REGISTERED_TOOLS } from './tools-registry.js?v=1.0.54-dev';
+import { initFieldUnit } from './field-unit.js?v=1.0.54-dev';
+
+const APP_VERSION = 'v1.0.54-dev';
 
 const STORAGE_KEYS = {
   token: 'warera_tools_api_key_v1',
@@ -42,16 +44,21 @@ const STORAGE_KEYS = {
   pinnedPlayers: 'warera_tools_pinned_players_v1',
   recentPlayers: 'warera_tools_recent_players_v1',
   activeTab: 'warera_tools_active_tab_v1',
-  customTheme: 'toolagen_custom_theme_v1',
+  customTheme: 'toolagen_field_unit_theme_v2',
   visibleTabs: 'toolagen_visible_tabs_v1',
   topbarOrder: 'toolagen_topbar_order_v2',
   devTasks: 'toolagen_dev_private_tasks_v1',
   unreadNotifs: 'toolagen_unread_notifs_v1',
 };
 
+const DEFAULT_MODE_ACCENTS = {
+  light: '#c45238',
+  dark: '#df6d52',
+};
+
 const DEFAULT_THEME = {
-  base: '#111315',
-  accent: '#22c55e',
+  mode: 'light',
+  accent: '',
 };
 
 const MAX_PINNED_PLAYERS = 3;
@@ -193,9 +200,9 @@ const els = {
   themeMenuWrap: document.getElementById('theme-menu-wrap'),
   themeToggleBtn: document.getElementById('btn-theme-toggle'),
   themeDropdown: document.getElementById('theme-dropdown'),
-  themeBaseInput: document.getElementById('theme-base-input'),
+  themeModeLabel: document.getElementById('theme-mode-label'),
+  themeModeBtns: Array.from(document.querySelectorAll('[data-fu-mode-btn]')),
   themeAccentInput: document.getElementById('theme-accent-input'),
-  themeBaseHex: document.getElementById('theme-base-hex'),
   themeAccentHex: document.getElementById('theme-accent-hex'),
   themeResetBtn: document.getElementById('btn-theme-reset'),
   themeSwatches: Array.from(document.querySelectorAll('.theme-swatch')),
@@ -1288,86 +1295,87 @@ function relLuminance([r, g, b]) {
   return (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255;
 }
 
+const themeState = {
+  mode: 'light',
+  accent: '',
+};
+
 function loadSavedTheme() {
   try {
     const raw = localStorage.getItem(STORAGE_KEYS.customTheme);
     if (raw) {
       const parsed = JSON.parse(raw);
-      return {
-        base: parseHex(parsed?.base) ? parsed.base.toLowerCase() : DEFAULT_THEME.base,
-        accent: parseHex(parsed?.accent) ? parsed.accent.toLowerCase() : DEFAULT_THEME.accent,
-      };
+      const mode = parsed?.mode === 'dark' ? 'dark' : 'light';
+      const accent = parseHex(parsed?.accent) ? parsed.accent.toLowerCase() : '';
+      return { mode, accent };
+    }
+    const legacyMode = localStorage.getItem('wrr_field_unit_mode_v1');
+    if (legacyMode === 'dark' || legacyMode === 'light') {
+      return { mode: legacyMode, accent: '' };
     }
   } catch (_) {}
   return { ...DEFAULT_THEME };
 }
 
-function applyCustomTheme(baseHex, accentHex, { persist = false } = {}) {
-  const baseRgb = parseHex(baseHex) || parseHex(DEFAULT_THEME.base);
-  const accentRgb = parseHex(accentHex) || parseHex(DEFAULT_THEME.accent);
-  const cleanBase = toHex(...baseRgb);
-  const cleanAccent = toHex(...accentRgb);
+function applyFieldTheme(mode, accentHex, { persist = false } = {}) {
+  const cleanMode = mode === 'dark' ? 'dark' : 'light';
+  const customAccent = parseHex(accentHex) ? accentHex.toLowerCase() : '';
+  const effectiveAccent = customAccent || DEFAULT_MODE_ACCENTS[cleanMode];
+  const accentRgb = parseHex(effectiveAccent) || parseHex(DEFAULT_MODE_ACCENTS[cleanMode]);
+  const isDark = cleanMode === 'dark';
 
-  const isDark = relLuminance(baseRgb) < 0.45;
+  themeState.mode = cleanMode;
+  themeState.accent = customAccent;
+
   const root = document.documentElement;
-  root.setAttribute('data-theme', isDark ? 'dark' : 'light');
+  root.setAttribute('data-theme', cleanMode);
+  document.body.setAttribute('data-fu-mode', cleanMode);
 
   const white = [255, 255, 255];
   const black = [0, 0, 0];
+  const accentHover = isDark ? mixRgb(accentRgb, white, 0.1) : mixRgb(accentRgb, black, 0.14);
+  const accentText = isDark ? mixRgb(accentRgb, white, 0.24) : mixRgb(accentRgb, black, 0.16);
+  const onAccent = relLuminance(accentRgb) < 0.56 ? '#ffffff' : '#181412';
 
-  const surface = isDark ? mixRgb(baseRgb, white, 0.055) : mixRgb(baseRgb, white, 0.78);
-  const surfaceElev = isDark ? mixRgb(baseRgb, white, 0.1) : mixRgb(baseRgb, white, 0.48);
-  const surfaceInset = isDark ? mixRgb(baseRgb, black, 0.2) : mixRgb(baseRgb, black, 0.05);
-  const border = isDark ? mixRgb(baseRgb, white, 0.12) : mixRgb(baseRgb, black, 0.11);
-  const borderStrong = isDark ? mixRgb(baseRgb, white, 0.21) : mixRgb(baseRgb, black, 0.21);
-
-  const accentHover = mixRgb(accentRgb, black, 0.14);
-  const accentText = isDark ? mixRgb(accentRgb, white, 0.22) : mixRgb(accentRgb, black, 0.16);
-  const onAccent = relLuminance(accentRgb) < 0.54 ? '#ffffff' : '#141311';
-
-  const setVar = (k, v) => root.style.setProperty(k, v);
-  setVar('--bg', cleanBase);
-  setVar('--topbar-bg', `rgba(${baseRgb[0]}, ${baseRgb[1]}, ${baseRgb[2]}, 0.94)`);
-  setVar('--surface', toHex(...surface));
-  setVar('--surface-elevated', toHex(...surfaceElev));
-  setVar('--surface-inset', toHex(...surfaceInset));
-  setVar('--border', toHex(...border));
-  setVar('--border-strong', toHex(...borderStrong));
-  setVar('--bar-track-bg', toHex(...surfaceInset));
-
-  setVar('--accent', cleanAccent);
+  const setVar = (k, v) => document.body.style.setProperty(k, v);
+  setVar('--fu-orange', effectiveAccent);
+  setVar('--accent', effectiveAccent);
   setVar('--accent-hover', toHex(...accentHover));
-  setVar('--accent-dim', `rgba(${accentRgb[0]}, ${accentRgb[1]}, ${accentRgb[2]}, ${isDark ? 0.15 : 0.11})`);
-  setVar('--accent-border', `rgba(${accentRgb[0]}, ${accentRgb[1]}, ${accentRgb[2]}, 0.36)`);
+  setVar('--accent-dim', `rgba(${accentRgb[0]}, ${accentRgb[1]}, ${accentRgb[2]}, ${isDark ? 0.16 : 0.12})`);
+  setVar('--accent-border', `rgba(${accentRgb[0]}, ${accentRgb[1]}, ${accentRgb[2]}, ${isDark ? 0.38 : 0.34})`);
   setVar('--accent-text', toHex(...accentText));
   setVar('--on-accent', onAccent);
-  setVar('--clock-arc-normal', `rgba(${accentRgb[0]}, ${accentRgb[1]}, ${accentRgb[2]}, 0.56)`);
+  setVar('--clock-arc-normal', `rgba(${accentRgb[0]}, ${accentRgb[1]}, ${accentRgb[2]}, 0.62)`);
 
   const faviconEl = document.getElementById('site-favicon');
   if (faviconEl) {
-    const encAccent = encodeURIComponent(cleanAccent);
+    const encAccent = encodeURIComponent(effectiveAccent);
     faviconEl.href = `data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cdefs%3E%3CclipPath id='g'%3E%3Ccircle cx='32' cy='32' r='26'/%3E%3C/clipPath%3E%3C/defs%3E%3Ccircle cx='32' cy='32' r='26' fill='%234a5058'/%3E%3Cg clip-path='url(%23g)'%3E%3Ccircle cx='26' cy='24' r='21' fill='%23606872' opacity='.55'/%3E%3Cpath d='M12 18c4-3 9-2 11 2 1 3-1 6 1 9 2 3 5 4 4 9-1 4-4 8-7 9-3 0-5-4-4-8 0-3-3-5-5-8-2-4-2-9 0-13Z' fill='%238a929c'/%3E%3Cpath d='M32 11c5-1 11 1 14 5 2 3 1 7-2 9-2 1-4 1-5 3-1 3 3 5 3 9 0 5-3 10-7 11-3 1-6-2-6-6 0-4 2-7 1-10-1-3-4-4-4-8 0-5 2-11 6-13Z' fill='%238a929c'/%3E%3Cpath d='M48 16c5 3 8 9 8 15 0 4-2 8-4 11-2-3-3-7-2-11 1-4-2-6-3-9-1-3 0-5 1-6Z' fill='%23767e88'/%3E%3C/g%3E%3Ccircle cx='32' cy='32' r='26' fill='none' stroke='%239ca3af' stroke-width='1.8'/%3E%3Cpath d='M10 23C10 14 18 9 27 12C30 10 34 9 38 9.5C49.5 11 57 21 56.5 33C56 43 47 50 35 50C43 47.5 47.5 40.5 47.5 32.5C47.5 23 41 17 32.5 17.5C30 17.7 28 18.5 26.5 19.5C27.5 25.5 23.5 31 17 31.5C15.2 31.6 14.5 30.2 15.8 29.2L21 25.2L20.5 20.5L15.8 18.8L11.4 23.2C10.6 24 10 23.8 10 23Z' fill='${encAccent}' stroke='%23111315' stroke-width='2' stroke-linejoin='round' paint-order='stroke'/%3E%3Cpath d='M56.5 32C57.5 44.5 47.5 55.5 34 55.5C25.5 55.5 19 52 14.8 47.2L10.8 49.6L13 35.5L26.5 40.2L22.2 42.6C25.5 46.2 30 48.2 35.5 48C46 47.5 54 41 56.5 32Z' fill='%230b0d10' stroke='%23e5e7eb' stroke-opacity='.35' stroke-width='1.4' stroke-linejoin='round' paint-order='stroke'/%3E%3C/svg%3E`;
   }
 
-  if (els.themeBaseInput) els.themeBaseInput.value = cleanBase;
-  if (els.themeAccentInput) els.themeAccentInput.value = cleanAccent;
-  if (els.themeBaseHex) els.themeBaseHex.textContent = cleanBase;
-  if (els.themeAccentHex) els.themeAccentHex.textContent = cleanAccent;
+  if (els.themeModeLabel) els.themeModeLabel.textContent = isDark ? 'Graphite Dark' : 'Ceramic Light';
+  els.themeModeBtns.forEach((btn) => {
+    const active = btn.dataset.fuModeBtn === cleanMode;
+    btn.classList.toggle('is-active', active);
+    btn.setAttribute('aria-pressed', String(active));
+  });
+
+  if (els.themeAccentInput) els.themeAccentInput.value = effectiveAccent;
+  if (els.themeAccentHex) els.themeAccentHex.textContent = effectiveAccent;
 
   els.themeSwatches.forEach((btn) => {
-    const group = btn.closest('[data-swatch-target]')?.dataset.swatchTarget;
     const color = (btn.dataset.color || '').toLowerCase();
-    const active = group === 'base' ? color === cleanBase : color === cleanAccent;
-    btn.classList.toggle('is-selected', active);
+    btn.classList.toggle('is-selected', color === effectiveAccent);
   });
 
   if (persist) {
     try {
-      localStorage.setItem(STORAGE_KEYS.customTheme, JSON.stringify({ base: cleanBase, accent: cleanAccent }));
+      localStorage.setItem(STORAGE_KEYS.customTheme, JSON.stringify({ mode: cleanMode, accent: customAccent }));
     } catch (_) {}
   }
 
-  syncNativeTheme(cleanBase, isDark);
+  syncNativeTheme(isDark ? '#111312' : '#dad7ce', isDark);
+  window.dispatchEvent(new CustomEvent('toolagen:theme-change', { detail: { mode: cleanMode, accent: effectiveAccent } }));
 }
 
 function setThemeDropdownOpen(open) {
@@ -1399,33 +1407,36 @@ document.addEventListener('keydown', (e) => {
   }
 });
 
-els.themeBaseInput.addEventListener('input', () => {
-  applyCustomTheme(els.themeBaseInput.value, els.themeAccentInput.value, { persist: true });
-});
-
-els.themeAccentInput.addEventListener('input', () => {
-  applyCustomTheme(els.themeBaseInput.value, els.themeAccentInput.value, { persist: true });
-});
-
-els.themeSwatches.forEach((btn) => {
+els.themeModeBtns.forEach((btn) => {
   btn.addEventListener('click', () => {
-    const group = btn.closest('[data-swatch-target]')?.dataset.swatchTarget;
-    const color = btn.dataset.color;
-    if (!color) return;
-    if (group === 'base') {
-      applyCustomTheme(color, els.themeAccentInput.value, { persist: true });
-    } else if (group === 'accent') {
-      applyCustomTheme(els.themeBaseInput.value, color, { persist: true });
-    }
+    const nextMode = btn.dataset.fuModeBtn === 'dark' ? 'dark' : 'light';
+    applyFieldTheme(nextMode, themeState.accent, { persist: true });
   });
 });
 
-els.themeResetBtn.addEventListener('click', () => {
-  try {
-    localStorage.removeItem(STORAGE_KEYS.customTheme);
-  } catch (_) {}
-  applyCustomTheme(DEFAULT_THEME.base, DEFAULT_THEME.accent);
+if (els.themeAccentInput) {
+  els.themeAccentInput.addEventListener('input', () => {
+    applyFieldTheme(themeState.mode, els.themeAccentInput.value, { persist: true });
+  });
+}
+
+els.themeSwatches.forEach((btn) => {
+  btn.addEventListener('click', () => {
+    const color = btn.dataset.color;
+    if (!color) return;
+    applyFieldTheme(themeState.mode, color, { persist: true });
+  });
 });
+
+if (els.themeResetBtn) {
+  els.themeResetBtn.addEventListener('click', () => {
+    try {
+      localStorage.removeItem(STORAGE_KEYS.customTheme);
+      localStorage.removeItem('wrr_field_unit_mode_v1');
+    } catch (_) {}
+    applyFieldTheme(DEFAULT_THEME.mode, DEFAULT_THEME.accent);
+  });
+}
 
 // === Homescreen Pinned & Ordered Topbar Tools ===
 const pinnedTabsState = {
@@ -2628,7 +2639,7 @@ async function init() {
     }
   }
   if (isAndroidApp()) {
-    if (els.footerVersion) els.footerVersion.textContent = 'v1.0.0 Android';
+    if (els.footerVersion) els.footerVersion.textContent = `${APP_VERSION.replace('-dev', '')} Android`;
     if (els.branchSwitchSep) els.branchSwitchSep.hidden = false;
     if (els.branchSwitchLink) {
       els.branchSwitchLink.hidden = false;
@@ -2639,7 +2650,7 @@ async function init() {
     }
   } else if (isDevBuild) {
     if (els.devBranchPill) els.devBranchPill.hidden = false;
-    if (els.footerVersion) els.footerVersion.textContent = 'v1.0.0-dev';
+    if (els.footerVersion) els.footerVersion.textContent = APP_VERSION;
     if (els.branchSwitchSep) els.branchSwitchSep.hidden = false;
     if (els.branchSwitchLink) {
       els.branchSwitchLink.hidden = false;
@@ -2647,12 +2658,13 @@ async function init() {
       els.branchSwitchLink.textContent = 'Stable (main)';
     }
   } else {
+    if (els.footerVersion) els.footerVersion.textContent = APP_VERSION.replace('-dev', '');
     if (els.branchSwitchSep) els.branchSwitchSep.hidden = true;
     if (els.branchSwitchLink) els.branchSwitchLink.hidden = true;
   }
 
   const savedTheme = loadSavedTheme();
-  applyCustomTheme(savedTheme.base, savedTheme.accent);
+  applyFieldTheme(savedTheme.mode, savedTheme.accent);
   loadPlayerHistory();
 
   for (const inst of toolInstances.values()) {

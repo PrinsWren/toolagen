@@ -10,12 +10,10 @@
  *    with the real Edging Calculator, Active Wars pinging the map, quick ↗ links)
  */
 
-import { WARERA_WORLD_SNAPSHOT } from './world-snapshot.js?v=1.0.53-dev';
-import { WARERA_WORLD_GEO } from './world-geo.js?v=1.0.53-dev';
-import { syncNativeTheme } from './native-bridge.js?v=1.0.53-dev';
+import { WARERA_WORLD_SNAPSHOT } from './world-snapshot.js?v=1.0.54-dev';
+import { WARERA_WORLD_GEO } from './world-geo.js?v=1.0.54-dev';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
-const MODE_STORAGE_KEY = 'wrr_field_unit_mode_v1';
 const WIDGET_STORAGE_KEY = 'wrr_field_unit_widgets_v1';
 const DEFAULT_SLOTS = ['edging', 'wars', 'market', null];
 
@@ -34,17 +32,6 @@ const BANK_ASSIGNMENT = {
   press: [
     { id: 'pressroom', code: 'C-01' },
   ],
-};
-
-const TOOL_LABELS = {
-  bounty: { code: 'A-01', name: 'Bounty Hunter' },
-  edging: { code: 'A-02', name: 'Edging Calculator' },
-  loot: { code: 'A-03', name: 'Loot Sniper' },
-  market: { code: 'B-01', name: 'Market View' },
-  optimizer: { code: 'B-02', name: 'Company Optimizer' },
-  cases: { code: 'B-03', name: 'Case Analyser' },
-  giveaways: { code: 'B-04', name: 'Giveaway Finder' },
-  pressroom: { code: 'C-01', name: 'Pressroom' },
 };
 
 const BASE_SCHEME_RGB = {
@@ -159,18 +146,6 @@ let layerPing = null;
 let tooltip = null;
 let initialized = false;
 
-function loadMode() {
-  try {
-    const saved = localStorage.getItem(MODE_STORAGE_KEY);
-    if (saved === 'dark' || saved === 'light') return saved;
-  } catch (_) {}
-  return window.__FU_INIT_MODE === 'dark' ? 'dark' : 'light';
-}
-
-function saveMode(m) {
-  try { localStorage.setItem(MODE_STORAGE_KEY, m); } catch (_) {}
-}
-
 function loadSlots() {
   try {
     const raw = JSON.parse(localStorage.getItem(WIDGET_STORAGE_KEY) || 'null');
@@ -239,60 +214,19 @@ function countryName(cid) {
   return c ? c[0] : cid ? `Country ${cid.slice(-4)}` : 'Unclaimed';
 }
 
-/* === 1. LIGHT / DARK HARDWARE MODE ENGINE === */
-function applyFieldUnitMode(mode, { persist = true, clearCustom = true } = {}) {
+/* === 1. SYNC MAP PALETTE FROM UNIFIED APP THEME ENGINE === */
+function syncMapTheme(mode) {
   state.mode = mode === 'dark' ? 'dark' : 'light';
-  const isDark = state.mode === 'dark';
-  if (clearCustom) document.body.classList.remove('fu-custom-palette');
-  document.body.setAttribute('data-fu-mode', state.mode);
-  document.documentElement.setAttribute('data-theme', state.mode);
-
-  const rocker = document.getElementById('btn-fu-mode-toggle');
-  if (rocker) {
-    rocker.setAttribute('aria-pressed', String(isDark));
-  }
-
   const pal = getPalette();
   const oceanRect = document.getElementById('wrr-ocean-rect');
   if (oceanRect) oceanRect.setAttribute('fill', pal.ocean);
   const hatchLine = document.getElementById('wrr-occ-hatch-line');
   if (hatchLine) hatchLine.setAttribute('stroke', pal.hatchStroke);
 
-  syncNativeTheme(isDark ? '#111312' : '#dad7ce', isDark);
-
   countryColorCache.clear();
   renderTopEmpires();
   renderMapState();
   renderWidgets();
-
-  if (persist) saveMode(state.mode);
-}
-
-function wireThemeControls() {
-  const rocker = document.getElementById('btn-fu-mode-toggle');
-  if (rocker) {
-    rocker.addEventListener('click', () => {
-      applyFieldUnitMode(state.mode === 'light' ? 'dark' : 'light', { persist: true, clearCustom: true });
-    });
-  }
-
-  const baseInput = document.getElementById('theme-base-input');
-  const accentInput = document.getElementById('theme-accent-input');
-  const resetBtn = document.getElementById('btn-theme-reset');
-  const swatches = document.querySelectorAll('.theme-swatch');
-
-  const enableCustom = () => {
-    document.body.classList.add('fu-custom-palette');
-  };
-  if (baseInput) baseInput.addEventListener('input', enableCustom);
-  if (accentInput) accentInput.addEventListener('input', enableCustom);
-  swatches.forEach((b) => b.addEventListener('click', enableCustom));
-  if (resetBtn) {
-    resetBtn.addEventListener('click', () => {
-      document.body.classList.remove('fu-custom-palette');
-      applyFieldUnitMode(state.mode, { persist: false, clearCustom: true });
-    });
-  }
 }
 
 /* === 2. DISTRIBUTE REAL LIVE TOOL CARDS INTO 3 HARDWARE KEYPAD BANKS === */
@@ -348,15 +282,12 @@ function openRealTool(toolId) {
 
 function wireNavigationSync() {
   const homeKey = document.getElementById('fu-home-key');
-  const backBtn = document.getElementById('btn-fu-back-home');
   const realHomeBtn = document.getElementById('btn-go-home');
   const viewHome = document.getElementById('tool-view-home');
-  const activeBar = document.getElementById('fu-active-tool-bar');
-  const viewsContainer = document.getElementById('tool-views-container');
 
-  const goHome = () => { if (realHomeBtn) realHomeBtn.click(); };
-  if (homeKey) homeKey.addEventListener('click', goHome);
-  if (backBtn) backBtn.addEventListener('click', goHome);
+  if (homeKey && realHomeBtn) {
+    homeKey.addEventListener('click', () => realHomeBtn.click());
+  }
 
   const sync = () => {
     const onHome = Boolean(viewHome && !viewHome.hidden);
@@ -364,25 +295,11 @@ function wireNavigationSync() {
       homeKey.classList.toggle('is-active', onHome);
       homeKey.setAttribute('aria-current', onHome ? 'page' : 'false');
     }
-    if (activeBar) activeBar.hidden = onHome;
-
-    if (!onHome && viewsContainer) {
-      const visibleView = Array.from(viewsContainer.querySelectorAll('.tool-view')).find((el) => !el.hidden);
-      if (visibleView) {
-        const tid = visibleView.id.replace('tool-view-', '');
-        const meta = TOOL_LABELS[tid] || { code: 'MOD', name: tid.toUpperCase() };
-        setText('fu-active-module-code', meta.code);
-        setText('fu-active-module-label', meta.name);
-      }
-    }
   };
 
   sync();
   if (viewHome) {
     new MutationObserver(sync).observe(viewHome, { attributes: true, attributeFilter: ['hidden'] });
-  }
-  if (viewsContainer) {
-    new MutationObserver(sync).observe(viewsContainer, { attributes: true, subtree: true, childList: true, attributeFilter: ['hidden'] });
   }
 }
 
@@ -438,7 +355,7 @@ function rebuildIndexes() {
   }
 
   const totalOcc = state.snap.regions.filter((r) => r[4] !== r[5]).length;
-  setText('wrr-stat-summary', `${state.snap.regions.length} reg · ${state.snap.battles.length} wars`);
+  setText('wb-regions', String(state.snap.regions.length));
   setText('wb-occupied', String(totalOcc));
   setText('wb-wars', String(warCount));
   setText('wb-res', String(resCount));
@@ -962,34 +879,89 @@ function widgetContent(id) {
     };
   }
   if (id === 'market') {
+    const kpiGrid = document.getElementById('mkt-kpi-grid');
+    if (kpiGrid && !kpiGrid.hidden) {
+      const bestRaw = document.querySelector('#mkt-kpi-best-raw')?.textContent?.trim() || '—';
+      const bestProd = document.querySelector('#mkt-kpi-best-prod')?.textContent?.trim() || '—';
+      const snap = document.querySelector('#mkt-kpi-snapshot')?.textContent?.trim() || '—';
+      return {
+        title: 'Market cc/PP Pulse', cls: 'eco', toolId: 'market',
+        html: `<div class="w-kv-row mono"><span>Best Raw</span><strong class="up">${escapeHtml(bestRaw)}</strong></div>
+          <div class="w-kv-row mono"><span>Best Crafted</span><strong class="up">${escapeHtml(bestProd)}</strong></div>
+          <div class="w-kv-row mono"><span>Snapshot</span><span>${escapeHtml(snap)}</span></div>`,
+      };
+    }
     return {
       title: 'Market cc/PP Pulse', cls: 'eco', toolId: 'market',
-      html: `<div class="w-kv-row mono"><span>Iron</span><svg width="44" height="14" aria-hidden="true"><polyline fill="none" stroke="${pal.upColor}" stroke-width="1.7" points="0,11 15,9 29,6 44,3"/></svg><span>1.42 <span class="up">+4.2%</span></span></div>
-        <div class="w-kv-row mono"><span>Steak</span><svg width="44" height="14" aria-hidden="true"><polyline fill="none" stroke="${pal.upColor}" stroke-width="1.7" points="0,10 15,9 29,8 44,5"/></svg><span>0.88 <span class="up">+1.1%</span></span></div>
-        <div class="w-kv-row mono"><span>Oil</span><svg width="44" height="14" aria-hidden="true"><polyline fill="none" stroke="${pal.dnColor}" stroke-width="1.7" points="0,4 15,6 29,9 44,11"/></svg><span>2.15 <span class="dn">-0.8%</span></span></div>`,
+      html: `<div class="w-standby">
+        <span class="w-standby-k mono">Standby</span>
+        <span class="w-standby-msg">Open Market View to fetch live buy/sell orderbooks &amp; net cc/PP rankings.</span>
+        <button type="button" class="w-open-cta mono" data-open-real="market">Open Market View ↗</button>
+      </div>`,
     };
   }
   if (id === 'loot') {
+    const cards = document.querySelectorAll('#tool-view-loot .lv-gear-card');
+    if (cards.length > 0) {
+      const claimable = document.querySelectorAll('#tool-view-loot .lv-gear-card.is-claimable-card').length;
+      return {
+        title: 'Loot Sniper Drops', cls: 'war', toolId: 'loot',
+        html: `<div class="w-kv-row mono"><span>Tracked Drops</span><strong>${cards.length}</strong></div>
+          <div class="w-kv-row mono"><span>Reachable Now</span><strong class="up">${claimable}</strong></div>
+          <div class="w-kv-row mono"><span>Status</span><span>Live Scan Ready</span></div>`,
+      };
+    }
     return {
       title: 'Loot Sniper Drops', cls: 'war', toolId: 'loot',
-      html: `<div class="w-kv-row"><span><strong>Rare Weapon</strong> · 38k</span><span class="mono up">Ready</span></div>
-        <div class="w-kv-row"><span><strong>Epic Helmet</strong> · 115k</span><span class="mono" style="color:${pal.resText}">Steak</span></div>
-        <div class="w-kv-row"><span><strong>Boots</strong> · 14k dmg</span><span class="mono up">Ready</span></div>`,
+      html: `<div class="w-standby">
+        <span class="w-standby-k mono">Standby</span>
+        <span class="w-standby-msg">Open Loot Sniper to scan active fronts for easy gear &amp; loot drops.</span>
+        <button type="button" class="w-open-cta mono" data-open-real="loot">Open Loot Sniper ↗</button>
+      </div>`,
     };
   }
   if (id === 'optimizer') {
+    const optGrid = document.getElementById('opt-kpi-grid');
+    if (optGrid && !optGrid.hidden) {
+      const cur = document.querySelector('#opt-kpi-current')?.textContent?.trim() || '—';
+      const opt = document.querySelector('#opt-kpi-optimized')?.textContent?.trim() || '—';
+      const net = document.querySelector('#opt-kpi-net')?.textContent?.trim() || '—';
+      return {
+        title: 'Company Optimizer', cls: 'eco', toolId: 'optimizer',
+        html: `<div class="w-kv-row mono"><span>Current</span><strong>${escapeHtml(cur)}</strong></div>
+          <div class="w-kv-row mono"><span>Optimized</span><strong class="up">${escapeHtml(opt)}</strong></div>
+          <div class="w-kv-row mono"><span>Net (30d)</span><strong class="up">${escapeHtml(net)}</strong></div>`,
+      };
+    }
     return {
       title: 'Company Optimizer', cls: 'eco', toolId: 'optimizer',
-      html: `<div class="w-kv-row mono"><span>Projected Gain</span><strong class="up">+14.2 cc/day</strong></div>
-        <div class="w-kv-row mono"><span>Item Switches</span><span>1 pending</span></div>
-        <div class="w-kv-row mono"><span>Hammer Swaps</span><span>2 upgrades</span></div>`,
+      html: `<div class="w-standby">
+        <span class="w-standby-k mono">Standby</span>
+        <span class="w-standby-msg">Open Company Optimizer to load your portfolio, swaps &amp; hammer upgrades.</span>
+        <button type="button" class="w-open-cta mono" data-open-real="optimizer">Open Optimizer ↗</button>
+      </div>`,
+    };
+  }
+  const gaCards = document.querySelectorAll('#tool-view-giveaways .ga-card');
+  if (gaCards.length > 0) {
+    const joined = document.querySelectorAll('#tool-view-giveaways .ga-card.is-joined').length;
+    return {
+      title: 'Giveaways & Press', cls: 'press', toolId: 'giveaways',
+      html: `<div class="w-kv-row mono"><span>Found Giveaways</span><strong>${gaCards.length}</strong></div>
+        <div class="w-kv-row mono"><span>Unjoined</span><strong class="up">${Math.max(0, gaCards.length - joined)}</strong></div>
+        <div class="w-kv-row mono"><span>Marked Joined</span><span>${joined}</span></div>`,
     };
   }
   return {
     title: 'Giveaways & Press', cls: 'press', toolId: 'giveaways',
-    html: `<div class="w-kv-row"><span>Active Giveaways</span><strong class="mono up">4 unjoined</strong></div>
-      <div class="w-kv-row"><span>Local Drafts</span><strong class="mono">2 saved</strong></div>
-      <div class="w-kv-row"><span>Studio</span><span>Pressroom Ready</span></div>`,
+    html: `<div class="w-standby">
+      <span class="w-standby-k mono">Standby</span>
+      <span class="w-standby-msg">Scan recent articles for giveaways or launch the Pressroom studio.</span>
+      <div class="w-standby-btns">
+        <button type="button" class="w-open-cta mono" data-open-real="giveaways">Giveaways ↗</button>
+        <button type="button" class="w-open-cta mono" data-open-real="pressroom">Pressroom ↗</button>
+      </div>
+    </div>`,
   };
 }
 
@@ -1134,9 +1106,6 @@ function tickTelemetry() {
     setText('fu-next-tick', `${String(Math.floor(secs / 60)).padStart(2, '0')}:${String(secs % 60).padStart(2, '0')}`);
   }
 
-  const playerName = document.getElementById('display-username')?.textContent?.trim();
-  if (playerName) setText('fu-active-player-chip', playerName);
-
   const grid = document.getElementById('fu-widgets-grid');
   if (grid && grid.querySelector('#ww-slider')) {
     updateEdgingWidgetNumbers();
@@ -1147,7 +1116,7 @@ export function initFieldUnit() {
   if (initialized) return;
   initialized = true;
 
-  state.mode = loadMode();
+  state.mode = document.body.getAttribute('data-fu-mode') === 'dark' ? 'dark' : 'light';
   state.slots = loadSlots();
 
   viewport = document.getElementById('wrr-map-viewport');
@@ -1162,10 +1131,13 @@ export function initFieldUnit() {
   layerPing = document.getElementById('wrr-layer-ping');
   tooltip = document.getElementById('wrr-map-tooltip');
 
-  wireThemeControls();
+  window.addEventListener('toolagen:theme-change', (e) => {
+    syncMapTheme(e?.detail?.mode);
+  });
+
   rebuildIndexes();
   buildBaseSvg();
-  applyFieldUnitMode(state.mode, { persist: false, clearCustom: false });
+  syncMapTheme(state.mode);
   applyTransform();
   wireMapEvents();
 
