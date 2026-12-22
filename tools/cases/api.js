@@ -2,7 +2,8 @@
  * Toolagen — Case Luck API Loader
  *
  * Fetches live market orderbooks & prices for Case 1, Case 2, and Scraps,
- * plus up to 1,000 of a player's historical `openCase` transactions.
+ * live `itemMarket` fresh-gear sale prices per rarity (for true optimal
+ * Sell-vs-Scrap EV), and up to 1,000 of a player's historical `openCase` pulls.
  */
 import {
   trpcGet,
@@ -10,27 +11,103 @@ import {
   normalizePlayer,
   extractUserIdFromInput,
   searchPlayerSuggestions,
-} from '../../js/warera-api.js?v=1.0.45-dev';
+} from '../../js/warera-api.js?v=1.0.46-dev';
+
+const ITEM_MARKET_CACHE_TTL_MS = 5 * 60_000;
 
 function summarizeOrderbook(raw) {
   const buyLevels = Array.isArray(raw?.buyOrders) ? raw.buyOrders : [];
   const sellLevels = Array.isArray(raw?.sellOrders) ? raw.sellOrders : [];
   const bestBid = buyLevels.length > 0 ? Math.max(...buyLevels.map((l) => Number(l.price) || 0)) : null;
-  const bestAsk = sellLevels.length > 0 ? Math.min(...sellLevels.map((l) => Number(l.price) || 0).filter((p) => p > 0)) : null;
+  const bestAsk =
+    sellLevels.length > 0 ? Math.min(...sellLevels.map((l) => Number(l.price) || 0).filter((p) => p > 0)) : null;
   return {
     bestBid: Number.isFinite(bestBid) && bestBid > 0 ? bestBid : null,
     bestAsk: Number.isFinite(bestAsk) && bestAsk > 0 ? bestAsk : null,
   };
 }
 
+function trimmedMean(values) {
+  if (!Array.isArray(values) || values.length === 0) return 0;
+  const sorted = [...values].sort((a, b) => a - b);
+  const k = sorted.length >= 10 ? Math.floor(sorted.length * 0.05) : 0;
+  const slice = k > 0 ? sorted.slice(k, sorted.length - k) : sorted;
+  return slice.reduce((a, b) => a + b, 0) / Math.max(1, slice.length);
+}
+
+async function fetchLiveItemMarketByRarity(cleanKey, itemsCfg = {}) {
+  const now = Date.now();
+  if (
+    sessionCache.caseItemMarket &&
+    now - (Number(sessionCache.caseItemMarketFetchedAt) || 0) < ITEM_MARKET_CACHE_TTL_MS
+  ) {
+    return sessionCache.caseItemMarket;
+  }
+  if (!cleanKey) {
+    return { byRarity: {}, isLive: false, sampleCount: 0 };
+  }
+
+  const byRarVals = {};
+  let cursor = undefined;
+  let sampleCount = 0;
+
+  for (let page = 0; page < 3; page++) {
+    const inp = { transactionType: 'itemMarket', limit: 100 };
+    if (cursor) inp.cursor = cursor;
+    const res = await trpcGet('transaction.getPaginatedTransactions', inp, cleanKey).catch(() => null);
+    const items = Array.isArray(res?.items) ? res.items : [];
+    if (items.length === 0) break;
+    for (const t of items) {
+      const it = t?.item || {};
+      const code = String(it.code || t?.itemCode || '');
+      const money = Number(t?.money) || 0;
+      const state = it.state !== undefined && it.state !== null ? Number(it.state) : 100;
+      if (money <= 0 || state < 90) continue; // Fresh case-like drops only
+      const rar = String(itemsCfg?.[code]?.rarity || '').toLowerCase();
+      if (!rar) continue;
+      if (!byRarVals[rar]) byRarVals[rar] = [];
+      byRarVals[rar].push(money);
+      sampleCount += 1;
+    }
+    cursor = res?.nextCursor || undefined;
+    if (!cursor) break;
+  }
+
+  const byRarity = {};
+  for (const [rar, vals] of Object.entries(byRarVals)) {
+    if (vals.length > 0) {
+      byRarity[rar] = { price: trimmedMean(vals), n: vals.length };
+    }
+  }
+
+  const payload = { byRarity, isLive: sampleCount >= 10, sampleCount };
+  if (payload.isLive) {
+    sessionCache.caseItemMarket = payload;
+    sessionCache.caseItemMarketFetchedAt = now;
+  }
+  return payload;
+}
+
 export async function loadCaseMarketOnly(apiKey = '') {
   const clean = (apiKey || '').trim();
-  const [pricesRes, ob1, ob2, obScraps] = await Promise.all([
+  const cfgPromise = sessionCache.gameConfig
+    ? Promise.resolve(sessionCache.gameConfig)
+    : trpcGet('gameConfig.getGameConfig', undefined, clean)
+        .then((cfg) => {
+          if (cfg) sessionCache.gameConfig = cfg;
+          return cfg;
+        })
+        .catch(() => null);
+
+  const [gameConfig, pricesRes, ob1, ob2, obScraps] = await Promise.all([
+    cfgPromise,
     trpcGet('itemTrading.getPrices', undefined, clean).catch(() => ({})),
     trpcGet('tradingOrder.getTopOrders', { itemCode: 'case1', limit: 10 }, clean).catch(() => null),
     trpcGet('tradingOrder.getTopOrders', { itemCode: 'case2', limit: 10 }, clean).catch(() => null),
     trpcGet('tradingOrder.getTopOrders', { itemCode: 'scraps', limit: 10 }, clean).catch(() => null),
   ]);
+
+  const itemMarket = await fetchLiveItemMarketByRarity(clean, gameConfig?.items || {});
 
   return {
     officialPrices: pricesRes || {},
@@ -39,6 +116,9 @@ export async function loadCaseMarketOnly(apiKey = '') {
       case2: summarizeOrderbook(ob2),
       scraps: summarizeOrderbook(obScraps),
     },
+    itemMarketByRarity: itemMarket.byRarity,
+    isLiveItemMarket: itemMarket.isLive,
+    itemMarketSampleCount: itemMarket.sampleCount,
     fetchedAt: Date.now(),
   };
 }
@@ -48,7 +128,7 @@ export async function loadCaseLuckData(
   { playerIdentifier = '', fallbackUserId = '', maxPages = 10, onProgress = null } = {}
 ) {
   const clean = (apiKey || '').trim();
-  if (onProgress) onProgress('Fetching live case & scrap market orderbooks…');
+  if (onProgress) onProgress('Fetching live case, scrap & gear market prices…');
 
   const cfgPromise = sessionCache.gameConfig
     ? Promise.resolve(sessionCache.gameConfig)

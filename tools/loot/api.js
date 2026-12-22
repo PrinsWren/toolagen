@@ -1,9 +1,9 @@
 /**
  * Toolagen — Loot Vulture API Loader
  *
- * Fetches active WarEra battles, live round damage/points, cached regions &
- * countries, gameConfig loot thresholds, and (when a player is loaded) fresh
- * combat skills & equipped gear so the engine can filter to current capability.
+ * Fetches active WarEra battles, real per-side round rankings (`lootItem` drops),
+ * cached regions/countries/gameConfig, and fresh player combat stats so the tool
+ * can show exactly what gear you can claim right now for X damage.
  */
 import {
   trpcGet,
@@ -11,7 +11,7 @@ import {
   normalizePlayer,
   extractUserIdFromInput,
   searchPlayerSuggestions,
-} from '../../js/warera-api.js?v=1.0.45-dev';
+} from '../../js/warera-api.js?v=1.0.46-dev';
 
 function extractCombatStats(rawUser, equip) {
   if (!rawUser || !rawUser.skills) return null;
@@ -131,38 +131,53 @@ export async function loadLootVultureData(
       ? battlesRes
       : [];
 
-  // Prioritize the 25 lowest-competition active battles for live round damage enrichment
+  // Prefer active battles with a live currentRound._id and modest-to-medium damage (best easy-loot pool!)
   const getRoughRoundDmg = (b) => {
     const r = b?.currentRound;
     return (Number(r?.attacker?.damages) || 0) + (Number(r?.defender?.damages) || 0);
   };
-  const prioritized = [...rawBattles].sort((a, b) => getRoughRoundDmg(a) - getRoughRoundDmg(b));
-  const toEnrich = prioritized.slice(0, 25);
+  const withRound = rawBattles.filter((b) => b?.currentRound?._id);
+  const sortedByDmg = [...withRound].sort((a, b) => getRoughRoundDmg(a) - getRoughRoundDmg(b));
+  // Keep up to 18 battles: start from lowest damage > 0 (so loot actually exists), fallback to all
+  const activeWithDmg = sortedByDmg.filter((b) => getRoughRoundDmg(b) > 0);
+  const toRank = (activeWithDmg.length >= 12 ? activeWithDmg : sortedByDmg).slice(0, 18);
 
-  const liveById = new Map();
-  for (let i = 0; i < toEnrich.length; i += 5) {
-    const batch = toEnrich.slice(i, i + 5);
-    if (onProgress && toEnrich.length > 5) {
-      onProgress(`Enriching live battle data (${Math.min(i + 5, toEnrich.length)}/${toEnrich.length})…`);
+  const tasks = [];
+  for (const b of toRank) {
+    const rid = String(b.currentRound._id);
+    const bid = String(b._id);
+    tasks.push({ bid, rid, side: 'attacker' });
+    tasks.push({ bid, rid, side: 'defender' });
+  }
+
+  const rankingsByBattle = new Map();
+  for (let i = 0; i < tasks.length; i += 6) {
+    const batch = tasks.slice(i, i + 6);
+    if (onProgress) {
+      onProgress(`Checking live gear loot ladders (${Math.min(i + 6, tasks.length)}/${tasks.length})…`);
     }
     await Promise.all(
-      batch.map(async (b) => {
-        const bid = String(b._id || '');
-        if (!bid) return;
-        const live = await trpcGet('battle.getLiveBattleData', { battleId: bid }, clean).catch(() => null);
-        if (live) liveById.set(bid, live);
+      batch.map(async (t) => {
+        const res = await trpcGet(
+          'battleRanking.getRanking',
+          { roundId: t.rid, dataType: 'damage', type: 'user', side: t.side, limit: 50 },
+          clean
+        ).catch(() => null);
+        const items = Array.isArray(res?.items) ? res.items : [];
+        if (!rankingsByBattle.has(t.bid)) rankingsByBattle.set(t.bid, { attacker: [], defender: [] });
+        rankingsByBattle.get(t.bid)[t.side] = items;
       })
     );
   }
 
-  const enrichedBattles = rawBattles.map((b) => {
-    const bid = String(b._id || '');
-    const live = liveById.get(bid) || null;
-    return { ...b, _live: live };
-  });
+  const enrichedBattles = toRank.map((b) => ({
+    ...b,
+    _rankings: rankingsByBattle.get(String(b._id)) || { attacker: [], defender: [] },
+  }));
 
   const combatStats = extractCombatStats(rawUser, equip);
   const normalizedPlayer = rawUser ? normalizePlayer(rawUser) : null;
+  const itemsCfg = gameConfig?.items || {};
   const lootConfig = {
     weaponChancePercent: Number(gameConfig?.loot?.weaponChancePercent) || 30,
     damagePerLootItem: Number(gameConfig?.loot?.damagePerLootItem) || 200_000,
@@ -171,8 +186,10 @@ export async function loadLootVultureData(
 
   return {
     battles: enrichedBattles,
+    totalActiveBattles: rawBattles.length,
     regions: regions || {},
     countriesById: countriesById || {},
+    itemsCfg,
     lootConfig,
     combatStats,
     normalizedPlayer,

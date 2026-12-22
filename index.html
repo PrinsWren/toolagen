@@ -33,7 +33,7 @@
       }
     })();
   </script>
-  <link rel="stylesheet" href="./css/styles.css?v=1.0.45-dev" />
+  <link rel="stylesheet" href="./css/styles.css?v=1.0.46-dev" />
 </head>
 <body>
   <header class="topbar">
@@ -297,24 +297,38 @@
       </div>
 
       <div class="home-bar-actions">
-        <button type="button" class="btn btn-ghost home-reorder-btn" id="btn-home-reorder-bar" aria-expanded="false" aria-controls="home-reorder-panel">⇅ Reorder Top Bar</button>
+        <button type="button" class="btn btn-ghost home-reorder-btn" id="btn-home-reorder-bar" aria-expanded="false" aria-controls="home-reorder-modal">⇅ Edit Top Bar</button>
       </div>
 
-      <section class="panel home-reorder-panel" id="home-reorder-panel" hidden aria-label="Reorder pinned top bar tools">
-        <div class="home-reorder-head">
-          <div>
-            <h2 class="panel-title">Top Bar Order (Pinned Tools)</h2>
-            <p class="home-reorder-hint">Drag rows or use ↑ / ↓ arrows to reorder pinned tabs in the top bar.</p>
+      <div class="home-tools-grid" id="home-tools-grid"></div>
+
+      <!-- Sleek Horizontal Top Bar Reorder Modal -->
+      <div class="cl-modal-backdrop" id="home-reorder-modal" hidden role="dialog" aria-modal="true" aria-labelledby="home-reorder-title">
+        <div class="cl-modal-card home-reorder-modal-card">
+          <button type="button" class="cl-modal-close" id="btn-home-reorder-close" aria-label="Close top bar editor">×</button>
+          <div class="home-reorder-head">
+            <div>
+              <h2 class="panel-title" id="home-reorder-title">Top Bar Layout</h2>
+              <p class="home-reorder-hint">Drag pills left/right, or click ← / → arrows. Unpin with × or add tools below.</p>
+            </div>
           </div>
-          <div class="home-reorder-actions">
-            <button type="button" class="btn btn-ghost dt-mini-btn" id="btn-home-reorder-reset">Reset order</button>
+
+          <div class="home-reorder-section">
+            <span class="home-reorder-k">Pinned in Top Bar (left → right)</span>
+            <div class="home-reorder-bar-preview" id="home-reorder-list"></div>
+          </div>
+
+          <div class="home-reorder-section" id="home-reorder-unpinned-wrap" hidden>
+            <span class="home-reorder-k">Hidden from Top Bar (click + to pin)</span>
+            <div class="home-reorder-unpinned" id="home-reorder-unpinned"></div>
+          </div>
+
+          <div class="home-reorder-footer">
+            <button type="button" class="btn btn-ghost dt-mini-btn" id="btn-home-reorder-reset">Reset Default</button>
             <button type="button" class="btn btn-primary dt-mini-btn" id="btn-home-reorder-done">Done</button>
           </div>
         </div>
-        <div class="home-reorder-list" id="home-reorder-list"></div>
-      </section>
-
-      <div class="home-tools-grid" id="home-tools-grid"></div>
+      </div>
     </div>
 
     <!-- Shared Global Player Selector (shown on player-based tools) -->
@@ -431,6 +445,6 @@
     </p>
   </main>
 
-  <script type="module" src="./js/app.js?v=1.0.45-dev"></script>
+  <script type="module" src="./js/app.js?v=1.0.46-dev"></script>
 </body>
 </html>

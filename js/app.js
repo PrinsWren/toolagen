@@ -20,7 +20,7 @@ import {
   openNativeExternalUrl,
   onAndroidResume,
   registerNativeBackHandler,
-} from './native-bridge.js?v=1.0.45-dev';
+} from './native-bridge.js?v=1.0.46-dev';
 import {
   loadPlayerProfile,
   refreshPlayerStats,
@@ -31,8 +31,8 @@ import {
   searchPlayerSuggestions,
   rankPlayerSuggestions,
   extractUserIdFromInput,
-} from './warera-api.js?v=1.0.45-dev';
-import { REGISTERED_TOOLS } from './tools-registry.js?v=1.0.45-dev';
+} from './warera-api.js?v=1.0.46-dev';
+import { REGISTERED_TOOLS } from './tools-registry.js?v=1.0.46-dev';
 
 const STORAGE_KEYS = {
   token: 'warera_tools_api_key_v1',
@@ -141,8 +141,11 @@ const els = {
   toolTabsNav: document.getElementById('tool-tabs'),
   homeToolsGrid: document.getElementById('home-tools-grid'),
   homeReorderBtn: document.getElementById('btn-home-reorder-bar'),
-  homeReorderPanel: document.getElementById('home-reorder-panel'),
+  homeReorderModal: document.getElementById('home-reorder-modal'),
+  homeReorderCloseBtn: document.getElementById('btn-home-reorder-close'),
   homeReorderList: document.getElementById('home-reorder-list'),
+  homeReorderUnpinnedWrap: document.getElementById('home-reorder-unpinned-wrap'),
+  homeReorderUnpinned: document.getElementById('home-reorder-unpinned'),
   homeReorderResetBtn: document.getElementById('btn-home-reorder-reset'),
   homeReorderDoneBtn: document.getElementById('btn-home-reorder-done'),
 
@@ -1471,7 +1474,7 @@ function applyPinnedTabsUI() {
       pinBtn.title = isPinned ? 'Pinned to top bar (click to unpin)' : 'Unpinned from top bar (click to pin)';
     }
   }
-  if (els.homeReorderPanel && !els.homeReorderPanel.hidden) {
+  if (els.homeReorderModal && !els.homeReorderModal.hidden) {
     renderHomeReorderList();
   }
   if (typeof syncToolTabsOverflow === 'function') syncToolTabsOverflow();
@@ -1514,61 +1517,109 @@ function insertToolBeforeInOrder(dragId, targetId) {
 function renderHomeReorderList() {
   if (!els.homeReorderList) return;
   const pinnedOrder = pinnedTabsState.order.filter((id) => Boolean(pinnedTabsState.pinned[id]));
+  const unpinnedIds = pinnedTabsState.order.filter((id) => !pinnedTabsState.pinned[id]);
+
   if (pinnedOrder.length === 0) {
     els.homeReorderList.innerHTML =
-      '<div class="home-reorder-empty">No tools are currently pinned. Pin tools using the pin icon on any card below.</div>';
-    return;
-  }
-  els.homeReorderList.innerHTML = pinnedOrder
-    .map((id, idx) => {
-      const tool = toolsById.get(id);
-      if (!tool) return '';
-      const catMeta = CATEGORY_META[tool.category || 'war'] || CATEGORY_META.war;
-      return `
-        <div class="home-reorder-row" draggable="true" data-reorder-id="${escapeHtml(id)}">
-          <span class="home-reorder-handle" aria-hidden="true">⋮⋮</span>
-          <span class="home-reorder-label">${catMeta.iconSvg(13)}<span>${escapeHtml(tool.name)}</span></span>
-          <div class="home-reorder-row-btns">
-            <button type="button" class="dt-icon-btn" data-reorder-move="${escapeHtml(id)}" data-reorder-dir="-1" title="Move left / up"${idx === 0 ? ' disabled' : ''}>↑</button>
-            <button type="button" class="dt-icon-btn" data-reorder-move="${escapeHtml(id)}" data-reorder-dir="1" title="Move right / down"${idx === pinnedOrder.length - 1 ? ' disabled' : ''}>↓</button>
+      '<div class="home-reorder-empty">No tools pinned yet — click + below to add tools to your top bar.</div>';
+  } else {
+    els.homeReorderList.innerHTML = pinnedOrder
+      .map((id, idx) => {
+        const tool = toolsById.get(id);
+        if (!tool) return '';
+        const catMeta = CATEGORY_META[tool.category || 'war'] || CATEGORY_META.war;
+        return `
+          <div class="hr-pill" draggable="true" data-reorder-id="${escapeHtml(id)}" title="Drag to reorder">
+            <span class="hr-pill-main">${catMeta.iconSvg(13)}<span>${escapeHtml(tool.shortName || tool.name)}</span></span>
+            <div class="hr-pill-controls">
+              <button type="button" class="hr-mini-btn" data-reorder-move="${escapeHtml(id)}" data-reorder-dir="-1" title="Move left"${idx === 0 ? ' disabled' : ''}>←</button>
+              <button type="button" class="hr-mini-btn" data-reorder-move="${escapeHtml(id)}" data-reorder-dir="1" title="Move right"${idx === pinnedOrder.length - 1 ? ' disabled' : ''}>→</button>
+              <button type="button" class="hr-mini-btn is-unpin" data-reorder-pin="${escapeHtml(id)}" title="Hide from top bar">×</button>
+            </div>
           </div>
-        </div>
-      `;
-    })
-    .join('');
+        `;
+      })
+      .join('');
+  }
+
+  if (els.homeReorderUnpinnedWrap && els.homeReorderUnpinned) {
+    els.homeReorderUnpinnedWrap.hidden = unpinnedIds.length === 0;
+    els.homeReorderUnpinned.innerHTML = unpinnedIds
+      .map((id) => {
+        const tool = toolsById.get(id);
+        if (!tool) return '';
+        const catMeta = CATEGORY_META[tool.category || 'war'] || CATEGORY_META.war;
+        return `
+          <button type="button" class="hr-unpinned-pill" data-reorder-pin="${escapeHtml(id)}" title="Pin ${escapeHtml(tool.name)} to top bar">
+            ${catMeta.iconSvg(12)}
+            <span>${escapeHtml(tool.shortName || tool.name)}</span>
+            <strong class="hr-plus">+</strong>
+          </button>
+        `;
+      })
+      .join('');
+  }
 }
 
 function setHomeReorderPanelOpen(open) {
-  if (!els.homeReorderPanel || !els.homeReorderBtn) return;
-  els.homeReorderPanel.hidden = !open;
+  if (!els.homeReorderModal || !els.homeReorderBtn) return;
+  els.homeReorderModal.hidden = !open;
   els.homeReorderBtn.setAttribute('aria-expanded', String(open));
+  document.body.classList.toggle('has-modal-open', open);
   if (open) renderHomeReorderList();
 }
 
 function wireHomeReorderEvents() {
   if (els.homeReorderBtn) {
     els.homeReorderBtn.addEventListener('click', () => {
-      setHomeReorderPanelOpen(els.homeReorderPanel.hidden);
+      setHomeReorderPanelOpen(els.homeReorderModal.hidden);
     });
   }
   if (els.homeReorderDoneBtn) {
     els.homeReorderDoneBtn.addEventListener('click', () => setHomeReorderPanelOpen(false));
   }
+  if (els.homeReorderCloseBtn) {
+    els.homeReorderCloseBtn.addEventListener('click', () => setHomeReorderPanelOpen(false));
+  }
+  if (els.homeReorderModal) {
+    els.homeReorderModal.addEventListener('click', (e) => {
+      if (e.target === els.homeReorderModal) setHomeReorderPanelOpen(false);
+    });
+  }
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && els.homeReorderModal && !els.homeReorderModal.hidden) {
+      setHomeReorderPanelOpen(false);
+      els.homeReorderBtn?.focus();
+    }
+  });
   if (els.homeReorderResetBtn) {
     els.homeReorderResetBtn.addEventListener('click', () => {
       pinnedTabsState.order = REGISTERED_TOOLS.filter((t) => t && t.id).map((t) => t.id);
+      for (const id of pinnedTabsState.order) pinnedTabsState.pinned[id] = true;
+      savePinnedTabsPrefs();
       saveTopbarOrderPrefs();
       applyPinnedTabsUI();
     });
   }
+  if (els.homeReorderUnpinned) {
+    els.homeReorderUnpinned.addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-reorder-pin]');
+      if (btn) togglePinnedTool(btn.dataset.reorderPin);
+    });
+  }
   if (els.homeReorderList) {
     els.homeReorderList.addEventListener('click', (e) => {
+      const pinBtn = e.target.closest('[data-reorder-pin]');
+      if (pinBtn) {
+        togglePinnedTool(pinBtn.dataset.reorderPin);
+        return;
+      }
       const btn = e.target.closest('[data-reorder-move]');
       if (!btn || btn.disabled) return;
       movePinnedToolInOrder(btn.dataset.reorderMove, Number(btn.dataset.reorderDir) || 0);
     });
     els.homeReorderList.addEventListener('dragstart', (e) => {
-      const row = e.target.closest('.home-reorder-row');
+      const row = e.target.closest('.hr-pill');
       if (!row) return;
       dragReorderToolId = row.dataset.reorderId;
       row.classList.add('is-dragging');
@@ -1578,18 +1629,18 @@ function wireHomeReorderEvents() {
       }
     });
     els.homeReorderList.addEventListener('dragover', (e) => {
-      const row = e.target.closest('.home-reorder-row');
+      const row = e.target.closest('.hr-pill');
       if (!row || !dragReorderToolId || row.dataset.reorderId === dragReorderToolId) return;
       e.preventDefault();
       els.homeReorderList.querySelectorAll('.is-drag-over').forEach((el) => el.classList.remove('is-drag-over'));
       row.classList.add('is-drag-over');
     });
     els.homeReorderList.addEventListener('dragleave', (e) => {
-      const row = e.target.closest('.home-reorder-row');
+      const row = e.target.closest('.hr-pill');
       if (row) row.classList.remove('is-drag-over');
     });
     els.homeReorderList.addEventListener('drop', (e) => {
-      const row = e.target.closest('.home-reorder-row');
+      const row = e.target.closest('.hr-pill');
       if (!row || !dragReorderToolId) return;
       e.preventDefault();
       const targetId = row.dataset.reorderId;
@@ -2002,7 +2053,7 @@ function setActiveToolTab(tabKey, { skipAutoCarry = false } = {}) {
   }
 
   const activeTool = toolsById.get(view);
-  document.title = activeTool?.pageTitle || 'Toolagen';
+  document.title = activeTool?.pageTitle || 'Toolagen — WarEra Tools by Bornagen';
 
   try {
     localStorage.setItem(STORAGE_KEYS.activeTab, view);

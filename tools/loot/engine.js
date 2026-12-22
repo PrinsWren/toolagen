@@ -1,9 +1,8 @@
 /**
  * Toolagen — Loot Vulture Pure Calculation Engine
  *
- * Computes a player's real current burst combat capability (HP, Food, Armor,
- * Dodge, Precision, Crit, Ammo, Loot Chance) and ranks active WarEra battle
- * sides by easy-loot potential, close-round snipes, and bounty payouts.
+ * Shows a dead-simple answer: "For X damage, you can currently get: Y gear"
+ * built directly from live WarEra `battleRanking.getRanking` `lootItem` slots.
  */
 
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
@@ -20,6 +19,66 @@ export const AMMO_OPTIONS = [
   { id: 'ammo', label: 'Ammo (+20%)', bonusPct: 20 },
   { id: 'heavyAmmo', label: 'Heavy Ammo (+40%)', bonusPct: 40 },
 ];
+
+export const RARITY_ORDER = ['common', 'uncommon', 'rare', 'epic', 'legendary', 'mythic'];
+export const RARITY_RANK = {
+  common: 1,
+  uncommon: 2,
+  rare: 3,
+  epic: 4,
+  legendary: 5,
+  mythic: 6,
+};
+export const RARITY_LABELS = {
+  common: 'Common',
+  uncommon: 'Uncommon',
+  rare: 'Rare',
+  epic: 'Epic',
+  legendary: 'Legendary',
+  mythic: 'Mythic',
+};
+
+const GEAR_BASE_LABELS = {
+  knife: 'Knife',
+  gun: 'Gun',
+  rifle: 'Rifle',
+  sniper: 'Sniper',
+  tank: 'Tank',
+  jet: 'Jet',
+  helmet: 'Helmet',
+  chest: 'Chest',
+  boots: 'Boots',
+  gloves: 'Gloves',
+  pants: 'Pants',
+};
+
+export function inferGearRarity(code, itemsCfg = {}) {
+  const fromCfg = itemsCfg?.[code]?.rarity;
+  if (fromCfg && RARITY_RANK[String(fromCfg).toLowerCase()]) {
+    return String(fromCfg).toLowerCase();
+  }
+  const c = String(code || '').toLowerCase();
+  if (c === 'jet' || c.endsWith('6')) return 'mythic';
+  if (c === 'tank' || c.endsWith('5')) return 'legendary';
+  if (c === 'sniper' || c.endsWith('4')) return 'epic';
+  if (c === 'rifle' || c.endsWith('3')) return 'rare';
+  if (c === 'gun' || c.endsWith('2')) return 'uncommon';
+  return 'common';
+}
+
+export function formatGearLabel(code, itemsCfg = {}) {
+  const c = String(code || '');
+  if (!c) return 'Gear';
+  const rar = inferGearRarity(c, itemsCfg);
+  const rarLabel = RARITY_LABELS[rar] || 'Gear';
+  const m = /^([a-z]+?)(\d)?$/i.exec(c);
+  if (m) {
+    const base = m[1].toLowerCase();
+    const prettyBase = GEAR_BASE_LABELS[base] || (base.charAt(0).toUpperCase() + base.slice(1));
+    return `${rarLabel} ${prettyBase}`;
+  }
+  return `${rarLabel} ${c.replace(/([a-z])([A-Z])/g, '$1 $2')}`;
+}
 
 /**
  * Estimates a player's immediate burst combat capability using real WarEra stats.
@@ -70,7 +129,6 @@ export function computePlayerCombatCapability(
   const fullBarHits = Math.floor(Math.max(0, hpMax - 9) / avgHpPerClick);
 
   const baseAtk = attackTotal * (1 + Math.max(0, Number(ammoBonusPct) || 0) / 100);
-  // WarEra miss deals 50% damage on graze/miss
   const hitFactor = precisionPct / 100 + (1 - precisionPct / 100) * 0.5;
   const critMult = 1 + (critChance / 100) * (critDmg / 100);
   const avgDmgPerHit = baseAtk * hitFactor * critMult;
@@ -102,29 +160,27 @@ export function computePlayerCombatCapability(
 }
 
 /**
- * Scores and ranks every active battle side (attacker & defender) for easy-loot
- * farming, close-round snipes, and active bounties.
+ * Builds clean, human-readable gear-for-damage ladders from live WarEra battle rankings.
  */
 export function scoreBattleOpportunities(
   battles = [],
   {
     regions = {},
     countriesById = {},
-    lootConfig = {},
+    itemsCfg = {},
     capability = null,
     limitToCapability = false,
-    minBountyPerK = 0,
-    sortBy = 'vulture',
+    minRarity = 'all',
+    sortBy = 'best_loot',
   } = {}
 ) {
-  const dmgPerRoundLoot = Math.max(10_000, Number(lootConfig?.damagePerLootItem) || 200_000);
-  const dmgPerBattleLoot = Math.max(10_000, Number(lootConfig?.battleLootDamagePerLootItem) || 500_000);
   const countryName = (cid) => countriesById?.[cid]?.name || (cid ? `Country ${String(cid).slice(-4)}` : 'Unknown');
   const regionName = (rid) => regions?.[rid]?.name || (rid ? `Region ${String(rid).slice(-4)}` : '');
 
   const cap = capability && capability.hasStats ? capability : null;
   const burstDmg = cap ? cap.maxBurstDamage : 0;
-  const burstHits = cap ? cap.maxHitsNow : 0;
+  const avgDmg = cap && cap.avgDmgPerHit > 0 ? cap.avgDmgPerHit : 0;
+  const minRarityRank = RARITY_RANK[minRarity] || 0;
 
   const rows = [];
 
@@ -132,30 +188,13 @@ export function scoreBattleOpportunities(
     const bid = String(b?._id || '');
     if (!bid) continue;
 
-    const liveRound = b._live?.round || null;
-    const liveBattle = b._live?.battle || null;
     const curRound = b.currentRound || {};
-
-    const attCid = String(b.attacker?.country || '');
-    const defCid = String(b.defender?.country || '');
-    const attName = countryName(attCid);
-    const defName = countryName(defCid);
+    const attName = countryName(String(b.attacker?.country || ''));
+    const defName = countryName(String(b.defender?.country || ''));
     const regName = regionName(b.defender?.region);
     const roundNumber = Number(curRound.number ?? b.rounds?.length ?? 1) || 1;
-
-    const attRoundDmg = Number(liveRound?.attackerDamages ?? curRound.attacker?.damages ?? 0) || 0;
-    const defRoundDmg = Number(liveRound?.defenderDamages ?? curRound.defender?.damages ?? 0) || 0;
-    const totalRoundDmg = attRoundDmg + defRoundDmg;
-
-    const attBattleDmg = Number(b.attacker?.damages ?? 0) || attRoundDmg;
-    const defBattleDmg = Number(b.defender?.damages ?? 0) || defRoundDmg;
-    const totalBattleDmg = Math.max(totalRoundDmg, attBattleDmg + defBattleDmg);
-
-    const attPts = Number(liveRound?.attackerPoints ?? curRound.attacker?.points ?? 0) || 0;
-    const defPts = Number(liveRound?.defenderPoints ?? curRound.defender?.points ?? 0) || 0;
-    const pointsDiff = Math.abs(attPts - defPts);
-    const roundLootItems = Math.floor(totalRoundDmg / dmgPerRoundLoot);
-    const battleLootItems = Math.floor(totalBattleDmg / dmgPerBattleLoot);
+    const attRoundDmg = Number(curRound.attacker?.damages ?? 0) || 0;
+    const defRoundDmg = Number(curRound.defender?.damages ?? 0) || 0;
 
     const sides = [
       {
@@ -164,10 +203,9 @@ export function scoreBattleOpportunities(
         oppName: defName,
         sideDmg: attRoundDmg,
         oppDmg: defRoundDmg,
-        sidePts: attPts,
-        oppPts: defPts,
-        perK: Number(liveBattle?.attackerMoneyPer1kDamages ?? b.attacker?.moneyPer1kDamages ?? 0) || 0,
-        pool: Number(liveBattle?.attackerMoneyPool ?? b.attacker?.moneyPool ?? 0) || 0,
+        perK: Number(b.attacker?.moneyPer1kDamages ?? 0) || 0,
+        pool: Number(b.attacker?.moneyPool ?? 0) || 0,
+        ranking: Array.isArray(b._rankings?.attacker) ? b._rankings.attacker : [],
       },
       {
         side: 'defender',
@@ -175,74 +213,85 @@ export function scoreBattleOpportunities(
         oppName: attName,
         sideDmg: defRoundDmg,
         oppDmg: attRoundDmg,
-        sidePts: defPts,
-        oppPts: attPts,
-        perK: Number(liveBattle?.defenderMoneyPer1kDamages ?? b.defender?.moneyPer1kDamages ?? 0) || 0,
-        pool: Number(liveBattle?.defenderMoneyPool ?? b.defender?.moneyPool ?? 0) || 0,
+        perK: Number(b.defender?.moneyPer1kDamages ?? 0) || 0,
+        pool: Number(b.defender?.moneyPool ?? 0) || 0,
+        ranking: Array.isArray(b._rankings?.defender) ? b._rankings.defender : [],
       },
     ];
 
     for (const s of sides) {
-      if (minBountyPerK > 0 && s.perK < minBountyPerK) continue;
+      const withLoot = s.ranking.filter((it) => it && it.lootItem && it.lootItem.code);
 
-      const damageGap = Math.abs(attRoundDmg - defRoundDmg);
-      const isTrailing = s.sideDmg < s.oppDmg;
-      const isCloseRound = totalRoundDmg === 0 || damageGap <= Math.max(50_000, totalRoundDmg * 0.25);
-
-      const shareIfBurstPct =
-        cap && burstDmg > 0 ? Math.min(100, (burstDmg / (s.sideDmg + burstDmg)) * 100) : null;
-      const canSwingRound = Boolean(cap && isTrailing && burstDmg >= damageGap && damageGap > 0);
-      const hitsTo10PctShare =
-        cap && cap.avgDmgPerHit > 0
-          ? Math.ceil((s.sideDmg / 9) / cap.avgDmgPerHit)
-          : null;
-      const estBountyCC = cap && s.perK > 0 && s.pool > 0
-        ? Math.min(s.pool, (burstDmg / 1000) * s.perK)
-        : 0;
-
-      // Vulture Score (0–100+): rewards low competition, loot pool presence, close snipes & active bounties
-      let vultureScore = 0;
-      // Low competition bonus (up to 45 pts)
-      if (s.sideDmg <= 50_000) vultureScore += 45;
-      else if (s.sideDmg <= 200_000) vultureScore += 36;
-      else if (s.sideDmg <= 600_000) vultureScore += 25;
-      else if (s.sideDmg <= 1_500_000) vultureScore += 14;
-      else vultureScore += 4;
-
-      // Loot pool bonus (up to 25 pts)
-      vultureScore += Math.min(25, roundLootItems * 2.5 + battleLootItems * 0.5);
-
-      // Close round / snipe bonus (up to 20 pts)
-      if (isCloseRound) vultureScore += 12;
-      if (canSwingRound) vultureScore += 14;
-
-      // Bounty bonus (up to 30 pts)
-      if (s.perK > 0 && s.pool > 0) {
-        vultureScore += Math.min(30, s.perK * 300 + (s.pool >= 50 ? 6 : 2));
-      }
-
-      // Capability share bonus (up to 15 pts when player is loaded)
-      if (shareIfBurstPct !== null) {
-        vultureScore += Math.min(15, shareIfBurstPct * 0.6);
-      }
-
-      // Reachable by current HP / Food / Skills / Armor
-      let reachableByCurrentCap = true;
-      let filterReason = '';
-      if (cap) {
-        if (burstHits <= 0) {
-          reachableByCurrentCap = false;
-          filterReason = 'Not enough HP/Food for 1 hit';
-        } else if (
-          !canSwingRound &&
-          (shareIfBurstPct === null || shareIfBurstPct < 1) &&
-          cap.expectedCasesNow < 0.5 &&
-          s.sideDmg > burstDmg * 10
-        ) {
-          reachableByCurrentCap = false;
-          filterReason = 'Round competition exceeds current burst';
+      // Build loot ladder grouped by rarity: lowest damage currently holding each tier
+      const tierMap = new Map();
+      for (const entry of withLoot) {
+        const code = String(entry.lootItem.code);
+        const rarity = inferGearRarity(code, itemsCfg);
+        const rankScore = RARITY_RANK[rarity] || 1;
+        const dmgVal = Math.max(0, Number(entry.value) || 0);
+        const minDmgNeeded = dmgVal + 1;
+        const existing = tierMap.get(rarity);
+        if (!existing) {
+          tierMap.set(rarity, {
+            rarity,
+            rarityRank: rankScore,
+            rarityLabel: RARITY_LABELS[rarity] || rarity,
+            sampleItemCode: code,
+            sampleItemLabel: formatGearLabel(code, itemsCfg),
+            minDmgNeeded,
+            rankSlot: Number(entry.rank) || 0,
+            countInTier: 1,
+          });
+        } else {
+          existing.countInTier += 1;
+          if (minDmgNeeded < existing.minDmgNeeded) {
+            existing.minDmgNeeded = minDmgNeeded;
+            existing.sampleItemCode = code;
+            existing.sampleItemLabel = formatGearLabel(code, itemsCfg);
+            existing.rankSlot = Number(entry.rank) || 0;
+          }
         }
       }
+
+      const lootLadder = Array.from(tierMap.values())
+        .sort((a, b) => b.rarityRank - a.rarityRank || a.minDmgNeeded - b.minDmgNeeded)
+        .map((t) => ({
+          ...t,
+          claimableNow: Boolean(cap && cap.maxHitsNow > 0 && burstDmg >= t.minDmgNeeded),
+          hitsNeeded: avgDmg > 0 ? Math.max(1, Math.ceil(t.minDmgNeeded / avgDmg)) : null,
+        }));
+
+      const totalLootSlots = withLoot.length;
+      const cheapestTier =
+        lootLadder.length > 0
+          ? [...lootLadder].sort((a, b) => a.minDmgNeeded - b.minDmgNeeded)[0]
+          : null;
+      const highestTier = lootLadder.length > 0 ? lootLadder[0] : null;
+      const bestClaimableTier = lootLadder.find((t) => t.claimableNow) || null;
+      const primaryTier = bestClaimableTier || cheapestTier;
+
+      // Filter by minRarity if selected
+      if (minRarityRank > 0) {
+        const hasMinRarity = lootLadder.some((t) => t.rarityRank >= minRarityRank);
+        if (!hasMinRarity) continue;
+      }
+
+      // Skip empty sides with zero loot slots if other real loot fronts exist (still kept unless capped)
+      const reachableByCurrentCap = cap
+        ? cap.maxHitsNow > 0 && (bestClaimableTier !== null || (totalLootSlots === 0 && s.sideDmg <= burstDmg * 2))
+        : true;
+
+      // Simple Value Score for ranking: rewards high gear rarity for minimal damage + bounty bonus
+      const refDmg = primaryTier ? primaryTier.minDmgNeeded : Math.max(1, s.sideDmg);
+      const refRank = primaryTier ? primaryTier.rarityRank : 0;
+      const bountyBonus = s.perK > 0 && s.pool > 0 ? Math.min(20, s.perK * 200) : 0;
+      const claimBonus = bestClaimableTier ? bestClaimableTier.rarityRank * 18 : 0;
+      const efficiencyScore =
+        Math.round(
+          (refRank > 0 ? (refRank * 24) / Math.max(1, Math.log10(refDmg + 10) - 2.5) : 0) +
+            claimBonus +
+            bountyBonus
+        );
 
       rows.push({
         key: `${bid}:${s.side}`,
@@ -251,35 +300,20 @@ export function scoreBattleOpportunities(
         side: s.side,
         sideName: s.sideName,
         oppName: s.oppName,
-        attackerName: attName,
-        defenderName: defName,
         regionName: regName,
         roundNumber,
-        attPts,
-        defPts,
-        sidePts: s.sidePts,
-        oppPts: s.oppPts,
-        pointsDiff,
-        attRoundDmg,
-        defRoundDmg,
         sideDmg: s.sideDmg,
         oppDmg: s.oppDmg,
-        totalRoundDmg,
-        damageGap,
-        isTrailing,
-        isCloseRound,
-        roundLootItems,
-        battleLootItems,
         bountyPerK: s.perK,
         bountyPool: s.pool,
-        estBountyCC,
-        shareIfBurstPct,
-        canSwingRound,
-        hitsTo10PctShare,
-        expectedCasesNow: cap ? cap.expectedCasesNow : null,
-        vultureScore: Math.round(vultureScore),
+        totalLootSlots,
+        lootLadder,
+        cheapestTier,
+        highestTier,
+        bestClaimableTier,
+        primaryTier,
+        efficiencyScore,
         reachableByCurrentCap,
-        filterReason,
       });
     }
   }
@@ -289,10 +323,20 @@ export function scoreBattleOpportunities(
   const hiddenCount = totalCount - filteredRows.length;
 
   filteredRows.sort((a, b) => {
-    if (sortBy === 'competition') return a.sideDmg - b.sideDmg || b.vultureScore - a.vultureScore;
-    if (sortBy === 'snipe') return a.damageGap - b.damageGap || b.vultureScore - a.vultureScore;
-    if (sortBy === 'bounty') return b.bountyPerK - a.bountyPerK || b.bountyPool - a.bountyPool || b.vultureScore - a.vultureScore;
-    return b.vultureScore - a.vultureScore || a.sideDmg - b.sideDmg;
+    if (sortBy === 'lowest_dmg') {
+      const da = a.cheapestTier?.minDmgNeeded ?? Number.MAX_SAFE_INTEGER;
+      const db = b.cheapestTier?.minDmgNeeded ?? Number.MAX_SAFE_INTEGER;
+      return da - db || (b.highestTier?.rarityRank || 0) - (a.highestTier?.rarityRank || 0);
+    }
+    if (sortBy === 'highest_rarity') {
+      const ra = a.highestTier?.rarityRank || 0;
+      const rb = b.highestTier?.rarityRank || 0;
+      return rb - ra || (a.highestTier?.minDmgNeeded ?? 1e12) - (b.highestTier?.minDmgNeeded ?? 1e12);
+    }
+    if (sortBy === 'bounty') {
+      return b.bountyPerK - a.bountyPerK || b.bountyPool - a.bountyPool || b.efficiencyScore - a.efficiencyScore;
+    }
+    return b.efficiencyScore - a.efficiencyScore || (a.primaryTier?.minDmgNeeded ?? 1e12) - (b.primaryTier?.minDmgNeeded ?? 1e12);
   });
 
   return {

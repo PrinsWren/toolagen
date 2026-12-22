@@ -1,23 +1,22 @@
 /**
  * Toolagen — Loot Vulture Tool Module
  *
- * Scans active WarEra battles for easy-loot opportunities, low-competition
- * rounds, close-round snipes, and bounties — with a toggle to limit results
- * strictly to what your current HP, Food, Skills & Armor can actually reach.
+ * Simple & crystal-clear live loot tracker:
+ * "For X damage, you can currently get: Y gear."
  */
-import { loadLootVultureData } from './api.js?v=1.0.45-dev';
+import { loadLootVultureData } from './api.js?v=1.0.46-dev';
 import {
   FOOD_OPTIONS,
   AMMO_OPTIONS,
   computePlayerCombatCapability,
   scoreBattleOpportunities,
-} from './engine.js?v=1.0.45-dev';
+} from './engine.js?v=1.0.46-dev';
 
 const STORAGE_KEY = 'toolagen_loot_vulture_prefs_v1';
 
 const playerMetaHtml = `
             <span class="meta-chip">Burst Hits <strong class="mono" id="lv-meta-hits">—</strong></span>
-            <span class="meta-chip">Avg Dmg/Hit <strong class="mono" id="lv-meta-dmg">—</strong></span>
+            <span class="meta-chip">Max Burst <strong class="mono" id="lv-meta-dmg">—</strong></span>
             <span class="meta-chip">Loot Chance <strong class="mono" id="lv-meta-loot">—</strong></span>
 `;
 
@@ -37,20 +36,29 @@ const templateHtml = `
             </select>
           </div>
           <div class="field">
-            <label for="lv-sort-select"><span>Rank By</span></label>
+            <label for="lv-rarity-select"><span>Min Gear</span></label>
+            <select id="lv-rarity-select" class="ga-select">
+              <option value="all" selected>Any Rarity</option>
+              <option value="uncommon">Uncommon+</option>
+              <option value="rare">Rare+</option>
+              <option value="epic">Epic+</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="lv-sort-select"><span>Sort By</span></label>
             <select id="lv-sort-select" class="ga-select">
-              <option value="vulture" selected>Vulture Score (Best overall)</option>
-              <option value="competition">Lowest Competition</option>
-              <option value="snipe">Closest Round Snipe</option>
+              <option value="best_loot" selected>Best Gear for Least Damage</option>
+              <option value="lowest_dmg">Lowest Damage Needed</option>
+              <option value="highest_rarity">Highest Rarity Available</option>
               <option value="bounty">Highest Bounty / 1k</option>
             </select>
           </div>
         </div>
 
         <div class="emp-toggles-row opt-toggles-row">
-          <label class="checkbox-label" title="Hide battles where your current HP, Food, Skills, and Armor cannot meaningfully compete for loot or swing the round">
+          <label class="checkbox-label">
             <input type="checkbox" id="lv-chk-limit-cap" checked />
-            <span>Limit to my current HP / Food / Skills / Armor</span>
+            <span>Only show gear I can reach right now</span>
           </label>
           <label class="checkbox-label">
             <input type="checkbox" id="lv-chk-use-food" checked />
@@ -59,29 +67,29 @@ const templateHtml = `
         </div>
 
         <div class="opt-run-bar">
-          <span class="opt-run-hint mono" id="lv-scan-hint">Click Scan Active Battles to rank easy-loot fronts</span>
+          <span class="opt-run-hint mono" id="lv-scan-hint">Click Scan Active Battles to see what gear each front pays</span>
           <button type="button" class="btn btn-primary" id="btn-lv-scan">Scan Active Battles</button>
         </div>
       </section>
 
-      <section class="mkt-kpi-grid" id="lv-kpi-grid" hidden aria-label="Your combat burst capability">
+      <section class="mkt-kpi-grid" id="lv-kpi-grid" hidden aria-label="Your current burst capability">
         <div class="mkt-kpi-card">
-          <span class="mkt-kpi-label">Current Burst Hits</span>
+          <span class="mkt-kpi-label">Hits Available Now</span>
           <strong class="mkt-kpi-value mono" id="lv-kpi-hits">—</strong>
           <span class="mkt-kpi-sub mono" id="lv-kpi-hits-sub">—</span>
         </div>
         <div class="mkt-kpi-card">
-          <span class="mkt-kpi-label">Est. Burst Damage</span>
+          <span class="mkt-kpi-label">Max Burst Damage</span>
           <strong class="mkt-kpi-value mono text-safe" id="lv-kpi-dmg">—</strong>
           <span class="mkt-kpi-sub mono" id="lv-kpi-dmg-sub">—</span>
         </div>
         <div class="mkt-kpi-card">
-          <span class="mkt-kpi-label">Expected Case Drops</span>
+          <span class="mkt-kpi-label">Bonus Case Drops</span>
           <strong class="mkt-kpi-value mono" id="lv-kpi-cases">—</strong>
           <span class="mkt-kpi-sub mono" id="lv-kpi-cases-sub">—</span>
         </div>
         <div class="mkt-kpi-card">
-          <span class="mkt-kpi-label">HP / Click &amp; Armor</span>
+          <span class="mkt-kpi-label">HP Cost / Click</span>
           <strong class="mkt-kpi-value mono" id="lv-kpi-hpclick">—</strong>
           <span class="mkt-kpi-sub mono" id="lv-kpi-hpclick-sub">—</span>
         </div>
@@ -90,7 +98,7 @@ const templateHtml = `
       <section class="panel" id="lv-results-panel" hidden aria-labelledby="lv-results-heading">
         <div class="panel-header">
           <div>
-            <h3 class="panel-title" id="lv-results-heading">Easy-Loot &amp; Snipe Opportunities</h3>
+            <h3 class="panel-title" id="lv-results-heading">What Gear You Can Get Right Now</h3>
           </div>
           <span class="ga-badge" id="lv-results-badge">0 fronts</span>
         </div>
@@ -99,7 +107,7 @@ const templateHtml = `
       </section>
 
       <div class="ga-empty-state" id="lv-empty-prompt">
-        <p>Load a player above (optional for capability filtering) and click <strong>Scan Active Battles</strong> to spot low-competition loot pools, close-round snipes, and paid bounties.</p>
+        <p>Click <strong>Scan Active Battles</strong> to see live gear thresholds — e.g. <em>"For 26.5k dmg → Uncommon Pants"</em> — straight from active WarEra round leaderboards.</p>
       </div>
 `;
 
@@ -109,17 +117,17 @@ export default {
   shortName: 'Loot',
   pageTitle: 'Toolagen — Loot Vulture',
   category: 'war',
-  homeTag: 'Easy Loot & Snipes',
+  homeTag: 'Easy Gear & Loot',
   description:
-    'Find low-competition battles, close-round snipes, and active bounties — optionally filtered to your exact current HP, Food, Skills, and Armor.',
-  homeCta: 'Scan battles →',
+    'Simple live loot finder: see exactly how much damage gets you Common, Uncommon, Rare, or Epic gear on each active front — filtered to your current HP & stats.',
+  homeCta: 'Find gear →',
   usesPlayerBar: true,
   supportsManualOverride: false,
   supportsDemoMode: false,
   supportsNotifications: false,
   suppressDefaultLoadBanner: true,
   emptyIdentifierMessage:
-    'Enter a player username/ID above to filter battles by your real HP, Food, Skills & Armor — or click Scan Active Battles directly.',
+    'Enter a player username/ID to see which gear tiers your current HP, Food, Skills & Armor can reach — or click Scan Active Battles directly.',
   playerMetaHtml,
   templateHtml,
 
@@ -127,6 +135,7 @@ export default {
     const els = {
       foodSelect: document.getElementById('lv-food-select'),
       ammoSelect: document.getElementById('lv-ammo-select'),
+      raritySelect: document.getElementById('lv-rarity-select'),
       sortSelect: document.getElementById('lv-sort-select'),
       chkLimitCap: document.getElementById('lv-chk-limit-cap'),
       chkUseFood: document.getElementById('lv-chk-use-food'),
@@ -156,7 +165,8 @@ export default {
       loading: false,
       foodId: 'steak',
       ammoId: 'lightAmmo',
-      sortBy: 'vulture',
+      minRarity: 'all',
+      sortBy: 'best_loot',
       limitToCapability: true,
       useFood: true,
     };
@@ -167,13 +177,15 @@ export default {
         if (raw && typeof raw === 'object') {
           if (FOOD_OPTIONS.some((f) => f.id === raw.foodId)) st.foodId = raw.foodId;
           if (AMMO_OPTIONS.some((a) => a.id === raw.ammoId)) st.ammoId = raw.ammoId;
-          if (['vulture', 'competition', 'snipe', 'bounty'].includes(raw.sortBy)) st.sortBy = raw.sortBy;
+          if (['all', 'uncommon', 'rare', 'epic'].includes(raw.minRarity)) st.minRarity = raw.minRarity;
+          if (['best_loot', 'lowest_dmg', 'highest_rarity', 'bounty'].includes(raw.sortBy)) st.sortBy = raw.sortBy;
           if (typeof raw.limitToCapability === 'boolean') st.limitToCapability = raw.limitToCapability;
           if (typeof raw.useFood === 'boolean') st.useFood = raw.useFood;
         }
       } catch (_) {}
       if (els.foodSelect) els.foodSelect.value = st.foodId;
       if (els.ammoSelect) els.ammoSelect.value = st.ammoId;
+      if (els.raritySelect) els.raritySelect.value = st.minRarity;
       if (els.sortSelect) els.sortSelect.value = st.sortBy;
       if (els.chkLimitCap) els.chkLimitCap.checked = st.limitToCapability;
       if (els.chkUseFood) els.chkUseFood.checked = st.useFood;
@@ -186,6 +198,7 @@ export default {
           JSON.stringify({
             foodId: st.foodId,
             ammoId: st.ammoId,
+            minRarity: st.minRarity,
             sortBy: st.sortBy,
             limitToCapability: st.limitToCapability,
             useFood: st.useFood,
@@ -218,7 +231,7 @@ export default {
         const cs = st.data.combatStats;
         els.kpiGrid.hidden = false;
         els.metaHits.textContent = String(capability.maxHitsNow);
-        els.metaDmg.textContent = fmtCompactDmg(capability.avgDmgPerHit);
+        els.metaDmg.textContent = fmtCompactDmg(capability.maxBurstDamage);
         els.metaLoot.textContent = `${fmtNum(capability.caseDropChancePerHitPct, 0)}%`;
 
         els.kpiHits.textContent = `${capability.maxHitsNow} hits`;
@@ -241,30 +254,31 @@ export default {
       const scored = scoreBattleOpportunities(st.data.battles, {
         regions: st.data.regions,
         countriesById: st.data.countriesById,
-        lootConfig: st.data.lootConfig,
+        itemsCfg: st.data.itemsCfg || {},
         capability,
         limitToCapability: st.limitToCapability,
+        minRarity: st.minRarity,
         sortBy: st.sortBy,
       });
 
       els.resultsPanel.hidden = false;
-      els.resultsBadge.textContent = `${scored.rows.length} shown${scored.hiddenCount > 0 ? ` · ${scored.hiddenCount} filtered` : ''}`;
+      els.resultsBadge.textContent = `${scored.rows.length} shown${scored.hiddenCount > 0 ? ` · ${scored.hiddenCount} unreachable` : ''}`;
 
       if (els.filterNote) {
         if (!capability.hasStats && st.limitToCapability) {
           els.filterNote.className = 'emp-inv-note is-warn';
           els.filterNote.textContent =
-            'Load a player above to filter battles by your real HP, Food, Skills & Armor — showing all active battle sides for now.';
+            'Load a player above to check which gear tiers your current HP, Food, Skills & Armor can reach — showing all live gear ladders for now.';
           els.filterNote.hidden = false;
         } else if (capability.hasStats && st.limitToCapability && capability.maxHitsNow === 0) {
           els.filterNote.className = 'emp-inv-note is-warn';
           els.filterNote.textContent = !host.api.getActiveApiKey()
-            ? 'Public API mode hides current HP & Food bars (showing 0/0). Enter your Player API key in the top-right API menu — or uncheck the limit toggle above to browse all active battles.'
-            : 'Your current HP & Food cannot perform 1 hit right now. Enable Food heals, wait for regen, or uncheck the limit toggle above to browse all fronts.';
+            ? 'Public API mode hides your current HP & Food bars (showing 0/0). Add your Player API key in the top-right API menu — or uncheck "Only show gear I can reach right now" to browse all live gear thresholds.'
+            : 'Your current HP & Food cannot perform 1 hit right now. Enable Food heals, wait for regen, or uncheck the filter above to browse all fronts.';
           els.filterNote.hidden = false;
         } else if (capability.hasStats && st.limitToCapability && scored.hiddenCount > 0) {
           els.filterNote.className = 'emp-inv-note';
-          els.filterNote.textContent = `Hid ${scored.hiddenCount} battle sides outside your current burst capability (${capability.maxHitsNow} hits · ${fmtCompactDmg(capability.maxBurstDamage)} dmg). Uncheck the limit toggle above to see all fronts.`;
+          els.filterNote.textContent = `Hid ${scored.hiddenCount} sides where even the cheapest gear drop requires more than your current ${fmtCompactDmg(capability.maxBurstDamage)} burst damage. Uncheck the toggle above to see higher tiers.`;
           els.filterNote.hidden = false;
         } else {
           els.filterNote.hidden = true;
@@ -273,61 +287,62 @@ export default {
 
       if (scored.rows.length === 0) {
         els.resultsList.innerHTML =
-          '<div class="ga-empty-state"><p>No active battle sides match your current filters. Try enabling Food heals, picking higher Ammo, or unchecking the capability limit.</p></div>';
+          '<div class="ga-empty-state"><p>No matching fronts found. Try lowering <strong>Min Gear</strong>, enabling Food heals, or unchecking <strong>Only show gear I can reach right now</strong>.</p></div>';
         return;
       }
 
       els.resultsList.innerHTML = scored.rows
-        .slice(0, 40)
+        .slice(0, 36)
         .map((r) => {
-          const attPct = r.totalRoundDmg > 0 ? Math.round((r.attRoundDmg / r.totalRoundDmg) * 100) : 50;
-          const shareTxt = r.shareIfBurstPct !== null ? `${fmtNum(r.shareIfBurstPct, 1)}%` : '—';
           const bountyBadge =
             r.bountyPerK > 0 && r.bountyPool > 0
               ? `<span class="ga-badge is-embedded">${fmtNum(r.bountyPerK, 3)} cc/1k · Pool ${fmtNum(r.bountyPool, 0)}</span>`
               : '';
-          const swingBadge = r.canSwingRound
-            ? '<span class="ga-badge is-keyword">Can swing round ✓</span>'
-            : r.isCloseRound
-              ? '<span class="ga-badge">Close round</span>'
+
+          let headline = '';
+          if (r.bestClaimableTier) {
+            const t = r.bestClaimableTier;
+            const hitsTxt = t.hitsNeeded ? ` (~${t.hitsNeeded} hits)` : '';
+            headline = `<span class="emp-tier-dot is-${t.rarity}"></span> You can get <strong>${escapeHtml(t.sampleItemLabel)}</strong> for <strong>${fmtCompactDmg(t.minDmgNeeded)} dmg</strong>${hitsTxt}`;
+          } else if (r.cheapestTier) {
+            const t = r.cheapestTier;
+            const hitsTxt = t.hitsNeeded ? ` (~${t.hitsNeeded} hits)` : '';
+            headline = `<span class="emp-tier-dot is-${t.rarity}"></span> For <strong>${fmtCompactDmg(t.minDmgNeeded)} dmg</strong>${hitsTxt} → <strong>${escapeHtml(t.sampleItemLabel)}</strong>`;
+          } else {
+            headline = 'No gear drops claimed yet — first hits take top loot slot';
+          }
+
+          const ladderHtml =
+            r.lootLadder.length > 0
+              ? `<div class="lv-ladder">
+                  ${r.lootLadder
+                    .map(
+                      (t) => `
+                    <span class="lv-ladder-pill is-${t.rarity}${t.claimableNow ? ' is-claimable' : ''}" title="${escapeHtml(t.sampleItemLabel)} · currently rank #${t.rankSlot} (${t.countInTier} in tier)">
+                      <span class="emp-tier-dot is-${t.rarity}"></span>
+                      <span>${escapeHtml(t.rarityLabel)}</span>
+                      <strong class="mono">${fmtCompactDmg(t.minDmgNeeded)}</strong>
+                      ${t.claimableNow ? '<span class="lv-check">✓</span>' : ''}
+                    </span>
+                  `
+                    )
+                    .join('')}
+                </div>`
               : '';
+
           return `
-            <div class="emp-rec-card lv-battle-card">
+            <div class="emp-rec-card lv-battle-card${r.bestClaimableTier ? ' is-claimable-card' : ''}">
               <div class="emp-rec-top">
-                <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
-                  <span class="emp-rank-badge mono">${r.vultureScore}</span>
-                  <div>
-                    <div class="emp-rec-title">Fight for <strong>${escapeHtml(r.sideName)}</strong> vs ${escapeHtml(r.oppName)} <span style="font-weight:400; color:var(--text-muted);">· ${escapeHtml(r.regionName)} · R${r.roundNumber}</span></div>
-                    <div class="emp-rec-sub">Pts ${r.attPts}–${r.defPts} · Side dmg: ${fmtCompactDmg(r.sideDmg)} · Gap: ${fmtCompactDmg(r.damageGap)} · Pool: ~${r.roundLootItems} round / ${r.battleLootItems} battle drops</div>
-                  </div>
+                <div style="min-width:0; flex:1;">
+                  <div class="lv-headline">${headline}</div>
+                  <div class="emp-rec-sub">Fight for <strong>${escapeHtml(r.sideName)}</strong> vs ${escapeHtml(r.oppName)} · ${escapeHtml(r.regionName)} · R${r.roundNumber} · ${r.totalLootSlots} loot slots active</div>
                 </div>
                 <div class="ga-badges">
-                  ${swingBadge}
                   ${bountyBadge}
                   <a href="${escapeHtml(r.url)}" target="_blank" rel="noopener noreferrer" class="btn btn-ghost lv-fight-link">Fight ↗</a>
                 </div>
               </div>
-              <div class="lv-dmg-bar" aria-hidden="true">
-                <div class="lv-dmg-fill${r.side === 'attacker' ? ' is-ours' : ''}" style="width:${attPct}%;"></div>
-              </div>
-              ${
-                capability.hasStats
-                  ? `<div class="emp-rec-metrics">
-                      <div class="emp-metric-pill">
-                        <span>Your burst share</span>
-                        <strong class="mono text-safe">${shareTxt}</strong>
-                      </div>
-                      <div class="emp-metric-pill">
-                        <span>Hits for 10% share</span>
-                        <strong class="mono">${r.hitsTo10PctShare !== null ? r.hitsTo10PctShare : '—'}</strong>
-                      </div>
-                      <div class="emp-metric-pill">
-                        <span>Est. bounty / cases</span>
-                        <strong class="mono">${r.estBountyCC > 0 ? `${fmtNum(r.estBountyCC, 2)} cc · ` : ''}${fmtNum(r.expectedCasesNow, 2)} cases</strong>
-                      </div>
-                    </div>`
-                  : ''
-              }
+              ${ladderHtml}
             </div>
           `;
         })
@@ -341,9 +356,7 @@ export default {
         els.scanBtn.disabled = true;
         els.scanBtn.textContent = 'Scanning…';
       }
-      if (els.scanHint) {
-        els.scanHint.textContent = 'Scanning live battles…';
-      }
+      if (els.scanHint) els.scanHint.textContent = 'Scanning live battles & gear drops…';
       try {
         const apiKey = apiKeyOverride !== null ? apiKeyOverride : host.api.getActiveApiKey();
         const player = overridePlayer || (host.state.mode === 'live' ? host.state.player : null);
@@ -364,11 +377,11 @@ export default {
         }
         renderResults();
         if (els.scanHint) {
-          els.scanHint.textContent = `Scanned ${data.battles.length} active battles (${host.ui.fmtHHMM(data.fetchedAt)})`;
+          els.scanHint.textContent = `Checked ${data.battles.length} active battles (${host.ui.fmtHHMM(data.fetchedAt)})`;
         }
         if (playerIdentifier && data.normalizedPlayer) {
           host.ui.showBanner(
-            `Scanned ${data.battles.length} active battles with combat stats for ${data.normalizedPlayer.username}.`,
+            `Scanned ${data.battles.length} active battles with gear ladders for ${data.normalizedPlayer.username}.`,
             'success'
           );
         }
@@ -385,27 +398,20 @@ export default {
     }
 
     if (els.scanBtn) els.scanBtn.addEventListener('click', () => runScan());
-    if (els.foodSelect) {
-      els.foodSelect.addEventListener('change', () => {
-        st.foodId = els.foodSelect.value;
-        savePrefs();
-        renderResults();
-      });
-    }
-    if (els.ammoSelect) {
-      els.ammoSelect.addEventListener('change', () => {
-        st.ammoId = els.ammoSelect.value;
-        savePrefs();
-        renderResults();
-      });
-    }
-    if (els.sortSelect) {
-      els.sortSelect.addEventListener('change', () => {
-        st.sortBy = els.sortSelect.value;
-        savePrefs();
-        renderResults();
-      });
-    }
+    [
+      [els.foodSelect, 'foodId'],
+      [els.ammoSelect, 'ammoId'],
+      [els.raritySelect, 'minRarity'],
+      [els.sortSelect, 'sortBy'],
+    ].forEach(([el, key]) => {
+      if (el) {
+        el.addEventListener('change', () => {
+          st[key] = el.value;
+          savePrefs();
+          renderResults();
+        });
+      }
+    });
     if (els.chkLimitCap) {
       els.chkLimitCap.addEventListener('change', () => {
         st.limitToCapability = els.chkLimitCap.checked;
