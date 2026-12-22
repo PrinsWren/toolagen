@@ -36,7 +36,7 @@
       document.documentElement.setAttribute('data-theme', mode);
     })();
   </script>
-  <link rel="stylesheet" href="./css/styles.css?v=1.0.58-dev" />
+  <link rel="stylesheet" href="./css/styles.css?v=1.0.59-dev" />
 </head>
 <body class="fu-body" data-fu-mode="light">
   <script>
@@ -79,11 +79,6 @@
             <span class="brand-title fu-brand-title">Toolagen</span>
             <span class="dev-pill fu-dev-pill" id="dev-branch-pill" hidden>DEV</span>
           </button>
-
-          <div class="fu-tick-chip mono" title="Next hourly regen tick">
-            <small>Next Tick</small>
-            <strong id="fu-next-tick">--:--</strong>
-          </div>
 
           <!-- Global Selected Player Pill + Popover Card -->
           <div class="fu-player-menu-wrap" id="player-menu-wrap">
@@ -150,8 +145,12 @@
           </div>
         </div>
 
-        <!-- Right Utility Controls (Unified Mode + Accent Dropdown + Compact API) -->
+        <!-- Right Utility Controls (Next Tick + Unified Mode/Accent + Compact API) -->
         <div class="topbar-controls fu-utility-cluster">
+          <div class="fu-tick-chip mono" title="Next hourly regen tick">
+            <small>Next Tick</small>
+            <strong id="fu-next-tick">--:--</strong>
+          </div>
           <div class="theme-menu-wrap" id="theme-menu-wrap">
             <button type="button" class="theme-toggle-btn fu-lcd-icon-btn" id="btn-theme-toggle" aria-expanded="false" aria-haspopup="true" aria-controls="theme-dropdown" aria-label="Appearance settings" title="Appearance: Light / Dark &amp; Accent">
               <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -452,7 +451,7 @@
         </div>
 
         <p class="footer-note fu-footer-note mono">
-          <span>Toolagen <span id="footer-version">v1.0.58-dev</span> · WarEra tools by Bornagen</span>
+          <span>Toolagen <span id="footer-version">v1.0.59-dev</span> · WarEra tools by Bornagen</span>
           <span class="footer-sep" id="branch-switch-sep" aria-hidden="true" hidden>·</span>
           <a href="../" class="footer-link" id="branch-switch-link" hidden>Stable (main)</a>
         </p>
@@ -466,6 +465,6 @@
     <span class="fu-toast-close" aria-hidden="true">×</span>
   </div>
 
-  <script type="module" src="./js/app.js?v=1.0.58-dev"></script>
+  <script type="module" src="./js/app.js?v=1.0.59-dev"></script>
 </body>
 </html>

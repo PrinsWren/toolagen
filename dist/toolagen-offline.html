@@ -8097,12 +8097,13 @@ body.fu-body[data-fu-mode='dark'] .wrr-cap-diamond {
 .fu-tick-chip {
   display: inline-flex;
   flex-direction: column;
-  align-items: flex-start;
+  align-items: flex-end;
   justify-content: center;
   gap: 1px;
-  padding: 2px 14px;
+  padding: 2px 14px 2px 6px;
+  margin-right: 4px;
   border: 0;
-  border-left: 1px solid color-mix(in srgb, var(--fu-lcd-ink) 24%, transparent);
+  border-right: 1px solid color-mix(in srgb, var(--fu-lcd-ink) 24%, transparent);
   border-radius: 0;
   background: transparent;
   color: var(--fu-lcd-ink);
@@ -8867,7 +8868,9 @@ body.fu-body[data-fu-mode='dark'] .fu-player-pill {
 
 @media (max-width: 720px) {
   .fu-tick-chip {
-    border-left: 0;
+    align-items: flex-start;
+    border-right: 0;
+    margin-right: 0;
     padding: 2px 6px;
   }
   .fu-player-menu-wrap {
@@ -8943,11 +8946,6 @@ body.fu-body[data-fu-mode='dark'] .fu-player-pill {
             <span class="dev-pill fu-dev-pill" id="dev-branch-pill" hidden>DEV</span>
           </button>
 
-          <div class="fu-tick-chip mono" title="Next hourly regen tick">
-            <small>Next Tick</small>
-            <strong id="fu-next-tick">--:--</strong>
-          </div>
-
           <!-- Global Selected Player Pill + Popover Card -->
           <div class="fu-player-menu-wrap" id="player-menu-wrap">
             <button type="button" class="fu-player-pill" id="btn-player-menu-toggle" aria-expanded="false" aria-haspopup="true" aria-controls="player-dropdown" title="View player info or switch player">
@@ -9013,8 +9011,12 @@ body.fu-body[data-fu-mode='dark'] .fu-player-pill {
           </div>
         </div>
 
-        <!-- Right Utility Controls (Unified Mode + Accent Dropdown + Compact API) -->
+        <!-- Right Utility Controls (Next Tick + Unified Mode/Accent + Compact API) -->
         <div class="topbar-controls fu-utility-cluster">
+          <div class="fu-tick-chip mono" title="Next hourly regen tick">
+            <small>Next Tick</small>
+            <strong id="fu-next-tick">--:--</strong>
+          </div>
           <div class="theme-menu-wrap" id="theme-menu-wrap">
             <button type="button" class="theme-toggle-btn fu-lcd-icon-btn" id="btn-theme-toggle" aria-expanded="false" aria-haspopup="true" aria-controls="theme-dropdown" aria-label="Appearance settings" title="Appearance: Light / Dark &amp; Accent">
               <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -9315,7 +9317,7 @@ body.fu-body[data-fu-mode='dark'] .fu-player-pill {
         </div>
 
         <p class="footer-note fu-footer-note mono">
-          <span>Toolagen <span id="footer-version">v1.0.58-dev</span> · WarEra tools by Bornagen</span>
+          <span>Toolagen <span id="footer-version">v1.0.59-dev</span> · WarEra tools by Bornagen</span>
           <span class="footer-sep" id="branch-switch-sep" aria-hidden="true" hidden>·</span>
           <a href="../" class="footer-link" id="branch-switch-link" hidden>Stable (main)</a>
         </p>
@@ -26180,7 +26182,7 @@ const { isAndroidApp, getAndroidPermissionStatus, requestAndroidNotificationPerm
 const { loadPlayerProfile, refreshPlayerStats, verifyApiKey, resolveApiKeyOwnerId, getRateState, extractFoodConfigs, searchPlayerSuggestions, rankPlayerSuggestions, extractUserIdFromInput } = __require("js/warera-api.js");
 const { REGISTERED_TOOLS } = __require("js/tools-registry.js");
 const { initFieldUnit } = __require("js/field-unit.js");
-const APP_VERSION = 'v1.0.58-dev';
+const APP_VERSION = 'v1.0.59-dev';
 
 const STORAGE_KEYS = {
   token: 'warera_tools_api_key_v1',
