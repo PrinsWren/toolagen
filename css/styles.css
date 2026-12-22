@@ -4160,6 +4160,206 @@ select {
   color: var(--text-muted);
 }
 
+/* Company Optimizer — Top Portfolio Overview & Self-Sufficiency Status */
+.opt-overview-panel {
+  margin-bottom: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.opt-overview-panel[hidden],
+.opt-plan-ss-banner[hidden] {
+  display: none !important;
+}
+
+.opt-ov-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.opt-ov-title-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.opt-ov-eyebrow {
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-dim);
+}
+
+.opt-ov-meta {
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.opt-ov-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+@media (max-width: 640px) {
+  .opt-ov-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.opt-ov-metric {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 12px 14px;
+  border-radius: 10px;
+  background: var(--fu-well, var(--surface-2, rgba(0, 0, 0, 0.08)));
+  border: 1px solid var(--fu-well-border, var(--border));
+  box-shadow: inset 0 1px 3px var(--fu-well-inset, rgba(0, 0, 0, 0.06));
+}
+
+.opt-ov-label {
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--text-muted);
+}
+
+.opt-ov-value {
+  font-size: 22px;
+  font-weight: 700;
+  line-height: 1.15;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+
+.opt-ov-sub {
+  font-size: 11.5px;
+  color: var(--text-muted);
+}
+
+.opt-ov-products,
+.opt-plan-ss-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.opt-ov-products:empty {
+  display: none;
+}
+
+.opt-ov-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 5px 10px;
+  border-radius: 8px;
+  font-size: 11.5px;
+  line-height: 1.25;
+  background: var(--surface-2, rgba(0, 0, 0, 0.06));
+  border: 1px solid var(--border);
+  border-left-width: 3px;
+  color: var(--text);
+}
+
+.opt-ov-chip.is-ok {
+  background: var(--safe-dim);
+  border-color: var(--safe-border);
+  border-left-color: var(--safe);
+}
+
+.opt-ov-chip.is-deficit {
+  background: var(--warn-dim);
+  border-color: var(--warn-border);
+  border-left-color: var(--warn);
+}
+
+.opt-ov-chip-for {
+  color: var(--text-muted);
+  font-weight: 400;
+}
+
+.opt-ov-chip-val {
+  color: var(--text-muted);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+.opt-ov-chip.is-ok .opt-ov-chip-val {
+  color: var(--safe-text);
+}
+
+.opt-ov-chip.is-deficit .opt-ov-chip-val {
+  color: var(--warn-text);
+}
+
+/* Optimized Build Self-Sufficiency Status Banner */
+.opt-plan-ss-banner {
+  margin-top: 12px;
+  margin-bottom: 12px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  border: 1px solid var(--border);
+  border-left-width: 4px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.opt-plan-ss-banner.is-ok {
+  background: var(--safe-dim);
+  border-color: var(--safe-border);
+  border-left-color: var(--safe);
+}
+
+.opt-plan-ss-banner.is-deficit {
+  background: var(--warn-dim);
+  border-color: var(--warn-border);
+  border-left-color: var(--warn);
+}
+
+.opt-plan-ss-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.opt-plan-ss-title {
+  font-size: 13.5px;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.opt-plan-ss-banner.is-ok .opt-plan-ss-title {
+  color: var(--safe-text);
+}
+
+.opt-plan-ss-banner.is-deficit .opt-plan-ss-title {
+  color: var(--warn-text);
+}
+
+.opt-plan-ss-sub {
+  font-size: 12px;
+  color: var(--text-muted);
+  margin-top: 2px;
+}
+
+.opt-quick-ss-btn {
+  padding: 6px 11px;
+  font-size: 12px;
+  white-space: nowrap;
+}
+
 /* Watchlist star & daily sim in Market View */
 .mkt-pin-btn {
   background: none;
@@ -7742,6 +7942,7 @@ body.fu-body[data-fu-mode='dark'] .wrr-cap-diamond {
 .fu-page .emp-card,
 .fu-page .emp-hammer-inv-box,
 .fu-page .opt-goals-box,
+.fu-page .opt-overview-panel,
 .fu-page .lv-card,
 .fu-page .lv-front-card,
 .fu-page .cl-card,

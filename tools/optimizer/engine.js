@@ -311,6 +311,7 @@ export function buildItemEconomics({
       isRaw: cfg.type === 'raw',
       ppPerUnit,
       salePrice,
+      inputPrice: pickInputPrice(snap),
       inputCost,
       netPerUnit,
       realCcPerPP,
@@ -665,6 +666,282 @@ function findShortestCycle(adj) {
 }
 
 /**
+ * Evaluates raw-material self-sufficiency for any portfolio state.
+ * Checks every manufactured product's `productionNeeds` against total daily
+ * raw output produced across all companies.
+ */
+export function evaluatePortfolioSelfSufficiency({
+  companies = [],
+  itemMap = {},
+  dailyPPByCompId = new Map(),
+  gameItems = {},
+  econByCode = new Map(),
+  officialPrices = {},
+}) {
+  const producedUnitsByCode = new Map();
+  const producedPPByCode = new Map();
+
+  for (const c of companies) {
+    const code = itemMap[c.id] || c.itemCode;
+    if (!code) continue;
+    const dayPP = Math.max(0, Number(dailyPPByCompId?.get ? dailyPPByCompId.get(c.id) : dailyPPByCompId?.[c.id]) || 0);
+    const cfg = gameItems?.[code] || {};
+    const econ = econByCode?.get ? econByCode.get(code) : null;
+    const ppPerUnit = Number(cfg.productionPoints) || Number(econ?.ppPerUnit) || 1;
+    const units = ppPerUnit > 0 ? dayPP / ppPerUnit : 0;
+    producedUnitsByCode.set(code, (producedUnitsByCode.get(code) || 0) + units);
+    producedPPByCode.set(code, (producedPPByCode.get(code) || 0) + dayPP);
+  }
+
+  const getUnitBuyPrice = (matCode) => {
+    const econ = econByCode?.get ? econByCode.get(matCode) : null;
+    if (econ && Number.isFinite(Number(econ.inputPrice)) && Number(econ.inputPrice) > 0) {
+      return Number(econ.inputPrice);
+    }
+    if (econ && Number.isFinite(Number(econ.bestAsk)) && Number(econ.bestAsk) > 0) {
+      return Number(econ.bestAsk);
+    }
+    if (econ && Number.isFinite(Number(econ.midPrice)) && Number(econ.midPrice) > 0) {
+      return Number(econ.midPrice);
+    }
+    return Number(officialPrices?.[matCode]) || Number(econ?.officialAvg) || 0;
+  };
+
+  const producedSummary = [];
+  const requiredRawUnitsByCode = new Map();
+  const consumersByRawCode = new Map();
+  const manufacturedCodes = [];
+
+  for (const [code, unitsPerDay] of producedUnitsByCode.entries()) {
+    const dailyPP = producedPPByCode.get(code) || 0;
+    const cfg = gameItems?.[code] || {};
+    const isRaw = cfg.type === 'raw';
+    if (unitsPerDay > 1e-4 || dailyPP > 1e-4) {
+      producedSummary.push({
+        code,
+        label: formatItemLabel(code),
+        isRaw,
+        unitsPerDay,
+        dailyPP,
+      });
+    }
+    const needs = cfg.productionNeeds && typeof cfg.productionNeeds === 'object' ? cfg.productionNeeds : null;
+    const needEntries = needs ? Object.entries(needs).filter(([, q]) => (Number(q) || 0) > 0) : [];
+    if (unitsPerDay > 1e-4 && needEntries.length > 0) {
+      manufacturedCodes.push({ code, unitsPerDay, dailyPP, needEntries });
+      for (const [matCode, rawQty] of needEntries) {
+        const needed = unitsPerDay * (Number(rawQty) || 0);
+        if (needed <= 0) continue;
+        requiredRawUnitsByCode.set(matCode, (requiredRawUnitsByCode.get(matCode) || 0) + needed);
+        if (!consumersByRawCode.has(matCode)) consumersByRawCode.set(matCode, []);
+        consumersByRawCode.get(matCode).push({
+          code,
+          label: formatItemLabel(code),
+          unitsPerDay,
+          rawNeededPerDay: needed,
+        });
+      }
+    }
+  }
+
+  producedSummary.sort((a, b) => b.dailyPP - a.dailyPP);
+
+  const rawBalance = [];
+  const rawBalanceByCode = new Map();
+  let totalDeficitPP = 0;
+  let totalBuyCostPerDay = 0;
+  let totalNeededCost = 0;
+  let coveredCost = 0;
+  let totalNeededPP = 0;
+  let coveredPP = 0;
+
+  for (const [matCode, neededPerDay] of requiredRawUnitsByCode.entries()) {
+    const producedPerDay = producedUnitsByCode.get(matCode) || 0;
+    const deficitPerDay = Math.max(0, neededPerDay - producedPerDay);
+    const surplusPerDay = Math.max(0, producedPerDay - neededPerDay);
+    const coveragePct = neededPerDay > 1e-6 ? Math.min(100, (producedPerDay / neededPerDay) * 100) : 100;
+    const matCfg = gameItems?.[matCode] || {};
+    const matEcon = econByCode?.get ? econByCode.get(matCode) : null;
+    const matPpPerUnit = Number(matCfg.productionPoints) || Number(matEcon?.ppPerUnit) || 1;
+    const deficitPP = deficitPerDay * matPpPerUnit;
+    const unitBuyPrice = getUnitBuyPrice(matCode);
+    const buyCostPerDay = deficitPerDay * unitBuyPrice;
+    const isCovered = deficitPerDay <= 0.05;
+
+    totalDeficitPP += deficitPP;
+    totalBuyCostPerDay += buyCostPerDay;
+    totalNeededCost += neededPerDay * unitBuyPrice;
+    coveredCost += Math.min(producedPerDay, neededPerDay) * unitBuyPrice;
+    totalNeededPP += neededPerDay * matPpPerUnit;
+    coveredPP += Math.min(producedPerDay, neededPerDay) * matPpPerUnit;
+
+    const row = {
+      matCode,
+      label: formatItemLabel(matCode),
+      neededPerDay,
+      producedPerDay,
+      deficitPerDay,
+      surplusPerDay,
+      coveragePct,
+      ppPerUnit: matPpPerUnit,
+      deficitPP,
+      unitBuyPrice,
+      buyCostPerDay,
+      isCovered,
+      consumers: (consumersByRawCode.get(matCode) || []).sort((a, b) => b.rawNeededPerDay - a.rawNeededPerDay),
+    };
+    rawBalance.push(row);
+    rawBalanceByCode.set(matCode, row);
+  }
+
+  rawBalance.sort((a, b) => {
+    if (a.isCovered !== b.isCovered) return a.isCovered ? 1 : -1;
+    if (!a.isCovered) return b.buyCostPerDay - a.buyCostPerDay;
+    return b.neededPerDay - a.neededPerDay;
+  });
+
+  const products = manufacturedCodes
+    .map((m) => {
+      const rawInputs = m.needEntries.map(([matCode]) => {
+        const b = rawBalanceByCode.get(matCode);
+        return b
+          ? {
+              matCode: b.matCode,
+              label: b.label,
+              neededPerDay: b.neededPerDay,
+              producedPerDay: b.producedPerDay,
+              deficitPerDay: b.deficitPerDay,
+              coveragePct: b.coveragePct,
+              buyCostPerDay: b.buyCostPerDay,
+              isCovered: b.isCovered,
+            }
+          : null;
+      }).filter(Boolean);
+      return {
+        code: m.code,
+        label: formatItemLabel(m.code),
+        unitsPerDay: m.unitsPerDay,
+        dailyPP: m.dailyPP,
+        rawInputs,
+        isSelfSufficient: rawInputs.every((r) => r.isCovered),
+      };
+    })
+    .sort((a, b) => b.dailyPP - a.dailyPP);
+
+  const hasManufacturedProducts = products.length > 0;
+  const isPureRaw = !hasManufacturedProducts;
+  const selfSufficiencyPct = isPureRaw
+    ? 100
+    : totalNeededCost > 1e-6
+      ? Math.min(100, (coveredCost / totalNeededCost) * 100)
+      : totalNeededPP > 1e-6
+        ? Math.min(100, (coveredPP / totalNeededPP) * 100)
+        : 100;
+  const isSelfSufficient = rawBalance.every((r) => r.isCovered);
+
+  return {
+    isSelfSufficient,
+    isPureRaw,
+    hasManufacturedProducts,
+    selfSufficiencyPct,
+    totalDeficitPP,
+    totalBuyCostPerDay,
+    products,
+    rawBalance,
+    producedSummary,
+  };
+}
+
+/**
+ * Fast (<1ms) baseline evaluation for the always-visible top portfolio overview
+ * before running the full optimizer. Matches Day-1 baseline of `optimizeFullPortfolio`.
+ */
+export function evaluateCurrentPortfolioSnapshot({
+  employees = [],
+  companies = [],
+  gameItems = {},
+  producibleCodes = [],
+  officialPrices = {},
+  orderbooksByCode = {},
+  sharedHistoryByCode = {},
+  localHistoryByCode = {},
+  pricingMode = 'instant',
+  stabilityMode = 'balanced',
+}) {
+  const compById = new Map(companies.map((c) => [c.id, c]));
+  const validEmps = employees.filter((e) => compById.has(e.companyId));
+  const initialAssign = Object.fromEntries(validEmps.map((e) => [e.id, e.companyId]));
+  const initialItems = Object.fromEntries(companies.map((c) => [c.id, c.itemCode]));
+
+  const econByCode = buildItemEconomics({
+    producibleCodes:
+      producibleCodes.length > 0
+        ? producibleCodes
+        : Object.keys(officialPrices).filter((c) => Number(gameItems?.[c]?.productionPoints) > 0),
+    gameItems,
+    officialPrices,
+    orderbooksByCode,
+    sharedHistoryByCode,
+    localHistoryByCode,
+    pricingMode,
+    stabilityMode,
+  });
+
+  const membersOf = (cid) => validEmps.filter((e) => initialAssign[e.id] === cid);
+  const homeEffectsById = new Map();
+  for (const e of validEmps) {
+    const comp = compById.get(e.companyId);
+    const others = membersOf(e.companyId).filter((o) => o.id !== e.id);
+    homeEffectsById.set(e.id, evaluatePlacementEffects(e, others, comp));
+  }
+
+  const dailyPPByCompId = new Map();
+  let currentDailyCC = 0;
+  let currentDailyPP = 0;
+
+  for (const comp of companies) {
+    const staff = membersOf(comp.id);
+    let dayPP = (Number(comp.autoEngineLvl) || 0) * 24;
+    for (const e of staff) {
+      const others = staff.filter((o) => o.id !== e.id);
+      const toolOverride =
+        e.tool && isWorkingTool(e.tool)
+          ? { ...e.tool, source: 'equipped', currentOwnerId: e.id, currentOwnerName: e.name }
+          : null;
+      const out = computeEmployeePlacementOutput(e, others, comp, homeEffectsById.get(e.id), {
+        dayIndex: 1,
+        toolOverride,
+        ignoreSpecialization: false,
+      });
+      dayPP += out.totalHourlyPP * 24;
+    }
+    dailyPPByCompId.set(comp.id, dayPP);
+    currentDailyPP += dayPP;
+    const econ = econByCode.get(comp.itemCode);
+    currentDailyCC += dayPP * (econ ? econ.realCcPerPP : 0);
+  }
+
+  const selfSufficiency = evaluatePortfolioSelfSufficiency({
+    companies,
+    itemMap: initialItems,
+    dailyPPByCompId,
+    gameItems,
+    econByCode,
+    officialPrices,
+  });
+
+  return {
+    currentDailyCC,
+    currentDailyPP,
+    companyCount: companies.length,
+    employeeCount: validEmps.length,
+    pricingMode,
+    selfSufficiency,
+    econByCode,
+  };
+}
+
+/**
  * Jointly optimizes:
  *  - Company item assignments (`companyItemMap`)
  *  - Employee company placements (`empAssignMap`)
@@ -695,6 +972,7 @@ export function optimizeFullPortfolio({
   lockedCompanyIds = new Set(),
   selfSufficiencyGoals = [], // [{ itemCode, qtyPerDay }]
   selfSupplyRawInputs = true,
+  requireSelfSufficient = false, // Full Optimizer: enforce zero raw input deficits
   ownerSkills = null,
   changeItemCost = 5,
 }) {
@@ -713,6 +991,7 @@ export function optimizeFullPortfolio({
         : Boolean(allowItemChanges);
   const effectiveOptimizeMoves = runMode !== 'hammers_only' && runMode !== 'resources_only';
   const effectiveOptimizeTools = runMode !== 'employees_only' && runMode !== 'resources_only';
+  const enforceFullSelfSufficiency = runMode === 'full' && Boolean(requireSelfSufficient);
 
   const isEmpLocked = (e) =>
     Boolean(respectContractLocks && (e.isContractLocked || (lockedEmployeeIds && lockedEmployeeIds.has(e.id))));
@@ -1039,6 +1318,79 @@ export function optimizeFullPortfolio({
       }
     }
 
+    // Full-mode Self-Sufficiency hammer polish: swap hammers to cut raw input deficits when enforced
+    if (enforceFullSelfSufficiency && validEmps.length > 0 && poolToAssign.length > 0) {
+      const evalRawHammerPenalty = (tMap) => {
+        const producedUnits = new Map();
+        const neededUnits = new Map();
+        for (const c of companies) {
+          const ic = itemMap[c.id];
+          const vc = withCompanyItem(c, ic, gameItems);
+          const staff = membersOf(c.id, empMap);
+          let dayPP = (Number(vc.autoEngineLvl) || 0) * 24;
+          for (const e of staff) {
+            const others = staff.filter((o) => o.id !== e.id);
+            dayPP +=
+              computeEmployeePlacementOutput(e, others, vc, homeEffectsById.get(e.id), {
+                dayIndex: toolEvalDay,
+                toolOverride: tMap[e.id] || null,
+                ignoreSpecialization,
+              }).totalHourlyPP * 24;
+          }
+          const cfg = gameItems?.[ic] || {};
+          const ppU = Number(cfg.productionPoints) || 1;
+          const units = ppU > 0 ? dayPP / ppU : 0;
+          producedUnits.set(ic, (producedUnits.get(ic) || 0) + units);
+          if (cfg.productionNeeds && typeof cfg.productionNeeds === 'object') {
+            for (const [mat, q] of Object.entries(cfg.productionNeeds)) {
+              const need = units * (Number(q) || 0);
+              if (need > 0) neededUnits.set(mat, (neededUnits.get(mat) || 0) + need);
+            }
+          }
+        }
+        let unmetRaw = 0;
+        let deficitPP = 0;
+        for (const [mat, need] of neededUnits.entries()) {
+          const def = need - (producedUnits.get(mat) || 0);
+          if (def > 0.05) {
+            unmetRaw++;
+            deficitPP += def * (Number(gameItems?.[mat]?.productionPoints) || 1);
+          }
+        }
+        return unmetRaw * 1e5 + deficitPP * 100;
+      };
+
+      let curRawPen = evalRawHammerPenalty(assigned);
+      if (curRawPen > 0) {
+        const canReassignEmp = (e) => includeEquippedReassign || !(e.tool && isWorkingTool(e.tool));
+        for (let pass = 0; pass < 12 && curRawPen > 0; pass++) {
+          let bestMove = null;
+          let bestPen = curRawPen - 0.5;
+          for (let i = 0; i < validEmps.length; i++) {
+            const eA = validEmps[i];
+            if (!canReassignEmp(eA)) continue;
+            for (let j = i + 1; j < validEmps.length; j++) {
+              const eB = validEmps[j];
+              if (!canReassignEmp(eB)) continue;
+              const tA = assigned[eA.id] || null;
+              const tB = assigned[eB.id] || null;
+              if ((tA?.id || null) === (tB?.id || null)) continue;
+              if (itemMap[empMap[eA.id]] === itemMap[empMap[eB.id]]) continue;
+              const trial = { ...assigned, [eA.id]: tB, [eB.id]: tA };
+              const pen = evalRawHammerPenalty(trial);
+              if (pen < bestPen) {
+                bestPen = pen;
+                bestMove = trial;
+              }
+            }
+          }
+          if (!bestMove) break;
+          Object.assign(assigned, bestMove);
+          curRawPen = bestPen;
+        }
+      }
+    }
+
     // Equal-% normalization so nobody swaps a +X% hammer for another +X% hammer
     for (const emp of validEmps) {
       if (!emp.tool || !isWorkingTool(emp.tool)) continue;
@@ -1305,6 +1657,66 @@ export function optimizeFullPortfolio({
   const computeGoalDeficitPP = (itemsMap, empMap, toolsMap, baseCache = null, touchedSet = null) =>
     computeSelfSufficiencyPenalty(itemsMap, empMap, toolsMap, baseCache, touchedSet).deficitPP;
 
+  // Helper: raw-input deficit penalty for Full Optimizer `requireSelfSufficient` mode.
+  // Evaluates steady-state daily output across all companies and penalizes any manufactured
+  // product whose required raw inputs are not 100% covered internally.
+  const computeRawDeficitStats = (itemsMap, empMap, toolsMap, baseCache = null, touchedSet = null) => {
+    const producedUnits = new Map();
+    const neededUnits = new Map();
+    for (const c of companies) {
+      const code = itemsMap[c.id];
+      const s =
+        baseCache && (!touchedSet || !touchedSet.has(c.id)) && baseCache.has(c.id)
+          ? baseCache.get(c.id)
+          : evaluateCompanySeries(c.id, itemsMap, empMap, toolsMap);
+      const dayPP = Math.max(0, s.dailyPP[days - 1] || 0);
+      const cfg = gameItems?.[code] || {};
+      const ppU = Number(cfg.productionPoints) || 1;
+      const units = ppU > 0 ? dayPP / ppU : 0;
+      producedUnits.set(code, (producedUnits.get(code) || 0) + units);
+      if (units > 1e-4 && cfg.productionNeeds && typeof cfg.productionNeeds === 'object') {
+        for (const [mat, q] of Object.entries(cfg.productionNeeds)) {
+          const need = units * (Number(q) || 0);
+          if (need > 0) neededUnits.set(mat, (neededUnits.get(mat) || 0) + need);
+        }
+      }
+    }
+    let unmetRawCount = 0;
+    let totalDeficitPP = 0;
+    let worstMat = null;
+    let worstDeficitPP = 0;
+    for (const [mat, need] of neededUnits.entries()) {
+      const def = need - (producedUnits.get(mat) || 0);
+      if (def > 0.05) {
+        unmetRawCount++;
+        const matPpU = Number(gameItems?.[mat]?.productionPoints) || 1;
+        const defPP = def * matPpU;
+        totalDeficitPP += defPP;
+        if (defPP > worstDeficitPP) {
+          worstDeficitPP = defPP;
+          worstMat = mat;
+        }
+      }
+    }
+    return {
+      penalty: unmetRawCount * 1e5 + totalDeficitPP * 100,
+      unmetRawCount,
+      totalDeficitPP,
+      worstMat,
+    };
+  };
+
+  // Returns single raw input descriptor `{ matCode, qty }` if item has exactly 1 raw need
+  const getSingleRawNeed = (code) => {
+    const needs = gameItems?.[code]?.productionNeeds;
+    if (!needs || typeof needs !== 'object') return null;
+    const entries = Object.entries(needs).filter(([, q]) => (Number(q) || 0) > 0);
+    if (entries.length !== 1) return null;
+    const [matCode, qty] = entries[0];
+    if (!gameItems?.[matCode] || gameItems[matCode].type !== 'raw') return null;
+    return { matCode, qty: Number(qty) || 1 };
+  };
+
   // Helper: run full alternating optimization + role-swap + pruning from a given starting (startItems, startEmp)
   const runOptimizationFromSeed = (startItems, startEmp) => {
     const curItems = { ...startItems };
@@ -1335,6 +1747,7 @@ export function optimizeFullPortfolio({
           seriesCache.set(c.id, evaluateCompanySeries(c.id, curItems, curEmp, curTools));
         }
         const curSS = goalTargets.length > 0 ? computeSelfSufficiencyPenalty(curItems, curEmp, curTools, seriesCache) : null;
+        const curRawSS = enforceFullSelfSufficiency ? computeRawDeficitStats(curItems, curEmp, curTools, seriesCache) : null;
 
         let bestCandidate = null;
         const consider = (nextEmp, touchedCids) => {
@@ -1343,6 +1756,18 @@ export function optimizeFullPortfolio({
             const nextSS = computeSelfSufficiencyPenalty(curItems, nextEmp, curTools, seriesCache, new Set(touchedCids));
             const penDrop = curSS.penalty - nextSS.penalty;
             if (penDrop < -0.5) return; // Never worsen Self-Work actions, unmet goals, or PP deficit!
+            if (penDrop > 0.5) {
+              const score = penDrop * 100 + stats.netHorizonEffCC;
+              if (!bestCandidate || score > bestCandidate.score) {
+                bestCandidate = { nextEmp, score, netHorizonEffCC: stats.netHorizonEffCC };
+              }
+              return;
+            }
+          }
+          if (curRawSS) {
+            const nextRawSS = computeRawDeficitStats(curItems, nextEmp, curTools, seriesCache, new Set(touchedCids));
+            const penDrop = curRawSS.penalty - nextRawSS.penalty;
+            if (penDrop < -0.5) return; // Never worsen raw-input deficits when self-sufficiency is enforced!
             if (penDrop > 0.5) {
               const score = penDrop * 100 + stats.netHorizonEffCC;
               if (!bestCandidate || score > bestCandidate.score) {
@@ -1466,8 +1891,16 @@ export function optimizeFullPortfolio({
           const currentItem = curItems[comp.id];
           const baseSeries = evaluateCompanySeries(comp.id, curItems, curEmp, curTools);
           const cache = new Map([[comp.id, baseSeries]]);
+          const baseRawCache = enforceFullSelfSufficiency
+            ? new Map(companies.map((c) => [c.id, c.id === comp.id ? baseSeries : evaluateCompanySeries(c.id, curItems, curEmp, curTools)]))
+            : null;
+          const baseRawPen = enforceFullSelfSufficiency
+            ? computeRawDeficitStats(curItems, curEmp, curTools, baseRawCache).penalty
+            : 0;
+          const touchedOne = enforceFullSelfSufficiency ? new Set([comp.id]) : null;
 
           let bestItem = currentItem;
+          let bestPenDrop = 0;
           let bestEffGain = 0;
 
           for (const candItem of candidateItemCodes) {
@@ -1478,6 +1911,21 @@ export function optimizeFullPortfolio({
 
             const trialItems = { ...curItems, [comp.id]: candItem };
             const stats = evaluateStateDelta(curItems, curEmp, curTools, trialItems, curEmp, curTools, [comp.id], cache);
+
+            if (enforceFullSelfSufficiency) {
+              const nextRawPen = computeRawDeficitStats(trialItems, curEmp, curTools, baseRawCache, touchedOne).penalty;
+              const penDrop = baseRawPen - nextRawPen;
+              if (penDrop < -0.5) continue;
+              if (penDrop > 0.5) {
+                if (penDrop > bestPenDrop + 0.5 || (Math.abs(penDrop - bestPenDrop) <= 0.5 && stats.netHorizonEffCC > bestEffGain)) {
+                  bestPenDrop = penDrop;
+                  bestEffGain = stats.netHorizonEffCC;
+                  bestItem = candItem;
+                }
+                continue;
+              }
+              if (bestPenDrop > 0.5) continue; // Keep prioritizing deficit reduction over pure profit
+            }
 
             const minGain = candItem === initialItems[comp.id] ? 0.05 : 0.25;
             if (
@@ -1493,6 +1941,70 @@ export function optimizeFullPortfolio({
           if (bestItem !== currentItem) {
             curItems[comp.id] = bestItem;
             changedThisPass = true;
+          }
+        }
+
+        // Step C2 (Full Optimizer self-sufficiency): Paired Raw + Manufactured 2-company switch.
+        // Prevents getting trapped in a pure-raw local optimum when switching one company to Raw
+        // and another to its Manufactured Product together is self-sufficient AND more profitable!
+        if (enforceFullSelfSufficiency && companies.length >= 2) {
+          const topPairProducts = Array.from(econByCode.values())
+            .filter((e) => !e.isRaw && !e.avoidSwitchInto && e.realCcPerPP > 0 && getSingleRawNeed(e.code))
+            .sort((a, b) => b.effectiveCcPerPP - a.effectiveCcPerPP)
+            .slice(0, 4);
+
+          if (topPairProducts.length > 0) {
+            const pairCache = new Map(companies.map((c) => [c.id, evaluateCompanySeries(c.id, curItems, curEmp, curTools)]));
+            const baseRawPen = computeRawDeficitStats(curItems, curEmp, curTools, pairCache).penalty;
+            let bestPair = null;
+
+            for (let i = 0; i < companies.length; i++) {
+              const cA = companies[i];
+              if (isCompLocked(cA.id)) continue;
+              for (let j = i + 1; j < companies.length; j++) {
+                const cB = companies[j];
+                if (isCompLocked(cB.id)) continue;
+                const touched = [cA.id, cB.id];
+                const touchedSet = new Set(touched);
+
+                for (const prodEcon of topPairProducts) {
+                  const need = getSingleRawNeed(prodEcon.code);
+                  if (!need || !econByCode.has(need.matCode)) continue;
+                  const rawCode = need.matCode;
+                  const prodCode = prodEcon.code;
+                  const rawEcon = econByCode.get(rawCode);
+                  const configs = [
+                    { aItem: rawCode, bItem: prodCode },
+                    { aItem: prodCode, bItem: rawCode },
+                  ];
+                  for (const cfg of configs) {
+                    if (curItems[cA.id] === cfg.aItem && curItems[cB.id] === cfg.bItem) continue;
+                    if (cfg.aItem !== initialItems[cA.id] && econByCode.get(cfg.aItem)?.avoidSwitchInto) continue;
+                    if (cfg.bItem !== initialItems[cB.id] && econByCode.get(cfg.bItem)?.avoidSwitchInto) continue;
+                    if (rawEcon && rawEcon.realCcPerPP < -1e6) continue;
+
+                    const trialItems = { ...curItems, [cA.id]: cfg.aItem, [cB.id]: cfg.bItem };
+                    const nextPen = computeRawDeficitStats(trialItems, curEmp, curTools, pairCache, touchedSet).penalty;
+                    if (nextPen > baseRawPen + 0.5) continue;
+
+                    const stats = evaluateStateDelta(curItems, curEmp, curTools, trialItems, curEmp, curTools, touched, pairCache);
+                    if (
+                      stats.netHorizonEffCC > 0.25 &&
+                      stats.netHorizonRealCC > 0.25 &&
+                      stats.steadyDeltaRealCC > 0 &&
+                      (!bestPair || stats.netHorizonEffCC > bestPair.effCC)
+                    ) {
+                      bestPair = { effCC: stats.netHorizonEffCC, trialItems };
+                    }
+                  }
+                }
+              }
+            }
+
+            if (bestPair) {
+              Object.assign(curItems, bestPair.trialItems);
+              changedThisPass = true;
+            }
           }
         }
 
@@ -1525,7 +2037,14 @@ export function optimizeFullPortfolio({
               empCandidates.push({ ...curEmp, [specEmp.id]: compTo.id, [other.id]: fromCid });
             }
 
+            const d1RawPen = enforceFullSelfSufficiency
+              ? computeRawDeficitStats(curItems, curEmp, curTools).penalty
+              : 0;
             for (const trialEmp of empCandidates) {
+              if (enforceFullSelfSufficiency) {
+                const nextPen = computeRawDeficitStats(trialItems, trialEmp, curTools).penalty;
+                if (nextPen > d1RawPen + 0.5) continue;
+              }
               const stats = evaluateStateDelta(
                 curItems,
                 curEmp,
@@ -1591,10 +2110,18 @@ export function optimizeFullPortfolio({
               const econ = econByCode.get(targetItem);
               if (!econ || (targetItem !== initialItems[compTo.id] && econ.avoidSwitchInto)) continue;
 
+              const d2RawPen = enforceFullSelfSufficiency
+                ? computeRawDeficitStats(curItems, curEmp, curTools).penalty
+                : 0;
               for (const subset of subsets) {
                 const trialItems = { ...curItems, [compTo.id]: targetItem };
                 const trialEmp = { ...curEmp };
                 for (const e of subset) trialEmp[e.id] = compTo.id;
+
+                if (enforceFullSelfSufficiency) {
+                  const nextPen = computeRawDeficitStats(trialItems, trialEmp, curTools).penalty;
+                  if (nextPen > d2RawPen + 0.5) continue;
+                }
 
                 const stats = evaluateStateDelta(
                   curItems,
@@ -1685,6 +2212,11 @@ export function optimizeFullPortfolio({
         if (isCompLocked(comp.id)) continue;
         if (curItems[comp.id] === initialItems[comp.id]) continue;
         const reverted = { ...curItems, [comp.id]: initialItems[comp.id] };
+        if (enforceFullSelfSufficiency) {
+          const beforePen = computeRawDeficitStats(curItems, curEmp, curTools).penalty;
+          const afterPen = computeRawDeficitStats(reverted, curEmp, curTools).penalty;
+          if (afterPen > beforePen + 0.5) continue;
+        }
         const stats = evaluateStateDelta(reverted, curEmp, curTools, curItems, curEmp, curTools, [comp.id]);
         if (stats.netHorizonRealCC <= 0.25 || stats.steadyDeltaRealCC <= 0) {
           curItems[comp.id] = initialItems[comp.id];
@@ -1706,6 +2238,11 @@ export function optimizeFullPortfolio({
           const afterPen = computeSelfSufficiencyPenalty(curItems, reverted, curTools).penalty;
           if (afterPen > beforePen + 0.5) continue;
         }
+        if (enforceFullSelfSufficiency) {
+          const beforePen = computeRawDeficitStats(curItems, curEmp, curTools).penalty;
+          const afterPen = computeRawDeficitStats(curItems, reverted, curTools).penalty;
+          if (afterPen > beforePen + 0.5) continue;
+        }
         const stats = evaluateStateDelta(curItems, curEmp, curTools, curItems, reverted, curTools, [targetCid, homeCid]);
         if (stats.netHorizonRealCC >= -0.05) {
           Object.assign(curEmp, reverted);
@@ -1725,6 +2262,20 @@ export function optimizeFullPortfolio({
       companies.map((c) => c.id)
     );
     return { curItems, curEmp, curTools, totalStats };
+  };
+
+  const isBetterSolution = (cand, best) => {
+    if (enforceFullSelfSufficiency) {
+      const candPen = computeRawDeficitStats(cand.curItems, cand.curEmp, cand.curTools).penalty;
+      const bestPen = computeRawDeficitStats(best.curItems, best.curEmp, best.curTools).penalty;
+      if (candPen < bestPen - 0.5) return true;
+      if (candPen > bestPen + 0.5) return false;
+      return cand.totalStats.netHorizonEffCC > best.totalStats.netHorizonEffCC + 0.05;
+    }
+    return (
+      cand.totalStats.netHorizonEffCC > best.totalStats.netHorizonEffCC + 0.05 &&
+      cand.totalStats.netHorizonRealCC > best.totalStats.netHorizonRealCC + 0.05
+    );
   };
 
   // Seed 1: Start from actual current company items (or goal-assigned items in Self-Sufficiency mode)
@@ -1752,12 +2303,134 @@ export function optimizeFullPortfolio({
         seedItems[c.id] = idx < prodCompanyQuota ? bestProdEcon.code : bestRawEcon.code;
       });
       const altSolution = runOptimizationFromSeed(seedItems, initialAssign);
-      if (
-        altSolution.totalStats.netHorizonEffCC > bestSolution.totalStats.netHorizonEffCC + 0.05 &&
-        altSolution.totalStats.netHorizonRealCC > bestSolution.totalStats.netHorizonRealCC + 0.05
-      ) {
+      if (isBetterSolution(altSolution, bestSolution)) {
         bestSolution = altSolution;
       }
+    }
+  }
+
+  // Extra seeds for Full Optimizer `requireSelfSufficient`: Pure-Raw & exact-ratio Raw+Product pairs
+  if (enforceFullSelfSufficiency && effectiveAllowItemChanges) {
+    const unlockedComps = companies.filter((c) => !isCompLocked(c.id));
+    const sortedRaws = Array.from(econByCode.values())
+      .filter((e) => e.isRaw && !e.avoidSwitchInto)
+      .sort((a, b) => b.effectiveCcPerPP - a.effectiveCcPerPP);
+    const bestGlobalRaw = sortedRaws[0];
+
+    if (unlockedComps.length > 0 && bestGlobalRaw) {
+      // Seed Pure-Raw: every unlocked company produces its best raw item (favoring deposit match)
+      const pureRawSeed = { ...initialItems };
+      for (const c of unlockedComps) {
+        let bestCode = bestGlobalRaw.code;
+        let bestScore = bestGlobalRaw.effectiveCcPerPP * (1 + (Number(c.baseCompanyBonusPct) || 0) / 100);
+        if (c.depositItemCode && econByCode.get(c.depositItemCode)?.isRaw && !econByCode.get(c.depositItemCode)?.avoidSwitchInto) {
+          const depEcon = econByCode.get(c.depositItemCode);
+          const depScore = depEcon.effectiveCcPerPP * (1 + ((Number(c.baseCompanyBonusPct) || 0) + (Number(c.depositBonusPct) || 30)) / 100);
+          if (depScore > bestScore) bestCode = depEcon.code;
+        }
+        pureRawSeed[c.id] = bestCode;
+      }
+      const pureRawSol = runOptimizationFromSeed(pureRawSeed, initialAssign);
+      if (isBetterSolution(pureRawSol, bestSolution)) {
+        bestSolution = pureRawSol;
+      }
+    }
+
+    if (unlockedComps.length >= 2) {
+      // Seed Balanced Raw+Product for top 2 single-raw manufactured products
+      const topSingleProds = Array.from(econByCode.values())
+        .filter((e) => !e.isRaw && !e.avoidSwitchInto && e.realCcPerPP > 0 && getSingleRawNeed(e.code))
+        .sort((a, b) => b.effectiveCcPerPP - a.effectiveCcPerPP)
+        .slice(0, 2);
+
+      for (const prodEcon of topSingleProds) {
+        const need = getSingleRawNeed(prodEcon.code);
+        const rawCode = need.matCode;
+        const rawPP = Number(gameItems?.[rawCode]?.productionPoints) || 1;
+        const prodPP = Number(gameItems?.[prodEcon.code]?.productionPoints) || 1;
+        const rawShare = (need.qty * rawPP) / Math.max(1e-6, prodPP + need.qty * rawPP);
+        const rawCount = Math.max(1, Math.min(unlockedComps.length - 1, Math.ceil(unlockedComps.length * rawShare)));
+
+        const ranked = [...unlockedComps].sort((a, b) => {
+          const scoreA = (a.depositItemCode === rawCode ? 100 : 0) + (Number(a.autoEngineLvl) || 0) * 5;
+          const scoreB = (b.depositItemCode === rawCode ? 100 : 0) + (Number(b.autoEngineLvl) || 0) * 5;
+          return scoreB - scoreA;
+        });
+        const balSeed = { ...initialItems };
+        ranked.forEach((c, idx) => {
+          balSeed[c.id] = idx < rawCount ? rawCode : prodEcon.code;
+        });
+        const balSol = runOptimizationFromSeed(balSeed, initialAssign);
+        if (isBetterSolution(balSol, bestSolution)) {
+          bestSolution = balSol;
+        }
+      }
+    }
+  }
+
+  // Post-Seed Safety Net for Full Optimizer `requireSelfSufficient`:
+  // If any raw deficit still remains (e.g. from locked companies or mismatched capacities),
+  // iteratively convert unlocked companies to cover the deficit or stop making deficit products.
+  if (enforceFullSelfSufficiency && effectiveAllowItemChanges) {
+    const bestRawCode =
+      Array.from(econByCode.values())
+        .filter((e) => e.isRaw)
+        .sort((a, b) => b.realCcPerPP - a.realCcPerPP)[0]?.code || null;
+
+    for (let step = 0; step < companies.length; step++) {
+      const curStats = computeRawDeficitStats(bestSolution.curItems, bestSolution.curEmp, bestSolution.curTools);
+      if (curStats.penalty <= 0.5 || !curStats.worstMat) break;
+
+      const worstMat = curStats.worstMat;
+      let bestFix = null;
+
+      for (const comp of companies) {
+        if (isCompLocked(comp.id)) continue;
+        const curCode = bestSolution.curItems[comp.id];
+        const candCodes = new Set();
+        if (curCode !== worstMat && econByCode.has(worstMat)) candCodes.add(worstMat);
+        const curNeeds = gameItems?.[curCode]?.productionNeeds;
+        if (curNeeds && Number(curNeeds[worstMat]) > 0 && bestRawCode && curCode !== bestRawCode) {
+          candCodes.add(bestRawCode);
+        }
+
+        for (const nextCode of candCodes) {
+          const trialItems = { ...bestSolution.curItems, [comp.id]: nextCode };
+          const trialTools = effectiveOptimizeTools ? solveToolsForState(trialItems, bestSolution.curEmp) : bestSolution.curTools;
+          const nextPen = computeRawDeficitStats(trialItems, bestSolution.curEmp, trialTools).penalty;
+          if (nextPen >= curStats.penalty - 0.5) continue;
+          const totalStats = evaluateStateDelta(
+            initialItems,
+            initialAssign,
+            initialTools,
+            trialItems,
+            bestSolution.curEmp,
+            trialTools,
+            companies.map((c) => c.id)
+          );
+          if (
+            !bestFix ||
+            nextPen < bestFix.penalty - 0.5 ||
+            (Math.abs(nextPen - bestFix.penalty) <= 0.5 && totalStats.steadyDeltaRealCC > bestFix.totalStats.steadyDeltaRealCC)
+          ) {
+            bestFix = {
+              penalty: nextPen,
+              curItems: trialItems,
+              curEmp: bestSolution.curEmp,
+              curTools: trialTools,
+              totalStats,
+            };
+          }
+        }
+      }
+
+      if (!bestFix) break;
+      bestSolution = {
+        curItems: bestFix.curItems,
+        curEmp: bestFix.curEmp,
+        curTools: bestFix.curTools,
+        totalStats: bestFix.totalStats,
+      };
     }
   }
 
@@ -2238,8 +2911,32 @@ export function optimizeFullPortfolio({
     };
   }
 
+  const currentDailyPPByComp = new Map();
+  const optimizedDailyPPByComp = new Map();
+  for (const cid of allCids) {
+    currentDailyPPByComp.set(cid, baselineByComp.get(cid)?.dailyPP[0] || 0);
+    optimizedDailyPPByComp.set(cid, finalByComp.get(cid)?.dailyPP[days - 1] || 0);
+  }
+  const currentSelfSufficiency = evaluatePortfolioSelfSufficiency({
+    companies,
+    itemMap: initialItems,
+    dailyPPByCompId: currentDailyPPByComp,
+    gameItems,
+    econByCode,
+    officialPrices,
+  });
+  const optimizedSelfSufficiency = evaluatePortfolioSelfSufficiency({
+    companies,
+    itemMap: curItems,
+    dailyPPByCompId: optimizedDailyPPByComp,
+    gameItems,
+    econByCode,
+    officialPrices,
+  });
+
   return {
     runMode,
+    requireSelfSufficient: enforceFullSelfSufficiency,
     horizonDays: days,
     pricingMode,
     stabilityMode,
@@ -2261,6 +2958,8 @@ export function optimizeFullPortfolio({
     toolRows,
     blueprint,
     selfSufficiencyReport,
+    currentSelfSufficiency,
+    optimizedSelfSufficiency,
     econByCode,
     optMetric: useRawPPMetric ? 'pp' : 'cc',
   };

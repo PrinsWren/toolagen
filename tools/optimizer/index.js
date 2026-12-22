@@ -6,14 +6,15 @@
  * swaps / 3-way rotations, and universal Hammer assignments in one unified plan.
  */
 
-import { loadCompanyOptimizerData } from './api.js?v=1.0.62-dev';
+import { loadCompanyOptimizerData } from './api.js?v=1.0.63-dev';
 import {
   HAMMER_TIERS,
   ITEM_LABELS,
+  evaluateCurrentPortfolioSnapshot,
   formatItemLabel,
   formatTraitLabel,
   optimizeFullPortfolio,
-} from './engine.js?v=1.0.62-dev';
+} from './engine.js?v=1.0.63-dev';
 
 const STORAGE_KEYS = {
   inventoryHammers: 'toolagen_inventory_hammers_v1', // Shared with Employee Manager!
@@ -79,6 +80,30 @@ const playerMetaHtml = `
 `;
 
 const templateHtml = `
+      <!-- Always-visible Top Portfolio Overview -->
+      <section class="panel opt-overview-panel" id="opt-overview-panel" hidden aria-label="Current portfolio overview">
+        <div class="opt-ov-head">
+          <div class="opt-ov-title-wrap">
+            <span class="opt-ov-eyebrow">CURRENT PORTFOLIO OVERVIEW</span>
+            <span class="opt-ov-meta mono" id="opt-ov-meta">—</span>
+          </div>
+          <span class="ga-badge" id="opt-ov-ss-badge">—</span>
+        </div>
+        <div class="opt-ov-grid">
+          <div class="opt-ov-metric">
+            <span class="opt-ov-label">Current Profit / Day</span>
+            <strong class="opt-ov-value mono" id="opt-ov-profit">—</strong>
+            <span class="opt-ov-sub mono" id="opt-ov-profit-sub">—</span>
+          </div>
+          <div class="opt-ov-metric">
+            <span class="opt-ov-label">Current Self-Sufficiency</span>
+            <strong class="opt-ov-value mono" id="opt-ov-ss-pct">—</strong>
+            <span class="opt-ov-sub mono" id="opt-ov-ss-sub">—</span>
+          </div>
+        </div>
+        <div class="opt-ov-products" id="opt-ov-products"></div>
+      </section>
+
       <section class="panel emp-settings-panel" aria-label="Company optimizer options">
         <div class="opt-mode-bar" role="tablist" aria-label="Optimizer mode">
           <div class="opt-mode-tabs" id="opt-mode-tabs">
@@ -159,6 +184,10 @@ const templateHtml = `
             <input type="checkbox" id="opt-chk-allow-items" checked />
             <span>Optimize company items (<span id="opt-switch-fee-label">5</span> cc switch fee)</span>
           </label>
+          <label class="checkbox-label" id="opt-lbl-full-self-sufficient" title="Only recommend builds that produce 100% of the raw materials required by their own manufactured products (no buying raw on the market)">
+            <input type="checkbox" id="opt-chk-full-self-sufficient" />
+            <span>Self-sufficient build only (no buying raw)</span>
+          </label>
           <label class="checkbox-label" id="opt-lbl-ignore-spec" title="Treat all employees as having equal specialization so the optimizer finds the best long-term steady-state setup without clinging to old item specs">
             <input type="checkbox" id="opt-chk-ignore-spec" />
             <span>Ignore specialization</span>
@@ -225,6 +254,9 @@ const templateHtml = `
         </div>
       </section>
 
+      <!-- Optimized Build Self-Sufficiency Banner -->
+      <section class="opt-plan-ss-banner" id="opt-plan-ss-banner" hidden aria-label="Optimized build self-sufficiency status"></section>
+
       <!-- 0. Self-Sufficiency Goals & Self-Work Report -->
       <section class="panel" id="opt-goals-report-panel" hidden aria-labelledby="opt-goals-report-heading">
         <div class="panel-header">
@@ -279,7 +311,10 @@ const templateHtml = `
           <div>
             <h3 class="panel-title" id="opt-blueprint-heading">Optimized Company Blueprint</h3>
           </div>
-          <span class="ga-badge" id="opt-blueprint-count">0 companies</span>
+          <div class="ga-badges">
+            <span class="ga-badge" id="opt-blueprint-ss-badge" hidden>—</span>
+            <span class="ga-badge" id="opt-blueprint-count">0 companies</span>
+          </div>
         </div>
         <div class="emp-roster-grid" id="opt-blueprint-list"></div>
       </section>
@@ -307,6 +342,18 @@ export default {
 
   create(host) {
     const els = {
+      overviewPanel: document.getElementById('opt-overview-panel'),
+      ovMeta: document.getElementById('opt-ov-meta'),
+      ovSsBadge: document.getElementById('opt-ov-ss-badge'),
+      ovProfit: document.getElementById('opt-ov-profit'),
+      ovProfitSub: document.getElementById('opt-ov-profit-sub'),
+      ovSsPct: document.getElementById('opt-ov-ss-pct'),
+      ovSsSub: document.getElementById('opt-ov-ss-sub'),
+      ovProducts: document.getElementById('opt-ov-products'),
+      planSsBanner: document.getElementById('opt-plan-ss-banner'),
+      blueprintSsBadge: document.getElementById('opt-blueprint-ss-badge'),
+      lblFullSelfSufficient: document.getElementById('opt-lbl-full-self-sufficient'),
+      chkFullSelfSufficient: document.getElementById('opt-chk-full-self-sufficient'),
       modeTabs: document.getElementById('opt-mode-tabs'),
       modeNote: document.getElementById('opt-mode-note'),
       goalsBox: document.getElementById('opt-goals-box'),
@@ -399,6 +446,7 @@ export default {
       runMode: 'full',
       optMetric: 'cc',
       selfSupplyRawInputs: false,
+      fullSelfSufficientOnly: false,
       goals: [],
       allowItemChanges: true,
       ignoreSpecialization: false,
@@ -434,6 +482,7 @@ export default {
           }
           if (['cc', 'pp'].includes(raw.optMetric)) optState.optMetric = raw.optMetric;
           if (typeof raw.selfSupplyRawInputs === 'boolean') optState.selfSupplyRawInputs = raw.selfSupplyRawInputs;
+          if (typeof raw.fullSelfSufficientOnly === 'boolean') optState.fullSelfSufficientOnly = raw.fullSelfSufficientOnly;
           if (typeof raw.allowItemChanges === 'boolean') optState.allowItemChanges = raw.allowItemChanges;
           if (typeof raw.ignoreSpecialization === 'boolean') optState.ignoreSpecialization = raw.ignoreSpecialization;
           if (typeof raw.respectContractLocks === 'boolean') optState.respectContractLocks = raw.respectContractLocks;
@@ -491,6 +540,7 @@ export default {
       if (els.pricingSelect) els.pricingSelect.value = optState.pricingMode;
       if (els.stabilitySelect) els.stabilitySelect.value = optState.stabilityMode;
       if (els.chkSelfSupplyRaw) els.chkSelfSupplyRaw.checked = optState.selfSupplyRawInputs;
+      if (els.chkFullSelfSufficient) els.chkFullSelfSufficient.checked = optState.fullSelfSufficientOnly;
       if (els.chkAllowItems) els.chkAllowItems.checked = optState.allowItemChanges;
       if (els.chkIgnoreSpec) els.chkIgnoreSpec.checked = optState.ignoreSpecialization;
       if (els.chkRespectLocks) els.chkRespectLocks.checked = optState.respectContractLocks;
@@ -508,6 +558,7 @@ export default {
             runMode: optState.runMode,
             optMetric: optState.optMetric,
             selfSupplyRawInputs: optState.selfSupplyRawInputs,
+            fullSelfSufficientOnly: optState.fullSelfSufficientOnly,
             allowItemChanges: optState.allowItemChanges,
             ignoreSpecialization: optState.ignoreSpecialization,
             respectContractLocks: optState.respectContractLocks,
@@ -680,6 +731,7 @@ export default {
       if (els.fieldPricing) els.fieldPricing.hidden = usingRawPP;
       if (els.fieldStability) els.fieldStability.hidden = isSubEmpOrHam;
       if (els.lblAllowItems) els.lblAllowItems.hidden = mode !== 'full';
+      if (els.lblFullSelfSufficient) els.lblFullSelfSufficient.hidden = mode !== 'full';
       if (els.lblIgnoreSpec) els.lblIgnoreSpec.hidden = mode === 'hammers_only';
       if (els.lblRespectLocks) els.lblRespectLocks.hidden = mode === 'hammers_only' || mode === 'resources_only';
       if (els.lblReassignTools) els.lblReassignTools.hidden = mode === 'employees_only' || mode === 'resources_only';
@@ -780,8 +832,119 @@ export default {
       });
     }
 
+    function pricingModeDisplayLabel(mode) {
+      if (mode === 'limit') return 'Limit (Ask/Bid)';
+      if (mode === 'mid') return 'Orderbook Mid';
+      if (mode === 'official') return 'Official Avg';
+      return 'Instant (Bid/Ask)';
+    }
+
+    function renderCurrentOverview() {
+      if (!els.overviewPanel) return;
+      const data = optState.data;
+      if (!data) {
+        els.overviewPanel.hidden = true;
+        return;
+      }
+      const { escapeHtml, fmtNum } = host.ui;
+      const snap = evaluateCurrentPortfolioSnapshot({
+        employees: data.employees,
+        companies: data.companies,
+        gameItems: data.gameItems,
+        producibleCodes: data.producibleCodes,
+        officialPrices: data.officialPrices,
+        orderbooksByCode: data.orderbooksByCode,
+        sharedHistoryByCode: data.sharedHistoryByCode,
+        localHistoryByCode: getLocalMarketHistory(),
+        pricingMode: optState.pricingMode,
+        stabilityMode: optState.stabilityMode,
+      });
+      const ss = snap.selfSufficiency;
+      const pricingLbl = pricingModeDisplayLabel(optState.pricingMode);
+
+      els.overviewPanel.hidden = false;
+      if (els.ovMeta) {
+        const who = data.ownerUser?.username || 'Player';
+        els.ovMeta.textContent = `${who} · ${snap.companyCount} ${snap.companyCount === 1 ? 'company' : 'companies'} · ${snap.employeeCount} staff · ${pricingLbl}`;
+      }
+      if (els.ovProfit) {
+        els.ovProfit.textContent = `${fmtNum(snap.currentDailyCC, 2)} cc/d`;
+        els.ovProfit.className = `opt-ov-value mono ${snap.currentDailyCC < 0 ? 'text-warn' : ''}`;
+      }
+      if (els.ovProfitSub) {
+        els.ovProfitSub.textContent = `${fmtNum(snap.currentDailyPP, 0)} PP/d total output`;
+      }
+
+      if (ss.isPureRaw) {
+        if (els.ovSsPct) {
+          els.ovSsPct.textContent = '100%';
+          els.ovSsPct.className = 'opt-ov-value mono text-safe';
+        }
+        if (els.ovSsSub) els.ovSsSub.textContent = 'Pure raw production · no raw inputs needed';
+        if (els.ovSsBadge) {
+          els.ovSsBadge.className = 'ga-badge is-embedded';
+          els.ovSsBadge.textContent = 'Pure Raw · 100%';
+        }
+      } else if (ss.isSelfSufficient) {
+        if (els.ovSsPct) {
+          els.ovSsPct.textContent = '100%';
+          els.ovSsPct.className = 'opt-ov-value mono text-safe';
+        }
+        if (els.ovSsSub) els.ovSsSub.textContent = `All ${ss.rawBalance.length} raw input${ss.rawBalance.length === 1 ? '' : 's'} self-supplied`;
+        if (els.ovSsBadge) {
+          els.ovSsBadge.className = 'ga-badge is-embedded';
+          els.ovSsBadge.textContent = '100% Self-Sufficient ✓';
+        }
+      } else {
+        if (els.ovSsPct) {
+          els.ovSsPct.textContent = `${fmtNum(ss.selfSufficiencyPct, 0)}%`;
+          els.ovSsPct.className = `opt-ov-value mono ${ss.selfSufficiencyPct < 50 ? 'text-danger' : 'text-warn'}`;
+        }
+        if (els.ovSsSub) {
+          els.ovSsSub.textContent = `Buys missing raw (~${fmtNum(ss.totalBuyCostPerDay, 2)} cc/d)`;
+        }
+        if (els.ovSsBadge) {
+          els.ovSsBadge.className = 'ga-badge is-keyword';
+          els.ovSsBadge.textContent = `Not Self-Sufficient · Buys Raw`;
+        }
+      }
+
+      if (els.ovProducts) {
+        if (ss.hasManufacturedProducts) {
+          els.ovProducts.innerHTML = ss.rawBalance
+            .map((r) => {
+              const prodNames = r.consumers.map((c) => c.label).join(', ');
+              const cls = r.isCovered ? 'is-ok' : 'is-deficit';
+              const statusTxt = r.isCovered
+                ? `${fmtNum(r.coveragePct, 0)}% ✓`
+                : `−${fmtNum(r.deficitPerDay, 1)}/d · ~${fmtNum(r.buyCostPerDay, 2)} cc/d`;
+              return `
+                <div class="opt-ov-chip ${cls}" title="Used by ${escapeHtml(prodNames)}">
+                  <span class="opt-ov-chip-name"><strong>${escapeHtml(r.label)}</strong> <span class="opt-ov-chip-for">for ${escapeHtml(prodNames)}</span></span>
+                  <span class="opt-ov-chip-val mono">${fmtNum(r.producedPerDay, 1)} / ${fmtNum(r.neededPerDay, 1)} · ${statusTxt}</span>
+                </div>
+              `;
+            })
+            .join('');
+        } else {
+          els.ovProducts.innerHTML = ss.producedSummary
+            .map(
+              (p) => `
+                <div class="opt-ov-chip is-ok">
+                  <span class="opt-ov-chip-name"><strong>${escapeHtml(p.label)}</strong></span>
+                  <span class="opt-ov-chip-val mono">${fmtNum(p.unitsPerDay, 1)}/d · Raw ✓</span>
+                </div>
+              `
+            )
+            .join('');
+        }
+      }
+    }
+
     function hidePlanPanels(promptText = '') {
       if (els.kpiGrid) els.kpiGrid.hidden = true;
+      if (els.planSsBanner) els.planSsBanner.hidden = true;
+      if (els.blueprintSsBadge) els.blueprintSsBadge.hidden = true;
       if (els.goalsReportPanel) els.goalsReportPanel.hidden = true;
       if (els.itemsPanel) els.itemsPanel.hidden = true;
       if (els.movesPanel) els.movesPanel.hidden = true;
@@ -823,6 +986,7 @@ export default {
             optMetric: optState.optMetric,
             selfSufficiencyGoals: optState.goals,
             selfSupplyRawInputs: optState.selfSupplyRawInputs,
+            requireSelfSufficient: optState.runMode === 'full' && optState.fullSelfSufficientOnly,
             ownerSkills: data.ownerSkills,
             allowItemChanges: optState.allowItemChanges,
             ignoreSpecialization: optState.ignoreSpecialization,
@@ -894,6 +1058,87 @@ export default {
         els.kpiNet.textContent = 'Optimal';
         els.kpiNet.className = 'mkt-kpi-value mono text-safe';
         els.kpiBreakeven.textContent = 'No profitable changes found';
+      }
+
+      // Refresh top current overview so it always reflects active pricing
+      renderCurrentOverview();
+
+      // Build Self-Sufficiency Banner (always shown after optimization!)
+      const optSS = plan.optimizedSelfSufficiency;
+      if (els.planSsBanner && optSS) {
+        els.planSsBanner.hidden = false;
+        if (optSS.isSelfSufficient) {
+          els.planSsBanner.className = 'opt-plan-ss-banner is-ok';
+          const desc = optSS.isPureRaw
+            ? 'Pure raw-material build — zero raw inputs need to be purchased.'
+            : `All ${optSS.rawBalance.length} raw input${optSS.rawBalance.length === 1 ? '' : 's'} for your manufactured products are 100% produced internally — no market raw buying needed.`;
+          const chipsHtml = optSS.hasManufacturedProducts
+            ? `<div class="opt-plan-ss-chips">${optSS.rawBalance
+                .map(
+                  (r) => `
+                  <span class="opt-ov-chip is-ok">
+                    <span class="opt-ov-chip-name"><strong>${escapeHtml(r.label)}</strong> <span class="opt-ov-chip-for">for ${escapeHtml(r.consumers.map((c) => c.label).join(', '))}</span></span>
+                    <span class="opt-ov-chip-val mono">${fmtNum(r.producedPerDay, 1)} / ${fmtNum(r.neededPerDay, 1)} · 100% ✓</span>
+                  </span>`
+                )
+                .join('')}</div>`
+            : '';
+          els.planSsBanner.innerHTML = `
+            <div class="opt-plan-ss-top">
+              <div>
+                <div class="opt-plan-ss-title">✓ Build is 100% Self-Sufficient</div>
+                <div class="opt-plan-ss-sub">${escapeHtml(desc)}</div>
+              </div>
+              <span class="ga-badge is-embedded">${optSS.isPureRaw ? 'Pure Raw · 100%' : '0 cc/d Raw Buy'}</span>
+            </div>
+            ${chipsHtml}
+          `;
+        } else {
+          els.planSsBanner.className = 'opt-plan-ss-banner is-deficit';
+          const deficitItems = optSS.rawBalance.filter((r) => !r.isCovered);
+          const actionBtnHtml =
+            plan.runMode === 'full' && !plan.requireSelfSufficient
+              ? '<button type="button" class="btn btn-ghost opt-quick-ss-btn" data-opt-quick-ss="1">Enforce Self-Sufficient Only &amp; Re-run</button>'
+              : plan.requireSelfSufficient
+                ? '<span class="ga-badge is-keyword">Locked companies prevented 100% coverage</span>'
+                : '';
+          const chipsHtml = `<div class="opt-plan-ss-chips">${optSS.rawBalance
+            .map((r) => {
+              const prodNames = r.consumers.map((c) => c.label).join(', ');
+              const cls = r.isCovered ? 'is-ok' : 'is-deficit';
+              const valTxt = r.isCovered
+                ? `${fmtNum(r.producedPerDay, 1)} / ${fmtNum(r.neededPerDay, 1)} · 100% ✓`
+                : `${fmtNum(r.producedPerDay, 1)} / ${fmtNum(r.neededPerDay, 1)} · Buy ${fmtNum(r.deficitPerDay, 1)}/d (~${fmtNum(r.buyCostPerDay, 2)} cc/d)`;
+              return `
+                <span class="opt-ov-chip ${cls}">
+                  <span class="opt-ov-chip-name"><strong>${escapeHtml(r.label)}</strong> <span class="opt-ov-chip-for">for ${escapeHtml(prodNames)}</span></span>
+                  <span class="opt-ov-chip-val mono">${valTxt}</span>
+                </span>
+              `;
+            })
+            .join('')}</div>`;
+          els.planSsBanner.innerHTML = `
+            <div class="opt-plan-ss-top">
+              <div>
+                <div class="opt-plan-ss-title">⚠ Not Self-Sufficient (${fmtNum(optSS.selfSufficiencyPct, 0)}%) — Requires buying raw inputs</div>
+                <div class="opt-plan-ss-sub">Missing ${deficitItems.length} raw input${deficitItems.length === 1 ? '' : 's'} totaling <strong class="mono">~${fmtNum(optSS.totalBuyCostPerDay, 2)} cc/d</strong> on the market (${escapeHtml(pricingModeDisplayLabel(plan.pricingMode))}).</div>
+              </div>
+              ${actionBtnHtml}
+            </div>
+            ${chipsHtml}
+          `;
+        }
+      }
+
+      if (els.blueprintSsBadge && optSS) {
+        els.blueprintSsBadge.hidden = false;
+        if (optSS.isSelfSufficient) {
+          els.blueprintSsBadge.className = 'ga-badge is-embedded';
+          els.blueprintSsBadge.textContent = optSS.isPureRaw ? 'Pure Raw · 100%' : '100% Self-Sufficient ✓';
+        } else {
+          els.blueprintSsBadge.className = 'ga-badge is-keyword';
+          els.blueprintSsBadge.textContent = `Not Self-Sufficient (${fmtNum(optSS.selfSufficiencyPct, 0)}%) · Buys Raw`;
+        }
       }
 
       // 0. Self-Sufficiency Goals & Self-Work Report
@@ -1336,6 +1581,7 @@ export default {
       els.pricingSelect.addEventListener('change', () => {
         optState.pricingMode = els.pricingSelect.value;
         savePrefs();
+        renderCurrentOverview();
         markOptionsDirty();
       });
     }
@@ -1343,6 +1589,7 @@ export default {
       els.stabilitySelect.addEventListener('change', () => {
         optState.stabilityMode = els.stabilitySelect.value;
         savePrefs();
+        renderCurrentOverview();
         markOptionsDirty();
       });
     }
@@ -1351,6 +1598,24 @@ export default {
         optState.allowItemChanges = els.chkAllowItems.checked;
         savePrefs();
         markOptionsDirty();
+      });
+    }
+    if (els.chkFullSelfSufficient) {
+      els.chkFullSelfSufficient.addEventListener('change', () => {
+        optState.fullSelfSufficientOnly = els.chkFullSelfSufficient.checked;
+        savePrefs();
+        markOptionsDirty();
+      });
+    }
+    if (els.planSsBanner) {
+      els.planSsBanner.addEventListener('click', (e) => {
+        const btn = e.target.closest('[data-opt-quick-ss]');
+        if (!btn) return;
+        optState.runMode = 'full';
+        optState.fullSelfSufficientOnly = true;
+        if (els.chkFullSelfSufficient) els.chkFullSelfSufficient.checked = true;
+        savePrefs();
+        runOptimizerNow();
       });
     }
     if (els.chkIgnoreSpec) {
@@ -1475,6 +1740,7 @@ export default {
       onActivate({ skipAutoCarry } = {}) {
         loadPrefs(); // Re-read shared hammers/locks if edited in Employee Manager
         updateHeaderAndRunBar();
+        if (optState.data) renderCurrentOverview();
         if (skipAutoCarry || optState.loading) return;
         const apiKey = host.api.getActiveApiKey();
         if (
@@ -1534,6 +1800,7 @@ export default {
           hidePlanPanels(
             `Loaded <strong>${data.companies.length} companies</strong> &amp; <strong>${data.employees.length} employees</strong> for <strong>${host.ui.escapeHtml(data.ownerUser?.username || 'player')}</strong>. Configure options &amp; spare hammers above, then click <strong>Run Optimizer</strong>.`
           );
+          renderCurrentOverview();
           updateHeaderAndRunBar();
 
           const spareCount = getCombinedInventoryTools().length;
