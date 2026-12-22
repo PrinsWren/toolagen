@@ -10,8 +10,8 @@
  *    with the real Edging Calculator, Active Wars pinging the map, quick ↗ links)
  */
 
-import { WARERA_WORLD_SNAPSHOT } from './world-snapshot.js?v=1.0.56-dev';
-import { WARERA_WORLD_GEO } from './world-geo.js?v=1.0.56-dev';
+import { WARERA_WORLD_SNAPSHOT } from './world-snapshot.js?v=1.0.57-dev';
+import { WARERA_WORLD_GEO } from './world-geo.js?v=1.0.57-dev';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 const WIDGET_STORAGE_KEY = 'wrr_field_unit_widgets_v1';
@@ -34,32 +34,64 @@ const BANK_ASSIGNMENT = {
   ],
 };
 
-const BASE_SCHEME_RGB = {
-  red: [214, 62, 62], deeppink: [198, 52, 118], pink: [218, 92, 134],
-  orange: [224, 114, 42], deeporange: [214, 78, 38], lightorange: [232, 146, 62],
-  amber: [224, 162, 34], yellow: [218, 192, 46], sand: [196, 168, 108],
-  brown: [152, 104, 68], lime: [140, 188, 52], lightgreen: [96, 180, 88],
-  green: [46, 156, 86], emerald: [24, 150, 114], olive: [122, 146, 56],
-  teal: [28, 154, 152], cyan: [24, 162, 196], lightblue: [66, 146, 212],
-  blue: [44, 108, 198], indigo: [82, 86, 194], violet: [132, 78, 196],
-  purple: [152, 66, 178], gray: [112, 122, 126],
+// Exact official WarEra color scheme hex values (from app.warera.io palette)
+const WARERA_SCHEME_HEX = {
+  light: {
+    red: { light: '#CE5053', normal: '#BE4347', dark: '#9F383B' },
+    deeporange: { light: '#C15F50', normal: '#B15244', dark: '#944539' },
+    orange: { light: '#BC6542', normal: '#AC5835', dark: '#904A2D' },
+    lightorange: { light: '#A8743A', normal: '#99672D', dark: '#805626' },
+    amber: { light: '#9B7B37', normal: '#8D6E2A', dark: '#765C24' },
+    yellow: { light: '#838637', normal: '#76782A', dark: '#636423' },
+    olive: { light: '#80836A', normal: '#73765D', dark: '#60624E' },
+    lime: { light: '#708A56', normal: '#647D4A', dark: '#53683E' },
+    lightgreen: { light: '#559150', normal: '#488444', dark: '#3C6E39' },
+    green: { light: '#43935D', normal: '#368651', dark: '#2E7044' },
+    emerald: { light: '#2C9569', normal: '#1A885C', dark: '#18714D' },
+    teal: { light: '#2A9381', normal: '#178574', dark: '#166F61' },
+    cyan: { light: '#2B8F9A', normal: '#19828C', dark: '#176C75' },
+    lightblue: { light: '#2987C8', normal: '#1879B8', dark: '#16659A' },
+    blue: { light: '#4479EA', normal: '#386BDA', dark: '#2F5AB6' },
+    indigo: { light: '#7563FB', normal: '#6955EA', dark: '#5747C3' },
+    purple: { light: '#915FDE', normal: '#8452CE', dark: '#6E44AC' },
+    violet: { light: '#9E60C6', normal: '#9053B7', dark: '#784699' },
+    pink: { light: '#B558A8', normal: '#A64B99', dark: '#8A3F80' },
+    deeppink: { light: '#D04A68', normal: '#C03C5C', dark: '#A1334C' },
+    brown: { light: '#857E7C', normal: '#78726F', dark: '#645F5D' },
+    sand: { light: '#818174', normal: '#747467', dark: '#606156' },
+    gray: { light: '#5F8890', normal: '#537B83', dark: '#45666D' },
+  },
+  dark: {
+    red: { light: '#8A3133', normal: '#75292B', dark: '#602223' },
+    deeporange: { light: '#813B31', normal: '#6D3229', dark: '#592921' },
+    orange: { light: '#7D4027', normal: '#6A3620', dark: '#562C1A' },
+    lightorange: { light: '#6F4A21', normal: '#5E3F1C', dark: '#4D3317' },
+    amber: { light: '#664F1F', normal: '#56431A', dark: '#463615' },
+    yellow: { light: '#55571F', normal: '#48491A', dark: '#3B3C15' },
+    olive: { light: '#535543', normal: '#464839', dark: '#393A2E' },
+    lime: { light: '#485A35', normal: '#3D4C2D', dark: '#313E24' },
+    lightgreen: { light: '#345F31', normal: '#2C5029', dark: '#244222' },
+    green: { light: '#27613A', normal: '#215231', dark: '#1B4328' },
+    emerald: { light: '#156243', normal: '#135338', dark: '#10442E' },
+    teal: { light: '#146054', normal: '#115147', dark: '#0F423A' },
+    cyan: { light: '#155E66', normal: '#124F56', dark: '#104146' },
+    lightblue: { light: '#145886', normal: '#114A71', dark: '#0F3C5C' },
+    blue: { light: '#284E9E', normal: '#224286', dark: '#1B366D' },
+    indigo: { light: '#4B3EAA', normal: '#3F3490', dark: '#332B76' },
+    purple: { light: '#5F3B96', normal: '#50327F', dark: '#422968' },
+    violet: { light: '#683C84', normal: '#583370', dark: '#48295C' },
+    pink: { light: '#78366F', normal: '#662E5E', dark: '#53254D' },
+    deeppink: { light: '#8B2C42', normal: '#762538', dark: '#611E2D' },
+    brown: { light: '#575250', normal: '#494544', dark: '#3B3837' },
+    sand: { light: '#53544A', normal: '#46473F', dark: '#393A33' },
+    gray: { light: '#3C595E', normal: '#324B50', dark: '#293D41' },
+  },
 };
-
-const ALLIANCE_DISTINCT_PALETTE = [
-  '#2563eb', '#dc2626', '#16a34a', '#d97706', '#7c3aed', '#0891b2',
-  '#db2777', '#65a30d', '#ea580c', '#0d9488', '#4f46e5', '#b45309',
-  '#9333ea', '#0284c7', '#be123c', '#15803d',
-];
 
 const MAP_PALETTES = {
   light: {
     ocean: '#bed0d4',
     hatchStroke: 'rgba(24,26,24,0.52)',
-    sat: 0.78,
-    tint: [232, 230, 224],
-    tintAmt: 0.16,
-    min: 92,
-    max: 224,
     neutralFill: '#d2cec4',
     dimFill: '#dad7cf',
     focusFill: '#a8c2b2',
@@ -71,31 +103,26 @@ const MAP_PALETTES = {
     warText: '#b91c1c',
     resText: '#b45309',
     resources: {
-      gold: '#eab308', diamonds: '#06b6d4', uranium: '#22c55e',
-      lithium: '#9333ea', rareEarths: '#ea580c', coal: '#475569',
+      gold: '#8D6E2A', diamonds: '#386BDA', uranium: '#368651',
+      lithium: '#A64B99', rareEarths: '#537B83', coal: '#78726F',
     },
   },
   dark: {
     ocean: '#111b20',
     hatchStroke: 'rgba(244,242,235,0.42)',
-    sat: 0.82,
-    tint: [30, 36, 38],
-    tintAmt: 0.14,
-    min: 48,
-    max: 215,
     neutralFill: '#2a302e',
     dimFill: '#1d2221',
     focusFill: '#3b4f45',
-    warColor: '#ef4444',
-    resColor: '#f59e0b',
+    warColor: '#f05252',
+    resColor: '#fbbf24',
     warDotStroke: '#0e1111',
     upColor: '#36b96c',
     dnColor: '#ef4f4f',
     warText: '#fca5a5',
     resText: '#fcd34d',
     resources: {
-      gold: '#facc15', diamonds: '#22d3ee', uranium: '#4ade80',
-      lithium: '#c084fc', rareEarths: '#fb923c', coal: '#64748b',
+      gold: '#997324', diamonds: '#2F5AB6', uranium: '#2C7042',
+      lithium: '#8A3F80', rareEarths: '#45666D', coal: '#645F5D',
     },
   },
 };
@@ -114,9 +141,9 @@ const WIDGET_CATALOG = [
   { id: 'press', name: 'Giveaways & Pressroom', cls: 'press', toolId: 'giveaways' },
 ];
 
-const geo = WARERA_WORLD_GEO || { viewBox: '0 0 1000 447', width: 1000, height: 447, landBg: '', paths: {}, centers: {} };
+const geo = WARERA_WORLD_GEO || { viewBox: '0 0 1000 483', width: 1000, height: 483, landBg: '', paths: {}, centers: {} };
 const MAP_W = Number(geo.width) || 1000;
-const MAP_H = Number(geo.height) || 447;
+const MAP_H = Number(geo.height) || 483;
 
 const state = {
   mode: 'light',
@@ -193,27 +220,21 @@ function getPalette() {
   return MAP_PALETTES[state.mode] || MAP_PALETTES.light;
 }
 
-function clampByte(n, min, max) {
-  return Math.max(min, Math.min(max, Math.round(n)));
+function wareraSchemeColor(scheme, accent = 'normal') {
+  const table = WARERA_SCHEME_HEX[state.mode] || WARERA_SCHEME_HEX.light;
+  const sc = String(scheme || 'gray').toLowerCase();
+  const ramp = table[sc] || table.gray;
+  const acc = String(accent || 'normal').toLowerCase();
+  return ramp[acc] || ramp.normal;
 }
 
 function countryColor(cid) {
   const key = `${state.mode}:${cid}`;
   if (!countryColorCache.has(key)) {
-    const pal = getPalette();
     const c = state.snap.countries[cid];
     const scheme = c ? c[2] : 'gray';
     const accent = c ? c[3] : 'normal';
-    const base = BASE_SCHEME_RGB[scheme] || BASE_SCHEME_RGB.gray;
-    const mult = accent === 'light' ? 1.1 : accent === 'dark' ? 0.85 : 1.0;
-    const lum = 0.299 * base[0] + 0.587 * base[1] + 0.114 * base[2];
-    let r = lum + (base[0] - lum) * pal.sat;
-    let g = lum + (base[1] - lum) * pal.sat;
-    let b = lum + (base[2] - lum) * pal.sat;
-    r = (r * (1 - pal.tintAmt) + pal.tint[0] * pal.tintAmt) * mult;
-    g = (g * (1 - pal.tintAmt) + pal.tint[1] * pal.tintAmt) * mult;
-    b = (b * (1 - pal.tintAmt) + pal.tint[2] * pal.tintAmt) * mult;
-    countryColorCache.set(key, `rgb(${clampByte(r, pal.min, pal.max)},${clampByte(g, pal.min, pal.max)},${clampByte(b, pal.min, pal.max)})`);
+    countryColorCache.set(key, wareraSchemeColor(scheme, accent));
   }
   return countryColorCache.get(key);
 }
@@ -236,6 +257,8 @@ function allianceName(aid) {
 
 function allianceColor(aid) {
   if (!aid) return getPalette().neutralFill;
+  const a = state.snap.alliances && state.snap.alliances[aid];
+  if (a && a[1]) return wareraSchemeColor(a[1], a[2] || 'normal');
   return allianceColorMap.get(aid) || getPalette().neutralFill;
 }
 
@@ -364,10 +387,11 @@ function rebuildIndexes() {
     }
   }
 
-  // Assign unmistakable distinct colors to alliances sorted by region count
+  // Fallback map using official WarEra scheme ramp if alliance metadata is missing
   const sortedAlliances = Array.from(allianceRegionCounts.entries()).sort((a, b) => b[1] - a[1]);
-  sortedAlliances.forEach(([aid], idx) => {
-    allianceColorMap.set(aid, ALLIANCE_DISTINCT_PALETTE[idx % ALLIANCE_DISTINCT_PALETTE.length]);
+  sortedAlliances.forEach(([aid]) => {
+    const a = state.snap.alliances && state.snap.alliances[aid];
+    allianceColorMap.set(aid, a && a[1] ? wareraSchemeColor(a[1], a[2] || 'normal') : wareraSchemeColor('gray', 'normal'));
   });
 
   for (const [cid, acc] of centAcc.entries()) {
@@ -566,8 +590,8 @@ function renderMapState() {
     if (state.mapMode === 'political' || state.mapMode === 'wars') {
       const arrowFrag = document.createDocumentFragment();
       const iconFrag = document.createDocumentFragment();
-      const badgeScale = state.mapMode === 'wars' ? 1.12 : 0.9;
-      const badgeRadius = 5.6 * badgeScale;
+      const swordScale = state.mapMode === 'wars' ? 0.54 : 0.42;
+      const trimPad = state.mapMode === 'wars' ? 7.5 : 6.0;
 
       for (const b of state.snap.battles) {
         const [, regId, atkC, defC, btype] = b;
@@ -585,12 +609,12 @@ function renderMapState() {
           const dy = to[1] - from[1];
           const dist = Math.hypot(dx, dy);
           if (dist >= 8) {
-            const trim = Math.min(dist * 0.45, badgeRadius + 2.2);
+            const trim = Math.min(dist * 0.42, trimPad);
             const ex = to[0] - (dx / dist) * trim;
             const ey = to[1] - (dy / dist) * trim;
             const mx = (from[0] + ex) / 2;
             const my = (from[1] + ey) / 2;
-            const curve = Math.min(20, dist * 0.16);
+            const curve = Math.min(18, dist * 0.15);
             const nx = -dy / dist;
             const ny = dx / dist;
             const cx = mx + nx * curve;
@@ -599,32 +623,34 @@ function renderMapState() {
               d: `M${from[0].toFixed(1)} ${from[1].toFixed(1)} Q${cx.toFixed(1)} ${cy.toFixed(1)} ${ex.toFixed(1)} ${ey.toFixed(1)}`,
               class: 'wrr-war-arrow',
               stroke: color,
-              'stroke-width': state.mapMode === 'wars' ? 1.65 : 1.25,
+              'stroke-width': state.mapMode === 'wars' ? 1.35 : 1.05,
               'marker-end': `url(#${isRes ? 'wrr-arrow-res' : 'wrr-arrow-war'})`,
-              opacity: focused ? 0.88 : 0.14,
+              opacity: focused ? 0.85 : 0.14,
             }));
           }
         }
 
-        // Crossed swords icon badge centered on contested region
+        // Minimal crossed swords icon (same Lucide sword shape as War category, no circle)
         const g = svgEl('g', {
           class: 'wrr-war-swords',
-          transform: `translate(${to[0].toFixed(1)} ${to[1].toFixed(1)}) scale(${badgeScale})`,
+          transform: `translate(${to[0].toFixed(1)} ${to[1].toFixed(1)}) scale(${swordScale}) translate(-12 -12)`,
           opacity,
         });
-        g.appendChild(svgEl('circle', {
-          cx: 0,
-          cy: 0,
-          r: 5.6,
-          fill: color,
+        const swordsD = 'M14.5 17.5L3 6V3h3l11.5 11.5M13 19l6-6M16 16l4 4M19 21l2-2M9.5 17.5L21 6V3h-3L6.5 14.5M11 19l-6-6M8 16l-4 4M5 21l-2-2';
+        g.appendChild(svgEl('path', {
+          d: swordsD,
+          fill: 'none',
           stroke: pal.warDotStroke,
-          'stroke-width': 1.1,
+          'stroke-width': 4.4,
+          'stroke-linecap': 'round',
+          'stroke-linejoin': 'round',
+          opacity: 0.88,
         }));
         g.appendChild(svgEl('path', {
-          d: 'M-2.9 -2.9L2.2 2.2M0.4 2.4L2.4 0.4M2.0 2.0L3.0 3.0M2.9 -2.9L-2.2 2.2M-2.4 0.4L-0.4 2.4M-2.0 2.0L-3.0 3.0',
+          d: swordsD,
           fill: 'none',
-          stroke: '#ffffff',
-          'stroke-width': 1.35,
+          stroke: color,
+          'stroke-width': 2.2,
           'stroke-linecap': 'round',
           'stroke-linejoin': 'round',
         }));

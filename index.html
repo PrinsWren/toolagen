@@ -36,7 +36,7 @@
       document.documentElement.setAttribute('data-theme', mode);
     })();
   </script>
-  <link rel="stylesheet" href="./css/styles.css?v=1.0.56-dev" />
+  <link rel="stylesheet" href="./css/styles.css?v=1.0.57-dev" />
 </head>
 <body class="fu-body" data-fu-mode="light">
   <script>
@@ -306,8 +306,6 @@
 
       <!-- MAIN HARDWARE WORKSPACE -->
       <main class="page fu-page">
-        <div class="status-banner" id="api-status-banner" hidden role="status" aria-live="polite"></div>
-
         <!-- HOME VIEW: EQUAL EARTH WORLD MAP + COLLAPSIBLE CATEGORY KEYPADS + EXPANSION BAY -->
         <div class="tool-view" id="tool-view-home">
           <div class="fu-home-deck">
@@ -333,19 +331,19 @@
               </div>
 
               <div class="wrr-map-viewport" id="wrr-map-viewport">
-                <svg id="wrr-map-svg" viewBox="0 0 1000 447" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Interactive WarEra world map using Equal Earth true-size projection">
+                <svg id="wrr-map-svg" viewBox="0 0 1000 483" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Interactive WarEra world map using Equal Earth true-size projection">
                   <defs>
                     <pattern id="wrr-occ-hatch" width="6" height="6" patternTransform="rotate(45)" patternUnits="userSpaceOnUse">
                       <line id="wrr-occ-hatch-line" x1="0" y1="0" x2="0" y2="6" stroke="rgba(24,26,24,0.48)" stroke-width="1.2"/>
                     </pattern>
-                    <marker id="wrr-arrow-war" markerWidth="6" markerHeight="6" refX="4.8" refY="3" orient="auto" markerUnits="strokeWidth">
-                      <path id="wrr-arrow-war-path" d="M0.6,0.7 L5.2,3 L0.6,5.3 L1.7,3 Z" fill="#dc2626"/>
+                    <marker id="wrr-arrow-war" markerWidth="5" markerHeight="5" refX="4.2" refY="2.5" orient="auto" markerUnits="strokeWidth">
+                      <path id="wrr-arrow-war-path" d="M0.5,0.6 L4.6,2.5 L0.5,4.4 L1.5,2.5 Z" fill="#dc2626"/>
                     </marker>
-                    <marker id="wrr-arrow-res" markerWidth="6" markerHeight="6" refX="4.8" refY="3" orient="auto" markerUnits="strokeWidth">
-                      <path id="wrr-arrow-res-path" d="M0.6,0.7 L5.2,3 L0.6,5.3 L1.7,3 Z" fill="#d97706"/>
+                    <marker id="wrr-arrow-res" markerWidth="5" markerHeight="5" refX="4.2" refY="2.5" orient="auto" markerUnits="strokeWidth">
+                      <path id="wrr-arrow-res-path" d="M0.5,0.6 L4.6,2.5 L0.5,4.4 L1.5,2.5 Z" fill="#d97706"/>
                     </marker>
                   </defs>
-                  <rect id="wrr-ocean-rect" x="0" y="0" width="1000" height="447" fill="#bed0d4"/>
+                  <rect id="wrr-ocean-rect" x="0" y="0" width="1000" height="483" fill="#bed0d4"/>
                   <g id="wrr-map-root">
                     <g id="wrr-layer-graticule"></g>
                     <g id="wrr-layer-landbg"></g>
@@ -456,7 +454,7 @@
         </div>
 
         <p class="footer-note fu-footer-note mono">
-          <span>Toolagen <span id="footer-version">v1.0.56-dev</span> · WarEra tools by Bornagen</span>
+          <span>Toolagen <span id="footer-version">v1.0.57-dev</span> · WarEra tools by Bornagen</span>
           <span class="footer-sep" id="branch-switch-sep" aria-hidden="true" hidden>·</span>
           <a href="../" class="footer-link" id="branch-switch-link" hidden>Stable (main)</a>
         </p>
@@ -464,6 +462,12 @@
     </div>
   </div>
 
-  <script type="module" src="./js/app.js?v=1.0.56-dev"></script>
+  <!-- Floating Bottom-Right Auto-Dismissing Toast -->
+  <div class="status-banner fu-toast" id="api-status-banner" hidden role="status" aria-live="polite" title="Click to dismiss">
+    <span class="fu-toast-msg" id="api-status-text"></span>
+    <span class="fu-toast-close" aria-hidden="true">×</span>
+  </div>
+
+  <script type="module" src="./js/app.js?v=1.0.57-dev"></script>
 </body>
 </html>

@@ -20,7 +20,7 @@ import {
   openNativeExternalUrl,
   onAndroidResume,
   registerNativeBackHandler,
-} from './native-bridge.js?v=1.0.56-dev';
+} from './native-bridge.js?v=1.0.57-dev';
 import {
   loadPlayerProfile,
   refreshPlayerStats,
@@ -31,11 +31,11 @@ import {
   searchPlayerSuggestions,
   rankPlayerSuggestions,
   extractUserIdFromInput,
-} from './warera-api.js?v=1.0.56-dev';
-import { REGISTERED_TOOLS } from './tools-registry.js?v=1.0.56-dev';
-import { initFieldUnit } from './field-unit.js?v=1.0.56-dev';
+} from './warera-api.js?v=1.0.57-dev';
+import { REGISTERED_TOOLS } from './tools-registry.js?v=1.0.57-dev';
+import { initFieldUnit } from './field-unit.js?v=1.0.57-dev';
 
-const APP_VERSION = 'v1.0.56-dev';
+const APP_VERSION = 'v1.0.57-dev';
 
 const STORAGE_KEYS = {
   token: 'warera_tools_api_key_v1',
@@ -223,6 +223,7 @@ const els = {
   rememberChk: document.getElementById('chk-remember-token'),
   lastSyncLabel: document.getElementById('last-sync-label'),
   statusBanner: document.getElementById('api-status-banner'),
+  statusBannerText: document.getElementById('api-status-text'),
 
   toggleManualBtn: document.getElementById('btn-toggle-manual'),
   manualEditor: document.getElementById('manual-editor'),
@@ -339,14 +340,40 @@ function updateApiModeUI() {
   }
 }
 
+let bannerTimer = null;
+let bannerDurationMs = 4000;
+
+function scheduleBannerDismiss(ms = bannerDurationMs) {
+  clearTimeout(bannerTimer);
+  bannerTimer = setTimeout(() => {
+    hideBanner();
+  }, ms);
+}
+
 function showBanner(message, type = 'info') {
-  els.statusBanner.textContent = message;
-  els.statusBanner.className = `status-banner is-${type}`;
+  if (els.statusBannerText) els.statusBannerText.textContent = message;
+  else els.statusBanner.textContent = message;
+  els.statusBanner.className = `status-banner fu-toast is-${type}`;
   els.statusBanner.hidden = false;
+  bannerDurationMs = type === 'error' ? 7000 : 4000;
+  scheduleBannerDismiss(bannerDurationMs);
 }
 
 function hideBanner() {
+  clearTimeout(bannerTimer);
+  bannerTimer = null;
   els.statusBanner.hidden = true;
+}
+
+if (els.statusBanner) {
+  els.statusBanner.addEventListener('click', () => hideBanner());
+  els.statusBanner.addEventListener('pointerenter', () => {
+    clearTimeout(bannerTimer);
+    bannerTimer = null;
+  });
+  els.statusBanner.addEventListener('pointerleave', () => {
+    if (!els.statusBanner.hidden) scheduleBannerDismiss(2000);
+  });
 }
 
 function syncManualInputsFromPlayer() {

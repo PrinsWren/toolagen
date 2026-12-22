@@ -7,14 +7,14 @@
  * - 1 sleek unified card per case type (EV + Dual Verdicts + Rarity Bars + Best Pulls)
  * - Showcase Luck Card modal with live box-type toggles at the bottom
  */
-import { loadCaseMarketOnly, loadCaseLuckData } from './api.js?v=1.0.56-dev';
+import { loadCaseMarketOnly, loadCaseLuckData } from './api.js?v=1.0.57-dev';
 import {
   CASE_PROFILES,
   RARITY_ORDER,
   RARITY_LABELS,
   formatDropName,
   computeCaseLuckStats,
-} from './engine.js?v=1.0.56-dev';
+} from './engine.js?v=1.0.57-dev';
 
 const STORAGE_KEY = 'toolagen_case_luck_prefs_v2';
 const GAUGE_CIRC = 2 * Math.PI * 52; // r = 52
@@ -43,13 +43,13 @@ function buildGaugeSvg(size, pct, color, label, sub) {
   const offset = GAUGE_CIRC * (1 - safePct / 100);
   return `
     <svg class="cl-gauge-svg" width="${size}" height="${size}" viewBox="0 0 128 128" aria-hidden="true">
-      <circle class="cl-gauge-track" cx="64" cy="64" r="52" />
+      <circle class="cl-gauge-track" cx="64" cy="64" r="52" style="stroke-width:8" />
       <circle
         class="cl-gauge-fill"
         cx="64" cy="64" r="52"
-        style="stroke:${color}; stroke-dasharray:${GAUGE_CIRC.toFixed(1)}; stroke-dashoffset:${offset.toFixed(1)};"
+        style="stroke:${color}; stroke-width:8; stroke-dasharray:${GAUGE_CIRC.toFixed(1)}; stroke-dashoffset:${offset.toFixed(1)};"
       />
-      <text x="64" y="61" text-anchor="middle" class="cl-gauge-val">${label}</text>
+      <text x="64" y="60" text-anchor="middle" class="cl-gauge-val">${label}</text>
       <text x="64" y="79" text-anchor="middle" class="cl-gauge-sub">${sub}</text>
     </svg>
   `;
@@ -60,27 +60,41 @@ const templateHtml = `
         <!-- Hero Luck Summary Overview (TOP) -->
         <div class="cl-hero-banner" id="cl-hero-banner" hidden aria-label="Overall case luck overview">
           <div class="cl-hero-left">
-            <div id="cl-hero-gauge"></div>
+            <div class="cl-hero-gauge-box" id="cl-hero-gauge"></div>
             <div class="cl-hero-copy">
               <div class="cl-hero-eyebrow" id="cl-hero-eyebrow">Overall Case Luck</div>
-              <div class="cl-hero-title" id="cl-hero-title">—</div>
-              <div class="cl-hero-sub mono" id="cl-hero-sub">—</div>
+              <div class="cl-hero-title-row">
+                <div class="cl-hero-title" id="cl-hero-title">—</div>
+                <span class="cl-hero-sub mono" id="cl-hero-sub">—</span>
+              </div>
+              <div class="cl-luck-meter-wrap" aria-hidden="true">
+                <div class="cl-luck-meter">
+                  <span class="cl-luck-meter-pin" id="cl-hero-meter-pin" style="left:50%"></span>
+                </div>
+                <div class="cl-luck-ticks mono">
+                  <span>0th · Unlucky</span>
+                  <span>50th · Avg</span>
+                  <span>100th · Blessed</span>
+                </div>
+              </div>
             </div>
           </div>
-          <div class="cl-hero-stats">
-            <div class="cl-hero-stat">
-              <span>Opened</span>
-              <strong class="mono" id="cl-hero-opened">0</strong>
+          <div class="cl-hero-right">
+            <div class="cl-hero-stats">
+              <div class="cl-hero-stat">
+                <span>Opened</span>
+                <strong class="mono" id="cl-hero-opened">0</strong>
+              </div>
+              <div class="cl-hero-stat">
+                <span>Net Luck</span>
+                <strong class="mono" id="cl-hero-netcc">—</strong>
+              </div>
+              <div class="cl-hero-stat">
+                <span>Best Pull</span>
+                <strong id="cl-hero-best">—</strong>
+              </div>
             </div>
-            <div class="cl-hero-stat">
-              <span>Net Luck</span>
-              <strong class="mono" id="cl-hero-netcc">—</strong>
-            </div>
-            <div class="cl-hero-stat">
-              <span>Best Pull</span>
-              <strong id="cl-hero-best">—</strong>
-            </div>
-            <button type="button" class="btn btn-primary" id="btn-cl-open-modal-hero">✨ Luck Card</button>
+            <button type="button" class="btn btn-primary cl-hero-cta" id="btn-cl-open-modal-hero">✨ Luck Card</button>
           </div>
         </div>
 
@@ -208,6 +222,7 @@ export default {
       mBestSub: document.getElementById('cl-modal-best-sub'),
       heroBanner: document.getElementById('cl-hero-banner'),
       heroGauge: document.getElementById('cl-hero-gauge'),
+      heroMeterPin: document.getElementById('cl-hero-meter-pin'),
       heroEyebrow: document.getElementById('cl-hero-eyebrow'),
       heroTitle: document.getElementById('cl-hero-title'),
       heroSub: document.getElementById('cl-hero-sub'),
@@ -350,19 +365,24 @@ export default {
       if (hasPlayer) {
         els.heroBanner.hidden = false;
         els.heroGauge.innerHTML = buildGaugeSvg(
-          88,
+          80,
           ov.totalOpened > 0 ? ov.overallPercentile : 50,
           ov.overallColor,
           ov.totalOpened > 0 ? `${ov.overallPercentile.toFixed(0)}th` : '—',
-          'pct'
+          'PCT'
         );
+        if (els.heroMeterPin) {
+          const pinPct = ov.totalOpened > 0 ? Math.max(2, Math.min(98, ov.overallPercentile)) : 50;
+          els.heroMeterPin.style.left = `${pinPct.toFixed(1)}%`;
+          els.heroMeterPin.style.background = ov.overallColor;
+        }
         const partialNote = st.data.reachedHistoryEnd === false ? ' · partial' : '';
         els.heroEyebrow.textContent = `${st.data.user.username} · ${stats.activeCodes.length} box ${stats.activeCodes.length === 1 ? 'type' : 'types'}${partialNote}`;
         els.heroTitle.textContent = ov.totalOpened > 0 ? ov.overallLabel : 'No case openings found';
         els.heroTitle.style.color = ov.overallColor;
         els.heroSub.textContent =
           ov.totalOpened > 0
-            ? `${ov.overallRatio.toFixed(2)}× expected · z=${fmtSigned(ov.overallZ, 2)} · exact multinomial`
+            ? `${ov.overallRatio.toFixed(2)}× expected · z ${fmtSigned(ov.overallZ, 2)}`
             : 'Add your Player API key in top-right if Public API hid history';
         els.heroOpened.textContent = ov.totalOpened.toLocaleString();
         els.heroNetCC.textContent = ov.hasCCNet
