@@ -7,14 +7,14 @@
  * - 1 sleek unified card per case type (EV + Dual Verdicts + Rarity Bars + Best Pulls)
  * - Showcase Luck Card modal with live box-type toggles at the bottom
  */
-import { loadCaseMarketOnly, loadCaseLuckData } from './api.js?v=1.0.61-dev';
+import { loadCaseMarketOnly, loadCaseLuckData } from './api.js?v=1.0.62-dev';
 import {
   CASE_PROFILES,
   RARITY_ORDER,
   RARITY_LABELS,
   formatDropName,
   computeCaseLuckStats,
-} from './engine.js?v=1.0.61-dev';
+} from './engine.js?v=1.0.62-dev';
 
 const STORAGE_KEY = 'toolagen_case_luck_prefs_v2';
 
@@ -157,8 +157,8 @@ const templateHtml = `
               <label class="cl-pricing-inline" for="cl-pricing-select">
                 <span>Pricing</span>
                 <select id="cl-pricing-select" class="ga-select">
-                  <option value="instant" selected>Instant (Bid / Ask)</option>
-                  <option value="limit">Limit (Ask / Bid)</option>
+                  <option value="instant" selected>Instant (Best Bid)</option>
+                  <option value="limit">Limit (Best Ask)</option>
                   <option value="official">Official Avg</option>
                 </select>
               </label>
@@ -171,6 +171,9 @@ const templateHtml = `
       </section>
 
       <div class="emp-inv-note is-warn" id="cl-api-warn" hidden></div>
+
+      <!-- Shared Gear Drops Sell vs Scrap Guide (shown once for Case & Elite Case) -->
+      <div class="cl-gear-guide" id="cl-gear-guide" hidden aria-label="Gear drops sell vs scrap guide"></div>
 
       <!-- Unified, Clean Single Card Per Case Type -->
       <div class="cl-unified-grid" id="cl-case-breakdowns"></div>
@@ -276,6 +279,7 @@ export default {
       heroNetCC: document.getElementById('cl-hero-netcc'),
       heroBest: document.getElementById('cl-hero-best'),
       apiWarn: document.getElementById('cl-api-warn'),
+      gearGuide: document.getElementById('cl-gear-guide'),
       statusHint: document.getElementById('cl-status-hint'),
       metaOpened: document.getElementById('cl-meta-opened'),
       metaLuck: document.getElementById('cl-meta-luck'),
@@ -449,6 +453,35 @@ export default {
         }
       }
 
+      // Render shared Gear Drops Sell vs Scrap strip ONCE (identical pool for Case & Elite Case)
+      if (els.gearGuide) {
+        const gs = ov.gearStrategy;
+        if (gs && gs.scrapUnitPrice > 0) {
+          const srcLabel = gs.usingLiveMarket ? 'Live market' : 'Est. market';
+          const chips = RARITY_ORDER.map((r) => {
+            const stR = gs.perRarity[r];
+            if (!stR) return '';
+            const cls = stR.action === 'sell' ? 'is-sell' : stR.action === 'mixed' ? 'is-mixed' : 'is-scrap';
+            const tip = `Market ~${fmtNum(stR.marketCC, 1)} cc vs Scrap ${stR.scraps} (${fmtNum(stR.scrapCC, 1)} cc)`;
+            return `<span class="cl-gg-chip ${cls}" title="${escapeHtml(tip)}">
+              <span class="emp-tier-dot is-${r}"></span>
+              <span class="cl-gg-r">${RARITY_LABELS[r]}</span>
+              <strong class="mono">${escapeHtml(stR.shortLabel)}</strong>
+            </span>`;
+          }).join('');
+          els.gearGuide.innerHTML = `
+            <div class="cl-gg-head">
+              <span class="cl-gg-title">Gear Drops · Sell vs Scrap</span>
+              <span class="cl-gg-meta mono">${fmtNum(gs.scrapUnitPrice, 3)} cc/scrap · ${srcLabel}</span>
+            </div>
+            <div class="cl-gg-chips">${chips}</div>
+          `;
+          els.gearGuide.hidden = false;
+        } else {
+          els.gearGuide.hidden = true;
+        }
+      }
+
       // ALWAYS show all 4 individual cards — checkboxes only change the overall luck score
       els.breakdowns.innerHTML = Object.keys(CASE_PROFILES)
         .map((code) => {
@@ -456,8 +489,8 @@ export default {
           const hasOpenings = hasPlayer && c.count > 0;
           const genSign = c.evDiffPct >= 0 ? '+' : '';
 
-          const openIsBetter = c.sellCasePrice > 0 && c.optimalOpenEV_CC > c.sellCasePrice;
-          const sellIsBetter = c.sellCasePrice > 0 && c.optimalOpenEV_CC < c.sellCasePrice;
+          const openIsBetter = c.generalAction === 'open';
+          const sellIsBetter = c.generalAction === 'sell';
           const evHeaderHtml = c.tradable
             ? `<div class="cl-u-ev-row">
                 <div class="cl-u-ev-stat${sellIsBetter ? ' is-highlight' : ''}">
@@ -465,13 +498,13 @@ export default {
                   <strong class="mono${sellIsBetter ? ' text-safe' : ''}">${fmtNum(c.sellCasePrice, 2)} cc</strong>
                 </div>
                 <div class="cl-u-ev-stat${openIsBetter ? ' is-highlight' : ''}">
-                  <span>Open (Optimal)</span>
+                  <span>Open EV (Optimal)</span>
                   <strong class="mono ${openIsBetter ? 'text-safe' : ''}">${fmtNum(c.optimalOpenEV_CC, 2)} cc <small class="mono ${c.evDiffPct >= 0 ? 'text-safe' : 'text-warn'}">${genSign}${fmtNum(c.evDiffPct, 1)}%</small></strong>
                 </div>
               </div>
               <div class="cl-u-meta-line">
-                <span>${escapeHtml(c.strategySummary)}</span>
-                <span class="mono">Scrap-only: ${fmtNum(c.scrapAllEV_CC, 2)} cc</span>
+                <span>Scrap-only EV</span>
+                <span class="mono">${fmtNum(c.scrapAllEV_CC, 2)} cc (${c.scrapOnlyDiffPct >= 0 ? '+' : ''}${fmtNum(c.scrapOnlyDiffPct, 1)}%)</span>
               </div>`
             : c.kind === 'resource'
               ? `<div class="cl-u-meta-line">
@@ -487,20 +520,28 @@ export default {
             ? c.sellCasePrice > 0 && c.scrapUnitPrice > 0
               ? `${genSign}${fmtNum(c.evDiffPct, 1)}% EV`
               : 'Live prices unavailable'
-            : 'Untradable';
+            : '';
 
-          const verdictStripHtml = `<div class="cl-u-verdicts">
-            <div class="cl-u-verdict">
-              <span class="cl-verdict-k">General</span>
-              <span class="mkt-stab-pill ${c.generalCls}">${escapeHtml(c.generalVerdict)}</span>
-              <span class="cl-verdict-note mono">${escapeHtml(generalNote)}</span>
-            </div>
-            <div class="cl-u-verdict">
-              <span class="cl-verdict-k">Your Luck</span>
-              <span class="mkt-stab-pill ${c.luckVerdictCls}">${escapeHtml(c.luckVerdict)}</span>
-              <span class="cl-verdict-note mono">${escapeHtml(c.luckVerdictNote)}</span>
-            </div>
-          </div>`;
+          const verdictStripHtml = c.tradable
+            ? `<div class="cl-u-verdicts">
+                <div class="cl-u-verdict">
+                  <span class="cl-verdict-k">Market EV</span>
+                  <span class="mkt-stab-pill ${c.generalCls}">${escapeHtml(c.generalVerdict)}</span>
+                  <span class="cl-verdict-note mono">${escapeHtml(generalNote)}</span>
+                </div>
+                <div class="cl-u-verdict">
+                  <span class="cl-verdict-k">Your History</span>
+                  <span class="mkt-stab-pill ${c.luckVerdictCls}">${escapeHtml(c.luckVerdict)}</span>
+                  <span class="cl-verdict-note mono">${escapeHtml(c.luckVerdictNote)}</span>
+                </div>
+              </div>`
+            : `<div class="cl-u-verdicts is-single">
+                <div class="cl-u-verdict">
+                  <span class="cl-verdict-k">Your History</span>
+                  <span class="mkt-stab-pill ${c.luckVerdictCls}">${escapeHtml(c.luckVerdict)}</span>
+                  <span class="cl-verdict-note mono">${escapeHtml(c.luckVerdictNote)}</span>
+                </div>
+              </div>`;
 
           const notableHtml =
             hasOpenings && c.notablePulls.length > 0
@@ -526,7 +567,7 @@ export default {
                 ${
                   hasOpenings
                     ? `<span class="mkt-stab-pill ${c.luckCls}">${escapeHtml(c.luckLabel)} · ${c.percentile.toFixed(0)}th pct</span>`
-                    : `<span class="ga-badge">${c.tradable ? `${fmtNum(ov.scrapUnitPrice, 3)} cc/scrap` : 'Drop rates'}</span>`
+                    : `<span class="ga-badge">Drop rates</span>`
                 }
               </div>
 
@@ -539,25 +580,18 @@ export default {
                   const act = hasOpenings ? c.actualByRarity[r] || 0 : 0;
                   const exp = hasOpenings ? c.expectedByRarity[r] || 0 : 0;
                   if (ratePct <= 0 && act === 0) return '';
-                  const strat = c.perRarityStrategy[r];
-                  const stratPill = c.tradable
-                    ? strat.action === 'sell'
-                      ? `<span class="cl-strat-pill is-sell" title="Sell (~${fmtNum(strat.marketCC, 1)} cc) vs scrap (~${fmtNum(strat.scrapCC, 1)} cc)">Sell</span>`
-                      : `<span class="cl-strat-pill is-scrap" title="Scrap: ${strat.scraps} scraps (~${fmtNum(strat.scrapCC, 1)} cc)">Scrap</span>`
-                    : '';
                   const diff = act - exp;
                   const diffCls = diff > 0.25 ? 'text-safe' : diff < -0.25 ? 'text-warn' : '';
                   const actPct = hasOpenings ? (act / Math.max(1, c.count)) * 100 : ratePct;
                   const barW = Math.min(100, actPct * 1.35);
                   const markerLeft = Math.min(99, ratePct * 1.35);
                   return `
-                    <div class="cl-rarity-row${c.tradable ? ' has-strat' : ''} cl-u-rarity-row">
+                    <div class="cl-rarity-row cl-u-rarity-row">
                       <span class="cl-rarity-name"><span class="emp-tier-dot is-${r}"></span>${RARITY_LABELS[r]}</span>
                       <div class="cl-bar-track">
                         <div class="cl-bar-fill is-${r}" style="width:${barW}%;"></div>
                         ${hasOpenings ? `<span class="cl-bar-marker" style="left:${markerLeft}%;" title="Expected ${fmtNum(ratePct, ratePct < 1 ? 2 : 1)}%"></span>` : ''}
                       </div>
-                      ${stratPill}
                       <span class="mono cl-rarity-nums">${hasOpenings ? `<strong>${act.toLocaleString()}</strong> <span class="${diffCls}">(${fmtSigned(diff, diff === Math.round(diff) ? 0 : 1)})</span>` : `${fmtNum(ratePct, ratePct < 1 ? 2 : 1)}%`}</span>
                     </div>
                   `;
@@ -677,7 +711,6 @@ export default {
         });
       });
     }
-    if (els.openModalBtn) els.openModalBtn.addEventListener('click', () => setModalOpen(true));
     if (els.openModalHeroBtn) els.openModalHeroBtn.addEventListener('click', () => setModalOpen(true));
     if (els.closeModalBtn) els.closeModalBtn.addEventListener('click', () => setModalOpen(false));
     if (els.modal) {

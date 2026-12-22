@@ -8804,6 +8804,85 @@ body.fu-body[data-fu-mode='dark'] .fu-player-pill {
   min-width: 145px;
 }
 
+/* Shared Gear Drops Sell vs Scrap Strip (shown once for Case & Elite Case) */
+.cl-gear-guide {
+  background: var(--fu-key);
+  border: 1px solid var(--fu-key-border);
+  border-radius: 10px;
+  padding: 9px 14px;
+  box-shadow: 0 2px 0 var(--fu-key-lip), inset 0 1px 0 var(--fu-key-top);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.cl-gg-head {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.cl-gg-title {
+  font-size: 11px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--text);
+}
+
+.cl-gg-meta {
+  font-size: 10.5px;
+  color: var(--text-dim);
+}
+
+.cl-gg-chips {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.cl-gg-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 8px;
+  border-radius: 6px;
+  font-size: 11px;
+  background: var(--surface-inset);
+  border: 1px solid var(--border);
+  color: var(--text-muted);
+}
+
+.cl-gg-chip strong {
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.cl-gg-chip.is-sell {
+  border-color: var(--safe-border);
+  background: var(--safe-dim);
+  color: var(--safe-text);
+}
+
+.cl-gg-chip.is-mixed {
+  border-color: var(--warn-border);
+  background: var(--warn-dim);
+  color: var(--warn-text);
+}
+
+.cl-gg-chip.is-scrap {
+  color: var(--text-muted);
+}
+
+.cl-u-verdicts.is-single {
+  grid-template-columns: 1fr;
+}
+
 .cl-status-line {
   font-size: 11px;
   color: var(--text-dim);

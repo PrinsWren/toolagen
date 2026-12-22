@@ -1,12 +1,12 @@
 /**
  * Toolagen — Case Analyser & Optimal Sell-or-Scrap EV Engine
  *
- * - Official published in-game drop rates for Case 1, Case 2, Wooden Case, and Toolbox.
+ * - Official published in-game drop rates for Case, Elite Case, Wooden Case, and Toolbox.
  * - True Optimal Sell-or-Scrap EV: compares `sell fresh item on Item Market` vs
- *   `dismantle to scraps` per rarity, always taking `max(market, scrap)`.
+ *   `dismantle to scraps` per rarity (shared once across Case & Elite Case).
  * - True Toolbox Production skill roll scoring (discrete uniform roll per rarity).
- * - Independent per-case luck scores (used directly for each case's own Sell/Open
- *   verdict, unaffected by toggles or other box types).
+ * - Independent per-case Market EV verdict (`Open` / `Sell` / `Break-Even`) +
+ *   honest realized history comparison (`Beat Sell` / `Under Sell` / `Broke Even`).
  * - Overall luck score combines only the boxes checked in `enabledCases` via exact
  *   Multinomial Monte Carlo + sample-weighted Stouffer's Z.
  */
@@ -87,8 +87,8 @@ export const GEAR_SLOTS_BY_RARITY = {
 export const CASE_PROFILES = {
   case1: {
     code: 'case1',
-    name: 'Equipment Case (Case 1)',
-    shortName: 'Case 1',
+    name: 'Case',
+    shortName: 'Case',
     accentRarity: 'legendary',
     tradable: true,
     kind: 'gear',
@@ -104,8 +104,8 @@ export const CASE_PROFILES = {
   },
   case2: {
     code: 'case2',
-    name: 'Elite Case (Case 2)',
-    shortName: 'Case 2',
+    name: 'Elite Case',
+    shortName: 'Elite Case',
     accentRarity: 'mythic',
     tradable: true,
     kind: 'gear',
@@ -460,6 +460,102 @@ function normalizeInputToAggregates(input) {
 }
 
 /**
+ * Shared Sell-vs-Scrap strategy for the gear drop pool (identical across Case & Elite Case).
+ */
+export function computeGearStrategy({
+  scrapUnitPrice = 0,
+  itemMarketByRarity = {},
+  itemMarketByCode = {},
+  weaponChancePct = 30,
+} = {}) {
+  const perRarity = {};
+  let usingLiveMarket = false;
+
+  for (const r of RARITY_ORDER) {
+    const scraps = SCRAPS_AT_100[r] || 0;
+    const scrapCC = scraps * scrapUnitPrice;
+    const liveEntry = itemMarketByRarity?.[r];
+    const slots = GEAR_SLOTS_BY_RARITY[r];
+    const hasCodeData = Boolean(
+      slots && [slots.weapon, ...slots.armor].some((c) => Number(itemMarketByCode?.[c]?.price) > 0)
+    );
+    const hasLiveRar = Boolean(liveEntry && liveEntry.n >= 3 && Number(liveEntry.price) > 0);
+    const hasLive = hasCodeData || hasLiveRar;
+    if (hasLive) usingLiveMarket = true;
+
+    const rarFallbackCC = hasLiveRar
+      ? Number(liveEntry.price)
+      : scrapCC * (FALLBACK_MARKET_MULT[r] || 1);
+
+    let marketCC = rarFallbackCC;
+    let optimalCC = scrapCC;
+    let action = 'scrap';
+    let shortLabel = 'Scrap';
+    let sellSlotCount = 0;
+
+    if (hasCodeData && slots && scrapUnitPrice > 0) {
+      const wFrac = clamp((Number(weaponChancePct) || 30) / 100, 0, 1);
+      const aFrac = (1 - wFrac) / slots.armor.length;
+      const wRaw = Number(itemMarketByCode?.[slots.weapon]?.price) || rarFallbackCC;
+      const wSell = wRaw > scrapCC * 1.01;
+      let aRawSum = 0;
+      let aOptSum = 0;
+      let aSellCount = 0;
+      for (const ac of slots.armor) {
+        const ap = Number(itemMarketByCode?.[ac]?.price) || rarFallbackCC;
+        aRawSum += ap;
+        if (ap > scrapCC * 1.01) {
+          aOptSum += ap;
+          aSellCount += 1;
+        } else {
+          aOptSum += scrapCC;
+        }
+      }
+      marketCC = wFrac * wRaw + aFrac * aRawSum;
+      optimalCC = wFrac * (wSell ? wRaw : scrapCC) + aFrac * aOptSum;
+      sellSlotCount = (wSell ? 1 : 0) + aSellCount;
+      if (sellSlotCount === 6) {
+        action = 'sell';
+        shortLabel = 'Sell';
+      } else if (sellSlotCount === 0) {
+        action = 'scrap';
+        shortLabel = 'Scrap';
+      } else {
+        action = 'mixed';
+        shortLabel = sellSlotCount === 1 && wSell ? 'Sell Wpn' : `Sell ${sellSlotCount}/6`;
+      }
+    } else {
+      const shouldSell = scrapUnitPrice > 0 && marketCC > scrapCC * 1.01;
+      optimalCC = shouldSell ? marketCC : scrapCC;
+      action = shouldSell ? 'sell' : 'scrap';
+      shortLabel = shouldSell ? 'Sell' : 'Scrap';
+      sellSlotCount = shouldSell ? 6 : 0;
+    }
+
+    const premiumPct = scrapCC > 0 ? ((optimalCC - scrapCC) / scrapCC) * 100 : 0;
+    perRarity[r] = {
+      rarity: r,
+      scraps,
+      scrapCC,
+      marketCC,
+      optimalCC,
+      action,
+      shortLabel,
+      sellSlotCount,
+      premiumPct,
+      isLivePrice: hasLive,
+    };
+  }
+
+  return {
+    perRarity,
+    summary: buildStrategySummary(perRarity, RARITY_ORDER),
+    usingLiveMarket,
+    scrapUnitPrice,
+  };
+}
+
+/**
  * Computes live Optimal Sell-or-Scrap EV (plus Scrap-All comparison) for a case type.
  */
 export function computeCaseEV(
@@ -471,6 +567,7 @@ export function computeCaseEV(
     itemMarketByCode = {},
     weaponChancePct = 30,
     pricingMode = 'instant',
+    gearStrategy = null,
   } = {}
 ) {
   const profile = CASE_PROFILES[caseCode];
@@ -480,12 +577,16 @@ export function computeCaseEV(
   const isTool = profile.kind === 'tool';
   const sellCasePrice = profile.tradable ? pickPrice(caseCode, { orderbooks, officialPrices, pricingMode }) : 0;
   const scrapUnitPrice = pickPrice('scraps', { orderbooks, officialPrices, pricingMode });
+  const sharedGear =
+    profile.tradable
+      ? gearStrategy || computeGearStrategy({ scrapUnitPrice, itemMarketByRarity, itemMarketByCode, weaponChancePct })
+      : null;
 
   let expectedScrapsPerCase = 0;
   let scrapVariance = 0;
   let scrapAllEV_CC = 0;
   let optimalOpenEV_CC = 0;
-  let usingLiveMarket = false;
+  let usingLiveMarket = Boolean(sharedGear?.usingLiveMarket);
 
   const perRarityStrategy = {};
   const activeRarities = RARITY_ORDER.filter((r) => (profile.rates[r] || 0) > 0);
@@ -501,6 +602,7 @@ export function computeCaseEV(
         marketCC: eqCC,
         optimalCC: eqCC,
         action: 'keep',
+        shortLabel: 'Keep',
         premiumPct: 0,
         isLivePrice: false,
       };
@@ -510,55 +612,30 @@ export function computeCaseEV(
       continue;
     }
 
-    const scraps = SCRAPS_AT_100[r] || 0;
-    const scrapCC = scraps * scrapUnitPrice;
-    const liveEntry = itemMarketByRarity?.[r];
-    const slots = GEAR_SLOTS_BY_RARITY[r];
-    const hasCodeData = Boolean(
-      profile.tradable &&
-        slots &&
-        [slots.weapon, ...slots.armor].some((c) => itemMarketByCode?.[c]?.price > 0)
-    );
-    const hasLiveRar = Boolean(profile.tradable && liveEntry && liveEntry.n >= 3 && liveEntry.price > 0);
-    const hasLive = hasCodeData || hasLiveRar;
-    if (hasLive) usingLiveMarket = true;
-
-    const rarFallbackCC = hasLiveRar
-      ? Number(liveEntry.price)
-      : scrapCC * (FALLBACK_MARKET_MULT[r] || 1);
-
-    let marketCC = rarFallbackCC;
-    if (hasCodeData && slots) {
-      const wFrac = clamp((Number(weaponChancePct) || 30) / 100, 0, 1);
-      const aFrac = (1 - wFrac) / slots.armor.length;
-      const wPrice = itemMarketByCode?.[slots.weapon]?.price || rarFallbackCC;
-      const wBest = Math.max(scrapCC, Number(wPrice) || 0);
-      let aSumBest = 0;
-      for (const ac of slots.armor) {
-        const ap = itemMarketByCode?.[ac]?.price || rarFallbackCC;
-        aSumBest += Math.max(scrapCC, Number(ap) || 0);
-      }
-      marketCC = wFrac * wBest + aFrac * aSumBest;
+    if (profile.tradable && sharedGear?.perRarity?.[r]) {
+      const entry = sharedGear.perRarity[r];
+      perRarityStrategy[r] = entry;
+      expectedScrapsPerCase += p * entry.scraps;
+      scrapAllEV_CC += p * entry.scrapCC;
+      optimalOpenEV_CC += p * entry.optimalCC;
+      continue;
     }
 
-    // Strict consistency: if strategy badge says Scrap, EV strictly uses scrapCC!
-    const shouldSell = profile.tradable && scrapUnitPrice > 0 && marketCC > scrapCC * 1.005;
-    const optimalCC = profile.tradable ? (shouldSell ? marketCC : scrapCC) : TOOL_PRODUCTION_MEAN[r];
-    const premiumPct = scrapCC > 0 ? ((optimalCC - scrapCC) / scrapCC) * 100 : 0;
-
+    const scraps = SCRAPS_AT_100[r] || 0;
+    const scrapCC = scraps * scrapUnitPrice;
     perRarityStrategy[r] = {
       scraps,
       scrapCC,
-      marketCC,
-      optimalCC,
-      action: shouldSell ? 'sell' : 'scrap',
-      premiumPct,
-      isLivePrice: hasLive,
+      marketCC: scrapCC,
+      optimalCC: TOOL_PRODUCTION_MEAN[r],
+      action: 'scrap',
+      shortLabel: 'Keep',
+      premiumPct: 0,
+      isLivePrice: false,
     };
-
     expectedScrapsPerCase += p * scraps;
     scrapAllEV_CC += p * scrapCC;
-    optimalOpenEV_CC += p * optimalCC;
+    optimalOpenEV_CC += p * TOOL_PRODUCTION_MEAN[r];
   }
 
   let optimalVarianceCC = 0;
@@ -584,20 +661,25 @@ export function computeCaseEV(
   const evDiffPct = profile.tradable && sellCasePrice > 0 ? (evDiffCC / sellCasePrice) * 100 : 0;
   const scrapOnlyDiffPct = profile.tradable && sellCasePrice > 0 ? ((scrapAllEV_CC - sellCasePrice) / sellCasePrice) * 100 : 0;
 
-  let generalVerdict = 'Open (Untradable)';
+  let generalAction = 'untradable';
+  let generalVerdict = 'Untradable';
   let generalCls = 'is-steady';
   if (profile.tradable) {
     if (sellCasePrice <= 0 || scrapUnitPrice <= 0) {
+      generalAction = 'none';
       generalVerdict = 'No live price';
       generalCls = 'is-neutral';
-    } else if (evDiffPct >= 0.5) {
-      generalVerdict = 'Open (Optimal)';
+    } else if (evDiffPct >= 1.0) {
+      generalAction = 'open';
+      generalVerdict = 'Open';
       generalCls = 'is-stable';
-    } else if (evDiffPct <= -0.5) {
-      generalVerdict = 'Sell Case';
+    } else if (evDiffPct <= -1.0) {
+      generalAction = 'sell';
+      generalVerdict = 'Sell';
       generalCls = 'is-spike';
     } else {
-      generalVerdict = evDiffCC >= 0 ? 'Break-Even (Lean Open)' : 'Break-Even (Lean Sell)';
+      generalAction = 'even';
+      generalVerdict = 'Break-Even';
       generalCls = 'is-warn';
     }
   }
@@ -631,6 +713,7 @@ export function computeCaseEV(
     optimalVarianceCC,
     evDiffCC,
     evDiffPct,
+    generalAction,
     generalVerdict,
     generalCls,
     perRarityStrategy,
@@ -694,6 +777,12 @@ export function computeCaseLuckStats(
     (code) => !enabledCases || enabledCases.has(code)
   );
   const scrapUnitPrice = pickPrice('scraps', { orderbooks, officialPrices, pricingMode });
+  const gearStrategy = computeGearStrategy({
+    scrapUnitPrice,
+    itemMarketByRarity,
+    itemMarketByCode,
+    weaponChancePct,
+  });
 
   const byCase = {};
   let totalOpened = 0;
@@ -723,6 +812,7 @@ export function computeCaseLuckStats(
       itemMarketByCode,
       weaponChancePct,
       pricingMode,
+      gearStrategy,
     });
     const rawCounts = countsByCase?.[code] || {};
 
@@ -830,46 +920,25 @@ export function computeCaseLuckStats(
 
     const luckMeta = luckLabelFromPct(percentile);
 
-    // Shrinkage-damped luck ratio for small samples (computed strictly from this box's own stats)
-    const priorN = 10;
-    const dampedRatio =
-      n > 0 && metricUnitExp > 0
-        ? clamp((metricAct + priorN * metricUnitExp) / ((n + priorN) * metricUnitExp), 0.5, 2.0)
-        : 1;
+    // Honest realized history comparison (no hot-hand fallacy / fake EV adjustment)
+    const realizedAvgCC = profile.tradable && n > 0 ? actualOptimalCC / n : 0;
+    const realizedVsSellCC = profile.tradable && n > 0 && ev.sellCasePrice > 0 ? realizedAvgCC - ev.sellCasePrice : 0;
+    const realizedVsSellPct =
+      profile.tradable && n > 0 && ev.sellCasePrice > 0 ? (realizedVsSellCC / ev.sellCasePrice) * 100 : 0;
 
-    const personalAdjustedEV_CC = profile.tradable ? ev.optimalOpenEV_CC * dampedRatio : 0;
-    const personalAdjustedDiffCC = profile.tradable ? personalAdjustedEV_CC - ev.sellCasePrice : 0;
-    const personalAdjustedDiffPct =
-      profile.tradable && ev.sellCasePrice > 0 ? (personalAdjustedDiffCC / ev.sellCasePrice) * 100 : 0;
-
-    // Combine this case's own realized EV ratio with its own luck-score percentile tilt
-    const conf = Math.min(1, n / 20);
-    const luckTiltPct = ((percentile - 50) / 50) * 10 * conf;
-    const tiltAdjDiffPct = ev.evDiffPct + luckTiltPct;
-    const effectiveLuckDiffPct =
-      percentile < 50
-        ? Math.min(tiltAdjDiffPct, personalAdjustedDiffPct)
-        : percentile > 50
-          ? Math.max(tiltAdjDiffPct, personalAdjustedDiffPct)
-          : personalAdjustedDiffPct;
-    const effectiveLuckEV_CC =
-      profile.tradable && ev.sellCasePrice > 0
-        ? ev.sellCasePrice * (1 + effectiveLuckDiffPct / 100)
-        : personalAdjustedEV_CC;
-
-    let luckVerdict = 'Open (Untradable)';
+    let luckVerdict = 'Untradable';
     let luckVerdictCls = 'is-steady';
     let luckVerdictNote = '';
 
     if (isTool) {
-      luckVerdict = n > 0 ? `${luckMeta.label} (${percentile.toFixed(0)}th)` : 'No openings yet';
+      luckVerdict = n > 0 ? `${luckMeta.label} (${percentile.toFixed(0)}th)` : 'No openings';
       luckVerdictCls = n > 0 ? luckMeta.cls : 'is-neutral';
       luckVerdictNote =
         n > 0
           ? `${(actualProd / n).toFixed(1)} vs ${ev.expectedProdPerBox.toFixed(1)} avg prod`
           : 'Untradable tool crate';
     } else if (isResource) {
-      luckVerdict = n > 0 ? `${luckMeta.label} (${percentile.toFixed(0)}th)` : 'No openings yet';
+      luckVerdict = n > 0 ? `${luckMeta.label} (${percentile.toFixed(0)}th)` : 'No openings';
       luckVerdictCls = n > 0 ? luckMeta.cls : 'is-neutral';
       luckVerdictNote =
         n > 0
@@ -878,25 +947,26 @@ export function computeCaseLuckStats(
             : `${luckRatio * 100 - 100 >= 0 ? '+' : ''}${(luckRatio * 100 - 100).toFixed(1)}% vs expected`
           : 'Untradable resource crate';
     } else if (n === 0) {
-      luckVerdict = 'No openings yet';
+      luckVerdict = 'No openings';
       luckVerdictCls = 'is-neutral';
-      luckVerdictNote = `Follow general: ${ev.generalVerdict}`;
+      luckVerdictNote = 'Market EV only';
     } else if (ev.sellCasePrice <= 0 || ev.scrapUnitPrice <= 0) {
       luckVerdict = `${luckMeta.label} (${percentile.toFixed(0)}th)`;
       luckVerdictCls = luckMeta.cls;
       luckVerdictNote = 'Live prices unavailable';
     } else {
-      if (effectiveLuckDiffPct >= 0.5) {
-        luckVerdict = 'Open (Your Luck)';
+      const sign = realizedVsSellPct >= 0 ? '+' : '';
+      if (realizedVsSellPct >= 0.5) {
+        luckVerdict = 'Beat Sell';
         luckVerdictCls = 'is-stable';
-      } else if (effectiveLuckDiffPct <= -0.5) {
-        luckVerdict = 'Sell Case (Your Luck)';
-        luckVerdictCls = 'is-spike';
+      } else if (realizedVsSellPct <= -0.5) {
+        luckVerdict = 'Under Sell';
+        luckVerdictCls = percentile >= 50 ? 'is-warn' : 'is-spike';
       } else {
-        luckVerdict = 'Break-Even (Your Luck)';
-        luckVerdictCls = 'is-warn';
+        luckVerdict = 'Broke Even';
+        luckVerdictCls = 'is-neutral';
       }
-      luckVerdictNote = `${profile.shortName} luck: ${percentile.toFixed(0)}th pct · ${effectiveLuckEV_CC.toFixed(2)} vs ${ev.sellCasePrice.toFixed(2)} cc${n < 15 ? ' · small n' : ''}`;
+      luckVerdictNote = `Avg ${realizedAvgCC.toFixed(2)} vs ${ev.sellCasePrice.toFixed(2)} cc sell (${sign}${realizedVsSellPct.toFixed(1)}%)`;
     }
 
     byCase[code] = {
@@ -913,17 +983,14 @@ export function computeCaseLuckStats(
       actualWoodenCC,
       expectedWoodenCC,
       luckRatio,
-      dampedRatio,
       zScore,
       percentile,
       luckLabel: luckMeta.label,
       luckCls: luckMeta.cls,
       luckColor: luckMeta.color,
-      personalAdjustedEV_CC,
-      personalAdjustedDiffCC,
-      personalAdjustedDiffPct,
-      effectiveLuckEV_CC,
-      effectiveLuckDiffPct,
+      realizedAvgCC,
+      realizedVsSellCC,
+      realizedVsSellPct,
       luckVerdict,
       luckVerdictCls,
       luckVerdictNote,
@@ -1024,6 +1091,7 @@ export function computeCaseLuckStats(
       overallColor: overallMeta.color,
       bestPull,
       scrapUnitPrice,
+      gearStrategy,
     },
     byCase,
     activeCodes,
