@@ -3259,14 +3259,15 @@ function* optimizeFullPortfolioRunner({
       if (!changedThisPass) break;
     }
 
-    // Role-swap pass: eliminate redundant 2-company item swaps (both items-only and items+staff)
+    // Role-swap pass: eliminate redundant 2-company item swaps (both items-only and items+staff).
+    // Strictly requires `feeDelta < 0` and uses a bounded loop so ping-pong swapping is impossible!
     if (effectiveAllowItemChanges) {
       const isUserLockedComp = (cid) => Boolean(lockedCompanyIds && lockedCompanyIds.has(cid));
       let swapped = true;
-      while (swapped) {
+      for (let rPass = 0; rPass < companies.length && swapped; rPass++) {
         swapped = false;
-        const curRawPen = enforceFullSelfSufficiency ? readRawPenalty() : 0;
-        const curGoalPen = goalTargets.length > 0 ? readGoalPenalty() : 0;
+        let curRawPen = enforceFullSelfSufficiency ? readRawPenalty() : 0;
+        let curGoalPen = goalTargets.length > 0 ? readGoalPenalty() : 0;
         for (let i = 0; i < companies.length; i++) {
           const cA = companies[i];
           if (isUserLockedComp(cA.id)) continue;
@@ -3276,11 +3277,13 @@ function* optimizeFullPortfolioRunner({
             if (curItems[cA.id] === curItems[cB.id]) continue;
             if (curItems[cA.id] !== initialItems[cB.id] && curItems[cB.id] !== initialItems[cA.id]) continue;
 
-            const staffA = staffByCid.get(cA.id);
-            const staffB = staffByCid.get(cB.id);
             const feeDelta =
               ((curItems[cB.id] !== initialItems[cA.id] ? 1 : 0) - (curItems[cA.id] !== initialItems[cA.id] ? 1 : 0) +
                (curItems[cA.id] !== initialItems[cB.id] ? 1 : 0) - (curItems[cB.id] !== initialItems[cB.id] ? 1 : 0)) * switchCost;
+            if (feeDelta >= 0) continue;
+
+            const staffA = staffByCid.get(cA.id);
+            const staffB = staffByCid.get(cB.id);
 
             let bestOpt = null;
             // Option 1: Items-only swap (works even with locked employees or mismatched maxSlots)
@@ -3325,6 +3328,8 @@ function* optimizeFullPortfolioRunner({
               }
               commitCompanySummary(cA.id, bestOpt.sA);
               commitCompanySummary(cB.id, bestOpt.sB);
+              if (enforceFullSelfSufficiency) curRawPen = readRawPenalty();
+              if (goalTargets.length > 0) curGoalPen = readGoalPenalty();
               swapped = true;
             }
           }
@@ -3360,7 +3365,7 @@ function* optimizeFullPortfolioRunner({
     }
 
     let pruned = effectiveOptimizeMoves;
-    while (pruned) {
+    for (let pPass = 0; pPass <= unlockedEmps.length && pruned; pPass++) {
       pruned = false;
       for (const emp of unlockedEmps) {
         const targetCid = curEmp[emp.id];
