@@ -4241,11 +4241,11 @@ select {
 
 .opt-ov-grid {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 10px;
 }
 
-@media (max-width: 640px) {
+@media (max-width: 820px) {
   .opt-ov-grid {
     grid-template-columns: 1fr;
   }
@@ -4276,6 +4276,41 @@ select {
   line-height: 1.15;
   color: var(--text);
   font-variant-numeric: tabular-nums;
+}
+
+.opt-ov-value-sm {
+  font-size: 16px;
+  line-height: 1.25;
+}
+
+.opt-ov-sw-plan {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 9px 11px;
+  border-radius: 9px;
+  background: var(--fu-well, var(--surface-2, rgba(0, 0, 0, 0.08)));
+  border: 1px solid var(--warn-border);
+  border-left-width: 3px;
+  border-left-color: var(--warn);
+}
+
+.opt-ov-sw-plan[hidden] {
+  display: none !important;
+}
+
+.opt-ov-sw-eyebrow {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--warn-text);
+}
+
+.opt-ov-sw-steps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
 }
 
 .opt-ov-sub {
@@ -9839,7 +9874,7 @@ body.fu-body[data-fu-mode='dark'] .fu-player-pill {
         </div>
 
         <p class="footer-note fu-footer-note mono">
-          <span>Toolagen <span id="footer-version">v1.0.66-dev</span> · WarEra tools by Bornagen</span>
+          <span>Toolagen <span id="footer-version">v1.0.67-dev</span> · WarEra tools by Bornagen</span>
           <span class="footer-sep" id="branch-switch-sep" aria-hidden="true" hidden>·</span>
           <a href="../" class="footer-link" id="branch-switch-link" hidden>Stable (main)</a>
         </p>
@@ -19768,6 +19803,7 @@ function evaluateCurrentPortfolioSnapshot({
   localHistoryByCode = {},
   pricingMode = 'instant',
   stabilityMode = 'balanced',
+  ownerSkills = null,
 }) {
   const compById = new Map(companies.map((c) => [c.id, c]));
   const validEmps = employees.filter((e) => compById.has(e.companyId));
@@ -19831,6 +19867,93 @@ function evaluateCurrentPortfolioSnapshot({
     officialPrices,
   });
 
+  // Self-Work recommendation: prioritize covering deficit raw-material companies first,
+  // then show the highest-profit company for any remaining (or all) daily energy.
+  const prodTotal = Math.max(1, Number(ownerSkills?.prodTotal) || 30);
+  const prodLevel = Number(ownerSkills?.prodLevel) || 0;
+  const dailyEnergyRegen = Math.max(10, (Number(ownerSkills?.energyHourlyRegen) || 10) * 24);
+  const maxDailyWorks = Math.floor(dailyEnergyRegen / 10);
+
+  const selfWorkOptions = companies.map((c) => {
+    const bonusPct = Number(c.companyBonusPct) || 0;
+    const ppPerWork = prodTotal * (1 + bonusPct / 100);
+    const econ = econByCode.get(c.itemCode);
+    const ccPerPP = econ ? econ.realCcPerPP : 0;
+    const ccPerWork = ppPerWork * ccPerPP;
+    const ppPerUnit = Number(gameItems?.[c.itemCode]?.productionPoints) || econ?.ppPerUnit || 1;
+    const unitsPerWork = ppPerUnit > 0 ? ppPerWork / ppPerUnit : 0;
+    return {
+      company: c,
+      itemCode: c.itemCode,
+      itemLabel: formatItemLabel(c.itemCode),
+      bonusPct,
+      ppPerWork,
+      unitsPerWork,
+      ccPerWork,
+      dailyProfitCC: ccPerWork * maxDailyWorks,
+      isFull: Boolean(c.isFull),
+    };
+  });
+
+  const rankedSelfWork = [...selfWorkOptions].sort((a, b) => {
+    const profitDiff = b.ccPerWork - a.ccPerWork;
+    if (Math.abs(profitDiff) > 1e-6) return profitDiff;
+    if (a.isFull !== b.isFull) return a.isFull ? 1 : -1;
+    return b.bonusPct - a.bonusPct;
+  });
+
+  const bestProfit = rankedSelfWork[0] || null;
+  const secondBestProfit = bestProfit
+    ? rankedSelfWork.find((x) => x.company.id !== bestProfit.company.id) || null
+    : null;
+
+  const deficitPriorities = [];
+  if (!selfSufficiency.isSelfSufficient) {
+    for (const r of selfSufficiency.rawBalance) {
+      if (r.isCovered) continue;
+      const matching = selfWorkOptions
+        .filter((o) => o.itemCode === r.matCode)
+        .sort((a, b) => {
+          if (Math.abs(b.bonusPct - a.bonusPct) > 1e-6) return b.bonusPct - a.bonusPct;
+          if (a.isFull !== b.isFull) return a.isFull ? 1 : -1;
+          return b.ccPerWork - a.ccPerWork;
+        });
+      const cand = matching[0] || null;
+      if (cand) {
+        const worksNeeded = Math.max(1, Math.ceil(r.deficitPP / Math.max(1, cand.ppPerWork)));
+        deficitPriorities.push({
+          hasCompany: true,
+          matCode: r.matCode,
+          matLabel: r.label,
+          deficitPerDay: r.deficitPerDay,
+          buyCostPerDay: r.buyCostPerDay,
+          company: cand.company,
+          bonusPct: cand.bonusPct,
+          ppPerWork: cand.ppPerWork,
+          ccPerWork: cand.ccPerWork,
+          worksNeeded,
+          energyNeeded: worksNeeded * 10,
+        });
+      } else {
+        deficitPriorities.push({
+          hasCompany: false,
+          matCode: r.matCode,
+          matLabel: r.label,
+          deficitPerDay: r.deficitPerDay,
+          buyCostPerDay: r.buyCostPerDay,
+          company: null,
+          worksNeeded: 0,
+          energyNeeded: 0,
+        });
+      }
+    }
+  }
+
+  const totalDeficitWorks = deficitPriorities.reduce((sum, p) => sum + (p.hasCompany ? p.worksNeeded : 0), 0);
+  const totalDeficitEnergy = totalDeficitWorks * 10;
+  const remainingWorks = Math.max(0, maxDailyWorks - totalDeficitWorks);
+  const remainingEnergy = remainingWorks * 10;
+
   return {
     currentDailyCC,
     currentDailyPP,
@@ -19838,6 +19961,20 @@ function evaluateCurrentPortfolioSnapshot({
     employeeCount: validEmps.length,
     pricingMode,
     selfSufficiency,
+    selfWork: {
+      prodLevel,
+      prodTotal,
+      dailyEnergyRegen,
+      maxDailyWorks,
+      bestProfit,
+      secondBestProfit,
+      deficitPriorities,
+      hasActionableDeficit: deficitPriorities.some((p) => p.hasCompany),
+      totalDeficitWorks,
+      totalDeficitEnergy,
+      remainingWorks,
+      remainingEnergy,
+    },
     econByCode,
   };
 }
@@ -22676,7 +22813,13 @@ const templateHtml = `
             <strong class="opt-ov-value mono" id="opt-ov-ss-pct">—</strong>
             <span class="opt-ov-sub mono" id="opt-ov-ss-sub">—</span>
           </div>
+          <div class="opt-ov-metric">
+            <span class="opt-ov-label" id="opt-ov-sw-label">Best Self-Work</span>
+            <strong class="opt-ov-value opt-ov-value-sm" id="opt-ov-sw-target">—</strong>
+            <span class="opt-ov-sub mono" id="opt-ov-sw-sub">—</span>
+          </div>
         </div>
+        <div class="opt-ov-sw-plan" id="opt-ov-sw-plan" hidden></div>
         <div class="opt-ov-products" id="opt-ov-products"></div>
       </section>
 
@@ -22925,6 +23068,10 @@ __exports.default = {
       ovProfitSub: document.getElementById('opt-ov-profit-sub'),
       ovSsPct: document.getElementById('opt-ov-ss-pct'),
       ovSsSub: document.getElementById('opt-ov-ss-sub'),
+      ovSwLabel: document.getElementById('opt-ov-sw-label'),
+      ovSwTarget: document.getElementById('opt-ov-sw-target'),
+      ovSwSub: document.getElementById('opt-ov-sw-sub'),
+      ovSwPlan: document.getElementById('opt-ov-sw-plan'),
       ovProducts: document.getElementById('opt-ov-products'),
       planSsBanner: document.getElementById('opt-plan-ss-banner'),
       blueprintSsBadge: document.getElementById('opt-blueprint-ss-badge'),
@@ -23434,6 +23581,7 @@ __exports.default = {
         localHistoryByCode: getLocalMarketHistory(),
         pricingMode: optState.pricingMode,
         stabilityMode: optState.stabilityMode,
+        ownerSkills: data.ownerSkills,
       });
       const ss = snap.selfSufficiency;
       const pricingLbl = pricingModeDisplayLabel(optState.pricingMode);
@@ -23482,6 +23630,69 @@ __exports.default = {
         if (els.ovSsBadge) {
           els.ovSsBadge.className = 'ga-badge is-keyword';
           els.ovSsBadge.textContent = `Not Self-Sufficient · Buys Raw`;
+        }
+      }
+
+      // Best Self-Work card & priority order (deficits first when not self-sufficient)
+      const sw = snap.selfWork;
+      if (!sw || !sw.bestProfit) {
+        if (els.ovSwLabel) els.ovSwLabel.textContent = 'Best Self-Work';
+        if (els.ovSwTarget) {
+          els.ovSwTarget.className = 'opt-ov-value opt-ov-value-sm';
+          els.ovSwTarget.textContent = '—';
+        }
+        if (els.ovSwSub) els.ovSwSub.textContent = 'No companies loaded';
+        if (els.ovSwPlan) els.ovSwPlan.hidden = true;
+      } else if (!ss.isSelfSufficient && sw.hasActionableDeficit) {
+        const firstDef = sw.deficitPriorities.find((p) => p.hasCompany);
+        if (els.ovSwLabel) els.ovSwLabel.textContent = 'Self-Work First (Deficit)';
+        if (els.ovSwTarget) {
+          els.ovSwTarget.className = 'opt-ov-value opt-ov-value-sm text-warn';
+          els.ovSwTarget.textContent = `${firstDef.company.name} (${firstDef.matLabel})`;
+        }
+        if (els.ovSwSub) {
+          els.ovSwSub.textContent = `${firstDef.worksNeeded}×/d (${firstDef.energyNeeded}E) · then ${sw.bestProfit.company.name} (${fmtSigned(sw.bestProfit.ccPerWork, 2, ' cc/work')})`;
+        }
+        if (els.ovSwPlan) {
+          let stepNum = 0;
+          const chips = sw.deficitPriorities
+            .map((p) => {
+              if (p.hasCompany) {
+                stepNum++;
+                return `<span class="opt-ov-chip is-deficit"><span class="opt-ov-chip-name"><strong>${stepNum}. Cover ${escapeHtml(p.matLabel)}:</strong> ${escapeHtml(p.company.name)}</span><span class="opt-ov-chip-val mono">${p.worksNeeded}×/d (${p.energyNeeded}E · ${fmtSigned(p.ccPerWork, 2, ' cc/work')})</span></span>`;
+              }
+              return `<span class="opt-ov-chip is-deficit"><span class="opt-ov-chip-name"><strong>Missing ${escapeHtml(p.matLabel)}</strong> <span class="opt-ov-chip-for">(no company producing it)</span></span><span class="opt-ov-chip-val mono">−${fmtNum(p.deficitPerDay, 1)}/d · buy ~${fmtNum(p.buyCostPerDay, 2)} cc/d</span></span>`;
+            })
+            .join('');
+          const tailChip =
+            sw.remainingWorks > 0
+              ? `<span class="opt-ov-chip is-ok"><span class="opt-ov-chip-name"><strong>Then max profit:</strong> ${escapeHtml(sw.bestProfit.company.name)} (${escapeHtml(sw.bestProfit.itemLabel)})</span><span class="opt-ov-chip-val mono">${sw.remainingWorks}×/d left · ${fmtSigned(sw.bestProfit.ccPerWork, 2, ' cc/work')}</span></span>`
+              : `<span class="opt-ov-chip is-ok"><span class="opt-ov-chip-name"><strong>Max profit after deficits:</strong> ${escapeHtml(sw.bestProfit.company.name)} (${escapeHtml(sw.bestProfit.itemLabel)})</span><span class="opt-ov-chip-val mono">${fmtSigned(sw.bestProfit.ccPerWork, 2, ' cc/work')} · deficits exceed ${Math.round(sw.dailyEnergyRegen)}E/d regen</span></span>`;
+          els.ovSwPlan.innerHTML = `<div class="opt-ov-sw-eyebrow mono">Self-Work Priority Order (Cover deficits first · Prod Lvl ${sw.prodLevel})</div><div class="opt-ov-sw-steps">${chips}${tailChip}</div>`;
+          els.ovSwPlan.hidden = false;
+        }
+      } else {
+        if (els.ovSwLabel) els.ovSwLabel.textContent = 'Best Self-Work';
+        if (els.ovSwTarget) {
+          els.ovSwTarget.className = `opt-ov-value opt-ov-value-sm ${sw.bestProfit.ccPerWork >= 0 ? 'text-safe' : 'text-warn'}`;
+          els.ovSwTarget.textContent = `${sw.bestProfit.company.name} (${sw.bestProfit.itemLabel})`;
+        }
+        if (els.ovSwSub) {
+          els.ovSwSub.textContent = `${fmtSigned(sw.bestProfit.ccPerWork, 2, ' cc/work')} · ~${fmtNum(sw.bestProfit.dailyProfitCC, 2)} cc/d (${sw.maxDailyWorks}× at +${fmtNum(sw.bestProfit.bonusPct, 0)}%)`;
+        }
+        if (els.ovSwPlan) {
+          if (!ss.isSelfSufficient && sw.deficitPriorities.length > 0) {
+            const missingChips = sw.deficitPriorities
+              .map(
+                (p) =>
+                  `<span class="opt-ov-chip is-deficit"><span class="opt-ov-chip-name"><strong>Missing ${escapeHtml(p.matLabel)}</strong> <span class="opt-ov-chip-for">(no owned company)</span></span><span class="opt-ov-chip-val mono">−${fmtNum(p.deficitPerDay, 1)}/d · buy ~${fmtNum(p.buyCostPerDay, 2)} cc/d</span></span>`
+              )
+              .join('');
+            els.ovSwPlan.innerHTML = `<div class="opt-ov-sw-eyebrow mono">Self-Work Note (No owned company for missing raw — work ${escapeHtml(sw.bestProfit.company.name)} for max profit)</div><div class="opt-ov-sw-steps">${missingChips}</div>`;
+            els.ovSwPlan.hidden = false;
+          } else {
+            els.ovSwPlan.hidden = true;
+          }
         }
       }
 
@@ -29013,7 +29224,7 @@ const { isAndroidApp, getAndroidPermissionStatus, requestAndroidNotificationPerm
 const { loadPlayerProfile, refreshPlayerStats, verifyApiKey, resolveApiKeyOwnerId, getRateState, extractFoodConfigs, searchPlayerSuggestions, rankPlayerSuggestions, extractUserIdFromInput } = __require("js/warera-api.js");
 const { REGISTERED_TOOLS } = __require("js/tools-registry.js");
 const { initFieldUnit } = __require("js/field-unit.js");
-const APP_VERSION = 'v1.0.66-dev';
+const APP_VERSION = 'v1.0.67-dev';
 
 const STORAGE_KEYS = {
   token: 'warera_tools_api_key_v1',

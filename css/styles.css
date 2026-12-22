@@ -4202,11 +4202,11 @@ select {
 
 .opt-ov-grid {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 10px;
 }
 
-@media (max-width: 640px) {
+@media (max-width: 820px) {
   .opt-ov-grid {
     grid-template-columns: 1fr;
   }
@@ -4237,6 +4237,41 @@ select {
   line-height: 1.15;
   color: var(--text);
   font-variant-numeric: tabular-nums;
+}
+
+.opt-ov-value-sm {
+  font-size: 16px;
+  line-height: 1.25;
+}
+
+.opt-ov-sw-plan {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 9px 11px;
+  border-radius: 9px;
+  background: var(--fu-well, var(--surface-2, rgba(0, 0, 0, 0.08)));
+  border: 1px solid var(--warn-border);
+  border-left-width: 3px;
+  border-left-color: var(--warn);
+}
+
+.opt-ov-sw-plan[hidden] {
+  display: none !important;
+}
+
+.opt-ov-sw-eyebrow {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--warn-text);
+}
+
+.opt-ov-sw-steps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
 }
 
 .opt-ov-sub {

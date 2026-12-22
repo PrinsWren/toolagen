@@ -1165,6 +1165,7 @@ export function evaluateCurrentPortfolioSnapshot({
   localHistoryByCode = {},
   pricingMode = 'instant',
   stabilityMode = 'balanced',
+  ownerSkills = null,
 }) {
   const compById = new Map(companies.map((c) => [c.id, c]));
   const validEmps = employees.filter((e) => compById.has(e.companyId));
@@ -1228,6 +1229,93 @@ export function evaluateCurrentPortfolioSnapshot({
     officialPrices,
   });
 
+  // Self-Work recommendation: prioritize covering deficit raw-material companies first,
+  // then show the highest-profit company for any remaining (or all) daily energy.
+  const prodTotal = Math.max(1, Number(ownerSkills?.prodTotal) || 30);
+  const prodLevel = Number(ownerSkills?.prodLevel) || 0;
+  const dailyEnergyRegen = Math.max(10, (Number(ownerSkills?.energyHourlyRegen) || 10) * 24);
+  const maxDailyWorks = Math.floor(dailyEnergyRegen / 10);
+
+  const selfWorkOptions = companies.map((c) => {
+    const bonusPct = Number(c.companyBonusPct) || 0;
+    const ppPerWork = prodTotal * (1 + bonusPct / 100);
+    const econ = econByCode.get(c.itemCode);
+    const ccPerPP = econ ? econ.realCcPerPP : 0;
+    const ccPerWork = ppPerWork * ccPerPP;
+    const ppPerUnit = Number(gameItems?.[c.itemCode]?.productionPoints) || econ?.ppPerUnit || 1;
+    const unitsPerWork = ppPerUnit > 0 ? ppPerWork / ppPerUnit : 0;
+    return {
+      company: c,
+      itemCode: c.itemCode,
+      itemLabel: formatItemLabel(c.itemCode),
+      bonusPct,
+      ppPerWork,
+      unitsPerWork,
+      ccPerWork,
+      dailyProfitCC: ccPerWork * maxDailyWorks,
+      isFull: Boolean(c.isFull),
+    };
+  });
+
+  const rankedSelfWork = [...selfWorkOptions].sort((a, b) => {
+    const profitDiff = b.ccPerWork - a.ccPerWork;
+    if (Math.abs(profitDiff) > 1e-6) return profitDiff;
+    if (a.isFull !== b.isFull) return a.isFull ? 1 : -1;
+    return b.bonusPct - a.bonusPct;
+  });
+
+  const bestProfit = rankedSelfWork[0] || null;
+  const secondBestProfit = bestProfit
+    ? rankedSelfWork.find((x) => x.company.id !== bestProfit.company.id) || null
+    : null;
+
+  const deficitPriorities = [];
+  if (!selfSufficiency.isSelfSufficient) {
+    for (const r of selfSufficiency.rawBalance) {
+      if (r.isCovered) continue;
+      const matching = selfWorkOptions
+        .filter((o) => o.itemCode === r.matCode)
+        .sort((a, b) => {
+          if (Math.abs(b.bonusPct - a.bonusPct) > 1e-6) return b.bonusPct - a.bonusPct;
+          if (a.isFull !== b.isFull) return a.isFull ? 1 : -1;
+          return b.ccPerWork - a.ccPerWork;
+        });
+      const cand = matching[0] || null;
+      if (cand) {
+        const worksNeeded = Math.max(1, Math.ceil(r.deficitPP / Math.max(1, cand.ppPerWork)));
+        deficitPriorities.push({
+          hasCompany: true,
+          matCode: r.matCode,
+          matLabel: r.label,
+          deficitPerDay: r.deficitPerDay,
+          buyCostPerDay: r.buyCostPerDay,
+          company: cand.company,
+          bonusPct: cand.bonusPct,
+          ppPerWork: cand.ppPerWork,
+          ccPerWork: cand.ccPerWork,
+          worksNeeded,
+          energyNeeded: worksNeeded * 10,
+        });
+      } else {
+        deficitPriorities.push({
+          hasCompany: false,
+          matCode: r.matCode,
+          matLabel: r.label,
+          deficitPerDay: r.deficitPerDay,
+          buyCostPerDay: r.buyCostPerDay,
+          company: null,
+          worksNeeded: 0,
+          energyNeeded: 0,
+        });
+      }
+    }
+  }
+
+  const totalDeficitWorks = deficitPriorities.reduce((sum, p) => sum + (p.hasCompany ? p.worksNeeded : 0), 0);
+  const totalDeficitEnergy = totalDeficitWorks * 10;
+  const remainingWorks = Math.max(0, maxDailyWorks - totalDeficitWorks);
+  const remainingEnergy = remainingWorks * 10;
+
   return {
     currentDailyCC,
     currentDailyPP,
@@ -1235,6 +1323,20 @@ export function evaluateCurrentPortfolioSnapshot({
     employeeCount: validEmps.length,
     pricingMode,
     selfSufficiency,
+    selfWork: {
+      prodLevel,
+      prodTotal,
+      dailyEnergyRegen,
+      maxDailyWorks,
+      bestProfit,
+      secondBestProfit,
+      deficitPriorities,
+      hasActionableDeficit: deficitPriorities.some((p) => p.hasCompany),
+      totalDeficitWorks,
+      totalDeficitEnergy,
+      remainingWorks,
+      remainingEnergy,
+    },
     econByCode,
   };
 }

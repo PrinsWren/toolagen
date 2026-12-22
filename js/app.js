@@ -20,7 +20,7 @@ import {
   openNativeExternalUrl,
   onAndroidResume,
   registerNativeBackHandler,
-} from './native-bridge.js?v=1.0.66-dev';
+} from './native-bridge.js?v=1.0.67-dev';
 import {
   loadPlayerProfile,
   refreshPlayerStats,
@@ -31,11 +31,11 @@ import {
   searchPlayerSuggestions,
   rankPlayerSuggestions,
   extractUserIdFromInput,
-} from './warera-api.js?v=1.0.66-dev';
-import { REGISTERED_TOOLS } from './tools-registry.js?v=1.0.66-dev';
-import { initFieldUnit } from './field-unit.js?v=1.0.66-dev';
+} from './warera-api.js?v=1.0.67-dev';
+import { REGISTERED_TOOLS } from './tools-registry.js?v=1.0.67-dev';
+import { initFieldUnit } from './field-unit.js?v=1.0.67-dev';
 
-const APP_VERSION = 'v1.0.66-dev';
+const APP_VERSION = 'v1.0.67-dev';
 
 const STORAGE_KEYS = {
   token: 'warera_tools_api_key_v1',
