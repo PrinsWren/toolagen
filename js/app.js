@@ -20,7 +20,7 @@ import {
   openNativeExternalUrl,
   onAndroidResume,
   registerNativeBackHandler,
-} from './native-bridge.js?v=1.0.52-dev';
+} from './native-bridge.js?v=1.0.53-dev';
 import {
   loadPlayerProfile,
   refreshPlayerStats,
@@ -31,8 +31,9 @@ import {
   searchPlayerSuggestions,
   rankPlayerSuggestions,
   extractUserIdFromInput,
-} from './warera-api.js?v=1.0.52-dev';
-import { REGISTERED_TOOLS } from './tools-registry.js?v=1.0.52-dev';
+} from './warera-api.js?v=1.0.53-dev';
+import { REGISTERED_TOOLS } from './tools-registry.js?v=1.0.53-dev';
+import { initFieldUnit } from './field-unit.js?v=1.0.53-dev';
 
 const STORAGE_KEYS = {
   token: 'warera_tools_api_key_v1',
@@ -2700,6 +2701,7 @@ async function init() {
   renderPlayerHistory();
   updateNotifPermissionLabel();
   renderAll();
+  initFieldUnit();
 
   if (savedToken) {
     verifyAndApplyApiKey(savedToken, { isInitialRestore: true });
