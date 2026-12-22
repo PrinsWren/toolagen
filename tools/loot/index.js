@@ -5,14 +5,14 @@
  * Pick a rarity filter → see the exact gear icon, item name, and damage needed,
  * honoring your country's alliances, defensive pacts, NAPs, and wars by default.
  */
-import { loadLootSniperData } from './api.js?v=1.0.68-dev';
+import { loadLootSniperData } from './api.js?v=1.0.69-dev';
 import {
   FOOD_OPTIONS,
   AMMO_OPTIONS,
   getGearIconSvg,
   computePlayerCombatCapability,
   scoreBattleOpportunities,
-} from './engine.js?v=1.0.68-dev';
+} from './engine.js?v=1.0.69-dev';
 
 const STORAGE_KEY = 'toolagen_loot_vulture_prefs_v1';
 
@@ -374,21 +374,29 @@ export default {
                 </div>`
               : '';
 
-          const subParts = [`${r.sideName} vs ${r.oppName}`];
-          if (r.regionName) subParts.push(r.regionName);
-          subParts.push(`R${r.roundNumber}`);
+          const isAttacker = r.side === 'attacker';
+          const roleLabel = isAttacker ? 'Attack for' : 'Defend for';
+          const roleIcon = isAttacker ? '⚔' : '🛡';
+          const roleClass = isAttacker ? 'is-attacker' : 'is-defender';
+          const battleMeta = [r.oppName ? `vs ${r.oppName}` : '', r.regionName || '', `R${r.roundNumber}`]
+            .filter(Boolean)
+            .join(' · ');
 
           return `
             <div class="lv-gear-card${p && p.claimableNow ? ' is-claimable-card' : ''}">
               <div class="lv-icon-badge is-${iconRarity}" aria-hidden="true">${iconSvg}</div>
               <div class="lv-card-body">
                 ${headlineHtml}
-                <div class="lv-card-sub">${escapeHtml(subParts.join(' · '))}</div>
+                <div class="lv-side-row">
+                  <span class="lv-role-pill ${roleClass}">${roleIcon} ${roleLabel}</span>
+                  <strong class="lv-side-target">${escapeHtml(r.sideName)}</strong>
+                  <span class="lv-side-meta">${escapeHtml(battleMeta)}</span>
+                </div>
                 ${extraHtml}
               </div>
               <div class="lv-card-actions">
                 ${bountyBadge}
-                <a href="${escapeHtml(r.url)}" target="_blank" rel="noopener noreferrer" class="btn btn-ghost lv-fight-link">Fight ↗</a>
+                <a href="${escapeHtml(r.url)}" target="_blank" rel="noopener noreferrer" class="btn btn-ghost lv-fight-link" title="Open battle — ${roleLabel} ${escapeHtml(r.sideName)} vs ${escapeHtml(r.oppName)}">Fight for ${escapeHtml(r.sideName)} ↗</a>
               </div>
             </div>
           `;

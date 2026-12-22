@@ -11,8 +11,8 @@ import {
   fetchSharedMarketHistory,
   fetchItemRecentTrades,
   loadAllItemsTradeHistory,
-} from './api.js?v=1.0.68-dev';
-import { PRICING_MODES, buildMarketRows } from './engine.js?v=1.0.68-dev';
+} from './api.js?v=1.0.69-dev';
+import { PRICING_MODES, buildMarketRows } from './engine.js?v=1.0.69-dev';
 
 const STORAGE_KEYS = {
   history: 'toolagen_market_history_v1',
