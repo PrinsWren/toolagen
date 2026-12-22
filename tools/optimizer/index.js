@@ -6,15 +6,15 @@
  * swaps / 3-way rotations, and universal Hammer assignments in one unified plan.
  */
 
-import { loadCompanyOptimizerData } from './api.js?v=1.0.64-dev';
+import { loadCompanyOptimizerData } from './api.js?v=1.0.65-dev';
 import {
   HAMMER_TIERS,
   ITEM_LABELS,
   evaluateCurrentPortfolioSnapshot,
   formatItemLabel,
   formatTraitLabel,
-  optimizeFullPortfolio,
-} from './engine.js?v=1.0.64-dev';
+  optimizeFullPortfolioAsync,
+} from './engine.js?v=1.0.65-dev';
 
 const STORAGE_KEYS = {
   inventoryHammers: 'toolagen_inventory_hammers_v1', // Shared with Employee Manager!
@@ -958,18 +958,19 @@ export default {
       }
     }
 
-    function runOptimizerNow() {
+    async function runOptimizerNow() {
       if (!optState.data || optState.computing || optState.loading) return;
       optState.computing = true;
       updateHeaderAndRunBar();
 
       // Defer one tick so the browser paints "Optimizing…" immediately
-      setTimeout(() => {
-        try {
-          const data = optState.data;
-          const invTools = getCombinedInventoryTools();
-          const t0 = performance.now();
-          const plan = optimizeFullPortfolio({
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      try {
+        const data = optState.data;
+        const invTools = getCombinedInventoryTools();
+        const t0 = performance.now();
+        const plan = await optimizeFullPortfolioAsync(
+          {
             employees: data.employees,
             companies: data.companies,
             gameItems: data.gameItems,
@@ -995,17 +996,26 @@ export default {
             lockedEmployeeIds: optState.manualLockedEmpIds,
             lockedCompanyIds: optState.lockedCompIds,
             changeItemCost: data.changeItemCost,
-          });
-          optState.lastComputeMs = Math.max(1, Math.round(performance.now() - t0));
-          optState.lastPlan = plan;
-          optState.doneKeys.clear();
-          optState.dirty = false;
-          renderPlanResults(plan);
-        } finally {
-          optState.computing = false;
-          updateHeaderAndRunBar();
-        }
-      }, 0);
+          },
+          {
+            budgetMs: 14,
+            onProgress: (msg) => {
+              if (els.runHint && optState.computing) {
+                els.runHint.className = 'opt-run-hint mono';
+                els.runHint.textContent = msg;
+              }
+            },
+          }
+        );
+        optState.lastComputeMs = Math.max(1, Math.round(performance.now() - t0));
+        optState.lastPlan = plan;
+        optState.doneKeys.clear();
+        optState.dirty = false;
+        renderPlanResults(plan);
+      } finally {
+        optState.computing = false;
+        updateHeaderAndRunBar();
+      }
     }
 
     function renderPlanResults(plan) {
