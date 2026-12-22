@@ -7,14 +7,14 @@
  * - 1 sleek unified card per case type (EV + Dual Verdicts + Rarity Bars + Best Pulls)
  * - Showcase Luck Card modal with live box-type toggles at the bottom
  */
-import { loadCaseMarketOnly, loadCaseLuckData } from './api.js?v=1.0.59-dev';
+import { loadCaseMarketOnly, loadCaseLuckData } from './api.js?v=1.0.60-dev';
 import {
   CASE_PROFILES,
   RARITY_ORDER,
   RARITY_LABELS,
   formatDropName,
   computeCaseLuckStats,
-} from './engine.js?v=1.0.59-dev';
+} from './engine.js?v=1.0.60-dev';
 
 const STORAGE_KEY = 'toolagen_case_luck_prefs_v2';
 
@@ -37,52 +37,97 @@ function renderCaseTogglesHtml(prefix) {
     .join('');
 }
 
-function buildLuckReadoutHtml(pct, color, label, sub, { large = false } = {}) {
-  const safePct = Math.max(0, Math.min(100, Number(pct) || 0));
-  return `
-    <div class="cl-lcd-readout${large ? ' is-lg' : ''}" style="--cl-luck-color:${color}">
-      <div class="cl-lcd-k mono">${sub}</div>
-      <div class="cl-lcd-val mono">${label}</div>
-      <div class="cl-lcd-microbar" aria-hidden="true">
-        <span class="cl-lcd-microbar-fill" style="width:${safePct.toFixed(1)}%; background:${color}"></span>
-      </div>
-    </div>
-  `;
+function dialPolar(cx, cy, r, pct) {
+  const angleDeg = (pct / 100) * 180 - 90;
+  const rad = ((angleDeg - 90) * Math.PI) / 180;
+  return [cx + r * Math.cos(rad), cy + r * Math.sin(rad)];
 }
 
-function buildSegMeterHtml(pct, color, active = true) {
-  const safePct = Math.max(0, Math.min(100, Number(pct) || 0));
-  const litCount = active ? Math.round(safePct / 5) : 0;
-  let cells = '';
-  for (let i = 0; i < 20; i++) {
-    cells += `<span class="cl-seg${i < litCount ? ' is-lit' : ''}"></span>`;
+function dialArcPath(cx, cy, r, pStart, pEnd) {
+  const [x1, y1] = dialPolar(cx, cy, r, pStart);
+  const [x2, y2] = dialPolar(cx, cy, r, pEnd);
+  const sweep = pEnd >= pStart ? 1 : 0;
+  return `M ${x1.toFixed(2)} ${y1.toFixed(2)} A ${r} ${r} 0 0 ${sweep} ${x2.toFixed(2)} ${y2.toFixed(2)}`;
+}
+
+function buildAnalogDialSvg(pct, color, label, sub, { large = false, active = true } = {}) {
+  const safePct = active ? Math.max(0, Math.min(100, Number(pct) || 0)) : 50;
+  const cx = 120;
+  const cy = 104;
+  const rMain = 70;
+  const rZone = 63;
+  const needleAngle = (safePct / 100) * 180 - 90;
+  const w = large ? 276 : 232;
+  const h = Math.round((w * 138) / 240);
+
+  const zones = [
+    [0, 25, '#dc2626'],
+    [25, 42, '#d97706'],
+    [42, 58, '#8b959e'],
+    [58, 85, '#1f8a4c'],
+    [85, 100, '#9333ea'],
+  ].map(([a, b, c]) => `<path d="${dialArcPath(cx, cy, rZone, a, b)}" fill="none" stroke="${c}" stroke-width="3.4" opacity="0.34" />`).join('');
+
+  let ticks = '';
+  for (let i = 0; i <= 20; i++) {
+    const p = i * 5;
+    const isMajor = i % 5 === 0;
+    const isMid = i % 2 === 0;
+    const r1 = isMajor ? 74.5 : isMid ? 75.5 : 76.2;
+    const r2 = isMajor ? 82.5 : isMid ? 80.5 : 79.4;
+    const [x1, y1] = dialPolar(cx, cy, r1, p);
+    const [x2, y2] = dialPolar(cx, cy, r2, p);
+    ticks += `<line x1="${x1.toFixed(1)}" y1="${y1.toFixed(1)}" x2="${x2.toFixed(1)}" y2="${y2.toFixed(1)}" class="${isMajor ? 'cl-dial-tick-major' : 'cl-dial-tick-minor'}" />`;
   }
-  return `<div class="cl-seg-meter" style="--cl-luck-color:${color}">${cells}</div>`;
+
+  const labels = [0, 25, 50, 75, 100].map((p) => {
+    const [lx, ly] = dialPolar(cx, cy, 90, p);
+    return `<text x="${lx.toFixed(1)}" y="${ly.toFixed(1)}" text-anchor="middle" dominant-baseline="central" class="cl-dial-num">${p}</text>`;
+  }).join('');
+
+  const devArc = active && Math.abs(safePct - 50) > 0.6
+    ? `<path d="${dialArcPath(cx, cy, rMain, 50, safePct)}" fill="none" stroke="${color}" stroke-width="5.5" stroke-linecap="round" class="cl-dial-dev-arc" />`
+    : '';
+
+  const readoutText = sub ? `${label} ${sub}` : label;
+
+  return `
+    <svg class="cl-dial-svg${large ? ' is-lg' : ''}" viewBox="0 0 240 138" width="${w}" height="${h}" role="img" aria-label="Luck percentile dial: ${readoutText}">
+      <rect x="3" y="3" width="234" height="132" rx="11" class="cl-dial-bezel" />
+      <path d="${dialArcPath(cx, cy, rMain, 0, 100)}" fill="none" class="cl-dial-track" stroke-width="5.5" stroke-linecap="round" />
+      ${zones}
+      ${devArc}
+      ${ticks}
+      ${labels}
+      <g class="cl-dial-needle-grp" transform="rotate(${needleAngle.toFixed(1)} ${cx} ${cy})">
+        <polygon points="118.2,113 119.3,38 120,34.5 120.7,38 121.8,113" class="cl-dial-needle" style="fill:${active ? color : 'var(--text-dim)'}" />
+      </g>
+      <circle cx="${cx}" cy="${cy}" r="6.8" class="cl-dial-pivot-outer" />
+      <circle cx="${cx}" cy="${cy}" r="2.8" class="cl-dial-pivot-inner" />
+      <rect x="70" y="113" width="100" height="19" rx="4.5" class="cl-dial-readout-bg" />
+      <text x="${cx}" y="122.8" text-anchor="middle" dominant-baseline="central" class="cl-dial-readout-val">
+        <tspan style="fill:${active ? color : 'var(--text-dim)'}">${label}</tspan>${sub ? `<tspan dx="4" class="cl-dial-readout-sub">${sub}</tspan>` : ''}
+      </text>
+    </svg>
+  `;
 }
 
 const templateHtml = `
       <section class="panel cl-master-panel" aria-label="Case Analyser overview and controls">
-        <!-- Hero Luck Summary Overview (TOP) -->
+        <!-- Hero Luck Summary Overview: Analog VU Dial Top Bar -->
         <div class="cl-hero-banner" id="cl-hero-banner" hidden aria-label="Overall case luck overview">
-          <div class="cl-hero-left">
-            <div class="cl-hero-readout-slot" id="cl-hero-gauge"></div>
-            <div class="cl-hero-copy">
-              <div class="cl-hero-eyebrow" id="cl-hero-eyebrow">Overall Case Luck</div>
-              <div class="cl-hero-title-row">
-                <div class="cl-hero-title" id="cl-hero-title">—</div>
-                <span class="cl-hero-sub mono" id="cl-hero-sub">—</span>
-              </div>
-              <div class="cl-luck-meter-wrap" aria-hidden="true">
-                <div id="cl-hero-seg-meter"></div>
-                <div class="cl-luck-ticks mono">
-                  <span>0th</span>
-                  <span>50th · Avg</span>
-                  <span>100th</span>
+          <div class="cl-dial-col" id="cl-hero-gauge"></div>
+          <div class="cl-hero-info-col">
+            <div class="cl-hero-top-row">
+              <div class="cl-hero-copy">
+                <div class="cl-hero-eyebrow" id="cl-hero-eyebrow">Overall Case Luck</div>
+                <div class="cl-hero-title-row">
+                  <div class="cl-hero-title" id="cl-hero-title">—</div>
+                  <span class="cl-hero-sub mono" id="cl-hero-sub">—</span>
                 </div>
               </div>
+              <button type="button" class="btn btn-primary cl-hero-cta" id="btn-cl-open-modal-hero">✨ Luck Card</button>
             </div>
-          </div>
-          <div class="cl-hero-right">
             <div class="cl-hero-stats">
               <div class="cl-hero-stat">
                 <span>Opened</span>
@@ -97,7 +142,6 @@ const templateHtml = `
                 <strong id="cl-hero-best">—</strong>
               </div>
             </div>
-            <button type="button" class="btn btn-primary cl-hero-cta" id="btn-cl-open-modal-hero">✨ Luck Card</button>
           </div>
         </div>
 
@@ -225,7 +269,6 @@ export default {
       mBestSub: document.getElementById('cl-modal-best-sub'),
       heroBanner: document.getElementById('cl-hero-banner'),
       heroGauge: document.getElementById('cl-hero-gauge'),
-      heroSegMeter: document.getElementById('cl-hero-seg-meter'),
       heroEyebrow: document.getElementById('cl-hero-eyebrow'),
       heroTitle: document.getElementById('cl-hero-title'),
       heroSub: document.getElementById('cl-hero-sub'),
@@ -298,12 +341,12 @@ export default {
       if (!st.data?.user || !stats) return;
       const ov = stats.overview;
       els.modalTitle.textContent = `${st.data.user.username}'s Luck Card`;
-      els.modalGauge.innerHTML = buildLuckReadoutHtml(
-        ov.totalOpened > 0 ? ov.overallPercentile : 0,
+      els.modalGauge.innerHTML = buildAnalogDialSvg(
+        ov.overallPercentile,
         ov.overallColor,
         ov.totalOpened > 0 ? `${ov.overallPercentile.toFixed(0)}th` : '—',
-        ov.totalOpened > 0 ? 'EXACT PERCENTILE' : 'NO PULLS',
-        { large: true }
+        ov.totalOpened > 0 ? 'PCT' : '',
+        { large: true, active: ov.totalOpened > 0 }
       );
       els.modalVerdictBadge.textContent = ov.totalOpened > 0 ? ov.overallLabel : 'No openings yet';
       els.modalVerdictBadge.className = `cl-modal-verdict mkt-stab-pill ${ov.overallCls}`;
@@ -367,19 +410,13 @@ export default {
       // Hero Luck Banner
       if (hasPlayer) {
         els.heroBanner.hidden = false;
-        els.heroGauge.innerHTML = buildLuckReadoutHtml(
-          ov.totalOpened > 0 ? ov.overallPercentile : 0,
+        els.heroGauge.innerHTML = buildAnalogDialSvg(
+          ov.overallPercentile,
           ov.overallColor,
           ov.totalOpened > 0 ? `${ov.overallPercentile.toFixed(0)}th` : '—',
-          'LUCK PCT'
+          ov.totalOpened > 0 ? 'PCT' : '',
+          { active: ov.totalOpened > 0 }
         );
-        if (els.heroSegMeter) {
-          els.heroSegMeter.innerHTML = buildSegMeterHtml(
-            ov.overallPercentile,
-            ov.overallColor,
-            ov.totalOpened > 0
-          );
-        }
         const partialNote = st.data.reachedHistoryEnd === false ? ' · partial' : '';
         els.heroEyebrow.textContent = `${st.data.user.username} · ${stats.activeCodes.length} box ${stats.activeCodes.length === 1 ? 'type' : 'types'}${partialNote}`;
         els.heroTitle.textContent = ov.totalOpened > 0 ? ov.overallLabel : 'No case openings found';

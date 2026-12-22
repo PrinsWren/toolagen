@@ -8621,77 +8621,119 @@ body.fu-body[data-fu-mode='dark'] .fu-player-pill {
 
 .fu-page .cl-master-panel .cl-hero-banner {
   display: grid;
-  grid-template-columns: minmax(260px, 1.15fr) minmax(280px, 1fr);
+  grid-template-columns: 238px minmax(0, 1fr);
   align-items: center;
-  gap: 16px;
+  gap: 18px;
   border: 0;
   box-shadow: none;
-  background: radial-gradient(circle at 0% 50%, var(--accent-dim), transparent 48%), transparent;
+  background: transparent;
   border-radius: 0;
-  border-bottom: 1px solid var(--border);
-  padding: 16px 18px;
+  padding: 14px 18px;
   margin: 0;
 }
 
-.cl-hero-readout-slot {
+.cl-dial-col {
+  display: flex;
+  justify-content: center;
+  align-items: center;
   flex-shrink: 0;
 }
 
-.cl-lcd-readout {
-  min-width: 112px;
-  padding: 10px 14px;
-  border-radius: 10px;
-  background: var(--surface-inset);
-  border: 1.5px solid var(--border-strong);
-  border-top: 3px solid var(--cl-luck-color, var(--accent));
-  box-shadow: inset 0 2px 5px rgba(0, 0, 0, 0.14);
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 3px;
+.cl-dial-svg {
+  display: block;
+  max-width: 100%;
+  height: auto;
 }
 
-.cl-lcd-readout.is-lg {
-  min-width: 176px;
-  padding: 14px 20px;
-  align-items: center;
+.cl-dial-svg.is-lg {
   margin: 0 auto;
 }
 
-.cl-lcd-k {
-  font-size: 9px;
+.cl-dial-bezel {
+  fill: var(--surface-inset);
+  stroke: var(--border-strong);
+  stroke-width: 1.4;
+}
+
+.cl-dial-track {
+  stroke: var(--border-strong);
+  opacity: 0.42;
+}
+
+.cl-dial-tick-major {
+  stroke: var(--text-muted);
+  stroke-width: 1.5;
+  stroke-linecap: round;
+}
+
+.cl-dial-tick-minor {
+  stroke: var(--text-dim);
+  stroke-width: 0.9;
+  stroke-linecap: round;
+  opacity: 0.72;
+}
+
+.cl-dial-num {
+  fill: var(--text-muted);
+  font-family: var(--font-mono);
+  font-size: 8.5px;
+  font-weight: 700;
+}
+
+.cl-dial-dev-arc {
+  transition: d 360ms ease, stroke 220ms ease;
+}
+
+.cl-dial-needle-grp {
+  transition: transform 480ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.cl-dial-needle {
+  filter: drop-shadow(0 1px 1.5px rgba(0, 0, 0, 0.32));
+}
+
+.cl-dial-pivot-outer {
+  fill: var(--text);
+  stroke: var(--surface-inset);
+  stroke-width: 1.2;
+}
+
+.cl-dial-pivot-inner {
+  fill: var(--fu-key);
+}
+
+.cl-dial-readout-bg {
+  fill: var(--fu-key);
+  stroke: var(--border-strong);
+  stroke-width: 1;
+}
+
+.cl-dial-readout-val {
+  font-family: var(--font-mono);
+  font-size: 11px;
   font-weight: 800;
-  text-transform: uppercase;
-  letter-spacing: 0.09em;
-  color: var(--text-dim);
 }
 
-.cl-lcd-val {
-  font-size: 28px;
-  font-weight: 800;
-  line-height: 1.05;
-  color: var(--cl-luck-color, var(--text));
-  letter-spacing: -0.02em;
+.cl-dial-readout-sub {
+  fill: var(--text-dim);
+  font-size: 7.5px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
 }
 
-.cl-lcd-readout.is-lg .cl-lcd-val {
-  font-size: 38px;
+.cl-hero-info-col {
+  display: flex;
+  flex-direction: column;
+  gap: 11px;
+  min-width: 0;
 }
 
-.cl-lcd-microbar {
-  width: 100%;
-  height: 4px;
-  border-radius: 2px;
-  background: var(--border);
-  overflow: hidden;
-  margin-top: 2px;
-}
-
-.cl-lcd-microbar-fill {
-  display: block;
-  height: 100%;
-  border-radius: 2px;
-  transition: width 360ms cubic-bezier(0.22, 1, 0.36, 1), background 240ms ease;
+.cl-hero-top-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
 }
 
 .cl-hero-copy {
@@ -8710,99 +8752,37 @@ body.fu-body[data-fu-mode='dark'] .fu-player-pill {
 }
 
 .cl-hero-title-row .cl-hero-title {
-  font-size: 21px;
+  font-size: 22px;
   line-height: 1.1;
 }
 
 .cl-hero-title-row .cl-hero-sub {
   margin: 0;
   font-size: 11px;
-  padding: 2px 7px;
+  padding: 2px 8px;
   border-radius: 999px;
   background: var(--surface-inset);
   border: 1px solid var(--border);
   color: var(--text-muted);
 }
 
-.cl-luck-meter-wrap {
-  margin-top: 3px;
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-  max-width: 300px;
-}
-
-.cl-seg-meter {
-  position: relative;
-  display: grid;
-  grid-template-columns: repeat(20, minmax(0, 1fr));
-  gap: 3px;
-  height: 10px;
-  padding: 2px;
-  border-radius: 5px;
-  background: var(--surface-inset);
-  border: 1px solid var(--border);
-  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.14);
-}
-
-.cl-seg-meter::after {
-  content: '';
-  position: absolute;
-  left: 50%;
-  top: -2px;
-  bottom: -2px;
-  width: 1.5px;
-  background: var(--text-dim);
-  opacity: 0.7;
-  transform: translateX(-50%);
-  pointer-events: none;
-}
-
-.cl-seg {
-  border-radius: 1.5px;
-  background: color-mix(in srgb, var(--border-strong) 55%, transparent);
-  transition: background 220ms ease;
-}
-
-.cl-seg.is-lit {
-  background: var(--cl-luck-color, var(--accent));
-}
-
-.cl-luck-ticks {
-  display: flex;
-  justify-content: space-between;
-  font-size: 9px;
-  color: var(--text-dim);
-  letter-spacing: 0.02em;
-}
-
-.cl-hero-right {
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 10px;
-  flex-wrap: wrap;
-}
-
 .fu-page .cl-master-panel .cl-hero-stats {
   display: grid;
-  grid-template-columns: repeat(3, minmax(84px, 1fr));
-  gap: 8px;
-  flex: 1;
-  min-width: 240px;
+  grid-template-columns: repeat(3, minmax(96px, 1fr));
+  gap: 9px;
 }
 
 .fu-page .cl-master-panel .cl-hero-stat {
   background: var(--surface-inset);
   border: 1px solid var(--border);
   border-radius: 8px;
-  padding: 8px 10px;
+  padding: 8px 11px;
   min-width: 0;
   box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.08);
 }
 
 .fu-page .cl-master-panel .cl-hero-stat strong {
-  font-size: 13.5px;
+  font-size: 14px;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -8814,18 +8794,22 @@ body.fu-body[data-fu-mode='dark'] .fu-player-pill {
 }
 
 .cl-controls-strip {
-  padding: 11px 18px;
+  padding: 10px 18px;
+  background: var(--fu-well);
+  border-top: 1px solid var(--fu-well-border);
+  box-shadow: inset 0 2px 4px var(--fu-well-inset);
   display: flex;
   flex-direction: column;
   gap: 7px;
 }
 
-@media (max-width: 900px) {
+@media (max-width: 780px) {
   .fu-page .cl-master-panel .cl-hero-banner {
     grid-template-columns: 1fr;
+    gap: 12px;
   }
-  .cl-hero-right {
-    justify-content: space-between;
+  .fu-page .cl-master-panel .cl-hero-stats {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 }
 
@@ -9317,7 +9301,7 @@ body.fu-body[data-fu-mode='dark'] .fu-player-pill {
         </div>
 
         <p class="footer-note fu-footer-note mono">
-          <span>Toolagen <span id="footer-version">v1.0.59-dev</span> · WarEra tools by Bornagen</span>
+          <span>Toolagen <span id="footer-version">v1.0.60-dev</span> · WarEra tools by Bornagen</span>
           <span class="footer-sep" id="branch-switch-sep" aria-hidden="true" hidden>·</span>
           <a href="../" class="footer-link" id="branch-switch-link" hidden>Stable (main)</a>
         </p>
@@ -23448,52 +23432,97 @@ function renderCaseTogglesHtml(prefix) {
     .join('');
 }
 
-function buildLuckReadoutHtml(pct, color, label, sub, { large = false } = {}) {
-  const safePct = Math.max(0, Math.min(100, Number(pct) || 0));
-  return `
-    <div class="cl-lcd-readout${large ? ' is-lg' : ''}" style="--cl-luck-color:${color}">
-      <div class="cl-lcd-k mono">${sub}</div>
-      <div class="cl-lcd-val mono">${label}</div>
-      <div class="cl-lcd-microbar" aria-hidden="true">
-        <span class="cl-lcd-microbar-fill" style="width:${safePct.toFixed(1)}%; background:${color}"></span>
-      </div>
-    </div>
-  `;
+function dialPolar(cx, cy, r, pct) {
+  const angleDeg = (pct / 100) * 180 - 90;
+  const rad = ((angleDeg - 90) * Math.PI) / 180;
+  return [cx + r * Math.cos(rad), cy + r * Math.sin(rad)];
 }
 
-function buildSegMeterHtml(pct, color, active = true) {
-  const safePct = Math.max(0, Math.min(100, Number(pct) || 0));
-  const litCount = active ? Math.round(safePct / 5) : 0;
-  let cells = '';
-  for (let i = 0; i < 20; i++) {
-    cells += `<span class="cl-seg${i < litCount ? ' is-lit' : ''}"></span>`;
+function dialArcPath(cx, cy, r, pStart, pEnd) {
+  const [x1, y1] = dialPolar(cx, cy, r, pStart);
+  const [x2, y2] = dialPolar(cx, cy, r, pEnd);
+  const sweep = pEnd >= pStart ? 1 : 0;
+  return `M ${x1.toFixed(2)} ${y1.toFixed(2)} A ${r} ${r} 0 0 ${sweep} ${x2.toFixed(2)} ${y2.toFixed(2)}`;
+}
+
+function buildAnalogDialSvg(pct, color, label, sub, { large = false, active = true } = {}) {
+  const safePct = active ? Math.max(0, Math.min(100, Number(pct) || 0)) : 50;
+  const cx = 120;
+  const cy = 104;
+  const rMain = 70;
+  const rZone = 63;
+  const needleAngle = (safePct / 100) * 180 - 90;
+  const w = large ? 276 : 232;
+  const h = Math.round((w * 138) / 240);
+
+  const zones = [
+    [0, 25, '#dc2626'],
+    [25, 42, '#d97706'],
+    [42, 58, '#8b959e'],
+    [58, 85, '#1f8a4c'],
+    [85, 100, '#9333ea'],
+  ].map(([a, b, c]) => `<path d="${dialArcPath(cx, cy, rZone, a, b)}" fill="none" stroke="${c}" stroke-width="3.4" opacity="0.34" />`).join('');
+
+  let ticks = '';
+  for (let i = 0; i <= 20; i++) {
+    const p = i * 5;
+    const isMajor = i % 5 === 0;
+    const isMid = i % 2 === 0;
+    const r1 = isMajor ? 74.5 : isMid ? 75.5 : 76.2;
+    const r2 = isMajor ? 82.5 : isMid ? 80.5 : 79.4;
+    const [x1, y1] = dialPolar(cx, cy, r1, p);
+    const [x2, y2] = dialPolar(cx, cy, r2, p);
+    ticks += `<line x1="${x1.toFixed(1)}" y1="${y1.toFixed(1)}" x2="${x2.toFixed(1)}" y2="${y2.toFixed(1)}" class="${isMajor ? 'cl-dial-tick-major' : 'cl-dial-tick-minor'}" />`;
   }
-  return `<div class="cl-seg-meter" style="--cl-luck-color:${color}">${cells}</div>`;
+
+  const labels = [0, 25, 50, 75, 100].map((p) => {
+    const [lx, ly] = dialPolar(cx, cy, 90, p);
+    return `<text x="${lx.toFixed(1)}" y="${ly.toFixed(1)}" text-anchor="middle" dominant-baseline="central" class="cl-dial-num">${p}</text>`;
+  }).join('');
+
+  const devArc = active && Math.abs(safePct - 50) > 0.6
+    ? `<path d="${dialArcPath(cx, cy, rMain, 50, safePct)}" fill="none" stroke="${color}" stroke-width="5.5" stroke-linecap="round" class="cl-dial-dev-arc" />`
+    : '';
+
+  const readoutText = sub ? `${label} ${sub}` : label;
+
+  return `
+    <svg class="cl-dial-svg${large ? ' is-lg' : ''}" viewBox="0 0 240 138" width="${w}" height="${h}" role="img" aria-label="Luck percentile dial: ${readoutText}">
+      <rect x="3" y="3" width="234" height="132" rx="11" class="cl-dial-bezel" />
+      <path d="${dialArcPath(cx, cy, rMain, 0, 100)}" fill="none" class="cl-dial-track" stroke-width="5.5" stroke-linecap="round" />
+      ${zones}
+      ${devArc}
+      ${ticks}
+      ${labels}
+      <g class="cl-dial-needle-grp" transform="rotate(${needleAngle.toFixed(1)} ${cx} ${cy})">
+        <polygon points="118.2,113 119.3,38 120,34.5 120.7,38 121.8,113" class="cl-dial-needle" style="fill:${active ? color : 'var(--text-dim)'}" />
+      </g>
+      <circle cx="${cx}" cy="${cy}" r="6.8" class="cl-dial-pivot-outer" />
+      <circle cx="${cx}" cy="${cy}" r="2.8" class="cl-dial-pivot-inner" />
+      <rect x="70" y="113" width="100" height="19" rx="4.5" class="cl-dial-readout-bg" />
+      <text x="${cx}" y="122.8" text-anchor="middle" dominant-baseline="central" class="cl-dial-readout-val">
+        <tspan style="fill:${active ? color : 'var(--text-dim)'}">${label}</tspan>${sub ? `<tspan dx="4" class="cl-dial-readout-sub">${sub}</tspan>` : ''}
+      </text>
+    </svg>
+  `;
 }
 
 const templateHtml = `
       <section class="panel cl-master-panel" aria-label="Case Analyser overview and controls">
-        <!-- Hero Luck Summary Overview (TOP) -->
+        <!-- Hero Luck Summary Overview: Analog VU Dial Top Bar -->
         <div class="cl-hero-banner" id="cl-hero-banner" hidden aria-label="Overall case luck overview">
-          <div class="cl-hero-left">
-            <div class="cl-hero-readout-slot" id="cl-hero-gauge"></div>
-            <div class="cl-hero-copy">
-              <div class="cl-hero-eyebrow" id="cl-hero-eyebrow">Overall Case Luck</div>
-              <div class="cl-hero-title-row">
-                <div class="cl-hero-title" id="cl-hero-title">—</div>
-                <span class="cl-hero-sub mono" id="cl-hero-sub">—</span>
-              </div>
-              <div class="cl-luck-meter-wrap" aria-hidden="true">
-                <div id="cl-hero-seg-meter"></div>
-                <div class="cl-luck-ticks mono">
-                  <span>0th</span>
-                  <span>50th · Avg</span>
-                  <span>100th</span>
+          <div class="cl-dial-col" id="cl-hero-gauge"></div>
+          <div class="cl-hero-info-col">
+            <div class="cl-hero-top-row">
+              <div class="cl-hero-copy">
+                <div class="cl-hero-eyebrow" id="cl-hero-eyebrow">Overall Case Luck</div>
+                <div class="cl-hero-title-row">
+                  <div class="cl-hero-title" id="cl-hero-title">—</div>
+                  <span class="cl-hero-sub mono" id="cl-hero-sub">—</span>
                 </div>
               </div>
+              <button type="button" class="btn btn-primary cl-hero-cta" id="btn-cl-open-modal-hero">✨ Luck Card</button>
             </div>
-          </div>
-          <div class="cl-hero-right">
             <div class="cl-hero-stats">
               <div class="cl-hero-stat">
                 <span>Opened</span>
@@ -23508,7 +23537,6 @@ const templateHtml = `
                 <strong id="cl-hero-best">—</strong>
               </div>
             </div>
-            <button type="button" class="btn btn-primary cl-hero-cta" id="btn-cl-open-modal-hero">✨ Luck Card</button>
           </div>
         </div>
 
@@ -23636,7 +23664,6 @@ __exports.default = {
       mBestSub: document.getElementById('cl-modal-best-sub'),
       heroBanner: document.getElementById('cl-hero-banner'),
       heroGauge: document.getElementById('cl-hero-gauge'),
-      heroSegMeter: document.getElementById('cl-hero-seg-meter'),
       heroEyebrow: document.getElementById('cl-hero-eyebrow'),
       heroTitle: document.getElementById('cl-hero-title'),
       heroSub: document.getElementById('cl-hero-sub'),
@@ -23709,12 +23736,12 @@ __exports.default = {
       if (!st.data?.user || !stats) return;
       const ov = stats.overview;
       els.modalTitle.textContent = `${st.data.user.username}'s Luck Card`;
-      els.modalGauge.innerHTML = buildLuckReadoutHtml(
-        ov.totalOpened > 0 ? ov.overallPercentile : 0,
+      els.modalGauge.innerHTML = buildAnalogDialSvg(
+        ov.overallPercentile,
         ov.overallColor,
         ov.totalOpened > 0 ? `${ov.overallPercentile.toFixed(0)}th` : '—',
-        ov.totalOpened > 0 ? 'EXACT PERCENTILE' : 'NO PULLS',
-        { large: true }
+        ov.totalOpened > 0 ? 'PCT' : '',
+        { large: true, active: ov.totalOpened > 0 }
       );
       els.modalVerdictBadge.textContent = ov.totalOpened > 0 ? ov.overallLabel : 'No openings yet';
       els.modalVerdictBadge.className = `cl-modal-verdict mkt-stab-pill ${ov.overallCls}`;
@@ -23778,19 +23805,13 @@ __exports.default = {
       // Hero Luck Banner
       if (hasPlayer) {
         els.heroBanner.hidden = false;
-        els.heroGauge.innerHTML = buildLuckReadoutHtml(
-          ov.totalOpened > 0 ? ov.overallPercentile : 0,
+        els.heroGauge.innerHTML = buildAnalogDialSvg(
+          ov.overallPercentile,
           ov.overallColor,
           ov.totalOpened > 0 ? `${ov.overallPercentile.toFixed(0)}th` : '—',
-          'LUCK PCT'
+          ov.totalOpened > 0 ? 'PCT' : '',
+          { active: ov.totalOpened > 0 }
         );
-        if (els.heroSegMeter) {
-          els.heroSegMeter.innerHTML = buildSegMeterHtml(
-            ov.overallPercentile,
-            ov.overallColor,
-            ov.totalOpened > 0
-          );
-        }
         const partialNote = st.data.reachedHistoryEnd === false ? ' · partial' : '';
         els.heroEyebrow.textContent = `${st.data.user.username} · ${stats.activeCodes.length} box ${stats.activeCodes.length === 1 ? 'type' : 'types'}${partialNote}`;
         els.heroTitle.textContent = ov.totalOpened > 0 ? ov.overallLabel : 'No case openings found';
@@ -26182,7 +26203,7 @@ const { isAndroidApp, getAndroidPermissionStatus, requestAndroidNotificationPerm
 const { loadPlayerProfile, refreshPlayerStats, verifyApiKey, resolveApiKeyOwnerId, getRateState, extractFoodConfigs, searchPlayerSuggestions, rankPlayerSuggestions, extractUserIdFromInput } = __require("js/warera-api.js");
 const { REGISTERED_TOOLS } = __require("js/tools-registry.js");
 const { initFieldUnit } = __require("js/field-unit.js");
-const APP_VERSION = 'v1.0.59-dev';
+const APP_VERSION = 'v1.0.60-dev';
 
 const STORAGE_KEYS = {
   token: 'warera_tools_api_key_v1',
