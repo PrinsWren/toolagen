@@ -10,8 +10,8 @@
  *    with the real Edging Calculator, Active Wars pinging the map, quick ↗ links)
  */
 
-import { WARERA_WORLD_SNAPSHOT } from './world-snapshot.js?v=1.0.57-dev';
-import { WARERA_WORLD_GEO } from './world-geo.js?v=1.0.57-dev';
+import { WARERA_WORLD_SNAPSHOT } from './world-snapshot.js?v=1.0.58-dev';
+import { WARERA_WORLD_GEO } from './world-geo.js?v=1.0.58-dev';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 const WIDGET_STORAGE_KEY = 'wrr_field_unit_widgets_v1';
@@ -590,8 +590,9 @@ function renderMapState() {
     if (state.mapMode === 'political' || state.mapMode === 'wars') {
       const arrowFrag = document.createDocumentFragment();
       const iconFrag = document.createDocumentFragment();
-      const swordScale = state.mapMode === 'wars' ? 0.54 : 0.42;
-      const trimPad = state.mapMode === 'wars' ? 7.5 : 6.0;
+      const swordBaseScale = state.mapMode === 'wars' ? 0.30 : 0.22;
+      const swordScale = swordBaseScale / Math.pow(state.cam.scale, 0.65);
+      const trimPad = state.mapMode === 'wars' ? 4.2 : 3.2;
 
       for (const b of state.snap.battles) {
         const [, regId, atkC, defC, btype] = b;
@@ -623,17 +624,22 @@ function renderMapState() {
               d: `M${from[0].toFixed(1)} ${from[1].toFixed(1)} Q${cx.toFixed(1)} ${cy.toFixed(1)} ${ex.toFixed(1)} ${ey.toFixed(1)}`,
               class: 'wrr-war-arrow',
               stroke: color,
-              'stroke-width': state.mapMode === 'wars' ? 1.35 : 1.05,
+              'stroke-width': state.mapMode === 'wars' ? 1.15 : 0.9,
               'marker-end': `url(#${isRes ? 'wrr-arrow-res' : 'wrr-arrow-war'})`,
-              opacity: focused ? 0.85 : 0.14,
+              opacity: focused ? 0.82 : 0.14,
             }));
           }
         }
 
-        // Minimal crossed swords icon (same Lucide sword shape as War category, no circle)
+        // Minimal crossed swords icon (same Lucide sword shape as War category, no circle, zoom counter-scaled)
+        const tx = to[0].toFixed(1);
+        const ty = to[1].toFixed(1);
         const g = svgEl('g', {
           class: 'wrr-war-swords',
-          transform: `translate(${to[0].toFixed(1)} ${to[1].toFixed(1)}) scale(${swordScale}) translate(-12 -12)`,
+          'data-x': tx,
+          'data-y': ty,
+          'data-base-s': swordBaseScale,
+          transform: `translate(${tx} ${ty}) scale(${swordScale.toFixed(4)}) translate(-12 -12)`,
           opacity,
         });
         const swordsD = 'M14.5 17.5L3 6V3h3l11.5 11.5M13 19l6-6M16 16l4 4M19 21l2-2M9.5 17.5L21 6V3h-3L6.5 14.5M11 19l-6-6M8 16l-4 4M5 21l-2-2';
@@ -641,16 +647,16 @@ function renderMapState() {
           d: swordsD,
           fill: 'none',
           stroke: pal.warDotStroke,
-          'stroke-width': 4.4,
+          'stroke-width': 3.8,
           'stroke-linecap': 'round',
           'stroke-linejoin': 'round',
-          opacity: 0.88,
+          opacity: 0.86,
         }));
         g.appendChild(svgEl('path', {
           d: swordsD,
           fill: 'none',
           stroke: color,
-          'stroke-width': 2.2,
+          'stroke-width': 2.1,
           'stroke-linecap': 'round',
           'stroke-linejoin': 'round',
         }));
@@ -747,6 +753,17 @@ function applyTransform() {
   if (mapRoot) {
     mapRoot.setAttribute('transform', `translate(${state.cam.x.toFixed(1)},${state.cam.y.toFixed(1)}) scale(${state.cam.scale.toFixed(3)})`);
   }
+  if (layerWars) {
+    const scalePow = Math.pow(state.cam.scale, 0.65);
+    layerWars.querySelectorAll('.wrr-war-swords').forEach((g) => {
+      const baseS = Number(g.dataset.baseS) || 0.22;
+      const x = g.dataset.x;
+      const y = g.dataset.y;
+      if (x && y) {
+        g.setAttribute('transform', `translate(${x} ${y}) scale(${(baseS / scalePow).toFixed(4)}) translate(-12 -12)`);
+      }
+    });
+  }
 }
 
 function clampPan() {
@@ -757,7 +774,7 @@ function clampPan() {
 }
 
 function zoomAt(factor, svgX = MAP_W / 2, svgY = MAP_H / 2) {
-  const next = Math.max(1, Math.min(8, state.cam.scale * factor));
+  const next = Math.max(1, Math.min(28, state.cam.scale * factor));
   const ratio = next / state.cam.scale;
   state.cam.x = svgX - (svgX - state.cam.x) * ratio;
   state.cam.y = svgY - (svgY - state.cam.y) * ratio;
@@ -859,13 +876,13 @@ function wireMapEvents() {
     viewport.addEventListener('wheel', (e) => {
       e.preventDefault();
       const sp = clientToSvg(e.clientX, e.clientY);
-      zoomAt(e.deltaY < 0 ? 1.24 : 0.8, sp.x, sp.y);
+      zoomAt(e.deltaY < 0 ? 1.26 : 0.79, sp.x, sp.y);
     }, { passive: false });
   }
 
   const bind = (id, fn) => { const el = document.querySelector(`#${id}`); if (el) el.addEventListener('click', fn); };
-  bind('btn-zoom-in', () => zoomAt(1.35));
-  bind('btn-zoom-out', () => zoomAt(0.74));
+  bind('btn-zoom-in', () => zoomAt(1.45));
+  bind('btn-zoom-out', () => zoomAt(0.69));
   bind('btn-zoom-reset', () => { state.cam = { scale: 1, x: 0, y: 0 }; applyTransform(); selectCountry(null); });
   bind('btn-clear-country', () => selectCountry(null));
 

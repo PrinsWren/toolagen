@@ -8096,85 +8096,96 @@ body.fu-body[data-fu-mode='dark'] .wrr-cap-diamond {
 
 .fu-tick-chip {
   display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 4px 9px;
-  border-radius: 7px;
-  border: 1px solid var(--fu-lcd-border);
-  background: color-mix(in srgb, var(--fu-lcd-ink) 8%, var(--fu-lcd-bg));
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 1px;
+  padding: 2px 14px;
+  border: 0;
+  border-left: 1px solid color-mix(in srgb, var(--fu-lcd-ink) 24%, transparent);
+  border-radius: 0;
+  background: transparent;
   color: var(--fu-lcd-ink);
-  font-size: 11.5px;
-  line-height: 1;
+  line-height: 1.15;
   white-space: nowrap;
 }
 
 .fu-tick-chip small {
   font-size: 9px;
+  font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.08em;
   opacity: 0.68;
 }
 
 .fu-tick-chip strong {
+  font-size: 14.5px;
   font-weight: 800;
+  letter-spacing: 0.02em;
 }
 
-/* Topbar Selected Player Pill & Popover Card */
+/* Topbar Selected Player Integrated Telemetry + Popover Card */
 .fu-player-menu-wrap {
   position: relative;
+  border-left: 1px solid color-mix(in srgb, var(--fu-lcd-ink) 24%, transparent);
+  padding-left: 4px;
 }
 
 .fu-player-pill {
   display: inline-flex;
   align-items: center;
-  gap: 7px;
-  padding: 5px 10px;
-  border-radius: 8px;
-  border: 1px solid var(--fu-lcd-border);
-  background: color-mix(in srgb, var(--fu-lcd-bg) 82%, #fff);
+  gap: 9px;
+  padding: 5px 12px 5px 14px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
   color: var(--fu-lcd-ink);
-  font-size: 12px;
+  font-size: 13.5px;
   font-weight: 700;
   cursor: pointer;
   white-space: nowrap;
-  max-width: min(460px, 66vw);
-  transition: border-color 120ms ease, background 120ms ease;
+  max-width: min(580px, 72vw);
+  transition: background 120ms ease;
 }
 
 body.fu-body[data-fu-mode='dark'] .fu-player-pill {
-  background: color-mix(in srgb, var(--fu-lcd-bg) 80%, #000);
+  background: transparent;
 }
 
-.fu-player-pill:hover {
-  border-color: var(--fu-orange);
+.fu-player-pill:hover,
+.fu-player-pill[aria-expanded='true'] {
+  background: color-mix(in srgb, var(--fu-lcd-ink) 11%, transparent);
 }
 
 .fu-player-pill-dot {
-  width: 7px;
-  height: 7px;
+  width: 8px;
+  height: 8px;
   border-radius: 50%;
   background: var(--fu-olive);
   flex-shrink: 0;
 }
 
 .fu-player-name {
+  font-size: 14.5px;
+  font-weight: 800;
+  letter-spacing: -0.01em;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 .fu-player-pill-sub {
-  font-size: 10.5px;
-  font-weight: 600;
-  opacity: 0.88;
-  padding-left: 6px;
-  border-left: 1px solid color-mix(in srgb, var(--fu-lcd-ink) 26%, transparent);
+  font-size: 13px;
+  font-weight: 700;
+  opacity: 0.94;
+  padding-left: 9px;
+  border-left: 1px solid color-mix(in srgb, var(--fu-lcd-ink) 22%, transparent);
   white-space: nowrap;
 }
 
 .fu-stat-ico {
   display: inline-block;
-  font-size: 11px;
+  font-size: 12.5px;
   line-height: 1;
   vertical-align: -1px;
 }
@@ -8190,10 +8201,10 @@ body.fu-body[data-fu-mode='dark'] .fu-player-pill {
   display: inline-flex;
   align-items: center;
   gap: 2px;
-  padding: 1px 6px;
+  padding: 2px 7px;
   border-radius: 999px;
   font-family: var(--font-mono);
-  font-size: 9.5px;
+  font-size: 10.5px;
   font-weight: 800;
   line-height: 1.3;
   white-space: nowrap;
@@ -8621,16 +8632,65 @@ body.fu-body[data-fu-mode='dark'] .fu-player-pill {
   margin: 0;
 }
 
-.cl-hero-gauge-box {
+.cl-hero-readout-slot {
   flex-shrink: 0;
-  width: 80px;
-  height: 80px;
-  display: grid;
-  place-items: center;
-  border-radius: 50%;
+}
+
+.cl-lcd-readout {
+  min-width: 112px;
+  padding: 10px 14px;
+  border-radius: 10px;
   background: var(--surface-inset);
-  border: 1px solid var(--border);
-  box-shadow: inset 0 2px 5px rgba(0, 0, 0, 0.12);
+  border: 1.5px solid var(--border-strong);
+  border-top: 3px solid var(--cl-luck-color, var(--accent));
+  box-shadow: inset 0 2px 5px rgba(0, 0, 0, 0.14);
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 3px;
+}
+
+.cl-lcd-readout.is-lg {
+  min-width: 176px;
+  padding: 14px 20px;
+  align-items: center;
+  margin: 0 auto;
+}
+
+.cl-lcd-k {
+  font-size: 9px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.09em;
+  color: var(--text-dim);
+}
+
+.cl-lcd-val {
+  font-size: 28px;
+  font-weight: 800;
+  line-height: 1.05;
+  color: var(--cl-luck-color, var(--text));
+  letter-spacing: -0.02em;
+}
+
+.cl-lcd-readout.is-lg .cl-lcd-val {
+  font-size: 38px;
+}
+
+.cl-lcd-microbar {
+  width: 100%;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--border);
+  overflow: hidden;
+  margin-top: 2px;
+}
+
+.cl-lcd-microbar-fill {
+  display: block;
+  height: 100%;
+  border-radius: 2px;
+  transition: width 360ms cubic-bezier(0.22, 1, 0.36, 1), background 240ms ease;
 }
 
 .cl-hero-copy {
@@ -8671,25 +8731,40 @@ body.fu-body[data-fu-mode='dark'] .fu-player-pill {
   max-width: 300px;
 }
 
-.cl-luck-meter {
+.cl-seg-meter {
   position: relative;
-  height: 7px;
-  border-radius: 999px;
-  background: linear-gradient(90deg, #dc2626 0%, #f59e0b 32%, #94a3b8 50%, #22c55e 72%, #a855f7 100%);
-  border: 1px solid rgba(0, 0, 0, 0.16);
+  display: grid;
+  grid-template-columns: repeat(20, minmax(0, 1fr));
+  gap: 3px;
+  height: 10px;
+  padding: 2px;
+  border-radius: 5px;
+  background: var(--surface-inset);
+  border: 1px solid var(--border);
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.14);
 }
 
-.cl-luck-meter-pin {
+.cl-seg-meter::after {
+  content: '';
   position: absolute;
-  top: 50%;
-  width: 13px;
-  height: 13px;
-  border-radius: 50%;
-  background: var(--accent);
-  border: 2.5px solid var(--surface);
-  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.4);
-  transform: translate(-50%, -50%);
-  transition: left 420ms cubic-bezier(0.22, 1, 0.36, 1), background 240ms ease;
+  left: 50%;
+  top: -2px;
+  bottom: -2px;
+  width: 1.5px;
+  background: var(--text-dim);
+  opacity: 0.7;
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+
+.cl-seg {
+  border-radius: 1.5px;
+  background: color-mix(in srgb, var(--border-strong) 55%, transparent);
+  transition: background 220ms ease;
+}
+
+.cl-seg.is-lit {
+  background: var(--cl-luck-color, var(--accent));
 }
 
 .cl-luck-ticks {
@@ -8791,6 +8866,17 @@ body.fu-body[data-fu-mode='dark'] .fu-player-pill {
 }
 
 @media (max-width: 720px) {
+  .fu-tick-chip {
+    border-left: 0;
+    padding: 2px 6px;
+  }
+  .fu-player-menu-wrap {
+    border-left: 0;
+    padding-left: 0;
+  }
+  .fu-player-pill {
+    padding: 4px 8px;
+  }
   .fu-player-pill-sub {
     display: none;
   }
@@ -8857,10 +8943,8 @@ body.fu-body[data-fu-mode='dark'] .fu-player-pill {
             <span class="dev-pill fu-dev-pill" id="dev-branch-pill" hidden>DEV</span>
           </button>
 
-          <span class="fu-topbar-sep" aria-hidden="true"></span>
-
           <div class="fu-tick-chip mono" title="Next hourly regen tick">
-            <small>Tick</small>
+            <small>Next Tick</small>
             <strong id="fu-next-tick">--:--</strong>
           </div>
 
@@ -9113,11 +9197,11 @@ body.fu-body[data-fu-mode='dark'] .fu-player-pill {
                     <pattern id="wrr-occ-hatch" width="6" height="6" patternTransform="rotate(45)" patternUnits="userSpaceOnUse">
                       <line id="wrr-occ-hatch-line" x1="0" y1="0" x2="0" y2="6" stroke="rgba(24,26,24,0.48)" stroke-width="1.2"/>
                     </pattern>
-                    <marker id="wrr-arrow-war" markerWidth="5" markerHeight="5" refX="4.2" refY="2.5" orient="auto" markerUnits="strokeWidth">
-                      <path id="wrr-arrow-war-path" d="M0.5,0.6 L4.6,2.5 L0.5,4.4 L1.5,2.5 Z" fill="#dc2626"/>
+                    <marker id="wrr-arrow-war" markerWidth="4" markerHeight="4" refX="3.3" refY="2" orient="auto" markerUnits="strokeWidth">
+                      <path id="wrr-arrow-war-path" d="M0.4,0.5 L3.7,2 L0.4,3.5 L1.2,2 Z" fill="#dc2626"/>
                     </marker>
-                    <marker id="wrr-arrow-res" markerWidth="5" markerHeight="5" refX="4.2" refY="2.5" orient="auto" markerUnits="strokeWidth">
-                      <path id="wrr-arrow-res-path" d="M0.5,0.6 L4.6,2.5 L0.5,4.4 L1.5,2.5 Z" fill="#d97706"/>
+                    <marker id="wrr-arrow-res" markerWidth="4" markerHeight="4" refX="3.3" refY="2" orient="auto" markerUnits="strokeWidth">
+                      <path id="wrr-arrow-res-path" d="M0.4,0.5 L3.7,2 L0.4,3.5 L1.2,2 Z" fill="#d97706"/>
                     </marker>
                   </defs>
                   <rect id="wrr-ocean-rect" x="0" y="0" width="1000" height="483" fill="#bed0d4"/>
@@ -9231,7 +9315,7 @@ body.fu-body[data-fu-mode='dark'] .fu-player-pill {
         </div>
 
         <p class="footer-note fu-footer-note mono">
-          <span>Toolagen <span id="footer-version">v1.0.57-dev</span> · WarEra tools by Bornagen</span>
+          <span>Toolagen <span id="footer-version">v1.0.58-dev</span> · WarEra tools by Bornagen</span>
           <span class="footer-sep" id="branch-switch-sep" aria-hidden="true" hidden>·</span>
           <a href="../" class="footer-link" id="branch-switch-link" hidden>Stable (main)</a>
         </p>
@@ -23342,7 +23426,6 @@ __exports["computeCaseLuckStats"] = computeCaseLuckStats;
 const { loadCaseMarketOnly, loadCaseLuckData } = __require("tools/cases/api.js");
 const { CASE_PROFILES, RARITY_ORDER, RARITY_LABELS, formatDropName, computeCaseLuckStats } = __require("tools/cases/engine.js");
 const STORAGE_KEY = 'toolagen_case_luck_prefs_v2';
-const GAUGE_CIRC = 2 * Math.PI * 52; // r = 52
 
 const playerMetaHtml = `
             <span class="meta-chip">Opened <strong class="mono" id="cl-meta-opened">0</strong></span>
@@ -23363,21 +23446,27 @@ function renderCaseTogglesHtml(prefix) {
     .join('');
 }
 
-function buildGaugeSvg(size, pct, color, label, sub) {
+function buildLuckReadoutHtml(pct, color, label, sub, { large = false } = {}) {
   const safePct = Math.max(0, Math.min(100, Number(pct) || 0));
-  const offset = GAUGE_CIRC * (1 - safePct / 100);
   return `
-    <svg class="cl-gauge-svg" width="${size}" height="${size}" viewBox="0 0 128 128" aria-hidden="true">
-      <circle class="cl-gauge-track" cx="64" cy="64" r="52" style="stroke-width:8" />
-      <circle
-        class="cl-gauge-fill"
-        cx="64" cy="64" r="52"
-        style="stroke:${color}; stroke-width:8; stroke-dasharray:${GAUGE_CIRC.toFixed(1)}; stroke-dashoffset:${offset.toFixed(1)};"
-      />
-      <text x="64" y="60" text-anchor="middle" class="cl-gauge-val">${label}</text>
-      <text x="64" y="79" text-anchor="middle" class="cl-gauge-sub">${sub}</text>
-    </svg>
+    <div class="cl-lcd-readout${large ? ' is-lg' : ''}" style="--cl-luck-color:${color}">
+      <div class="cl-lcd-k mono">${sub}</div>
+      <div class="cl-lcd-val mono">${label}</div>
+      <div class="cl-lcd-microbar" aria-hidden="true">
+        <span class="cl-lcd-microbar-fill" style="width:${safePct.toFixed(1)}%; background:${color}"></span>
+      </div>
+    </div>
   `;
+}
+
+function buildSegMeterHtml(pct, color, active = true) {
+  const safePct = Math.max(0, Math.min(100, Number(pct) || 0));
+  const litCount = active ? Math.round(safePct / 5) : 0;
+  let cells = '';
+  for (let i = 0; i < 20; i++) {
+    cells += `<span class="cl-seg${i < litCount ? ' is-lit' : ''}"></span>`;
+  }
+  return `<div class="cl-seg-meter" style="--cl-luck-color:${color}">${cells}</div>`;
 }
 
 const templateHtml = `
@@ -23385,7 +23474,7 @@ const templateHtml = `
         <!-- Hero Luck Summary Overview (TOP) -->
         <div class="cl-hero-banner" id="cl-hero-banner" hidden aria-label="Overall case luck overview">
           <div class="cl-hero-left">
-            <div class="cl-hero-gauge-box" id="cl-hero-gauge"></div>
+            <div class="cl-hero-readout-slot" id="cl-hero-gauge"></div>
             <div class="cl-hero-copy">
               <div class="cl-hero-eyebrow" id="cl-hero-eyebrow">Overall Case Luck</div>
               <div class="cl-hero-title-row">
@@ -23393,13 +23482,11 @@ const templateHtml = `
                 <span class="cl-hero-sub mono" id="cl-hero-sub">—</span>
               </div>
               <div class="cl-luck-meter-wrap" aria-hidden="true">
-                <div class="cl-luck-meter">
-                  <span class="cl-luck-meter-pin" id="cl-hero-meter-pin" style="left:50%"></span>
-                </div>
+                <div id="cl-hero-seg-meter"></div>
                 <div class="cl-luck-ticks mono">
-                  <span>0th · Unlucky</span>
+                  <span>0th</span>
                   <span>50th · Avg</span>
-                  <span>100th · Blessed</span>
+                  <span>100th</span>
                 </div>
               </div>
             </div>
@@ -23547,7 +23634,7 @@ __exports.default = {
       mBestSub: document.getElementById('cl-modal-best-sub'),
       heroBanner: document.getElementById('cl-hero-banner'),
       heroGauge: document.getElementById('cl-hero-gauge'),
-      heroMeterPin: document.getElementById('cl-hero-meter-pin'),
+      heroSegMeter: document.getElementById('cl-hero-seg-meter'),
       heroEyebrow: document.getElementById('cl-hero-eyebrow'),
       heroTitle: document.getElementById('cl-hero-title'),
       heroSub: document.getElementById('cl-hero-sub'),
@@ -23620,12 +23707,12 @@ __exports.default = {
       if (!st.data?.user || !stats) return;
       const ov = stats.overview;
       els.modalTitle.textContent = `${st.data.user.username}'s Luck Card`;
-      els.modalGauge.innerHTML = buildGaugeSvg(
-        176,
-        ov.totalOpened > 0 ? ov.overallPercentile : 50,
+      els.modalGauge.innerHTML = buildLuckReadoutHtml(
+        ov.totalOpened > 0 ? ov.overallPercentile : 0,
         ov.overallColor,
         ov.totalOpened > 0 ? `${ov.overallPercentile.toFixed(0)}th` : '—',
-        ov.totalOpened > 0 ? 'exact pct' : 'no pulls'
+        ov.totalOpened > 0 ? 'EXACT PERCENTILE' : 'NO PULLS',
+        { large: true }
       );
       els.modalVerdictBadge.textContent = ov.totalOpened > 0 ? ov.overallLabel : 'No openings yet';
       els.modalVerdictBadge.className = `cl-modal-verdict mkt-stab-pill ${ov.overallCls}`;
@@ -23689,17 +23776,18 @@ __exports.default = {
       // Hero Luck Banner
       if (hasPlayer) {
         els.heroBanner.hidden = false;
-        els.heroGauge.innerHTML = buildGaugeSvg(
-          80,
-          ov.totalOpened > 0 ? ov.overallPercentile : 50,
+        els.heroGauge.innerHTML = buildLuckReadoutHtml(
+          ov.totalOpened > 0 ? ov.overallPercentile : 0,
           ov.overallColor,
           ov.totalOpened > 0 ? `${ov.overallPercentile.toFixed(0)}th` : '—',
-          'PCT'
+          'LUCK PCT'
         );
-        if (els.heroMeterPin) {
-          const pinPct = ov.totalOpened > 0 ? Math.max(2, Math.min(98, ov.overallPercentile)) : 50;
-          els.heroMeterPin.style.left = `${pinPct.toFixed(1)}%`;
-          els.heroMeterPin.style.background = ov.overallColor;
+        if (els.heroSegMeter) {
+          els.heroSegMeter.innerHTML = buildSegMeterHtml(
+            ov.overallPercentile,
+            ov.overallColor,
+            ov.totalOpened > 0
+          );
         }
         const partialNote = st.data.reachedHistoryEnd === false ? ' · partial' : '';
         els.heroEyebrow.textContent = `${st.data.user.username} · ${stats.activeCodes.length} box ${stats.activeCodes.length === 1 ? 'type' : 'types'}${partialNote}`;
@@ -25354,8 +25442,9 @@ function renderMapState() {
     if (state.mapMode === 'political' || state.mapMode === 'wars') {
       const arrowFrag = document.createDocumentFragment();
       const iconFrag = document.createDocumentFragment();
-      const swordScale = state.mapMode === 'wars' ? 0.54 : 0.42;
-      const trimPad = state.mapMode === 'wars' ? 7.5 : 6.0;
+      const swordBaseScale = state.mapMode === 'wars' ? 0.30 : 0.22;
+      const swordScale = swordBaseScale / Math.pow(state.cam.scale, 0.65);
+      const trimPad = state.mapMode === 'wars' ? 4.2 : 3.2;
 
       for (const b of state.snap.battles) {
         const [, regId, atkC, defC, btype] = b;
@@ -25387,17 +25476,22 @@ function renderMapState() {
               d: `M${from[0].toFixed(1)} ${from[1].toFixed(1)} Q${cx.toFixed(1)} ${cy.toFixed(1)} ${ex.toFixed(1)} ${ey.toFixed(1)}`,
               class: 'wrr-war-arrow',
               stroke: color,
-              'stroke-width': state.mapMode === 'wars' ? 1.35 : 1.05,
+              'stroke-width': state.mapMode === 'wars' ? 1.15 : 0.9,
               'marker-end': `url(#${isRes ? 'wrr-arrow-res' : 'wrr-arrow-war'})`,
-              opacity: focused ? 0.85 : 0.14,
+              opacity: focused ? 0.82 : 0.14,
             }));
           }
         }
 
-        // Minimal crossed swords icon (same Lucide sword shape as War category, no circle)
+        // Minimal crossed swords icon (same Lucide sword shape as War category, no circle, zoom counter-scaled)
+        const tx = to[0].toFixed(1);
+        const ty = to[1].toFixed(1);
         const g = svgEl('g', {
           class: 'wrr-war-swords',
-          transform: `translate(${to[0].toFixed(1)} ${to[1].toFixed(1)}) scale(${swordScale}) translate(-12 -12)`,
+          'data-x': tx,
+          'data-y': ty,
+          'data-base-s': swordBaseScale,
+          transform: `translate(${tx} ${ty}) scale(${swordScale.toFixed(4)}) translate(-12 -12)`,
           opacity,
         });
         const swordsD = 'M14.5 17.5L3 6V3h3l11.5 11.5M13 19l6-6M16 16l4 4M19 21l2-2M9.5 17.5L21 6V3h-3L6.5 14.5M11 19l-6-6M8 16l-4 4M5 21l-2-2';
@@ -25405,16 +25499,16 @@ function renderMapState() {
           d: swordsD,
           fill: 'none',
           stroke: pal.warDotStroke,
-          'stroke-width': 4.4,
+          'stroke-width': 3.8,
           'stroke-linecap': 'round',
           'stroke-linejoin': 'round',
-          opacity: 0.88,
+          opacity: 0.86,
         }));
         g.appendChild(svgEl('path', {
           d: swordsD,
           fill: 'none',
           stroke: color,
-          'stroke-width': 2.2,
+          'stroke-width': 2.1,
           'stroke-linecap': 'round',
           'stroke-linejoin': 'round',
         }));
@@ -25511,6 +25605,17 @@ function applyTransform() {
   if (mapRoot) {
     mapRoot.setAttribute('transform', `translate(${state.cam.x.toFixed(1)},${state.cam.y.toFixed(1)}) scale(${state.cam.scale.toFixed(3)})`);
   }
+  if (layerWars) {
+    const scalePow = Math.pow(state.cam.scale, 0.65);
+    layerWars.querySelectorAll('.wrr-war-swords').forEach((g) => {
+      const baseS = Number(g.dataset.baseS) || 0.22;
+      const x = g.dataset.x;
+      const y = g.dataset.y;
+      if (x && y) {
+        g.setAttribute('transform', `translate(${x} ${y}) scale(${(baseS / scalePow).toFixed(4)}) translate(-12 -12)`);
+      }
+    });
+  }
 }
 
 function clampPan() {
@@ -25521,7 +25626,7 @@ function clampPan() {
 }
 
 function zoomAt(factor, svgX = MAP_W / 2, svgY = MAP_H / 2) {
-  const next = Math.max(1, Math.min(8, state.cam.scale * factor));
+  const next = Math.max(1, Math.min(28, state.cam.scale * factor));
   const ratio = next / state.cam.scale;
   state.cam.x = svgX - (svgX - state.cam.x) * ratio;
   state.cam.y = svgY - (svgY - state.cam.y) * ratio;
@@ -25623,13 +25728,13 @@ function wireMapEvents() {
     viewport.addEventListener('wheel', (e) => {
       e.preventDefault();
       const sp = clientToSvg(e.clientX, e.clientY);
-      zoomAt(e.deltaY < 0 ? 1.24 : 0.8, sp.x, sp.y);
+      zoomAt(e.deltaY < 0 ? 1.26 : 0.79, sp.x, sp.y);
     }, { passive: false });
   }
 
   const bind = (id, fn) => { const el = document.querySelector(`#${id}`); if (el) el.addEventListener('click', fn); };
-  bind('btn-zoom-in', () => zoomAt(1.35));
-  bind('btn-zoom-out', () => zoomAt(0.74));
+  bind('btn-zoom-in', () => zoomAt(1.45));
+  bind('btn-zoom-out', () => zoomAt(0.69));
   bind('btn-zoom-reset', () => { state.cam = { scale: 1, x: 0, y: 0 }; applyTransform(); selectCountry(null); });
   bind('btn-clear-country', () => selectCountry(null));
 
@@ -26075,7 +26180,7 @@ const { isAndroidApp, getAndroidPermissionStatus, requestAndroidNotificationPerm
 const { loadPlayerProfile, refreshPlayerStats, verifyApiKey, resolveApiKeyOwnerId, getRateState, extractFoodConfigs, searchPlayerSuggestions, rankPlayerSuggestions, extractUserIdFromInput } = __require("js/warera-api.js");
 const { REGISTERED_TOOLS } = __require("js/tools-registry.js");
 const { initFieldUnit } = __require("js/field-unit.js");
-const APP_VERSION = 'v1.0.57-dev';
+const APP_VERSION = 'v1.0.58-dev';
 
 const STORAGE_KEYS = {
   token: 'warera_tools_api_key_v1',

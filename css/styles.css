@@ -8057,85 +8057,96 @@ body.fu-body[data-fu-mode='dark'] .wrr-cap-diamond {
 
 .fu-tick-chip {
   display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 4px 9px;
-  border-radius: 7px;
-  border: 1px solid var(--fu-lcd-border);
-  background: color-mix(in srgb, var(--fu-lcd-ink) 8%, var(--fu-lcd-bg));
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 1px;
+  padding: 2px 14px;
+  border: 0;
+  border-left: 1px solid color-mix(in srgb, var(--fu-lcd-ink) 24%, transparent);
+  border-radius: 0;
+  background: transparent;
   color: var(--fu-lcd-ink);
-  font-size: 11.5px;
-  line-height: 1;
+  line-height: 1.15;
   white-space: nowrap;
 }
 
 .fu-tick-chip small {
   font-size: 9px;
+  font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.08em;
   opacity: 0.68;
 }
 
 .fu-tick-chip strong {
+  font-size: 14.5px;
   font-weight: 800;
+  letter-spacing: 0.02em;
 }
 
-/* Topbar Selected Player Pill & Popover Card */
+/* Topbar Selected Player Integrated Telemetry + Popover Card */
 .fu-player-menu-wrap {
   position: relative;
+  border-left: 1px solid color-mix(in srgb, var(--fu-lcd-ink) 24%, transparent);
+  padding-left: 4px;
 }
 
 .fu-player-pill {
   display: inline-flex;
   align-items: center;
-  gap: 7px;
-  padding: 5px 10px;
-  border-radius: 8px;
-  border: 1px solid var(--fu-lcd-border);
-  background: color-mix(in srgb, var(--fu-lcd-bg) 82%, #fff);
+  gap: 9px;
+  padding: 5px 12px 5px 14px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
   color: var(--fu-lcd-ink);
-  font-size: 12px;
+  font-size: 13.5px;
   font-weight: 700;
   cursor: pointer;
   white-space: nowrap;
-  max-width: min(460px, 66vw);
-  transition: border-color 120ms ease, background 120ms ease;
+  max-width: min(580px, 72vw);
+  transition: background 120ms ease;
 }
 
 body.fu-body[data-fu-mode='dark'] .fu-player-pill {
-  background: color-mix(in srgb, var(--fu-lcd-bg) 80%, #000);
+  background: transparent;
 }
 
-.fu-player-pill:hover {
-  border-color: var(--fu-orange);
+.fu-player-pill:hover,
+.fu-player-pill[aria-expanded='true'] {
+  background: color-mix(in srgb, var(--fu-lcd-ink) 11%, transparent);
 }
 
 .fu-player-pill-dot {
-  width: 7px;
-  height: 7px;
+  width: 8px;
+  height: 8px;
   border-radius: 50%;
   background: var(--fu-olive);
   flex-shrink: 0;
 }
 
 .fu-player-name {
+  font-size: 14.5px;
+  font-weight: 800;
+  letter-spacing: -0.01em;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 .fu-player-pill-sub {
-  font-size: 10.5px;
-  font-weight: 600;
-  opacity: 0.88;
-  padding-left: 6px;
-  border-left: 1px solid color-mix(in srgb, var(--fu-lcd-ink) 26%, transparent);
+  font-size: 13px;
+  font-weight: 700;
+  opacity: 0.94;
+  padding-left: 9px;
+  border-left: 1px solid color-mix(in srgb, var(--fu-lcd-ink) 22%, transparent);
   white-space: nowrap;
 }
 
 .fu-stat-ico {
   display: inline-block;
-  font-size: 11px;
+  font-size: 12.5px;
   line-height: 1;
   vertical-align: -1px;
 }
@@ -8151,10 +8162,10 @@ body.fu-body[data-fu-mode='dark'] .fu-player-pill {
   display: inline-flex;
   align-items: center;
   gap: 2px;
-  padding: 1px 6px;
+  padding: 2px 7px;
   border-radius: 999px;
   font-family: var(--font-mono);
-  font-size: 9.5px;
+  font-size: 10.5px;
   font-weight: 800;
   line-height: 1.3;
   white-space: nowrap;
@@ -8582,16 +8593,65 @@ body.fu-body[data-fu-mode='dark'] .fu-player-pill {
   margin: 0;
 }
 
-.cl-hero-gauge-box {
+.cl-hero-readout-slot {
   flex-shrink: 0;
-  width: 80px;
-  height: 80px;
-  display: grid;
-  place-items: center;
-  border-radius: 50%;
+}
+
+.cl-lcd-readout {
+  min-width: 112px;
+  padding: 10px 14px;
+  border-radius: 10px;
   background: var(--surface-inset);
-  border: 1px solid var(--border);
-  box-shadow: inset 0 2px 5px rgba(0, 0, 0, 0.12);
+  border: 1.5px solid var(--border-strong);
+  border-top: 3px solid var(--cl-luck-color, var(--accent));
+  box-shadow: inset 0 2px 5px rgba(0, 0, 0, 0.14);
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 3px;
+}
+
+.cl-lcd-readout.is-lg {
+  min-width: 176px;
+  padding: 14px 20px;
+  align-items: center;
+  margin: 0 auto;
+}
+
+.cl-lcd-k {
+  font-size: 9px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.09em;
+  color: var(--text-dim);
+}
+
+.cl-lcd-val {
+  font-size: 28px;
+  font-weight: 800;
+  line-height: 1.05;
+  color: var(--cl-luck-color, var(--text));
+  letter-spacing: -0.02em;
+}
+
+.cl-lcd-readout.is-lg .cl-lcd-val {
+  font-size: 38px;
+}
+
+.cl-lcd-microbar {
+  width: 100%;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--border);
+  overflow: hidden;
+  margin-top: 2px;
+}
+
+.cl-lcd-microbar-fill {
+  display: block;
+  height: 100%;
+  border-radius: 2px;
+  transition: width 360ms cubic-bezier(0.22, 1, 0.36, 1), background 240ms ease;
 }
 
 .cl-hero-copy {
@@ -8632,25 +8692,40 @@ body.fu-body[data-fu-mode='dark'] .fu-player-pill {
   max-width: 300px;
 }
 
-.cl-luck-meter {
+.cl-seg-meter {
   position: relative;
-  height: 7px;
-  border-radius: 999px;
-  background: linear-gradient(90deg, #dc2626 0%, #f59e0b 32%, #94a3b8 50%, #22c55e 72%, #a855f7 100%);
-  border: 1px solid rgba(0, 0, 0, 0.16);
+  display: grid;
+  grid-template-columns: repeat(20, minmax(0, 1fr));
+  gap: 3px;
+  height: 10px;
+  padding: 2px;
+  border-radius: 5px;
+  background: var(--surface-inset);
+  border: 1px solid var(--border);
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.14);
 }
 
-.cl-luck-meter-pin {
+.cl-seg-meter::after {
+  content: '';
   position: absolute;
-  top: 50%;
-  width: 13px;
-  height: 13px;
-  border-radius: 50%;
-  background: var(--accent);
-  border: 2.5px solid var(--surface);
-  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.4);
-  transform: translate(-50%, -50%);
-  transition: left 420ms cubic-bezier(0.22, 1, 0.36, 1), background 240ms ease;
+  left: 50%;
+  top: -2px;
+  bottom: -2px;
+  width: 1.5px;
+  background: var(--text-dim);
+  opacity: 0.7;
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+
+.cl-seg {
+  border-radius: 1.5px;
+  background: color-mix(in srgb, var(--border-strong) 55%, transparent);
+  transition: background 220ms ease;
+}
+
+.cl-seg.is-lit {
+  background: var(--cl-luck-color, var(--accent));
 }
 
 .cl-luck-ticks {
@@ -8752,6 +8827,17 @@ body.fu-body[data-fu-mode='dark'] .fu-player-pill {
 }
 
 @media (max-width: 720px) {
+  .fu-tick-chip {
+    border-left: 0;
+    padding: 2px 6px;
+  }
+  .fu-player-menu-wrap {
+    border-left: 0;
+    padding-left: 0;
+  }
+  .fu-player-pill {
+    padding: 4px 8px;
+  }
   .fu-player-pill-sub {
     display: none;
   }

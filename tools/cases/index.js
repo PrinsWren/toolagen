@@ -7,17 +7,16 @@
  * - 1 sleek unified card per case type (EV + Dual Verdicts + Rarity Bars + Best Pulls)
  * - Showcase Luck Card modal with live box-type toggles at the bottom
  */
-import { loadCaseMarketOnly, loadCaseLuckData } from './api.js?v=1.0.57-dev';
+import { loadCaseMarketOnly, loadCaseLuckData } from './api.js?v=1.0.58-dev';
 import {
   CASE_PROFILES,
   RARITY_ORDER,
   RARITY_LABELS,
   formatDropName,
   computeCaseLuckStats,
-} from './engine.js?v=1.0.57-dev';
+} from './engine.js?v=1.0.58-dev';
 
 const STORAGE_KEY = 'toolagen_case_luck_prefs_v2';
-const GAUGE_CIRC = 2 * Math.PI * 52; // r = 52
 
 const playerMetaHtml = `
             <span class="meta-chip">Opened <strong class="mono" id="cl-meta-opened">0</strong></span>
@@ -38,21 +37,27 @@ function renderCaseTogglesHtml(prefix) {
     .join('');
 }
 
-function buildGaugeSvg(size, pct, color, label, sub) {
+function buildLuckReadoutHtml(pct, color, label, sub, { large = false } = {}) {
   const safePct = Math.max(0, Math.min(100, Number(pct) || 0));
-  const offset = GAUGE_CIRC * (1 - safePct / 100);
   return `
-    <svg class="cl-gauge-svg" width="${size}" height="${size}" viewBox="0 0 128 128" aria-hidden="true">
-      <circle class="cl-gauge-track" cx="64" cy="64" r="52" style="stroke-width:8" />
-      <circle
-        class="cl-gauge-fill"
-        cx="64" cy="64" r="52"
-        style="stroke:${color}; stroke-width:8; stroke-dasharray:${GAUGE_CIRC.toFixed(1)}; stroke-dashoffset:${offset.toFixed(1)};"
-      />
-      <text x="64" y="60" text-anchor="middle" class="cl-gauge-val">${label}</text>
-      <text x="64" y="79" text-anchor="middle" class="cl-gauge-sub">${sub}</text>
-    </svg>
+    <div class="cl-lcd-readout${large ? ' is-lg' : ''}" style="--cl-luck-color:${color}">
+      <div class="cl-lcd-k mono">${sub}</div>
+      <div class="cl-lcd-val mono">${label}</div>
+      <div class="cl-lcd-microbar" aria-hidden="true">
+        <span class="cl-lcd-microbar-fill" style="width:${safePct.toFixed(1)}%; background:${color}"></span>
+      </div>
+    </div>
   `;
+}
+
+function buildSegMeterHtml(pct, color, active = true) {
+  const safePct = Math.max(0, Math.min(100, Number(pct) || 0));
+  const litCount = active ? Math.round(safePct / 5) : 0;
+  let cells = '';
+  for (let i = 0; i < 20; i++) {
+    cells += `<span class="cl-seg${i < litCount ? ' is-lit' : ''}"></span>`;
+  }
+  return `<div class="cl-seg-meter" style="--cl-luck-color:${color}">${cells}</div>`;
 }
 
 const templateHtml = `
@@ -60,7 +65,7 @@ const templateHtml = `
         <!-- Hero Luck Summary Overview (TOP) -->
         <div class="cl-hero-banner" id="cl-hero-banner" hidden aria-label="Overall case luck overview">
           <div class="cl-hero-left">
-            <div class="cl-hero-gauge-box" id="cl-hero-gauge"></div>
+            <div class="cl-hero-readout-slot" id="cl-hero-gauge"></div>
             <div class="cl-hero-copy">
               <div class="cl-hero-eyebrow" id="cl-hero-eyebrow">Overall Case Luck</div>
               <div class="cl-hero-title-row">
@@ -68,13 +73,11 @@ const templateHtml = `
                 <span class="cl-hero-sub mono" id="cl-hero-sub">—</span>
               </div>
               <div class="cl-luck-meter-wrap" aria-hidden="true">
-                <div class="cl-luck-meter">
-                  <span class="cl-luck-meter-pin" id="cl-hero-meter-pin" style="left:50%"></span>
-                </div>
+                <div id="cl-hero-seg-meter"></div>
                 <div class="cl-luck-ticks mono">
-                  <span>0th · Unlucky</span>
+                  <span>0th</span>
                   <span>50th · Avg</span>
-                  <span>100th · Blessed</span>
+                  <span>100th</span>
                 </div>
               </div>
             </div>
@@ -222,7 +225,7 @@ export default {
       mBestSub: document.getElementById('cl-modal-best-sub'),
       heroBanner: document.getElementById('cl-hero-banner'),
       heroGauge: document.getElementById('cl-hero-gauge'),
-      heroMeterPin: document.getElementById('cl-hero-meter-pin'),
+      heroSegMeter: document.getElementById('cl-hero-seg-meter'),
       heroEyebrow: document.getElementById('cl-hero-eyebrow'),
       heroTitle: document.getElementById('cl-hero-title'),
       heroSub: document.getElementById('cl-hero-sub'),
@@ -295,12 +298,12 @@ export default {
       if (!st.data?.user || !stats) return;
       const ov = stats.overview;
       els.modalTitle.textContent = `${st.data.user.username}'s Luck Card`;
-      els.modalGauge.innerHTML = buildGaugeSvg(
-        176,
-        ov.totalOpened > 0 ? ov.overallPercentile : 50,
+      els.modalGauge.innerHTML = buildLuckReadoutHtml(
+        ov.totalOpened > 0 ? ov.overallPercentile : 0,
         ov.overallColor,
         ov.totalOpened > 0 ? `${ov.overallPercentile.toFixed(0)}th` : '—',
-        ov.totalOpened > 0 ? 'exact pct' : 'no pulls'
+        ov.totalOpened > 0 ? 'EXACT PERCENTILE' : 'NO PULLS',
+        { large: true }
       );
       els.modalVerdictBadge.textContent = ov.totalOpened > 0 ? ov.overallLabel : 'No openings yet';
       els.modalVerdictBadge.className = `cl-modal-verdict mkt-stab-pill ${ov.overallCls}`;
@@ -364,17 +367,18 @@ export default {
       // Hero Luck Banner
       if (hasPlayer) {
         els.heroBanner.hidden = false;
-        els.heroGauge.innerHTML = buildGaugeSvg(
-          80,
-          ov.totalOpened > 0 ? ov.overallPercentile : 50,
+        els.heroGauge.innerHTML = buildLuckReadoutHtml(
+          ov.totalOpened > 0 ? ov.overallPercentile : 0,
           ov.overallColor,
           ov.totalOpened > 0 ? `${ov.overallPercentile.toFixed(0)}th` : '—',
-          'PCT'
+          'LUCK PCT'
         );
-        if (els.heroMeterPin) {
-          const pinPct = ov.totalOpened > 0 ? Math.max(2, Math.min(98, ov.overallPercentile)) : 50;
-          els.heroMeterPin.style.left = `${pinPct.toFixed(1)}%`;
-          els.heroMeterPin.style.background = ov.overallColor;
+        if (els.heroSegMeter) {
+          els.heroSegMeter.innerHTML = buildSegMeterHtml(
+            ov.overallPercentile,
+            ov.overallColor,
+            ov.totalOpened > 0
+          );
         }
         const partialNote = st.data.reachedHistoryEnd === false ? ' · partial' : '';
         els.heroEyebrow.textContent = `${st.data.user.username} · ${stats.activeCodes.length} box ${stats.activeCodes.length === 1 ? 'type' : 'types'}${partialNote}`;
