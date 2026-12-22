@@ -2698,6 +2698,87 @@ export function optimizeFullPortfolio({
       chosen = { type: moveList.length === 2 ? 'swap' : 'rotation', nextMap, touched, stats, moveList };
     }
 
+    let executionPlan = null;
+    if (chosen.type === 'rotation' && chosen.moveList.length >= 3) {
+      const orderedMoves = chosen.moveList;
+      const hubComp = orderedMoves[0].fromComp;
+      const cycleCompIds = new Set(orderedMoves.map((m) => m.fromComp.id));
+      const executionSwaps = [];
+
+      for (let i = 0; i < orderedMoves.length - 1; i++) {
+        const leftMove = orderedMoves[i];
+        const rightMove = orderedMoves[i + 1];
+        const isFinal = i === orderedMoves.length - 2;
+        executionSwaps.push({
+          subIndex: i + 1,
+          hubCompany: hubComp,
+          leftEmployee: leftMove.emp,
+          leftRelocated: i > 0,
+          rightEmployee: rightMove.emp,
+          rightCompany: rightMove.fromComp,
+          rightItemLabel: formatItemLabel(curItems[rightMove.fromComp.id]),
+          leftFinalCompany: leftMove.toComp,
+          leftFinalItemLabel: formatItemLabel(curItems[leftMove.toComp.id]),
+          rightLandsFinal: isFinal,
+          rightFinalCompany: isFinal ? hubComp : null,
+          rightFinalItemLabel: isFinal ? formatItemLabel(curItems[hubComp.id]) : null,
+          nextWaitingEmployee: isFinal ? null : rightMove.emp,
+        });
+      }
+
+      // Optional open-slot alternative (direct moves, no swaps) if any company outside the cycle has free space
+      let parkComp = null;
+      let maxFreeSlots = 0;
+      for (const c of companies) {
+        if (cycleCompIds.has(c.id)) continue;
+        const free = (Number(c.maxSlots) || 0) - membersOf(c.id, stepAssign).length;
+        if (free > maxFreeSlots) {
+          maxFreeSlots = free;
+          parkComp = c;
+        }
+      }
+
+      let openSlotPlan = null;
+      if (parkComp) {
+        const openSlotSteps = [
+          {
+            action: 'park',
+            employee: orderedMoves[0].emp,
+            fromCompany: orderedMoves[0].fromComp,
+            toCompany: parkComp,
+            toItemLabel: formatItemLabel(curItems[parkComp.id]),
+            note: `Temp open slot — frees ${orderedMoves[0].fromComp.name}`,
+          },
+        ];
+        for (let j = orderedMoves.length - 1; j >= 1; j--) {
+          openSlotSteps.push({
+            action: 'place',
+            employee: orderedMoves[j].emp,
+            fromCompany: orderedMoves[j].fromComp,
+            toCompany: orderedMoves[j].toComp,
+            toItemLabel: formatItemLabel(curItems[orderedMoves[j].toComp.id]),
+            note: 'Into freed slot',
+          });
+        }
+        openSlotSteps.push({
+          action: 'place',
+          employee: orderedMoves[0].emp,
+          fromCompany: parkComp,
+          toCompany: orderedMoves[0].toComp,
+          toItemLabel: formatItemLabel(curItems[orderedMoves[0].toComp.id]),
+          note: 'Complete rotation',
+        });
+        openSlotPlan = { parkCompany: parkComp, steps: openSlotSteps };
+      }
+
+      executionPlan = {
+        hubCompany: hubComp,
+        swapCount: executionSwaps.length,
+        swaps: executionSwaps,
+        openSlotPlan,
+      };
+    }
+
     moveSteps.push({
       stepNumber: moveSteps.length + 1,
       type: chosen.type,
@@ -2711,6 +2792,7 @@ export function optimizeFullPortfolio({
         toCompany: m.toComp,
         toItemLabel: formatItemLabel(curItems[m.toComp.id]),
       })),
+      executionPlan,
       reasons: buildMoveReasons(stepAssign, chosen.nextMap, chosen.moveList, chosen.touched),
       netHorizonCC: chosen.stats.netHorizonRealCC,
       day1DeltaCC: chosen.stats.day1DeltaRealCC,

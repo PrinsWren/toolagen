@@ -6,7 +6,7 @@
  * swaps / 3-way rotations, and universal Hammer assignments in one unified plan.
  */
 
-import { loadCompanyOptimizerData } from './api.js?v=1.0.63-dev';
+import { loadCompanyOptimizerData } from './api.js?v=1.0.64-dev';
 import {
   HAMMER_TIERS,
   ITEM_LABELS,
@@ -14,7 +14,7 @@ import {
   formatItemLabel,
   formatTraitLabel,
   optimizeFullPortfolio,
-} from './engine.js?v=1.0.63-dev';
+} from './engine.js?v=1.0.64-dev';
 
 const STORAGE_KEYS = {
   inventoryHammers: 'toolagen_inventory_hammers_v1', // Shared with Employee Manager!
@@ -1285,28 +1285,106 @@ export default {
         els.movesList.innerHTML =
           '<div class="ga-empty-state"><p>No employee moves or swaps needed.</p></div>';
       } else {
+        const shortEmpName = (emp) => String(emp?.name || '').trim().split(/\s+/)[0] || String(emp?.name || '');
         els.movesList.innerHTML = plan.moveSteps
           .map((rec) => {
+            const doneKey = `move:${rec.stepNumber}:${rec.employee.id}`;
+            const isDone = optState.doneKeys.has(doneKey);
             let title = '';
             let badge = 'Move';
+            let rotationHtml = '';
+            let subLine = escapeHtml(rec.reasons.join(' · '));
+
             if (rec.type === 'swap') {
               badge = 'Swap';
               title = `Swap ${escapeHtml(rec.employee.name)} (${escapeHtml(rec.fromCompany.name)}) ⇄ ${escapeHtml(rec.swapEmployee.name)} (${escapeHtml(rec.toCompany.name)})`;
             } else if (rec.type === 'rotation' && rec.moves.length >= 3) {
-              badge = `${rec.moves.length}-way Rotation`;
-              title =
-                'Rotate: ' +
-                rec.moves
+              const ep = rec.executionPlan;
+              if (ep && Array.isArray(ep.swaps) && ep.swaps.length > 0) {
+                const hubName = escapeHtml(ep.hubCompany.name);
+                badge = `${rec.moves.length}-way Rotation · ${ep.swapCount} swaps`;
+                title = `${rec.moves.length}-Way Employee Rotation <span class="opt-rot-title-meta">(${ep.swapCount} sequential swaps · anchored at ${hubName})</span>`;
+
+                const targetsHtml = rec.moves
                   .map(
                     (m) =>
-                      `${escapeHtml(m.employee.name)} (${escapeHtml(m.fromCompany.name)} → ${escapeHtml(m.toCompany.name)})`
+                      `<span class="opt-rot-target-pill"><strong>${escapeHtml(shortEmpName(m.employee))}</strong> → ${escapeHtml(m.toCompany.name)} <span class="opt-rot-target-item">(${escapeHtml(m.toItemLabel)})</span></span>`
                   )
-                  .join(' · ');
+                  .join('');
+
+                const swapsHtml = ep.swaps
+                  .map((s) => {
+                    const subKey = `${doneKey}:sub:${s.subIndex}`;
+                    const subDone = isDone || optState.doneKeys.has(subKey);
+                    const subLabel = `${rec.stepNumber}${String.fromCharCode(96 + s.subIndex)}`;
+                    const leftLoc = s.leftRelocated
+                      ? `<span class="opt-rot-now">now in ${hubName}</span>`
+                      : escapeHtml(ep.hubCompany.name);
+                    const leftShort = escapeHtml(shortEmpName(s.leftEmployee));
+                    const rightShort = escapeHtml(shortEmpName(s.rightEmployee));
+                    const rightCompName = escapeHtml(s.rightCompany.name);
+                    const leftFinalName = escapeHtml(s.leftFinalCompany.name);
+                    const outcomes = [
+                      `<span class="opt-rot-outcome is-final">${leftShort} → ${leftFinalName} ✓</span>`,
+                      s.rightLandsFinal
+                        ? `<span class="opt-rot-outcome is-final">${rightShort} → ${hubName} ✓</span>`
+                        : `<span class="opt-rot-outcome is-wait">${rightShort} waits in ${hubName}</span>`,
+                    ].join('');
+
+                    return `
+                      <button type="button" class="opt-rot-step${subDone ? ' is-sub-done' : ''}" data-opt-subdone="${escapeHtml(subKey)}" data-parent-done="${escapeHtml(doneKey)}" aria-pressed="${String(subDone)}">
+                        <span class="opt-rot-step-idx mono">${escapeHtml(subLabel)}</span>
+                        <span class="opt-rot-step-body">
+                          <span class="opt-rot-step-main">Swap <strong>${escapeHtml(s.leftEmployee.name)}</strong> (${leftLoc}) ⇄ <strong>${escapeHtml(s.rightEmployee.name)}</strong> (${rightCompName})</span>
+                          <span class="opt-rot-outcomes">${outcomes}</span>
+                        </span>
+                        <span class="opt-rot-step-chk mono" aria-hidden="true">${subDone ? '✓' : '○'}</span>
+                      </button>
+                    `;
+                  })
+                  .join('');
+
+                let altHtml = '';
+                if (ep.openSlotPlan && Array.isArray(ep.openSlotPlan.steps) && ep.openSlotPlan.steps.length > 0) {
+                  const parkName = escapeHtml(ep.openSlotPlan.parkCompany.name);
+                  const altStepsHtml = ep.openSlotPlan.steps
+                    .map((st, idx) => {
+                      const verb = st.action === 'park' ? 'Park' : 'Move';
+                      return `<li><span class="mono opt-rot-alt-num">${idx + 1}.</span> ${verb} <strong>${escapeHtml(st.employee.name)}</strong>: ${escapeHtml(st.fromCompany.name)} → <strong>${escapeHtml(st.toCompany.name)}</strong> <span class="opt-rot-alt-note">(${escapeHtml(st.note)})</span></li>`;
+                    })
+                    .join('');
+                  altHtml = `
+                    <details class="opt-rot-alt">
+                      <summary class="opt-rot-alt-summary">Alternative: use open slot in ${parkName} (${ep.openSlotPlan.steps.length} direct moves, no swaps)</summary>
+                      <ol class="opt-rot-alt-list">${altStepsHtml}</ol>
+                    </details>
+                  `;
+                }
+
+                rotationHtml = `
+                  <div class="opt-rot-box">
+                    <div class="opt-rot-section-label mono">Final Destinations</div>
+                    <div class="opt-rot-targets">${targetsHtml}</div>
+                    <div class="opt-rot-section-label mono">Execute in order (${ep.swapCount} swaps · no open slots needed)</div>
+                    <div class="opt-rot-steps">${swapsHtml}</div>
+                    ${altHtml}
+                  </div>
+                `;
+              } else {
+                badge = `${rec.moves.length}-way Rotation`;
+                title =
+                  'Rotate: ' +
+                  rec.moves
+                    .map(
+                      (m) =>
+                        `${escapeHtml(m.employee.name)} (${escapeHtml(m.fromCompany.name)} → ${escapeHtml(m.toCompany.name)})`
+                    )
+                    .join(' · ');
+              }
             } else {
               title = `Move ${escapeHtml(rec.employee.name)}: ${escapeHtml(rec.fromCompany.name)} → ${escapeHtml(rec.toCompany.name)} (${escapeHtml(rec.moves[0].toItemLabel)})`;
             }
-            const doneKey = `move:${rec.stepNumber}:${rec.employee.id}`;
-            const isDone = optState.doneKeys.has(doneKey);
+
             const be =
               rec.breakEvenDay === 1
                 ? 'Immediate (Day 1)'
@@ -1320,7 +1398,7 @@ export default {
                     <span class="emp-rank-badge mono">Step ${rec.stepNumber}</span>
                     <div>
                       <div class="emp-rec-title">${title}</div>
-                      <div class="emp-rec-sub">${escapeHtml(rec.reasons.join(' · '))}</div>
+                      <div class="emp-rec-sub">${subLine}</div>
                     </div>
                   </div>
                   <div class="ga-badges">
@@ -1329,6 +1407,7 @@ export default {
                     <button type="button" class="step-done-btn${isDone ? ' is-done' : ''}" data-opt-done="${escapeHtml(doneKey)}" aria-pressed="${String(isDone)}">${isDone ? '✓ Done' : 'Done'}</button>
                   </div>
                 </div>
+                ${rotationHtml}
                 <div class="emp-rec-metrics">
                   <div class="emp-metric-pill">
                     <span>Day 1 impact</span>
@@ -1693,6 +1772,45 @@ export default {
     }
 
     const handleStepDoneClick = (e) => {
+      const subBtn = e.target.closest('[data-opt-subdone]');
+      if (subBtn) {
+        const subKey = subBtn.dataset.optSubdone;
+        const parentKey = subBtn.dataset.parentDone;
+        if (!subKey) return;
+        const nowDone = !optState.doneKeys.has(subKey);
+        if (nowDone) optState.doneKeys.add(subKey);
+        else optState.doneKeys.delete(subKey);
+        subBtn.classList.toggle('is-sub-done', nowDone);
+        subBtn.setAttribute('aria-pressed', String(nowDone));
+        const chkEl = subBtn.querySelector('.opt-rot-step-chk');
+        if (chkEl) chkEl.textContent = nowDone ? '✓' : '○';
+
+        const card = subBtn.closest('.emp-rec-card');
+        if (card && parentKey) {
+          const allSubs = Array.from(card.querySelectorAll('[data-opt-subdone]'));
+          const allDone = allSubs.length > 0 && allSubs.every((el) => optState.doneKeys.has(el.dataset.optSubdone));
+          const parentBtn = card.querySelector('[data-opt-done]');
+          if (allDone) {
+            optState.doneKeys.add(parentKey);
+            card.classList.add('is-step-done');
+            if (parentBtn) {
+              parentBtn.classList.add('is-done');
+              parentBtn.setAttribute('aria-pressed', 'true');
+              parentBtn.textContent = '✓ Done';
+            }
+          } else {
+            optState.doneKeys.delete(parentKey);
+            card.classList.remove('is-step-done');
+            if (parentBtn) {
+              parentBtn.classList.remove('is-done');
+              parentBtn.setAttribute('aria-pressed', 'false');
+              parentBtn.textContent = 'Done';
+            }
+          }
+        }
+        return;
+      }
+
       const btn = e.target.closest('[data-opt-done]');
       if (!btn) return;
       const key = btn.dataset.optDone;
@@ -1704,7 +1822,19 @@ export default {
       btn.setAttribute('aria-pressed', String(nowDone));
       btn.textContent = nowDone ? '✓ Done' : 'Done';
       const card = btn.closest('.emp-rec-card');
-      if (card) card.classList.toggle('is-step-done', nowDone);
+      if (card) {
+        card.classList.toggle('is-step-done', nowDone);
+        card.querySelectorAll('[data-opt-subdone]').forEach((el) => {
+          const sk = el.dataset.optSubdone;
+          if (!sk) return;
+          if (nowDone) optState.doneKeys.add(sk);
+          else optState.doneKeys.delete(sk);
+          el.classList.toggle('is-sub-done', nowDone);
+          el.setAttribute('aria-pressed', String(nowDone));
+          const chkEl = el.querySelector('.opt-rot-step-chk');
+          if (chkEl) chkEl.textContent = nowDone ? '✓' : '○';
+        });
+      }
     };
     [els.itemsList, els.movesList, els.toolsList].forEach((el) => {
       if (el) el.addEventListener('click', handleStepDoneClick);

@@ -4399,6 +4399,220 @@ select {
   white-space: nowrap;
 }
 
+/* Company Optimizer — Multi-way Employee Rotation Execution Guide */
+.opt-rot-title-meta {
+  font-weight: 400;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.opt-rot-box {
+  margin-top: 10px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--fu-well, var(--surface-2, rgba(0, 0, 0, 0.08)));
+  border: 1px solid var(--fu-well-border, var(--border));
+  box-shadow: inset 0 1px 3px var(--fu-well-inset, rgba(0, 0, 0, 0.06));
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.opt-rot-section-label {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-dim);
+  margin-top: 2px;
+}
+
+.opt-rot-targets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.opt-rot-target-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 8px;
+  border-radius: 6px;
+  font-size: 11.5px;
+  background: var(--fu-key, var(--surface));
+  border: 1px solid var(--fu-key-border, var(--border));
+  color: var(--text);
+}
+
+.opt-rot-target-item {
+  color: var(--text-muted);
+  font-size: 11px;
+}
+
+.opt-rot-steps {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.opt-rot-step {
+  width: 100%;
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--fu-key-border, var(--border));
+  background: var(--fu-key, var(--surface));
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 120ms ease, background 120ms ease, opacity 120ms ease;
+}
+
+.opt-rot-step:hover {
+  border-color: var(--accent, var(--text-muted));
+}
+
+.opt-rot-step-idx {
+  flex-shrink: 0;
+  min-width: 26px;
+  text-align: center;
+  padding: 2px 6px;
+  border-radius: 5px;
+  font-size: 11px;
+  font-weight: 700;
+  background: var(--surface-2, rgba(0, 0, 0, 0.12));
+  border: 1px solid var(--border);
+  color: var(--text);
+}
+
+.opt-rot-step-body {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.opt-rot-step-main {
+  font-size: 12.5px;
+  line-height: 1.35;
+  color: var(--text);
+}
+
+.opt-rot-now {
+  display: inline-block;
+  padding: 0 5px;
+  border-radius: 4px;
+  font-size: 11px;
+  font-weight: 600;
+  background: var(--warn-dim);
+  border: 1px solid var(--warn-border);
+  color: var(--warn-text);
+}
+
+.opt-rot-outcomes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.opt-rot-outcome {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 6px;
+  border-radius: 5px;
+  font-size: 11px;
+  font-weight: 600;
+  border: 1px solid var(--border);
+}
+
+.opt-rot-outcome.is-final {
+  background: var(--safe-dim);
+  border-color: var(--safe-border);
+  color: var(--safe-text);
+}
+
+.opt-rot-outcome.is-wait {
+  background: var(--warn-dim);
+  border-color: var(--warn-border);
+  color: var(--warn-text);
+}
+
+.opt-rot-step-chk {
+  flex-shrink: 0;
+  align-self: center;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--text-dim);
+}
+
+.opt-rot-step.is-sub-done {
+  opacity: 0.62;
+  background: var(--safe-dim);
+  border-color: var(--safe-border);
+}
+
+.opt-rot-step.is-sub-done .opt-rot-step-main {
+  text-decoration: line-through;
+}
+
+.opt-rot-step.is-sub-done .opt-rot-step-chk,
+.opt-rot-step.is-sub-done .opt-rot-step-idx {
+  color: var(--safe-text);
+}
+
+.opt-rot-alt {
+  margin-top: 2px;
+  padding-top: 8px;
+  border-top: 1px solid var(--fu-well-border, var(--border));
+}
+
+.opt-rot-alt-summary {
+  cursor: pointer;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--text-muted);
+  user-select: none;
+}
+
+.opt-rot-alt-summary:hover {
+  color: var(--text);
+}
+
+.opt-rot-alt-list {
+  margin: 6px 0 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  font-size: 12px;
+  color: var(--text);
+}
+
+.opt-rot-alt-num {
+  color: var(--text-dim);
+  margin-right: 4px;
+}
+
+.opt-rot-alt-note {
+  color: var(--text-muted);
+  font-size: 11px;
+}
+
+@media (max-width: 640px) {
+  .opt-rot-step {
+    padding: 7px 8px;
+    gap: 8px;
+  }
+  .opt-rot-step-main {
+    font-size: 12px;
+  }
+}
+
 /* Watchlist star & daily sim in Market View */
 .mkt-pin-btn {
   background: none;
@@ -9581,7 +9795,7 @@ body.fu-body[data-fu-mode='dark'] .fu-player-pill {
         </div>
 
         <p class="footer-note fu-footer-note mono">
-          <span>Toolagen <span id="footer-version">v1.0.63-dev</span> · WarEra tools by Bornagen</span>
+          <span>Toolagen <span id="footer-version">v1.0.64-dev</span> · WarEra tools by Bornagen</span>
           <span class="footer-sep" id="branch-switch-sep" aria-hidden="true" hidden>·</span>
           <a href="../" class="footer-link" id="branch-switch-link" hidden>Stable (main)</a>
         </p>
@@ -21043,6 +21257,87 @@ function optimizeFullPortfolio({
       chosen = { type: moveList.length === 2 ? 'swap' : 'rotation', nextMap, touched, stats, moveList };
     }
 
+    let executionPlan = null;
+    if (chosen.type === 'rotation' && chosen.moveList.length >= 3) {
+      const orderedMoves = chosen.moveList;
+      const hubComp = orderedMoves[0].fromComp;
+      const cycleCompIds = new Set(orderedMoves.map((m) => m.fromComp.id));
+      const executionSwaps = [];
+
+      for (let i = 0; i < orderedMoves.length - 1; i++) {
+        const leftMove = orderedMoves[i];
+        const rightMove = orderedMoves[i + 1];
+        const isFinal = i === orderedMoves.length - 2;
+        executionSwaps.push({
+          subIndex: i + 1,
+          hubCompany: hubComp,
+          leftEmployee: leftMove.emp,
+          leftRelocated: i > 0,
+          rightEmployee: rightMove.emp,
+          rightCompany: rightMove.fromComp,
+          rightItemLabel: formatItemLabel(curItems[rightMove.fromComp.id]),
+          leftFinalCompany: leftMove.toComp,
+          leftFinalItemLabel: formatItemLabel(curItems[leftMove.toComp.id]),
+          rightLandsFinal: isFinal,
+          rightFinalCompany: isFinal ? hubComp : null,
+          rightFinalItemLabel: isFinal ? formatItemLabel(curItems[hubComp.id]) : null,
+          nextWaitingEmployee: isFinal ? null : rightMove.emp,
+        });
+      }
+
+      // Optional open-slot alternative (direct moves, no swaps) if any company outside the cycle has free space
+      let parkComp = null;
+      let maxFreeSlots = 0;
+      for (const c of companies) {
+        if (cycleCompIds.has(c.id)) continue;
+        const free = (Number(c.maxSlots) || 0) - membersOf(c.id, stepAssign).length;
+        if (free > maxFreeSlots) {
+          maxFreeSlots = free;
+          parkComp = c;
+        }
+      }
+
+      let openSlotPlan = null;
+      if (parkComp) {
+        const openSlotSteps = [
+          {
+            action: 'park',
+            employee: orderedMoves[0].emp,
+            fromCompany: orderedMoves[0].fromComp,
+            toCompany: parkComp,
+            toItemLabel: formatItemLabel(curItems[parkComp.id]),
+            note: `Temp open slot — frees ${orderedMoves[0].fromComp.name}`,
+          },
+        ];
+        for (let j = orderedMoves.length - 1; j >= 1; j--) {
+          openSlotSteps.push({
+            action: 'place',
+            employee: orderedMoves[j].emp,
+            fromCompany: orderedMoves[j].fromComp,
+            toCompany: orderedMoves[j].toComp,
+            toItemLabel: formatItemLabel(curItems[orderedMoves[j].toComp.id]),
+            note: 'Into freed slot',
+          });
+        }
+        openSlotSteps.push({
+          action: 'place',
+          employee: orderedMoves[0].emp,
+          fromCompany: parkComp,
+          toCompany: orderedMoves[0].toComp,
+          toItemLabel: formatItemLabel(curItems[orderedMoves[0].toComp.id]),
+          note: 'Complete rotation',
+        });
+        openSlotPlan = { parkCompany: parkComp, steps: openSlotSteps };
+      }
+
+      executionPlan = {
+        hubCompany: hubComp,
+        swapCount: executionSwaps.length,
+        swaps: executionSwaps,
+        openSlotPlan,
+      };
+    }
+
     moveSteps.push({
       stepNumber: moveSteps.length + 1,
       type: chosen.type,
@@ -21056,6 +21351,7 @@ function optimizeFullPortfolio({
         toCompany: m.toComp,
         toItemLabel: formatItemLabel(curItems[m.toComp.id]),
       })),
+      executionPlan,
       reasons: buildMoveReasons(stepAssign, chosen.nextMap, chosen.moveList, chosen.touched),
       netHorizonCC: chosen.stats.netHorizonRealCC,
       day1DeltaCC: chosen.stats.day1DeltaRealCC,
@@ -22606,28 +22902,106 @@ __exports.default = {
         els.movesList.innerHTML =
           '<div class="ga-empty-state"><p>No employee moves or swaps needed.</p></div>';
       } else {
+        const shortEmpName = (emp) => String(emp?.name || '').trim().split(/\s+/)[0] || String(emp?.name || '');
         els.movesList.innerHTML = plan.moveSteps
           .map((rec) => {
+            const doneKey = `move:${rec.stepNumber}:${rec.employee.id}`;
+            const isDone = optState.doneKeys.has(doneKey);
             let title = '';
             let badge = 'Move';
+            let rotationHtml = '';
+            let subLine = escapeHtml(rec.reasons.join(' · '));
+
             if (rec.type === 'swap') {
               badge = 'Swap';
               title = `Swap ${escapeHtml(rec.employee.name)} (${escapeHtml(rec.fromCompany.name)}) ⇄ ${escapeHtml(rec.swapEmployee.name)} (${escapeHtml(rec.toCompany.name)})`;
             } else if (rec.type === 'rotation' && rec.moves.length >= 3) {
-              badge = `${rec.moves.length}-way Rotation`;
-              title =
-                'Rotate: ' +
-                rec.moves
+              const ep = rec.executionPlan;
+              if (ep && Array.isArray(ep.swaps) && ep.swaps.length > 0) {
+                const hubName = escapeHtml(ep.hubCompany.name);
+                badge = `${rec.moves.length}-way Rotation · ${ep.swapCount} swaps`;
+                title = `${rec.moves.length}-Way Employee Rotation <span class="opt-rot-title-meta">(${ep.swapCount} sequential swaps · anchored at ${hubName})</span>`;
+
+                const targetsHtml = rec.moves
                   .map(
                     (m) =>
-                      `${escapeHtml(m.employee.name)} (${escapeHtml(m.fromCompany.name)} → ${escapeHtml(m.toCompany.name)})`
+                      `<span class="opt-rot-target-pill"><strong>${escapeHtml(shortEmpName(m.employee))}</strong> → ${escapeHtml(m.toCompany.name)} <span class="opt-rot-target-item">(${escapeHtml(m.toItemLabel)})</span></span>`
                   )
-                  .join(' · ');
+                  .join('');
+
+                const swapsHtml = ep.swaps
+                  .map((s) => {
+                    const subKey = `${doneKey}:sub:${s.subIndex}`;
+                    const subDone = isDone || optState.doneKeys.has(subKey);
+                    const subLabel = `${rec.stepNumber}${String.fromCharCode(96 + s.subIndex)}`;
+                    const leftLoc = s.leftRelocated
+                      ? `<span class="opt-rot-now">now in ${hubName}</span>`
+                      : escapeHtml(ep.hubCompany.name);
+                    const leftShort = escapeHtml(shortEmpName(s.leftEmployee));
+                    const rightShort = escapeHtml(shortEmpName(s.rightEmployee));
+                    const rightCompName = escapeHtml(s.rightCompany.name);
+                    const leftFinalName = escapeHtml(s.leftFinalCompany.name);
+                    const outcomes = [
+                      `<span class="opt-rot-outcome is-final">${leftShort} → ${leftFinalName} ✓</span>`,
+                      s.rightLandsFinal
+                        ? `<span class="opt-rot-outcome is-final">${rightShort} → ${hubName} ✓</span>`
+                        : `<span class="opt-rot-outcome is-wait">${rightShort} waits in ${hubName}</span>`,
+                    ].join('');
+
+                    return `
+                      <button type="button" class="opt-rot-step${subDone ? ' is-sub-done' : ''}" data-opt-subdone="${escapeHtml(subKey)}" data-parent-done="${escapeHtml(doneKey)}" aria-pressed="${String(subDone)}">
+                        <span class="opt-rot-step-idx mono">${escapeHtml(subLabel)}</span>
+                        <span class="opt-rot-step-body">
+                          <span class="opt-rot-step-main">Swap <strong>${escapeHtml(s.leftEmployee.name)}</strong> (${leftLoc}) ⇄ <strong>${escapeHtml(s.rightEmployee.name)}</strong> (${rightCompName})</span>
+                          <span class="opt-rot-outcomes">${outcomes}</span>
+                        </span>
+                        <span class="opt-rot-step-chk mono" aria-hidden="true">${subDone ? '✓' : '○'}</span>
+                      </button>
+                    `;
+                  })
+                  .join('');
+
+                let altHtml = '';
+                if (ep.openSlotPlan && Array.isArray(ep.openSlotPlan.steps) && ep.openSlotPlan.steps.length > 0) {
+                  const parkName = escapeHtml(ep.openSlotPlan.parkCompany.name);
+                  const altStepsHtml = ep.openSlotPlan.steps
+                    .map((st, idx) => {
+                      const verb = st.action === 'park' ? 'Park' : 'Move';
+                      return `<li><span class="mono opt-rot-alt-num">${idx + 1}.</span> ${verb} <strong>${escapeHtml(st.employee.name)}</strong>: ${escapeHtml(st.fromCompany.name)} → <strong>${escapeHtml(st.toCompany.name)}</strong> <span class="opt-rot-alt-note">(${escapeHtml(st.note)})</span></li>`;
+                    })
+                    .join('');
+                  altHtml = `
+                    <details class="opt-rot-alt">
+                      <summary class="opt-rot-alt-summary">Alternative: use open slot in ${parkName} (${ep.openSlotPlan.steps.length} direct moves, no swaps)</summary>
+                      <ol class="opt-rot-alt-list">${altStepsHtml}</ol>
+                    </details>
+                  `;
+                }
+
+                rotationHtml = `
+                  <div class="opt-rot-box">
+                    <div class="opt-rot-section-label mono">Final Destinations</div>
+                    <div class="opt-rot-targets">${targetsHtml}</div>
+                    <div class="opt-rot-section-label mono">Execute in order (${ep.swapCount} swaps · no open slots needed)</div>
+                    <div class="opt-rot-steps">${swapsHtml}</div>
+                    ${altHtml}
+                  </div>
+                `;
+              } else {
+                badge = `${rec.moves.length}-way Rotation`;
+                title =
+                  'Rotate: ' +
+                  rec.moves
+                    .map(
+                      (m) =>
+                        `${escapeHtml(m.employee.name)} (${escapeHtml(m.fromCompany.name)} → ${escapeHtml(m.toCompany.name)})`
+                    )
+                    .join(' · ');
+              }
             } else {
               title = `Move ${escapeHtml(rec.employee.name)}: ${escapeHtml(rec.fromCompany.name)} → ${escapeHtml(rec.toCompany.name)} (${escapeHtml(rec.moves[0].toItemLabel)})`;
             }
-            const doneKey = `move:${rec.stepNumber}:${rec.employee.id}`;
-            const isDone = optState.doneKeys.has(doneKey);
+
             const be =
               rec.breakEvenDay === 1
                 ? 'Immediate (Day 1)'
@@ -22641,7 +23015,7 @@ __exports.default = {
                     <span class="emp-rank-badge mono">Step ${rec.stepNumber}</span>
                     <div>
                       <div class="emp-rec-title">${title}</div>
-                      <div class="emp-rec-sub">${escapeHtml(rec.reasons.join(' · '))}</div>
+                      <div class="emp-rec-sub">${subLine}</div>
                     </div>
                   </div>
                   <div class="ga-badges">
@@ -22650,6 +23024,7 @@ __exports.default = {
                     <button type="button" class="step-done-btn${isDone ? ' is-done' : ''}" data-opt-done="${escapeHtml(doneKey)}" aria-pressed="${String(isDone)}">${isDone ? '✓ Done' : 'Done'}</button>
                   </div>
                 </div>
+                ${rotationHtml}
                 <div class="emp-rec-metrics">
                   <div class="emp-metric-pill">
                     <span>Day 1 impact</span>
@@ -23014,6 +23389,45 @@ __exports.default = {
     }
 
     const handleStepDoneClick = (e) => {
+      const subBtn = e.target.closest('[data-opt-subdone]');
+      if (subBtn) {
+        const subKey = subBtn.dataset.optSubdone;
+        const parentKey = subBtn.dataset.parentDone;
+        if (!subKey) return;
+        const nowDone = !optState.doneKeys.has(subKey);
+        if (nowDone) optState.doneKeys.add(subKey);
+        else optState.doneKeys.delete(subKey);
+        subBtn.classList.toggle('is-sub-done', nowDone);
+        subBtn.setAttribute('aria-pressed', String(nowDone));
+        const chkEl = subBtn.querySelector('.opt-rot-step-chk');
+        if (chkEl) chkEl.textContent = nowDone ? '✓' : '○';
+
+        const card = subBtn.closest('.emp-rec-card');
+        if (card && parentKey) {
+          const allSubs = Array.from(card.querySelectorAll('[data-opt-subdone]'));
+          const allDone = allSubs.length > 0 && allSubs.every((el) => optState.doneKeys.has(el.dataset.optSubdone));
+          const parentBtn = card.querySelector('[data-opt-done]');
+          if (allDone) {
+            optState.doneKeys.add(parentKey);
+            card.classList.add('is-step-done');
+            if (parentBtn) {
+              parentBtn.classList.add('is-done');
+              parentBtn.setAttribute('aria-pressed', 'true');
+              parentBtn.textContent = '✓ Done';
+            }
+          } else {
+            optState.doneKeys.delete(parentKey);
+            card.classList.remove('is-step-done');
+            if (parentBtn) {
+              parentBtn.classList.remove('is-done');
+              parentBtn.setAttribute('aria-pressed', 'false');
+              parentBtn.textContent = 'Done';
+            }
+          }
+        }
+        return;
+      }
+
       const btn = e.target.closest('[data-opt-done]');
       if (!btn) return;
       const key = btn.dataset.optDone;
@@ -23025,7 +23439,19 @@ __exports.default = {
       btn.setAttribute('aria-pressed', String(nowDone));
       btn.textContent = nowDone ? '✓ Done' : 'Done';
       const card = btn.closest('.emp-rec-card');
-      if (card) card.classList.toggle('is-step-done', nowDone);
+      if (card) {
+        card.classList.toggle('is-step-done', nowDone);
+        card.querySelectorAll('[data-opt-subdone]').forEach((el) => {
+          const sk = el.dataset.optSubdone;
+          if (!sk) return;
+          if (nowDone) optState.doneKeys.add(sk);
+          else optState.doneKeys.delete(sk);
+          el.classList.toggle('is-sub-done', nowDone);
+          el.setAttribute('aria-pressed', String(nowDone));
+          const chkEl = el.querySelector('.opt-rot-step-chk');
+          if (chkEl) chkEl.textContent = nowDone ? '✓' : '○';
+        });
+      }
     };
     [els.itemsList, els.movesList, els.toolsList].forEach((el) => {
       if (el) el.addEventListener('click', handleStepDoneClick);
@@ -27552,7 +27978,7 @@ const { isAndroidApp, getAndroidPermissionStatus, requestAndroidNotificationPerm
 const { loadPlayerProfile, refreshPlayerStats, verifyApiKey, resolveApiKeyOwnerId, getRateState, extractFoodConfigs, searchPlayerSuggestions, rankPlayerSuggestions, extractUserIdFromInput } = __require("js/warera-api.js");
 const { REGISTERED_TOOLS } = __require("js/tools-registry.js");
 const { initFieldUnit } = __require("js/field-unit.js");
-const APP_VERSION = 'v1.0.63-dev';
+const APP_VERSION = 'v1.0.64-dev';
 
 const STORAGE_KEYS = {
   token: 'warera_tools_api_key_v1',
