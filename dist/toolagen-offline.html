@@ -4146,6 +4146,39 @@ select {
   line-height: 1.4;
 }
 
+.opt-heavy-warn {
+  display: flex;
+  align-items: flex-start;
+  gap: 7px;
+  padding: 6px 10px;
+  border-radius: var(--radius-md);
+  background: var(--warn-dim);
+  border: 1px solid var(--warn-border);
+  border-left: 3px solid var(--warn);
+  font-size: 11.5px;
+  line-height: 1.42;
+  color: var(--warn-text);
+}
+
+.opt-heavy-warn[hidden] {
+  display: none !important;
+}
+
+.opt-heavy-warn-icon {
+  flex: 0 0 auto;
+  font-size: 12px;
+  line-height: 1.35;
+}
+
+.opt-heavy-warn strong {
+  font-weight: 700;
+}
+
+.opt-heavy-warn em {
+  font-style: normal;
+  font-weight: 600;
+}
+
 .opt-goals-box {
   padding: 10px 12px;
   border-radius: var(--radius-md);
@@ -9927,7 +9960,7 @@ body.fu-body[data-fu-mode='dark'] .fu-player-pill {
         </div>
 
         <p class="footer-note fu-footer-note mono">
-          <span>Toolagen <span id="footer-version">v1.0.70-dev</span> · WarEra tools by Bornagen</span>
+          <span>Toolagen <span id="footer-version">v1.0.71-dev</span> · WarEra tools by Bornagen</span>
           <span class="footer-sep" id="branch-switch-sep" aria-hidden="true" hidden>·</span>
           <a href="../" class="footer-link" id="branch-switch-link" hidden>Stable (main)</a>
         </p>
@@ -23288,6 +23321,10 @@ const templateHtml = `
             <button type="button" class="btn btn-ghost opt-mode-btn" data-opt-mode="resources_only" role="tab" aria-selected="false">Resource Calculator</button>
           </div>
           <div class="opt-mode-note" id="opt-mode-note"></div>
+          <div class="opt-heavy-warn" id="opt-full-heavy-warn" role="note">
+            <span class="opt-heavy-warn-icon" aria-hidden="true">⚠</span>
+            <span><strong>Heavy calculation:</strong> Full Optimizer runs a multi-seed search directly in your browser across every company’s production item, employee trait synergies, 2/3-way rotations, and hammer assignments simultaneously. Large portfolios (15+ companies or 30+ staff, especially with <em>Self-sufficient build only</em>) can briefly use noticeable CPU — use <em>Employee Mover</em>, <em>Hammer Assigner</em>, or <em>Resource Calculator</em> for instant single-focus runs.</span>
+          </div>
         </div>
 
         <div class="opt-goals-box" id="opt-goals-box" hidden>
@@ -23534,6 +23571,7 @@ __exports.default = {
       chkFullSelfSufficient: document.getElementById('opt-chk-full-self-sufficient'),
       modeTabs: document.getElementById('opt-mode-tabs'),
       modeNote: document.getElementById('opt-mode-note'),
+      fullHeavyWarn: document.getElementById('opt-full-heavy-warn'),
       goalsBox: document.getElementById('opt-goals-box'),
       goalForm: document.getElementById('opt-goal-form'),
       goalItemSelect: document.getElementById('opt-goal-item-select'),
@@ -23876,6 +23914,9 @@ __exports.default = {
       if (els.modeNote) {
         els.modeNote.textContent = RUN_MODE_NOTES[mode] || RUN_MODE_NOTES.full;
         els.modeNote.classList.toggle('is-recommended', mode === 'full');
+      }
+      if (els.fullHeavyWarn) {
+        els.fullHeavyWarn.hidden = mode !== 'full';
       }
       if (els.goalsBox) {
         els.goalsBox.hidden = mode !== 'self_sufficiency';
@@ -29679,7 +29720,7 @@ const { isAndroidApp, getAndroidPermissionStatus, requestAndroidNotificationPerm
 const { loadPlayerProfile, refreshPlayerStats, verifyApiKey, resolveApiKeyOwnerId, getRateState, extractFoodConfigs, searchPlayerSuggestions, rankPlayerSuggestions, extractUserIdFromInput } = __require("js/warera-api.js");
 const { REGISTERED_TOOLS } = __require("js/tools-registry.js");
 const { initFieldUnit } = __require("js/field-unit.js");
-const APP_VERSION = 'v1.0.70-dev';
+const APP_VERSION = 'v1.0.71-dev';
 
 const STORAGE_KEYS = {
   token: 'warera_tools_api_key_v1',

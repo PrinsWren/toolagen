@@ -6,7 +6,7 @@
  * swaps / 3-way rotations, and universal Hammer assignments in one unified plan.
  */
 
-import { loadCompanyOptimizerData } from './api.js?v=1.0.70-dev';
+import { loadCompanyOptimizerData } from './api.js?v=1.0.71-dev';
 import {
   HAMMER_TIERS,
   ITEM_LABELS,
@@ -14,7 +14,7 @@ import {
   formatItemLabel,
   formatTraitLabel,
   optimizeFullPortfolioAsync,
-} from './engine.js?v=1.0.70-dev';
+} from './engine.js?v=1.0.71-dev';
 
 const STORAGE_KEYS = {
   inventoryHammers: 'toolagen_inventory_hammers_v1', // Shared with Employee Manager!
@@ -120,6 +120,10 @@ const templateHtml = `
             <button type="button" class="btn btn-ghost opt-mode-btn" data-opt-mode="resources_only" role="tab" aria-selected="false">Resource Calculator</button>
           </div>
           <div class="opt-mode-note" id="opt-mode-note"></div>
+          <div class="opt-heavy-warn" id="opt-full-heavy-warn" role="note">
+            <span class="opt-heavy-warn-icon" aria-hidden="true">⚠</span>
+            <span><strong>Heavy calculation:</strong> Full Optimizer runs a multi-seed search directly in your browser across every company’s production item, employee trait synergies, 2/3-way rotations, and hammer assignments simultaneously. Large portfolios (15+ companies or 30+ staff, especially with <em>Self-sufficient build only</em>) can briefly use noticeable CPU — use <em>Employee Mover</em>, <em>Hammer Assigner</em>, or <em>Resource Calculator</em> for instant single-focus runs.</span>
+          </div>
         </div>
 
         <div class="opt-goals-box" id="opt-goals-box" hidden>
@@ -366,6 +370,7 @@ export default {
       chkFullSelfSufficient: document.getElementById('opt-chk-full-self-sufficient'),
       modeTabs: document.getElementById('opt-mode-tabs'),
       modeNote: document.getElementById('opt-mode-note'),
+      fullHeavyWarn: document.getElementById('opt-full-heavy-warn'),
       goalsBox: document.getElementById('opt-goals-box'),
       goalForm: document.getElementById('opt-goal-form'),
       goalItemSelect: document.getElementById('opt-goal-item-select'),
@@ -708,6 +713,9 @@ export default {
       if (els.modeNote) {
         els.modeNote.textContent = RUN_MODE_NOTES[mode] || RUN_MODE_NOTES.full;
         els.modeNote.classList.toggle('is-recommended', mode === 'full');
+      }
+      if (els.fullHeavyWarn) {
+        els.fullHeavyWarn.hidden = mode !== 'full';
       }
       if (els.goalsBox) {
         els.goalsBox.hidden = mode !== 'self_sufficiency';
