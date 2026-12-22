@@ -7,14 +7,14 @@
  * - 1 sleek unified card per case type (EV + Dual Verdicts + Rarity Bars + Best Pulls)
  * - Showcase Luck Card modal with live box-type toggles at the bottom
  */
-import { loadCaseMarketOnly, loadCaseLuckData } from './api.js?v=1.0.60-dev';
+import { loadCaseMarketOnly, loadCaseLuckData } from './api.js?v=1.0.61-dev';
 import {
   CASE_PROFILES,
   RARITY_ORDER,
   RARITY_LABELS,
   formatDropName,
   computeCaseLuckStats,
-} from './engine.js?v=1.0.60-dev';
+} from './engine.js?v=1.0.61-dev';
 
 const STORAGE_KEY = 'toolagen_case_luck_prefs_v2';
 
@@ -85,8 +85,8 @@ function buildAnalogDialSvg(pct, color, label, sub, { large = false, active = tr
     return `<text x="${lx.toFixed(1)}" y="${ly.toFixed(1)}" text-anchor="middle" dominant-baseline="central" class="cl-dial-num">${p}</text>`;
   }).join('');
 
-  const devArc = active && Math.abs(safePct - 50) > 0.6
-    ? `<path d="${dialArcPath(cx, cy, rMain, 50, safePct)}" fill="none" stroke="${color}" stroke-width="5.5" stroke-linecap="round" class="cl-dial-dev-arc" />`
+  const devArc = active && safePct > 0.5
+    ? `<path d="${dialArcPath(cx, cy, rMain, 0, safePct)}" fill="none" stroke="${color}" stroke-width="5.5" stroke-linecap="round" class="cl-dial-dev-arc" />`
     : '';
 
   const readoutText = sub ? `${label} ${sub}` : label;

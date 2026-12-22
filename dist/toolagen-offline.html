@@ -9301,7 +9301,7 @@ body.fu-body[data-fu-mode='dark'] .fu-player-pill {
         </div>
 
         <p class="footer-note fu-footer-note mono">
-          <span>Toolagen <span id="footer-version">v1.0.60-dev</span> · WarEra tools by Bornagen</span>
+          <span>Toolagen <span id="footer-version">v1.0.61-dev</span> · WarEra tools by Bornagen</span>
           <span class="footer-sep" id="branch-switch-sep" aria-hidden="true" hidden>·</span>
           <a href="../" class="footer-link" id="branch-switch-link" hidden>Stable (main)</a>
         </p>
@@ -23480,8 +23480,8 @@ function buildAnalogDialSvg(pct, color, label, sub, { large = false, active = tr
     return `<text x="${lx.toFixed(1)}" y="${ly.toFixed(1)}" text-anchor="middle" dominant-baseline="central" class="cl-dial-num">${p}</text>`;
   }).join('');
 
-  const devArc = active && Math.abs(safePct - 50) > 0.6
-    ? `<path d="${dialArcPath(cx, cy, rMain, 50, safePct)}" fill="none" stroke="${color}" stroke-width="5.5" stroke-linecap="round" class="cl-dial-dev-arc" />`
+  const devArc = active && safePct > 0.5
+    ? `<path d="${dialArcPath(cx, cy, rMain, 0, safePct)}" fill="none" stroke="${color}" stroke-width="5.5" stroke-linecap="round" class="cl-dial-dev-arc" />`
     : '';
 
   const readoutText = sub ? `${label} ${sub}` : label;
@@ -26203,7 +26203,7 @@ const { isAndroidApp, getAndroidPermissionStatus, requestAndroidNotificationPerm
 const { loadPlayerProfile, refreshPlayerStats, verifyApiKey, resolveApiKeyOwnerId, getRateState, extractFoodConfigs, searchPlayerSuggestions, rankPlayerSuggestions, extractUserIdFromInput } = __require("js/warera-api.js");
 const { REGISTERED_TOOLS } = __require("js/tools-registry.js");
 const { initFieldUnit } = __require("js/field-unit.js");
-const APP_VERSION = 'v1.0.60-dev';
+const APP_VERSION = 'v1.0.61-dev';
 
 const STORAGE_KEYS = {
   token: 'warera_tools_api_key_v1',
