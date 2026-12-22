@@ -2363,6 +2363,51 @@ function* optimizeFullPortfolioRunner({
     };
   };
 
+  // Helper: swap as many unlocked employees as fit between two companies while keeping locked staff in place
+  const buildUnlockedStaffSwap = (cA, staffA, cB, staffB) => {
+    const lockedA = [];
+    const unlockedA = [];
+    for (let i = 0; i < staffA.length; i++) {
+      if (isEmpLocked(staffA[i])) lockedA.push(staffA[i]);
+      else unlockedA.push(staffA[i]);
+    }
+    const lockedB = [];
+    const unlockedB = [];
+    for (let i = 0; i < staffB.length; i++) {
+      if (isEmpLocked(staffB[i])) lockedB.push(staffB[i]);
+      else unlockedB.push(staffB[i]);
+    }
+    if (unlockedA.length === 0 && unlockedB.length === 0) return null;
+
+    const prio = (e) => (empMetaById.get(e.id)?.specialistItem ? 100 : 0) + (e.P || 0);
+    unlockedA.sort((a, b) => prio(b) - prio(a));
+    unlockedB.sort((a, b) => prio(b) - prio(a));
+
+    const maxMoveB = Math.max(0, cA.maxSlots - lockedA.length);
+    const maxMoveA = Math.max(0, cB.maxSlots - lockedB.length);
+    const swapCount = Math.min(unlockedA.length, unlockedB.length, maxMoveA, maxMoveB);
+    const moveAtoB = unlockedA.slice(0, swapCount);
+    const moveBtoA = unlockedB.slice(0, swapCount);
+    const stayA = unlockedA.slice(swapCount);
+    const stayB = unlockedB.slice(swapCount);
+
+    // Also shift extra unlocked employees into any leftover open slots
+    const extraAtoB = Math.min(stayA.length, Math.max(0, maxMoveA - swapCount));
+    if (extraAtoB > 0) {
+      moveAtoB.push(...stayA.splice(0, extraAtoB));
+    }
+    const extraBtoA = Math.min(stayB.length, Math.max(0, maxMoveB - swapCount));
+    if (extraBtoA > 0) {
+      moveBtoA.push(...stayB.splice(0, extraBtoA));
+    }
+
+    if (moveAtoB.length === 0 && moveBtoA.length === 0) return null;
+    const nextA = [...lockedA, ...stayA, ...moveBtoA];
+    const nextB = [...lockedB, ...stayB, ...moveAtoB];
+    if (nextA.length > cA.maxSlots || nextB.length > cB.maxSlots) return null;
+    return { nextA, nextB };
+  };
+
   // Helper: run full alternating optimization + role-swap + pruning from a given starting (startItems, startEmp)
   // Yields progress strings so `optimizeFullPortfolioAsync` stays responsive in the browser!
   function* runOptimizationFromSeedGen(startItems, startEmp, seedLabel = 'Seed') {
@@ -2948,6 +2993,101 @@ function* optimizeFullPortfolioRunner({
           }
         }
 
+        // Step C3: General 2-company item-swap polish (no initialItems filter!)
+        // Catches profitable swaps between companies with different AE / deposits / locked staff
+        // (e.g. moving a tight raw/product pair onto the best matching AE level) directly on Run 1!
+        if (companies.length >= 2) {
+          const isUserLockedComp = (cid) => Boolean(lockedCompanyIds && lockedCompanyIds.has(cid));
+          let didPairSwap = true;
+          for (let sPass = 0; sPass < 4 && didPairSwap; sPass++) {
+            didPairSwap = false;
+            const curRawPen = enforceFullSelfSufficiency ? readRawPenalty() : 0;
+            const curGoalPen = goalTargets.length > 0 ? readGoalPenalty() : 0;
+            let bestSwap = null;
+
+            for (let i = 0; i < companies.length; i++) {
+              const cA = companies[i];
+              if (isUserLockedComp(cA.id)) continue;
+              const staffA = staffByCid.get(cA.id);
+              const initA = initialItems[cA.id];
+              const itemA = curItems[cA.id];
+              for (let j = i + 1; j < companies.length; j++) {
+                const cB = companies[j];
+                if (isUserLockedComp(cB.id)) continue;
+                const itemB = curItems[cB.id];
+                if (itemA === itemB) continue;
+                if (itemB !== initA && econByCode.get(itemB)?.avoidSwitchInto) continue;
+                const initB = initialItems[cB.id];
+                if (itemA !== initB && econByCode.get(itemA)?.avoidSwitchInto) continue;
+
+                const staffB = staffByCid.get(cB.id);
+                const feeDelta =
+                  ((itemB !== initA ? 1 : 0) - (itemA !== initA ? 1 : 0) +
+                   (itemA !== initB ? 1 : 0) - (itemB !== initB ? 1 : 0)) * switchCost;
+
+                // Option 1: Items-only swap
+                const sA1 = evaluateCompanySummaryFast(cA.id, itemB, staffA, curTools);
+                const sB1 = evaluateCompanySummaryFast(cB.id, itemA, staffB, curTools);
+                const d1 = evalDelta2(cA.id, sA1, cB.id, sB1, feeDelta);
+                if (
+                  (!enforceFullSelfSufficiency || d1.rawPen <= curRawPen + 0.5) &&
+                  (goalTargets.length === 0 || d1.goalPen <= curGoalPen + 0.5)
+                ) {
+                  const savesFee = feeDelta < 0 && d1.netHorizonRealCC >= -0.05;
+                  const addsProfit = d1.netHorizonEffCC > 0.25 && d1.netHorizonRealCC > 0.25 && d1.steadyDeltaRealCC > 0;
+                  if (savesFee || addsProfit) {
+                    const score = (savesFee ? 1e3 : 0) + d1.netHorizonEffCC;
+                    if (!bestSwap || score > bestSwap.score) {
+                      bestSwap = { score, cA, cB, withStaff: false, sA: sA1, sB: sB1 };
+                    }
+                  }
+                }
+
+                // Option 2: Items + unlocked staff swap (keeps contract-locked staff in place!)
+                if (effectiveOptimizeMoves) {
+                  const unlockedSwap = buildUnlockedStaffSwap(cA, staffA, cB, staffB);
+                  if (unlockedSwap) {
+                    const sA2 = evaluateCompanySummaryFast(cA.id, itemB, unlockedSwap.nextA, curTools);
+                    const sB2 = evaluateCompanySummaryFast(cB.id, itemA, unlockedSwap.nextB, curTools);
+                    const d2 = evalDelta2(cA.id, sA2, cB.id, sB2, feeDelta);
+                    if (
+                      (!enforceFullSelfSufficiency || d2.rawPen <= curRawPen + 0.5) &&
+                      (goalTargets.length === 0 || d2.goalPen <= curGoalPen + 0.5)
+                    ) {
+                      const savesFee = feeDelta < 0 && d2.netHorizonRealCC >= -0.05;
+                      const addsProfit = d2.netHorizonEffCC > 0.25 && d2.netHorizonRealCC > 0.25 && d2.steadyDeltaRealCC > 0;
+                      if (savesFee || addsProfit) {
+                        const score = (savesFee ? 1e3 : 0) + d2.netHorizonEffCC;
+                        if (!bestSwap || score > bestSwap.score) {
+                          bestSwap = { score, cA, cB, withStaff: true, nextA: unlockedSwap.nextA, nextB: unlockedSwap.nextB, sA: sA2, sB: sB2 };
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+
+            if (bestSwap) {
+              const { cA, cB, withStaff, nextA, nextB, sA, sB } = bestSwap;
+              const tmp = curItems[cA.id];
+              curItems[cA.id] = curItems[cB.id];
+              curItems[cB.id] = tmp;
+              if (withStaff) {
+                for (const e of nextA) curEmp[e.id] = cA.id;
+                for (const e of nextB) curEmp[e.id] = cB.id;
+                staffByCid.set(cA.id, nextA);
+                staffByCid.set(cB.id, nextB);
+              }
+              commitCompanySummary(cA.id, sA);
+              commitCompanySummary(cB.id, sB);
+              didPairSwap = true;
+              changedThisPass = true;
+              itemsChangedThisPass = true;
+            }
+          }
+        }
+
         // Step D1: Escape coupled Specialist + Company Item trap (zero-alloc + cached raw penalty!)
         if (effectiveOptimizeMoves) {
           for (let si = 0; si < unlockedEmps.length; si++) {
@@ -3119,41 +3259,72 @@ function* optimizeFullPortfolioRunner({
       if (!changedThisPass) break;
     }
 
-    // Role-swap pass (using fast cached summaries)
-    if (effectiveAllowItemChanges && effectiveOptimizeMoves) {
+    // Role-swap pass: eliminate redundant 2-company item swaps (both items-only and items+staff)
+    if (effectiveAllowItemChanges) {
+      const isUserLockedComp = (cid) => Boolean(lockedCompanyIds && lockedCompanyIds.has(cid));
       let swapped = true;
       while (swapped) {
         swapped = false;
+        const curRawPen = enforceFullSelfSufficiency ? readRawPenalty() : 0;
+        const curGoalPen = goalTargets.length > 0 ? readGoalPenalty() : 0;
         for (let i = 0; i < companies.length; i++) {
           const cA = companies[i];
-          if (isCompLocked(cA.id)) continue;
+          if (isUserLockedComp(cA.id)) continue;
           for (let j = i + 1; j < companies.length; j++) {
             const cB = companies[j];
-            if (isCompLocked(cB.id)) continue;
+            if (isUserLockedComp(cB.id)) continue;
             if (curItems[cA.id] === curItems[cB.id]) continue;
             if (curItems[cA.id] !== initialItems[cB.id] && curItems[cB.id] !== initialItems[cA.id]) continue;
 
             const staffA = staffByCid.get(cA.id);
             const staffB = staffByCid.get(cB.id);
-            if (staffA.length > cB.maxSlots || staffB.length > cA.maxSlots) continue;
-            if (staffA.some(isEmpLocked) || staffB.some(isEmpLocked)) continue;
-
             const feeDelta =
               ((curItems[cB.id] !== initialItems[cA.id] ? 1 : 0) - (curItems[cA.id] !== initialItems[cA.id] ? 1 : 0) +
                (curItems[cA.id] !== initialItems[cB.id] ? 1 : 0) - (curItems[cB.id] !== initialItems[cB.id] ? 1 : 0)) * switchCost;
-            const sA = evaluateCompanySummaryFast(cA.id, curItems[cB.id], staffB, curTools);
-            const sB = evaluateCompanySummaryFast(cB.id, curItems[cA.id], staffA, curTools);
-            const d = evalDelta2(cA.id, sA, cB.id, sB, feeDelta);
-            if (d.netHorizonRealCC > 0.05) {
+
+            let bestOpt = null;
+            // Option 1: Items-only swap (works even with locked employees or mismatched maxSlots)
+            const sA1 = evaluateCompanySummaryFast(cA.id, curItems[cB.id], staffA, curTools);
+            const sB1 = evaluateCompanySummaryFast(cB.id, curItems[cA.id], staffB, curTools);
+            const d1 = evalDelta2(cA.id, sA1, cB.id, sB1, feeDelta);
+            if (
+              (!enforceFullSelfSufficiency || d1.rawPen <= curRawPen + 0.5) &&
+              (goalTargets.length === 0 || d1.goalPen <= curGoalPen + 0.5) &&
+              d1.netHorizonRealCC >= -0.05
+            ) {
+              bestOpt = { withStaff: false, sA: sA1, sB: sB1, d: d1 };
+            }
+
+            // Option 2: Items + unlocked staff swap (keeps contract-locked staff in place!)
+            if (effectiveOptimizeMoves) {
+              const unlockedSwap = buildUnlockedStaffSwap(cA, staffA, cB, staffB);
+              if (unlockedSwap) {
+                const sA2 = evaluateCompanySummaryFast(cA.id, curItems[cB.id], unlockedSwap.nextA, curTools);
+                const sB2 = evaluateCompanySummaryFast(cB.id, curItems[cA.id], unlockedSwap.nextB, curTools);
+                const d2 = evalDelta2(cA.id, sA2, cB.id, sB2, feeDelta);
+                if (
+                  (!enforceFullSelfSufficiency || d2.rawPen <= curRawPen + 0.5) &&
+                  (goalTargets.length === 0 || d2.goalPen <= curGoalPen + 0.5) &&
+                  d2.netHorizonRealCC >= -0.05 &&
+                  (!bestOpt || d2.netHorizonRealCC > bestOpt.d.netHorizonRealCC)
+                ) {
+                  bestOpt = { withStaff: true, nextA: unlockedSwap.nextA, nextB: unlockedSwap.nextB, sA: sA2, sB: sB2, d: d2 };
+                }
+              }
+            }
+
+            if (bestOpt) {
               const tmp = curItems[cA.id];
               curItems[cA.id] = curItems[cB.id];
               curItems[cB.id] = tmp;
-              for (const e of staffA) curEmp[e.id] = cB.id;
-              for (const e of staffB) curEmp[e.id] = cA.id;
-              staffByCid.set(cA.id, staffB);
-              staffByCid.set(cB.id, staffA);
-              commitCompanySummary(cA.id, sA);
-              commitCompanySummary(cB.id, sB);
+              if (bestOpt.withStaff) {
+                for (const e of bestOpt.nextA) curEmp[e.id] = cA.id;
+                for (const e of bestOpt.nextB) curEmp[e.id] = cB.id;
+                staffByCid.set(cA.id, bestOpt.nextA);
+                staffByCid.set(cB.id, bestOpt.nextB);
+              }
+              commitCompanySummary(cA.id, bestOpt.sA);
+              commitCompanySummary(cB.id, bestOpt.sB);
               swapped = true;
             }
           }
@@ -3270,7 +3441,13 @@ function* optimizeFullPortfolioRunner({
 
     if (bestRawEcon && bestProdEcon) {
       const craftCount = validEmps.filter((e) => hasTrait(e, 'craftsman')).length;
-      const unlockedComps = companies.filter((c) => !isCompLocked(c.id));
+      const unlockedComps = companies
+        .filter((c) => !isCompLocked(c.id))
+        .sort((a, b) => {
+          const sa = (initialItems[a.id] === bestProdEcon.code ? 10 : 0) - (initialItems[a.id] === bestRawEcon.code ? 10 : 0);
+          const sb = (initialItems[b.id] === bestProdEcon.code ? 10 : 0) - (initialItems[b.id] === bestRawEcon.code ? 10 : 0);
+          return sb - sa;
+        });
       const prodCompanyQuota = Math.min(
         unlockedComps.length,
         Math.max(1, Math.round(craftCount / Math.max(1, unlockedComps[0]?.maxSlots || 3)))
@@ -3336,8 +3513,16 @@ function* optimizeFullPortfolioRunner({
         const rawCount = Math.max(1, Math.min(unlockedComps.length - 1, Math.ceil(unlockedComps.length * rawShare)));
 
         const ranked = [...unlockedComps].sort((a, b) => {
-          const scoreA = (a.depositItemCode === rawCode ? 100 : 0) + (Number(a.autoEngineLvl) || 0) * 5;
-          const scoreB = (b.depositItemCode === rawCode ? 100 : 0) + (Number(b.autoEngineLvl) || 0) * 5;
+          const scoreA =
+            (a.depositItemCode === rawCode ? 100 : 0) +
+            (initialItems[a.id] === rawCode ? 25 : 0) -
+            (initialItems[a.id] === prodEcon.code ? 25 : 0) +
+            (Number(a.autoEngineLvl) || 0) * 5;
+          const scoreB =
+            (b.depositItemCode === rawCode ? 100 : 0) +
+            (initialItems[b.id] === rawCode ? 25 : 0) -
+            (initialItems[b.id] === prodEcon.code ? 25 : 0) +
+            (Number(b.autoEngineLvl) || 0) * 5;
           return scoreB - scoreA;
         });
         const balSeed = { ...initialItems };
@@ -3478,6 +3663,210 @@ function* optimizeFullPortfolioRunner({
         effectiveLockedCompIds.delete(recruited.id);
         break;
       }
+    }
+  }
+
+  // Final pass: eliminate redundant 2-company production swaps (Comp A: X->Y <-> Comp B: Y->X)
+  // and guarantee we never return a negative-net reshuffle when current setup is already optimal.
+  const allCompIdsList = companies.map((c) => c.id);
+  const evalSolutionCandidate = (candItems, candEmp, candTools) => {
+    const totalStats = evaluateStateDelta(
+      initialItems,
+      initialAssign,
+      initialTools,
+      candItems,
+      candEmp,
+      candTools,
+      allCompIdsList
+    );
+    const summaries = new Map();
+    for (let i = 0; i < companies.length; i++) {
+      const c = companies[i];
+      summaries.set(c.id, evaluateCompanySummaryFast(c.id, candItems[c.id], membersOf(c.id, candEmp), candTools));
+    }
+    const rawDeficit = enforceFullSelfSufficiency
+      ? computeRawDeficitFromSummaries(summaries)
+      : { penalty: 0, worstMat: null };
+    const goalPenalty = goalTargets.length > 0
+      ? computeSelfSufficiencyPenalty(candItems, candEmp, candTools).penalty
+      : 0;
+    return { curItems: candItems, curEmp: candEmp, curTools: candTools, totalStats, rawDeficit, goalPenalty };
+  };
+
+  // Fast employee-only polish for fixed company items (1-moves & 2-swaps, zero allocations)
+  const polishEmployeesForFixedItems = (fixedItems, startEmp) => {
+    const empMap = { ...startEmp };
+    const stMap = new Map(companies.map((c) => [c.id, []]));
+    for (let i = 0; i < validEmps.length; i++) stMap.get(empMap[validEmps[i].id]).push(validEmps[i]);
+    const tMap = effectiveOptimizeTools ? solveToolsForState(fixedItems, empMap, stMap) : { ...initialTools };
+    const sumMap = new Map();
+    for (let i = 0; i < companies.length; i++) {
+      const cid = companies[i].id;
+      sumMap.set(cid, evaluateCompanySummaryFast(cid, fixedItems[cid], stMap.get(cid), tMap));
+    }
+
+    const getRawPenLocal = () => (enforceFullSelfSufficiency ? computeRawDeficitFromSummaries(sumMap).penalty : 0);
+    const getGoalPenLocal = () => (goalTargets.length > 0 ? computeSelfSufficiencyPenalty(fixedItems, empMap, tMap).penalty : 0);
+
+    for (let r = 0; r < 14; r++) {
+      const baseRaw = getRawPenLocal();
+      const baseGoal = getGoalPenLocal();
+      let bestMove = null;
+      let bestScore = 0;
+      for (let ei = 0; ei < unlockedEmps.length; ei++) {
+        const emp = unlockedEmps[ei];
+        const fromCid = empMap[emp.id];
+        const stF = stMap.get(fromCid);
+        const fIdx = stF.indexOf(emp);
+        const bF = sumMap.get(fromCid);
+        for (let ci = 0; ci < companies.length; ci++) {
+          const comp = companies[ci];
+          const toCid = comp.id;
+          if (toCid === fromCid) continue;
+          const stT = stMap.get(toCid);
+          const bT = sumMap.get(toCid);
+
+          if (stT.length < comp.maxSlots) {
+            stF.splice(fIdx, 1); stT.push(emp);
+            const sF = evaluateCompanySummaryFast(fromCid, fixedItems[fromCid], stF, tMap);
+            const sT = evaluateCompanySummaryFast(toCid, fixedItems[toCid], stT, tMap);
+            sumMap.set(fromCid, sF); sumMap.set(toCid, sT);
+            const dEff = (sF.horizonEffCC - bF.horizonEffCC) + (sT.horizonEffCC - bT.horizonEffCC);
+            const rawDrop = baseRaw - getRawPenLocal();
+            const goalDrop = baseGoal - getGoalPenLocal();
+            sumMap.set(fromCid, bF); sumMap.set(toCid, bT);
+            stT.pop(); stF.splice(fIdx, 0, emp);
+            if (rawDrop >= -0.5 && goalDrop >= -0.5) {
+              const sc = Math.max(0, rawDrop) * 100 + Math.max(0, goalDrop) * 100 + dEff;
+              if ((rawDrop > 0.5 || goalDrop > 0.5 || dEff > 0.05) && sc > bestScore) {
+                bestScore = sc;
+                bestMove = { kind: 'move', emp, fromCid, toCid, sF, sT };
+              }
+            }
+          }
+
+          for (let oi = 0; oi < stT.length; oi++) {
+            const other = stT[oi];
+            if (other.id <= emp.id || isEmpLocked(other)) continue;
+            stF[fIdx] = other; stT[oi] = emp;
+            const sF = evaluateCompanySummaryFast(fromCid, fixedItems[fromCid], stF, tMap);
+            const sT = evaluateCompanySummaryFast(toCid, fixedItems[toCid], stT, tMap);
+            sumMap.set(fromCid, sF); sumMap.set(toCid, sT);
+            const dEff = (sF.horizonEffCC - bF.horizonEffCC) + (sT.horizonEffCC - bT.horizonEffCC);
+            const rawDrop = baseRaw - getRawPenLocal();
+            const goalDrop = baseGoal - getGoalPenLocal();
+            sumMap.set(fromCid, bF); sumMap.set(toCid, bT);
+            stF[fIdx] = emp; stT[oi] = other;
+            if (rawDrop >= -0.5 && goalDrop >= -0.5) {
+              const sc = Math.max(0, rawDrop) * 100 + Math.max(0, goalDrop) * 100 + dEff;
+              if ((rawDrop > 0.5 || goalDrop > 0.5 || dEff > 0.05) && sc > bestScore) {
+                bestScore = sc;
+                bestMove = { kind: 'swap', emp, other, fromCid, toCid, sF, sT };
+              }
+            }
+          }
+        }
+      }
+      if (!bestMove) break;
+      const stF = stMap.get(bestMove.fromCid);
+      const stT = stMap.get(bestMove.toCid);
+      if (bestMove.kind === 'move') {
+        stF.splice(stF.indexOf(bestMove.emp), 1);
+        stT.push(bestMove.emp);
+        empMap[bestMove.emp.id] = bestMove.toCid;
+      } else {
+        const oi = stT.indexOf(bestMove.other);
+        stF[stF.indexOf(bestMove.emp)] = bestMove.other;
+        stT[oi] = bestMove.emp;
+        empMap[bestMove.emp.id] = bestMove.toCid;
+        empMap[bestMove.other.id] = bestMove.fromCid;
+      }
+      sumMap.set(bestMove.fromCid, bestMove.sF);
+      sumMap.set(bestMove.toCid, bestMove.sT);
+    }
+
+    const finalTools = effectiveOptimizeTools ? solveToolsForState(fixedItems, empMap, stMap) : tMap;
+    return { empMap, toolsMap: finalTools };
+  };
+
+  if (effectiveAllowItemChanges) {
+    const isUserLockedComp = (cid) => Boolean(lockedCompanyIds && lockedCompanyIds.has(cid));
+    bestSolution = evalSolutionCandidate(bestSolution.curItems, bestSolution.curEmp, bestSolution.curTools);
+
+    for (let pass = 0; pass < companies.length; pass++) {
+      let improved = false;
+      const curRawPen = bestSolution.rawDeficit.penalty;
+      const curGoalPen = bestSolution.goalPenalty;
+
+      for (let i = 0; i < companies.length && !improved; i++) {
+        const cA = companies[i];
+        if (isUserLockedComp(cA.id)) continue;
+        if (bestSolution.curItems[cA.id] === initialItems[cA.id]) continue;
+
+        for (let j = i + 1; j < companies.length && !improved; j++) {
+          const cB = companies[j];
+          if (isUserLockedComp(cB.id)) continue;
+          if (bestSolution.curItems[cB.id] === initialItems[cB.id]) continue;
+          const itemA = bestSolution.curItems[cA.id];
+          const itemB = bestSolution.curItems[cB.id];
+          if (itemA === itemB) continue;
+          const isReciprocal = itemA === initialItems[cB.id] && itemB === initialItems[cA.id];
+          const isPartial = itemA === initialItems[cB.id] || itemB === initialItems[cA.id];
+          if (!isPartial) continue;
+
+          const unswappedItems = { ...bestSolution.curItems, [cA.id]: itemB, [cB.id]: itemA };
+          const candidates = [];
+
+          // 1. Items-only unswap
+          const t1 = effectiveOptimizeTools ? solveToolsForState(unswappedItems, bestSolution.curEmp) : bestSolution.curTools;
+          candidates.push(evalSolutionCandidate(unswappedItems, bestSolution.curEmp, t1));
+
+          // 2. Items + unlocked staff swap between cA and cB (keeps locked staff in place!)
+          const staffA = membersOf(cA.id, bestSolution.curEmp);
+          const staffB = membersOf(cB.id, bestSolution.curEmp);
+          if (effectiveOptimizeMoves) {
+            const unlockedSwap = buildUnlockedStaffSwap(cA, staffA, cB, staffB);
+            if (unlockedSwap) {
+              const empSwap = { ...bestSolution.curEmp };
+              for (const e of unlockedSwap.nextA) empSwap[e.id] = cA.id;
+              for (const e of unlockedSwap.nextB) empSwap[e.id] = cB.id;
+              const t2 = effectiveOptimizeTools ? solveToolsForState(unswappedItems, empSwap) : bestSolution.curTools;
+              candidates.push(evalSolutionCandidate(unswappedItems, empSwap, t2));
+            }
+          }
+
+          // 3. Items + quick employee re-optimization around any locked staff / raw margins
+          if (effectiveOptimizeMoves && unlockedEmps.length > 0) {
+            const pol = polishEmployeesForFixedItems(unswappedItems, bestSolution.curEmp);
+            candidates.push(evalSolutionCandidate(unswappedItems, pol.empMap, pol.toolsMap));
+          }
+
+          let bestCand = null;
+          for (const cand of candidates) {
+            if (enforceFullSelfSufficiency && cand.rawDeficit.penalty > curRawPen + 0.5) continue;
+            if (goalTargets.length > 0 && cand.goalPenalty > curGoalPen + 0.5) continue;
+            if (!bestCand || cand.totalStats.netHorizonRealCC > bestCand.totalStats.netHorizonRealCC) {
+              bestCand = cand;
+            }
+          }
+
+          const tol = isReciprocal ? 1.0 : 0.05;
+          if (bestCand && bestCand.totalStats.netHorizonRealCC >= bestSolution.totalStats.netHorizonRealCC - tol) {
+            bestSolution = bestCand;
+            improved = true;
+          }
+        }
+      }
+
+      if (!improved) break;
+    }
+
+    // No-op baseline safety check: if doing NOTHING is equally feasible and >= net gain, stay put!
+    const noopCand = evalSolutionCandidate(initialItems, initialAssign, initialTools);
+    const noopRawOk = !enforceFullSelfSufficiency || noopCand.rawDeficit.penalty <= bestSolution.rawDeficit.penalty + 0.5;
+    const noopGoalOk = goalTargets.length === 0 || noopCand.goalPenalty <= bestSolution.goalPenalty + 0.5;
+    if (noopRawOk && noopGoalOk && bestSolution.totalStats.netHorizonRealCC <= 0.05) {
+      bestSolution = noopCand;
     }
   }
 
