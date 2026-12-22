@@ -9,8 +9,8 @@ import {
   resolveClockTargetMs,
   calculateFullEdging,
   calculateFineTill,
-} from './edging.js?v=1.0.55-dev';
-import { ReturnClock } from './clock.js?v=1.0.55-dev';
+} from './edging.js?v=1.0.56-dev';
+import { ReturnClock } from './clock.js?v=1.0.56-dev';
 
 const STORAGE_KEY_NOTIFY = 'toolagen_edging_notify_v1';
 const EDGE_AUTOSYNC_INTERVAL_MS = 5 * 60_000;
@@ -58,6 +58,8 @@ const templateHtml = `
           <button type="button" class="preset-btn" data-hours="8">8h</button>
           <button type="button" class="preset-btn" data-hours="10">10h</button>
         </div>
+
+        <div class="edge-max-away-note" id="edge-max-away-note" hidden role="status" aria-live="polite"></div>
 
         <!-- Interactive 12h Single-Ring Return Clock (0–10h) -->
         <div class="clock-section">
@@ -138,7 +140,7 @@ const templateHtml = `
         <article class="bar-card" aria-labelledby="health-bar-heading">
           <div class="bar-header">
             <div class="bar-title-group">
-              <div class="bar-icon is-health" aria-hidden="true">♥</div>
+              <div class="bar-icon is-health" aria-hidden="true">❤️</div>
               <div>
                 <h2 class="bar-name" id="health-bar-heading">Health</h2>
                 <div class="bar-regen-sub mono" id="hp-regen-sub">+10 / tick · +60 total</div>
@@ -293,6 +295,7 @@ export default {
       hoursPlusBtn: document.getElementById('btn-hours-plus'),
       exactDurationLabel: document.getElementById('exact-duration-label'),
       presetBtns: Array.from(host.root.querySelectorAll('.preset-btn')),
+      maxAwayNote: document.getElementById('edge-max-away-note'),
       clockMount: document.getElementById('return-clock-mount'),
       clockTimeInput: document.getElementById('clock-time-input'),
       tickCountPill: document.getElementById('tick-count-pill'),
@@ -377,6 +380,24 @@ export default {
       lastSchedule: {},
     };
 
+    function showMaxAwayNotice() {
+      if (!els.maxAwayNote) return;
+      if (els.maxAwayNote.hidden) {
+        els.maxAwayNote.innerHTML =
+          '<strong>10h max zero-loss limit:</strong> Both Health and Food regenerate 10% of max per hourly tick, so empty bars reach 100% cap in 10 ticks (~10h). Going past 10h always overflows and wastes regen.';
+        els.maxAwayNote.hidden = false;
+      }
+      els.maxAwayNote.classList.remove('is-pulse');
+      void els.maxAwayNote.offsetWidth;
+      els.maxAwayNote.classList.add('is-pulse');
+    }
+
+    function hideMaxAwayNotice() {
+      if (!els.maxAwayNote) return;
+      els.maxAwayNote.hidden = true;
+      els.maxAwayNote.classList.remove('is-pulse');
+    }
+
     const clock = new ReturnClock(els.clockMount, {
       onChange(hour, minute) {
         edgeState.timeInputMode = 'clock';
@@ -384,6 +405,9 @@ export default {
         edgeState.clockMinute = minute;
         rearmEdgingTicksTarget();
         host.ui.renderAll();
+      },
+      onLimitReached() {
+        showMaxAwayNotice();
       },
     });
 
@@ -1089,16 +1113,46 @@ export default {
 
     // Event wiring
     function setHoursAway(hrs) {
+      const raw = Number(hrs);
+      if (Number.isFinite(raw) && raw > 10) {
+        showMaxAwayNotice();
+      } else if (Number.isFinite(raw) && raw < 10) {
+        hideMaxAwayNotice();
+      }
       edgeState.timeInputMode = 'hours';
-      edgeState.hoursAway = Math.min(10, Math.max(0, Number(hrs) || 0));
+      edgeState.hoursAway = Math.min(10, Math.max(0, Number.isFinite(raw) ? raw : 0));
       rearmEdgingTicksTarget();
       host.ui.renderAll();
     }
 
     els.hoursInput.addEventListener('input', () => setHoursAway(els.hoursInput.value));
     els.hoursSlider.addEventListener('input', () => setHoursAway(els.hoursSlider.value));
+    {
+      let sliderDragging = false;
+      els.hoursSlider.addEventListener('pointerdown', () => { sliderDragging = true; });
+      window.addEventListener('pointerup', () => { sliderDragging = false; });
+      window.addEventListener('pointercancel', () => { sliderDragging = false; });
+      window.addEventListener('pointermove', (e) => {
+        if (!sliderDragging) return;
+        const rect = els.hoursSlider.getBoundingClientRect();
+        if (e.clientX > rect.right - 2) {
+          showMaxAwayNotice();
+        }
+      });
+      els.hoursSlider.addEventListener('keydown', (e) => {
+        if (['ArrowRight', 'ArrowUp', 'PageUp'].includes(e.key) && Number(els.hoursSlider.value) >= 10) {
+          showMaxAwayNotice();
+        }
+      });
+    }
     els.hoursMinusBtn.addEventListener('click', () => setHoursAway(Math.floor(edgeState.hoursAway - 0.001)));
-    els.hoursPlusBtn.addEventListener('click', () => setHoursAway(Math.ceil(edgeState.hoursAway + 0.001)));
+    els.hoursPlusBtn.addEventListener('click', () => {
+      if (edgeState.hoursAway >= 10 || Math.ceil(edgeState.hoursAway + 0.001) > 10) {
+        showMaxAwayNotice();
+        return;
+      }
+      setHoursAway(Math.ceil(edgeState.hoursAway + 0.001));
+    });
 
     els.presetBtns.forEach((btn) => {
       btn.addEventListener('click', () => setHoursAway(Number(btn.dataset.hours)));
@@ -1111,6 +1165,13 @@ export default {
       const h = Number(hStr);
       const m = Number(mStr);
       if (Number.isFinite(h) && Number.isFinite(m)) {
+        const nowMs = Date.now();
+        const rawTargetMs = resolveClockTargetMs(nowMs, h, m);
+        if (rawTargetMs > nowMs + 10 * HOUR_MS) {
+          showMaxAwayNotice();
+        } else {
+          hideMaxAwayNotice();
+        }
         edgeState.timeInputMode = 'clock';
         edgeState.clockHour = h;
         edgeState.clockMinute = m;

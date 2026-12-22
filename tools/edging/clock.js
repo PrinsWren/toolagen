@@ -45,9 +45,10 @@ function timeToAngle12(dateObj) {
 }
 
 export class ReturnClock {
-  constructor(container, { onChange }) {
+  constructor(container, { onChange, onLimitReached }) {
     this.container = container;
     this.onChange = onChange;
+    this.onLimitReached = onLimitReached;
     this.dragging = false;
     this.size = 260;
     this.cx = 130;
@@ -222,7 +223,10 @@ export class ReturnClock {
 
       // Wrap protection around "now": >330deg snaps to 0h, >300deg (10h) clamps to 10h
       if (deltaDeg > 330) deltaDeg = 0;
-      else if (deltaDeg > MAX_AWAY_HOURS * 30) deltaDeg = MAX_AWAY_HOURS * 30;
+      else if (deltaDeg > MAX_AWAY_HOURS * 30) {
+        deltaDeg = MAX_AWAY_HOURS * 30;
+        this.onLimitReached?.();
+      }
 
       const rawMins = (deltaDeg / 30) * 60;
       const snappedMins = Math.min(MAX_AWAY_HOURS * 60, Math.max(0, Math.round(rawMins / 15) * 15));
@@ -264,6 +268,10 @@ export class ReturnClock {
       e.preventDefault();
       const nowMs = this._lastNowMs || Date.now();
       const curOffsetMins = Math.round((this._lastTargetDate.getTime() - nowMs) / 60_000);
+      if (delta > 0 && curOffsetMins >= MAX_AWAY_HOURS * 60) {
+        this.onLimitReached?.();
+        return;
+      }
       const nextOffsetMins = Math.min(MAX_AWAY_HOURS * 60, Math.max(0, curOffsetMins + delta));
       const td = new Date(nowMs + nextOffsetMins * 60_000);
       this.onChange(td.getHours(), td.getMinutes());

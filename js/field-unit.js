@@ -10,8 +10,8 @@
  *    with the real Edging Calculator, Active Wars pinging the map, quick ↗ links)
  */
 
-import { WARERA_WORLD_SNAPSHOT } from './world-snapshot.js?v=1.0.55-dev';
-import { WARERA_WORLD_GEO } from './world-geo.js?v=1.0.55-dev';
+import { WARERA_WORLD_SNAPSHOT } from './world-snapshot.js?v=1.0.56-dev';
+import { WARERA_WORLD_GEO } from './world-geo.js?v=1.0.56-dev';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 const WIDGET_STORAGE_KEY = 'wrr_field_unit_widgets_v1';
@@ -35,61 +35,67 @@ const BANK_ASSIGNMENT = {
 };
 
 const BASE_SCHEME_RGB = {
-  red: [188, 98, 92], deeppink: [176, 98, 128], pink: [186, 124, 138],
-  orange: [194, 132, 88], deeporange: [188, 108, 82], lightorange: [204, 154, 106],
-  amber: [198, 162, 92], yellow: [192, 178, 104], sand: [184, 168, 132],
-  brown: [146, 118, 94], lime: [148, 174, 100], lightgreen: [128, 170, 118],
-  green: [102, 156, 116], emerald: [88, 152, 130], olive: [130, 142, 88],
-  teal: [90, 150, 148], cyan: [96, 158, 172], lightblue: [114, 152, 186],
-  blue: [98, 134, 180], indigo: [112, 120, 174], violet: [140, 114, 172],
-  purple: [150, 108, 158], gray: [126, 134, 132],
+  red: [214, 62, 62], deeppink: [198, 52, 118], pink: [218, 92, 134],
+  orange: [224, 114, 42], deeporange: [214, 78, 38], lightorange: [232, 146, 62],
+  amber: [224, 162, 34], yellow: [218, 192, 46], sand: [196, 168, 108],
+  brown: [152, 104, 68], lime: [140, 188, 52], lightgreen: [96, 180, 88],
+  green: [46, 156, 86], emerald: [24, 150, 114], olive: [122, 146, 56],
+  teal: [28, 154, 152], cyan: [24, 162, 196], lightblue: [66, 146, 212],
+  blue: [44, 108, 198], indigo: [82, 86, 194], violet: [132, 78, 196],
+  purple: [152, 66, 178], gray: [112, 122, 126],
 };
+
+const ALLIANCE_DISTINCT_PALETTE = [
+  '#2563eb', '#dc2626', '#16a34a', '#d97706', '#7c3aed', '#0891b2',
+  '#db2777', '#65a30d', '#ea580c', '#0d9488', '#4f46e5', '#b45309',
+  '#9333ea', '#0284c7', '#be123c', '#15803d',
+];
 
 const MAP_PALETTES = {
   light: {
-    ocean: '#cfd6d1',
-    hatchStroke: 'rgba(34,35,32,0.44)',
-    sat: 0.48,
-    tint: [224, 220, 210],
-    tintAmt: 0.40,
-    min: 132,
-    max: 214,
-    neutralFill: '#d8d5cc',
-    dimFill: '#dfdcd3',
-    focusFill: '#bfcbbd',
-    warColor: '#c45238',
-    resColor: '#b88b2e',
-    warDotStroke: '#f5f4ef',
-    upColor: '#3f734c',
-    dnColor: '#b8462c',
-    warText: '#9e3a23',
-    resText: '#855e14',
+    ocean: '#bed0d4',
+    hatchStroke: 'rgba(24,26,24,0.52)',
+    sat: 0.78,
+    tint: [232, 230, 224],
+    tintAmt: 0.16,
+    min: 92,
+    max: 224,
+    neutralFill: '#d2cec4',
+    dimFill: '#dad7cf',
+    focusFill: '#a8c2b2',
+    warColor: '#dc2626',
+    resColor: '#d97706',
+    warDotStroke: '#ffffff',
+    upColor: '#1f8a4c',
+    dnColor: '#c81e1e',
+    warText: '#b91c1c',
+    resText: '#b45309',
     resources: {
-      gold: '#c79938', diamonds: '#3f8ea8', uranium: '#548e4e',
-      lithium: '#8b5ca3', rareEarths: '#ba5a42', coal: '#6b7376',
+      gold: '#eab308', diamonds: '#06b6d4', uranium: '#22c55e',
+      lithium: '#9333ea', rareEarths: '#ea580c', coal: '#475569',
     },
   },
   dark: {
-    ocean: '#161b1a',
-    hatchStroke: 'rgba(234,232,224,0.34)',
-    sat: 0.62,
-    tint: [36, 40, 38],
-    tintAmt: 0.24,
-    min: 54,
-    max: 184,
-    neutralFill: '#242927',
-    dimFill: '#1d2120',
-    focusFill: '#3b4540',
-    warColor: '#df6d52',
-    resColor: '#dfb567',
-    warDotStroke: '#121514',
-    upColor: '#7eb68b',
-    dnColor: '#df6d52',
-    warText: '#f2a18d',
-    resText: '#f0d092',
+    ocean: '#111b20',
+    hatchStroke: 'rgba(244,242,235,0.42)',
+    sat: 0.82,
+    tint: [30, 36, 38],
+    tintAmt: 0.14,
+    min: 48,
+    max: 215,
+    neutralFill: '#2a302e',
+    dimFill: '#1d2221',
+    focusFill: '#3b4f45',
+    warColor: '#ef4444',
+    resColor: '#f59e0b',
+    warDotStroke: '#0e1111',
+    upColor: '#36b96c',
+    dnColor: '#ef4f4f',
+    warText: '#fca5a5',
+    resText: '#fcd34d',
     resources: {
-      gold: '#dbb972', diamonds: '#86c5db', uranium: '#8fc789',
-      lithium: '#c59ad8', rareEarths: '#db8c76', coal: '#8c9698',
+      gold: '#facc15', diamonds: '#22d3ee', uranium: '#4ade80',
+      lithium: '#c084fc', rareEarths: '#fb923c', coal: '#64748b',
     },
   },
 };
@@ -108,13 +114,13 @@ const WIDGET_CATALOG = [
   { id: 'press', name: 'Giveaways & Pressroom', cls: 'press', toolId: 'giveaways' },
 ];
 
-const geo = WARERA_WORLD_GEO || { viewBox: '0 0 1000 469', width: 1000, height: 469, landBg: '', paths: {}, centers: {} };
+const geo = WARERA_WORLD_GEO || { viewBox: '0 0 1000 447', width: 1000, height: 447, landBg: '', paths: {}, centers: {} };
 const MAP_W = Number(geo.width) || 1000;
-const MAP_H = Number(geo.height) || 469;
+const MAP_H = Number(geo.height) || 447;
 
 const state = {
   mode: 'light',
-  snap: WARERA_WORLD_SNAPSHOT || { capturedAt: '', countries: {}, regions: [], battles: [] },
+  snap: WARERA_WORLD_SNAPSHOT || { capturedAt: '', countries: {}, alliances: {}, regions: [], battles: [] },
   mapMode: 'political',
   selectedCountryId: null,
   searchQuery: '',
@@ -127,11 +133,14 @@ const state = {
 };
 
 let regionById = new Map();
+let regionsByCountry = new Map();
 let battleByRegion = new Map();
 let battlesByCountry = new Map();
 let countryStats = new Map();
 let countryCentroids = new Map();
 let countryColorCache = new Map();
+let allianceRegionCounts = new Map();
+let allianceColorMap = new Map();
 const regionPathEls = new Map();
 
 let viewport = null;
@@ -214,6 +223,22 @@ function countryName(cid) {
   return c ? c[0] : cid ? `Country ${cid.slice(-4)}` : 'Unclaimed';
 }
 
+function countryAllianceId(cid) {
+  const c = state.snap.countries[cid];
+  return c && c[4] ? String(c[4]) : '';
+}
+
+function allianceName(aid) {
+  if (!aid) return 'Unaligned';
+  const a = state.snap.alliances && state.snap.alliances[aid];
+  return a && a[0] ? String(a[0]) : `Alliance ${aid.slice(-4)}`;
+}
+
+function allianceColor(aid) {
+  if (!aid) return getPalette().neutralFill;
+  return allianceColorMap.get(aid) || getPalette().neutralFill;
+}
+
 /* === 1. SYNC MAP PALETTE FROM UNIFIED APP THEME ENGINE === */
 function syncMapTheme(mode) {
   state.mode = mode === 'dark' ? 'dark' : 'light';
@@ -222,6 +247,10 @@ function syncMapTheme(mode) {
   if (oceanRect) oceanRect.setAttribute('fill', pal.ocean);
   const hatchLine = document.getElementById('wrr-occ-hatch-line');
   if (hatchLine) hatchLine.setAttribute('stroke', pal.hatchStroke);
+  const arrowWar = document.getElementById('wrr-arrow-war-path');
+  if (arrowWar) arrowWar.setAttribute('fill', pal.warColor);
+  const arrowRes = document.getElementById('wrr-arrow-res-path');
+  if (arrowRes) arrowRes.setAttribute('fill', pal.resColor);
 
   countryColorCache.clear();
   renderMapState();
@@ -298,16 +327,25 @@ function wireNavigationSync() {
 /* === 4. VECTOR WORLD MAP ENGINE (DUAL-THEME) === */
 function rebuildIndexes() {
   regionById = new Map();
+  regionsByCountry = new Map();
   battleByRegion = new Map();
   battlesByCountry = new Map();
   countryStats = new Map();
   countryCentroids = new Map();
   countryColorCache = new Map();
+  allianceRegionCounts = new Map();
+  allianceColorMap = new Map();
 
   const centAcc = new Map();
   for (const r of state.snap.regions) {
     const [id, , , , cid, initCid, isCap] = r;
     regionById.set(id, r);
+    if (!regionsByCountry.has(cid)) regionsByCountry.set(cid, []);
+    regionsByCountry.get(cid).push(id);
+    const aid = countryAllianceId(cid);
+    if (aid) {
+      allianceRegionCounts.set(aid, (allianceRegionCounts.get(aid) || 0) + 1);
+    }
     const pt = geo.centers[id];
     if (!countryStats.has(cid)) {
       countryStats.set(cid, { regions: 0, core: 0, occupied: 0, wars: 0, capitalPt: null });
@@ -325,6 +363,12 @@ function rebuildIndexes() {
       acc.n += 1;
     }
   }
+
+  // Assign unmistakable distinct colors to alliances sorted by region count
+  const sortedAlliances = Array.from(allianceRegionCounts.entries()).sort((a, b) => b[1] - a[1]);
+  sortedAlliances.forEach(([aid], idx) => {
+    allianceColorMap.set(aid, ALLIANCE_DISTINCT_PALETTE[idx % ALLIANCE_DISTINCT_PALETTE.length]);
+  });
 
   for (const [cid, acc] of centAcc.entries()) {
     const st = countryStats.get(cid);
@@ -405,21 +449,55 @@ function buildBaseSvg() {
   layerRegions.appendChild(frag);
 }
 
+function getOriginPointForBattle(atkCid, targetPt) {
+  if (!atkCid || !targetPt) return null;
+  const rids = regionsByCountry.get(atkCid);
+  if (rids && rids.length) {
+    let bestPt = null;
+    let bestDist = Infinity;
+    for (const rid of rids) {
+      const pt = geo.centers[rid];
+      if (!pt) continue;
+      const d = Math.hypot(pt[0] - targetPt[0], pt[1] - targetPt[1]);
+      if (d < 4) continue;
+      if (d < bestDist) {
+        bestDist = d;
+        bestPt = pt;
+      }
+    }
+    if (bestPt) return bestPt;
+  }
+  return countryCentroids.get(atkCid) || null;
+}
+
 function renderMapState() {
   if (!layerRegions) return;
   const pal = getPalette();
   const q = state.searchQuery.trim().toLowerCase();
   const hasFilter = Boolean(state.selectedCountryId || q);
+  const selectedAid = state.selectedCountryId ? countryAllianceId(state.selectedCountryId) : '';
   const matchesCountry = (cid) => {
-    if (state.selectedCountryId) return cid === state.selectedCountryId;
-    if (q) return countryName(cid).toLowerCase().includes(q);
+    if (state.selectedCountryId) {
+      if (state.mapMode === 'alliances' && selectedAid) {
+        return countryAllianceId(cid) === selectedAid;
+      }
+      return cid === state.selectedCountryId;
+    }
+    if (q) {
+      if (countryName(cid).toLowerCase().includes(q)) return true;
+      if (state.mapMode === 'alliances') {
+        const aid = countryAllianceId(cid);
+        if (aid && allianceName(aid).toLowerCase().includes(q)) return true;
+      }
+      return false;
+    }
     return true;
   };
 
   const occFrag = document.createDocumentFragment();
 
   for (const r of state.snap.regions) {
-    const [rid, , , , cid, initCid, isCap, , resource] = r;
+    const [rid, , , , cid, initCid, , , resource] = r;
     const el = regionPathEls.get(rid);
     if (!el) continue;
 
@@ -433,6 +511,15 @@ function renderMapState() {
     if (state.mapMode === 'political') {
       fill = countryColor(cid);
       if (hasFilter && !focused) dimmed = true;
+    } else if (state.mapMode === 'alliances') {
+      const aid = countryAllianceId(cid);
+      if (aid) {
+        fill = allianceColor(aid);
+        if (hasFilter && !focused) dimmed = true;
+      } else {
+        fill = pal.dimFill;
+        dimmed = true;
+      }
     } else if (state.mapMode === 'wars') {
       if (battle) fill = battle[4] === 'resistance' ? pal.resColor : pal.warColor;
       else {
@@ -477,32 +564,74 @@ function renderMapState() {
   if (layerWars) {
     layerWars.innerHTML = '';
     if (state.mapMode === 'political' || state.mapMode === 'wars') {
-      const warFrag = document.createDocumentFragment();
+      const arrowFrag = document.createDocumentFragment();
+      const iconFrag = document.createDocumentFragment();
+      const badgeScale = state.mapMode === 'wars' ? 1.12 : 0.9;
+      const badgeRadius = 5.6 * badgeScale;
+
       for (const b of state.snap.battles) {
         const [, regId, atkC, defC, btype] = b;
-        const pt = geo.centers[regId];
-        if (!pt) continue;
+        const to = geo.centers[regId];
+        if (!to) continue;
         const isRes = btype === 'resistance';
         const focused = !hasFilter || matchesCountry(atkC) || matchesCountry(defC);
-        const opacity = focused ? 1 : 0.18;
+        const opacity = focused ? 1 : 0.16;
         const color = isRes ? pal.resColor : pal.warColor;
-        const sz = state.mapMode === 'wars' ? 5.6 : 4.0;
-        warFrag.appendChild(svgEl('rect', {
-          x: (pt[0] - sz / 2).toFixed(1),
-          y: (pt[1] - sz / 2).toFixed(1),
-          width: sz,
-          height: sz,
-          rx: 0.6,
+
+        // Directional attack arrow from attacker's nearest controlled region to target region
+        const from = (!isRes && atkC && atkC !== defC) ? getOriginPointForBattle(atkC, to) : null;
+        if (from) {
+          const dx = to[0] - from[0];
+          const dy = to[1] - from[1];
+          const dist = Math.hypot(dx, dy);
+          if (dist >= 8) {
+            const trim = Math.min(dist * 0.45, badgeRadius + 2.2);
+            const ex = to[0] - (dx / dist) * trim;
+            const ey = to[1] - (dy / dist) * trim;
+            const mx = (from[0] + ex) / 2;
+            const my = (from[1] + ey) / 2;
+            const curve = Math.min(20, dist * 0.16);
+            const nx = -dy / dist;
+            const ny = dx / dist;
+            const cx = mx + nx * curve;
+            const cy = my + ny * curve;
+            arrowFrag.appendChild(svgEl('path', {
+              d: `M${from[0].toFixed(1)} ${from[1].toFixed(1)} Q${cx.toFixed(1)} ${cy.toFixed(1)} ${ex.toFixed(1)} ${ey.toFixed(1)}`,
+              class: 'wrr-war-arrow',
+              stroke: color,
+              'stroke-width': state.mapMode === 'wars' ? 1.65 : 1.25,
+              'marker-end': `url(#${isRes ? 'wrr-arrow-res' : 'wrr-arrow-war'})`,
+              opacity: focused ? 0.88 : 0.14,
+            }));
+          }
+        }
+
+        // Crossed swords icon badge centered on contested region
+        const g = svgEl('g', {
+          class: 'wrr-war-swords',
+          transform: `translate(${to[0].toFixed(1)} ${to[1].toFixed(1)}) scale(${badgeScale})`,
+          opacity,
+        });
+        g.appendChild(svgEl('circle', {
+          cx: 0,
+          cy: 0,
+          r: 5.6,
           fill: color,
           stroke: pal.warDotStroke,
-          'stroke-width': 0.85,
-          'vector-effect': 'non-scaling-stroke',
-          transform: `rotate(45 ${pt[0].toFixed(1)} ${pt[1].toFixed(1)})`,
-          class: 'wrr-war-diamond',
-          opacity,
+          'stroke-width': 1.1,
         }));
+        g.appendChild(svgEl('path', {
+          d: 'M-2.9 -2.9L2.2 2.2M0.4 2.4L2.4 0.4M2.0 2.0L3.0 3.0M2.9 -2.9L-2.2 2.2M-2.4 0.4L-0.4 2.4M-2.0 2.0L-3.0 3.0',
+          fill: 'none',
+          stroke: '#ffffff',
+          'stroke-width': 1.35,
+          'stroke-linecap': 'round',
+          'stroke-linejoin': 'round',
+        }));
+        iconFrag.appendChild(g);
       }
-      layerWars.appendChild(warFrag);
+      layerWars.appendChild(arrowFrag);
+      layerWars.appendChild(iconFrag);
     }
   }
 
@@ -523,6 +652,15 @@ function renderLegend() {
       <span class="leg-item"><i style="background:${pal.resources.rareEarths}"></i>Rare</span>
       <span class="leg-item"><i style="background:${pal.resources.coal}"></i>Coal</span>
       <span class="wrr-snap-time" id="wrr-snap-time">${escapeHtml(snapText)}</span>`;
+  } else if (state.mapMode === 'alliances') {
+    const topAlliances = Array.from(allianceRegionCounts.entries()).sort((a, b) => b[1] - a[1]).slice(0, 6);
+    const items = topAlliances.map(([aid]) => {
+      const name = allianceName(aid);
+      const short = name.length > 14 ? `${name.slice(0, 12)}…` : name;
+      return `<span class="leg-item" title="${escapeHtml(name)}"><i style="background:${allianceColor(aid)}"></i>${escapeHtml(short)}</span>`;
+    }).join('');
+    leg.innerHTML = `${items}<span class="leg-item"><i style="background:${pal.dimFill};border:1px solid rgba(255,255,255,0.2)"></i>Unaligned</span>
+      <span class="wrr-snap-time" id="wrr-snap-time">${escapeHtml(snapText)}</span>`;
   } else {
     leg.innerHTML = `<span class="leg-item"><i style="background:${pal.warColor}"></i>War</span>
       <span class="leg-item"><i style="background:${pal.resColor}"></i>Resistance</span>
@@ -542,11 +680,13 @@ function selectCountry(cid) {
     } else {
       const st = countryStats.get(state.selectedCountryId) || { regions: 0, core: 0, occupied: 0, wars: 0 };
       const dot = document.getElementById('wrr-sb-dot');
-      if (dot) dot.style.background = countryColor(state.selectedCountryId);
+      const aid = countryAllianceId(state.selectedCountryId);
+      if (dot) dot.style.background = state.mapMode === 'alliances' && aid ? allianceColor(aid) : countryColor(state.selectedCountryId);
       setText('wrr-sb-name', countryName(state.selectedCountryId));
       const statsEl = document.getElementById('wrr-sb-stats');
       if (statsEl) {
-        statsEl.innerHTML = `<span>${st.regions} reg</span><span>${st.core} core</span><span>${st.occupied} occ</span><span style="color:${st.wars ? pal.warText : 'inherit'}">${st.wars} battles</span>`;
+        const allyHtml = aid ? `<span style="width:100%;color:var(--text)">Alliance: <b>${escapeHtml(allianceName(aid))}</b></span>` : '';
+        statsEl.innerHTML = `${allyHtml}<span>${st.regions} reg</span><span>${st.core} core</span><span>${st.occupied} occ</span><span style="color:${st.wars ? pal.warText : 'inherit'}">${st.wars} battles</span>`;
       }
       if (bList) {
         const cbattles = battlesByCountry.get(state.selectedCountryId) || [];
@@ -633,12 +773,15 @@ function showTooltip(rid, clientX, clientY) {
   const battle = battleByRegion.get(id);
   const resTag = resource ? ` · ${RESOURCE_LABELS[resource] || resource}` : '';
   const capTag = isCap ? ' · ★ Capital' : '';
+  const aid = countryAllianceId(cid);
+  const allyHtml = aid ? `<div class="tt-row">Alliance: <b>${escapeHtml(allianceName(aid))}</b></div>` : '';
   const occHtml = cid !== initCid ? `<div class="tt-row">Occupied from <b>${escapeHtml(countryName(initCid))}</b></div>` : '';
   const battleHtml = battle
     ? `<div class="tt-battle${battle[4] === 'resistance' ? ' is-res' : ''}">${battle[4] === 'resistance' ? 'RESISTANCE' : 'ACTIVE WAR'}: ${escapeHtml(countryName(battle[2]))} vs ${escapeHtml(countryName(battle[3]))} (${battle[5]}–${battle[6]})</div>`
     : '';
   tooltip.innerHTML = `<div class="tt-region">${escapeHtml(name)}</div>
     <div class="tt-row">Controller: <b>${escapeHtml(countryName(cid))}</b>${capTag}</div>
+    ${allyHtml}
     ${occHtml}
     <div class="tt-row">Dev ${dev}${escapeHtml(resTag)}</div>
     ${battleHtml}`;
@@ -739,10 +882,22 @@ function wireMapEvents() {
           trpc('battle.getBattles', { isActive: true, limit: 100 }),
         ]);
         const countries = {};
+        const allianceIds = new Set();
         for (const c of Array.isArray(countriesList) ? countriesList : []) {
           if (!c || !c._id) continue;
-          countries[String(c._id)] = [String(c.name || ''), String(c.code || '').toLowerCase(), String(c.scheme || 'gray').toLowerCase(), String(c.mapAccent || 'normal').toLowerCase()];
+          const aid = String(c.allianceId || '');
+          if (aid) allianceIds.add(aid);
+          countries[String(c._id)] = [String(c.name || ''), String(c.code || '').toLowerCase(), String(c.scheme || 'gray').toLowerCase(), String(c.mapAccent || 'normal').toLowerCase(), aid];
         }
+        const alliances = { ...(state.snap.alliances || {}) };
+        await Promise.allSettled(
+          Array.from(allianceIds).map(async (aid) => {
+            const a = await trpc('alliance.getById', { allianceId: aid });
+            if (a && a._id) {
+              alliances[String(a._id)] = [String(a.name || ''), String(a.scheme || 'gray').toLowerCase(), String(a.mapAccent || 'normal').toLowerCase()];
+            }
+          })
+        );
         const regions = [];
         for (const [rid, r] of Object.entries(regionsObj || {})) {
           if (!r || !Array.isArray(r.position) || r.position.length !== 2) continue;
@@ -750,7 +905,7 @@ function wireMapEvents() {
         }
         const bItems = battlesRes && Array.isArray(battlesRes.items) ? battlesRes.items : Array.isArray(battlesRes) ? battlesRes : [];
         const battles = bItems.map((b) => [String(b._id || ''), String((b.defender && b.defender.region) || ''), String((b.attacker && b.attacker.country) || ''), String((b.defender && b.defender.country) || ''), String(b.type || 'war'), Number((b.attacker && b.attacker.wonRoundsCount) || 0), Number((b.defender && b.defender.wonRoundsCount) || 0), Math.round(Number((b.attacker && b.attacker.damages) || 0)), Math.round(Number((b.defender && b.defender.damages) || 0))]).filter((b) => b[0] && b[1]);
-        state.snap = { capturedAt: new Date().toISOString(), countries, regions, battles };
+        state.snap = { capturedAt: new Date().toISOString(), countries, alliances, regions, battles };
         rebuildIndexes();
         renderMapState();
         renderWidgets();

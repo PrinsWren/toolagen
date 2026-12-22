@@ -20,7 +20,7 @@ import {
   openNativeExternalUrl,
   onAndroidResume,
   registerNativeBackHandler,
-} from './native-bridge.js?v=1.0.55-dev';
+} from './native-bridge.js?v=1.0.56-dev';
 import {
   loadPlayerProfile,
   refreshPlayerStats,
@@ -31,11 +31,11 @@ import {
   searchPlayerSuggestions,
   rankPlayerSuggestions,
   extractUserIdFromInput,
-} from './warera-api.js?v=1.0.55-dev';
-import { REGISTERED_TOOLS } from './tools-registry.js?v=1.0.55-dev';
-import { initFieldUnit } from './field-unit.js?v=1.0.55-dev';
+} from './warera-api.js?v=1.0.56-dev';
+import { REGISTERED_TOOLS } from './tools-registry.js?v=1.0.56-dev';
+import { initFieldUnit } from './field-unit.js?v=1.0.56-dev';
 
-const APP_VERSION = 'v1.0.55-dev';
+const APP_VERSION = 'v1.0.56-dev';
 
 const STORAGE_KEYS = {
   token: 'warera_tools_api_key_v1',
@@ -51,8 +51,8 @@ const STORAGE_KEYS = {
 };
 
 const DEFAULT_MODE_ACCENTS = {
-  light: '#c45238',
-  dark: '#df6d52',
+  light: '#d44926',
+  dark: '#f06441',
 };
 
 const DEFAULT_THEME = {
@@ -205,6 +205,7 @@ const els = {
   playerToggleBtn: document.getElementById('btn-player-menu-toggle'),
   playerDropdown: document.getElementById('player-dropdown'),
   playerPillSub: document.getElementById('fu-player-pill-sub'),
+  playerBuffs: document.getElementById('fu-player-buffs'),
   corePlayerStats: document.getElementById('fu-core-player-stats'),
   connectKeyHint: document.getElementById('connect-key-hint'),
 
@@ -544,6 +545,43 @@ function mountRegisteredTools() {
   return pinnedDefaults;
 }
 
+function buildPlayerBuffSummary(p, nowMs = Date.now()) {
+  const buffActive = isPlayerBuffActive(p, nowMs);
+  const debuffActive = isPlayerDebuffActive(p, nowMs);
+  const pillParts = [];
+  const metaParts = [];
+
+  if (buffActive) {
+    const pct = p.buffsPercent > 0 ? `+${Math.round(p.buffsPercent)}%` : 'Buff';
+    const rem = p.buffEndAtMs && p.buffEndAtMs > nowMs ? fmtCountdownLong(p.buffEndAtMs - nowMs) : '';
+    const codes = Array.isArray(p.buffCodes) && p.buffCodes.length ? ` (${p.buffCodes.join(', ')})` : '';
+    const tip = `Active Buff ${pct}${codes}${rem ? ` · ${rem} left` : ''}`;
+    pillParts.push(`<span class="fu-buff-badge is-buff" title="${escapeHtml(tip)}">⚡ ${escapeHtml(pct)}</span>`);
+    metaParts.push(`<span class="meta-chip fu-meta-buff is-buff">⚡ Buff <strong class="mono">${escapeHtml(pct)}</strong>${rem ? ` · ${escapeHtml(rem)}` : ''}</span>`);
+  }
+
+  if (debuffActive) {
+    const pct = p.debuffsPercent ? `-${Math.abs(Math.round(p.debuffsPercent))}%` : 'Debuff';
+    const rem = p.debuffEndAtMs && p.debuffEndAtMs > nowMs ? fmtCountdownLong(p.debuffEndAtMs - nowMs) : '';
+    const codes = Array.isArray(p.debuffCodes) && p.debuffCodes.length ? ` (${p.debuffCodes.join(', ')})` : '';
+    const tip = `Active Debuff ${pct}${codes}${rem ? ` · ${rem} left` : ''}`;
+    pillParts.push(`<span class="fu-buff-badge is-debuff" title="${escapeHtml(tip)}">⬇ ${escapeHtml(pct)}</span>`);
+    metaParts.push(`<span class="meta-chip fu-meta-buff is-debuff">⬇ Debuff <strong class="mono">${escapeHtml(pct)}</strong>${rem ? ` · ${escapeHtml(rem)}` : ''}</span>`);
+  }
+
+  return { buffActive, debuffActive, pillHtml: pillParts.join(''), metaHtml: metaParts.join('') };
+}
+
+function renderPlayerBuffBadges(nowMs = Date.now()) {
+  const p = state.player;
+  const info = buildPlayerBuffSummary(p, nowMs);
+  if (els.playerBuffs) {
+    els.playerBuffs.innerHTML = info.pillHtml;
+    els.playerBuffs.hidden = !(info.buffActive || info.debuffActive);
+  }
+  return info;
+}
+
 // === Global Render Orchestrator ===
 function renderAll() {
   const nowMs = Date.now();
@@ -561,14 +599,16 @@ function renderAll() {
   }
   if (els.playerPillSub) {
     const p = state.player;
-    els.playerPillSub.textContent = `Lvl ${p.level} · ♥ ${Math.round(p.hpCur)}/${Math.round(p.hpMax)} · 🍖 ${fmtNum(p.foodCur, 1)}`;
+    els.playerPillSub.innerHTML = `Lvl ${p.level} · <span class="fu-stat-ico" aria-hidden="true">❤️</span> ${Math.round(p.hpCur)}/${Math.round(p.hpMax)} · <span class="fu-stat-ico" aria-hidden="true">🍖</span> ${fmtNum(p.foodCur, 1)}`;
   }
+  const buffInfo = renderPlayerBuffBadges(nowMs);
   if (els.corePlayerStats) {
     const p = state.player;
     els.corePlayerStats.innerHTML = `<span class="meta-chip">Lvl <strong class="mono">${p.level}</strong></span>`
       + `<span class="meta-chip">HP <strong class="mono">${Math.round(p.hpCur)} / ${Math.round(p.hpMax)}</strong></span>`
       + `<span class="meta-chip">Food <strong class="mono">${fmtNum(p.foodCur, 1)} / ${fmtNum(p.foodMax, 1)}</strong></span>`
-      + `<span class="meta-chip">Armor <strong class="mono">${Math.round(p.armorPct)}%</strong> · Dodge <strong class="mono">${Math.round(p.dodgePct)}%</strong></span>`;
+      + `<span class="meta-chip">Armor <strong class="mono">${Math.round(p.armorPct)}%</strong> · Dodge <strong class="mono">${Math.round(p.dodgePct)}%</strong></span>`
+      + buffInfo.metaHtml;
   }
 
   for (const inst of toolInstances.values()) {
@@ -1880,10 +1920,6 @@ function syncGlobalPlayerPanelForView() {
     els.corePlayerStats.hidden = hasActiveToolMeta;
   }
 
-  if (els.homeReorderBtn) {
-    els.homeReorderBtn.hidden = view !== 'home';
-  }
-
   if (els.connectKeyHint) els.connectKeyHint.hidden = !Boolean(getActiveApiKey());
   if (state.mode !== 'live') {
     els.lastSyncLabel.textContent = (activeTool?.supportsDemoMode || view === 'home')
@@ -2522,6 +2558,9 @@ async function init() {
     } else {
       for (const inst of toolInstances.values()) {
         inst.onTick?.(nowMs);
+      }
+      if (state.player?.hasBuff || state.player?.hasDebuff || (els.playerBuffs && !els.playerBuffs.hidden)) {
+        renderPlayerBuffBadges(nowMs);
       }
       if (els.notifDropdown && !els.notifDropdown.hidden) renderNotificationsDropdown();
     }

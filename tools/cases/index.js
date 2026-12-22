@@ -7,14 +7,14 @@
  * - 1 sleek unified card per case type (EV + Dual Verdicts + Rarity Bars + Best Pulls)
  * - Showcase Luck Card modal with live box-type toggles at the bottom
  */
-import { loadCaseMarketOnly, loadCaseLuckData } from './api.js?v=1.0.55-dev';
+import { loadCaseMarketOnly, loadCaseLuckData } from './api.js?v=1.0.56-dev';
 import {
   CASE_PROFILES,
   RARITY_ORDER,
   RARITY_LABELS,
   formatDropName,
   computeCaseLuckStats,
-} from './engine.js?v=1.0.55-dev';
+} from './engine.js?v=1.0.56-dev';
 
 const STORAGE_KEY = 'toolagen_case_luck_prefs_v2';
 const GAUGE_CIRC = 2 * Math.PI * 52; // r = 52
@@ -56,54 +56,56 @@ function buildGaugeSvg(size, pct, color, label, sub) {
 }
 
 const templateHtml = `
-      <section class="panel emp-settings-panel cl-unified-bar-panel" aria-label="Case Analyser controls">
-        <div class="cl-joined-bar">
-          <div class="cl-case-toggles" id="cl-case-toggles" role="group" aria-label="Boxes counted in overall luck score">
-            <span class="cl-toggles-caption">Score:</span>
-            ${renderCaseTogglesHtml('cl-chk')}
+      <section class="panel cl-master-panel" aria-label="Case Analyser overview and controls">
+        <!-- Hero Luck Summary Overview (TOP) -->
+        <div class="cl-hero-banner" id="cl-hero-banner" hidden aria-label="Overall case luck overview">
+          <div class="cl-hero-left">
+            <div id="cl-hero-gauge"></div>
+            <div class="cl-hero-copy">
+              <div class="cl-hero-eyebrow" id="cl-hero-eyebrow">Overall Case Luck</div>
+              <div class="cl-hero-title" id="cl-hero-title">—</div>
+              <div class="cl-hero-sub mono" id="cl-hero-sub">—</div>
+            </div>
           </div>
-
-          <div class="cl-joined-right">
-            <label class="cl-pricing-inline" for="cl-pricing-select">
-              <span>Pricing</span>
-              <select id="cl-pricing-select" class="ga-select">
-                <option value="instant" selected>Instant (Bid / Ask)</option>
-                <option value="limit">Limit (Ask / Bid)</option>
-                <option value="official">Official Avg</option>
-              </select>
-            </label>
-            <button type="button" class="btn btn-ghost" id="btn-cl-resync" hidden title="Re-scan full lifetime case history from scratch">↻ Re-sync</button>
-            <button type="button" class="btn btn-ghost" id="btn-cl-open-modal" hidden>✨ View Luck Card</button>
-            <button type="button" class="btn btn-primary" id="btn-cl-market">Refresh Market EV</button>
-          </div>
-        </div>
-        <div class="cl-status-line mono" id="cl-status-hint">Check live EV or load a player from the top bar for your full lifetime Luck Card</div>
-      </section>
-
-      <!-- Hero Luck Summary Banner -->
-      <section class="cl-hero-banner" id="cl-hero-banner" hidden aria-label="Overall case luck overview">
-        <div class="cl-hero-left">
-          <div id="cl-hero-gauge"></div>
-          <div class="cl-hero-copy">
-            <div class="cl-hero-eyebrow" id="cl-hero-eyebrow">Overall Case Luck</div>
-            <div class="cl-hero-title" id="cl-hero-title">—</div>
-            <div class="cl-hero-sub mono" id="cl-hero-sub">—</div>
+          <div class="cl-hero-stats">
+            <div class="cl-hero-stat">
+              <span>Opened</span>
+              <strong class="mono" id="cl-hero-opened">0</strong>
+            </div>
+            <div class="cl-hero-stat">
+              <span>Net Luck</span>
+              <strong class="mono" id="cl-hero-netcc">—</strong>
+            </div>
+            <div class="cl-hero-stat">
+              <span>Best Pull</span>
+              <strong id="cl-hero-best">—</strong>
+            </div>
+            <button type="button" class="btn btn-primary" id="btn-cl-open-modal-hero">✨ Luck Card</button>
           </div>
         </div>
-        <div class="cl-hero-stats">
-          <div class="cl-hero-stat">
-            <span>Opened</span>
-            <strong class="mono" id="cl-hero-opened">0</strong>
+
+        <!-- Unified Controls Strip (BELOW inside the same card) -->
+        <div class="cl-controls-strip">
+          <div class="cl-joined-bar">
+            <div class="cl-case-toggles" id="cl-case-toggles" role="group" aria-label="Boxes counted in overall luck score">
+              <span class="cl-toggles-caption">Score:</span>
+              ${renderCaseTogglesHtml('cl-chk')}
+            </div>
+
+            <div class="cl-joined-right">
+              <label class="cl-pricing-inline" for="cl-pricing-select">
+                <span>Pricing</span>
+                <select id="cl-pricing-select" class="ga-select">
+                  <option value="instant" selected>Instant (Bid / Ask)</option>
+                  <option value="limit">Limit (Ask / Bid)</option>
+                  <option value="official">Official Avg</option>
+                </select>
+              </label>
+              <button type="button" class="btn btn-ghost" id="btn-cl-resync" hidden title="Re-scan full lifetime case history from scratch">↻ Re-sync</button>
+              <button type="button" class="btn btn-primary" id="btn-cl-market">Refresh Market EV</button>
+            </div>
           </div>
-          <div class="cl-hero-stat">
-            <span>Net Luck</span>
-            <strong class="mono" id="cl-hero-netcc">—</strong>
-          </div>
-          <div class="cl-hero-stat">
-            <span>Best Pull</span>
-            <strong id="cl-hero-best">—</strong>
-          </div>
-          <button type="button" class="btn btn-primary" id="btn-cl-open-modal-hero">✨ Luck Card</button>
+          <div class="cl-status-line mono" id="cl-status-hint">Check live EV or load a player from the top bar for your full lifetime Luck Card</div>
         </div>
       </section>
 
@@ -191,7 +193,6 @@ export default {
       pricingSelect: document.getElementById('cl-pricing-select'),
       marketBtn: document.getElementById('btn-cl-market'),
       resyncBtn: document.getElementById('btn-cl-resync'),
-      openModalBtn: document.getElementById('btn-cl-open-modal'),
       openModalHeroBtn: document.getElementById('btn-cl-open-modal-hero'),
       closeModalBtn: document.getElementById('btn-cl-modal-close'),
       modal: document.getElementById('cl-luck-modal'),
@@ -343,7 +344,6 @@ export default {
       els.metaLuck.textContent =
         hasPlayer && ov.totalOpened > 0 ? `${ov.overallLabel} (${ov.overallPercentile.toFixed(0)}th)` : '—';
 
-      if (els.openModalBtn) els.openModalBtn.hidden = !hasPlayer;
       if (els.resyncBtn) els.resyncBtn.hidden = !hasPlayer;
 
       // Hero Luck Banner

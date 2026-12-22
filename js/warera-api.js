@@ -10,7 +10,8 @@
  */
 
 export const WARERA_API_BASE = 'https://api2.warera.io/trpc';
-export const MIN_REFRESH_COOLDOWN_MS = 5000;
+export const MIN_REFRESH_COOLDOWN_MS = 1500;
+export const SWITCH_PLAYER_DEBOUNCE_MS = 350;
 
 export const sessionCache = {
   gameConfig: null,
@@ -27,6 +28,7 @@ export const sessionCache = {
 
 const rateState = {
   lastManualFetchAt: 0,
+  lastLoadedKey: '',
   blockedUntil: 0,
   requestCountThisSession: 0,
   lastRateLimitRemaining: null,
@@ -295,21 +297,29 @@ export function extractFoodConfigs(gameConfig) {
  * Resolves a player by User ID, profile URL, or Username, then fetches full stats + server dates.
  */
 export async function loadPlayerProfile(identifier, apiKey = '') {
-  const now = Date.now();
-  const sinceLast = now - rateState.lastManualFetchAt;
-  if (sinceLast < MIN_REFRESH_COOLDOWN_MS) {
-    const waitSec = Math.ceil((MIN_REFRESH_COOLDOWN_MS - sinceLast) / 1000);
-    const err = new Error(`Please wait ${waitSec}s between refreshes to stay respectful of WarEra API rate limits.`);
-    err.code = 'COOLDOWN';
-    throw err;
-  }
-
   const trimmed = (identifier || '').trim();
   if (!trimmed) {
     throw new Error('Enter your WarEra username, User ID, or profile URL.');
   }
 
+  const now = Date.now();
+  const key = trimmed.toLowerCase();
+  const isSamePlayer = Boolean(rateState.lastLoadedKey && key === rateState.lastLoadedKey);
+  const requiredCooldown = isSamePlayer ? MIN_REFRESH_COOLDOWN_MS : SWITCH_PLAYER_DEBOUNCE_MS;
+  const sinceLast = now - rateState.lastManualFetchAt;
+  if (sinceLast < requiredCooldown) {
+    const waitSec = Math.max(1, Math.ceil((requiredCooldown - sinceLast) / 1000));
+    const err = new Error(
+      isSamePlayer
+        ? `Please wait ${waitSec}s before refreshing the same player.`
+        : `Switching too fast — please wait ${waitSec}s.`
+    );
+    err.code = 'COOLDOWN';
+    throw err;
+  }
+
   rateState.lastManualFetchAt = now;
+  rateState.lastLoadedKey = key;
 
   let userId = extractUserIdFromInput(trimmed);
   let matchedCandidates = [];
