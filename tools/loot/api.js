@@ -7,11 +7,13 @@
  */
 import {
   trpcGet,
+  trpcBatchGet,
   sessionCache,
   normalizePlayer,
   extractUserIdFromInput,
   searchPlayerSuggestions,
-} from '../../js/warera-api.js?v=1.0.49-dev';
+} from '../../js/warera-api.js?v=1.0.50-dev';
+import { isPlayerInTournamentTeam } from './engine.js?v=1.0.50-dev';
 
 function extractCombatStats(rawUser, equip) {
   if (!rawUser || !rawUser.skills) return null;
@@ -38,6 +40,7 @@ function extractCombatStats(rawUser, equip) {
   return {
     userId: String(rawUser._id || rawUser.id || ''),
     username: String(rawUser.username || 'Player'),
+    muId: String(rawUser.mu || ''),
     countryId: String(rawUser.country || ''),
     level: num(rawUser.leveling?.level, 0),
     hpCur,
@@ -137,11 +140,68 @@ export async function loadLootSniperData(
     const r = b?.currentRound;
     return (Number(r?.attacker?.damages) || 0) + (Number(r?.defender?.damages) || 0);
   };
+  const playerUserId = String(rawUser?._id || userId || '');
+  const playerMuId = String(rawUser?.mu || player?.muId || '');
+  const playerCountryId = String(rawUser?.country || player?.countryId || '');
+
   const withRound = rawBattles.filter((b) => b?.currentRound?._id);
-  const sortedByDmg = [...withRound].sort((a, b) => getRoughRoundDmg(a) - getRoughRoundDmg(b));
-  // Keep up to 18 battles: start from lowest damage > 0 (so loot actually exists), fallback to all
-  const activeWithDmg = sortedByDmg.filter((b) => getRoughRoundDmg(b) > 0);
-  const toRank = (activeWithDmg.length >= 12 ? activeWithDmg : sortedByDmg).slice(0, 18);
+  const regularBattles = withRound.filter((b) => b.type !== 'tournament');
+  const tournamentBattles = withRound.filter((b) => b.type === 'tournament');
+
+  // Pre-filter tournaments BEFORE picking top 18 battles so inaccessible tournaments
+  // never waste battleRanking.getRanking slots or appear in results.
+  const eligibleTournaments = [];
+  let skippedTournamentsCount = 0;
+
+  if (!playerUserId && !playerMuId && !playerCountryId) {
+    skippedTournamentsCount = tournamentBattles.length;
+  } else if (tournamentBattles.length > 0) {
+    sessionCache.tournamentTeamById ||= {};
+    const teamIds = new Set();
+    for (const b of tournamentBattles) {
+      if (b.attacker?.tournamentTeam) teamIds.add(String(b.attacker.tournamentTeam));
+      if (b.defender?.tournamentTeam) teamIds.add(String(b.defender.tournamentTeam));
+    }
+    const missingIds = Array.from(teamIds).filter((id) => !(id in sessionCache.tournamentTeamById));
+    for (let i = 0; i < missingIds.length; i += 16) {
+      const chunk = missingIds.slice(i, i + 16);
+      const batchResults = await trpcBatchGet(
+        chunk.map((tournamentTeamId) => ({
+          procedure: 'tournamentTeam.getById',
+          input: { tournamentTeamId },
+        })),
+        clean
+      ).catch(() => chunk.map(() => null));
+      chunk.forEach((id, idx) => {
+        sessionCache.tournamentTeamById[id] = batchResults[idx] || null;
+      });
+    }
+
+    const identity = { userId: playerUserId, muId: playerMuId, countryId: playerCountryId };
+    for (const b of tournamentBattles) {
+      const attTeam = b.attacker?.tournamentTeam
+        ? sessionCache.tournamentTeamById[String(b.attacker.tournamentTeam)] || null
+        : null;
+      const defTeam = b.defender?.tournamentTeam
+        ? sessionCache.tournamentTeamById[String(b.defender.tournamentTeam)] || null
+        : null;
+      const inAtt = isPlayerInTournamentTeam(attTeam, b.attacker, identity);
+      const inDef = isPlayerInTournamentTeam(defTeam, b.defender, identity);
+      if (inAtt || inDef) {
+        eligibleTournaments.push({
+          ...b,
+          _tournamentTeams: { attacker: attTeam, defender: defTeam },
+        });
+      } else {
+        skippedTournamentsCount += 1;
+      }
+    }
+  }
+
+  const sortedRegular = [...regularBattles].sort((a, b) => getRoughRoundDmg(a) - getRoughRoundDmg(b));
+  const activeRegular = sortedRegular.filter((b) => getRoughRoundDmg(b) > 0);
+  const regPool = activeRegular.length >= 12 ? activeRegular : sortedRegular;
+  const toRank = [...eligibleTournaments, ...regPool].slice(0, 18);
 
   const tasks = [];
   for (const b of toRank) {
@@ -194,7 +254,10 @@ export async function loadLootSniperData(
     lootConfig,
     combatStats,
     normalizedPlayer,
-    playerCountryId: String(rawUser?.country || player?.countryId || ''),
+    playerUserId,
+    playerMuId,
+    playerCountryId,
+    skippedTournamentsCount,
     fetchedAt: Date.now(),
   };
 }

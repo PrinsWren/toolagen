@@ -5,14 +5,14 @@
  * Pick a rarity filter → see the exact gear icon, item name, and damage needed,
  * honoring your country's alliances, defensive pacts, NAPs, and wars by default.
  */
-import { loadLootSniperData } from './api.js?v=1.0.49-dev';
+import { loadLootSniperData } from './api.js?v=1.0.50-dev';
 import {
   FOOD_OPTIONS,
   AMMO_OPTIONS,
   getGearIconSvg,
   computePlayerCombatCapability,
   scoreBattleOpportunities,
-} from './engine.js?v=1.0.49-dev';
+} from './engine.js?v=1.0.50-dev';
 
 const STORAGE_KEY = 'toolagen_loot_vulture_prefs_v1';
 
@@ -255,6 +255,16 @@ export default {
         if (els.capStrip) els.capStrip.hidden = true;
       }
 
+      const playerUserId =
+        st.data.playerUserId ||
+        st.data.combatStats?.userId ||
+        (host.state.mode === 'live' ? host.state.player?.userId : '') ||
+        '';
+      const playerMuId =
+        st.data.playerMuId ||
+        st.data.combatStats?.muId ||
+        (host.state.mode === 'live' ? host.state.player?.muId : '') ||
+        '';
       const playerCountryId =
         st.data.playerCountryId ||
         st.data.combatStats?.countryId ||
@@ -268,6 +278,8 @@ export default {
         limitToCapability: st.limitToCapability,
         minRarity: st.minRarity,
         sortBy: st.sortBy,
+        playerUserId,
+        playerMuId,
         playerCountryId,
         honorDiplomacy: st.honorDiplomacy,
       });

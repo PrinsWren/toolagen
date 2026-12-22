@@ -249,6 +249,31 @@ export function buildDiplomacySets(playerCountryId, countriesById = {}, nowMs = 
 }
 
 /**
+ * Returns true if the player belongs to a tournament side (by userId, MU, or country)
+ * using the fetched `tournamentTeam` doc and falling back to side order lists.
+ */
+export function isPlayerInTournamentTeam(team, sideObj, { userId = '', muId = '', countryId = '' } = {}) {
+  const uid = String(userId || '');
+  const mid = String(muId || '');
+  const cid = String(countryId || '');
+  if (!uid && !mid && !cid) return false;
+
+  const hasId = (list, target) => Boolean(target && Array.isArray(list) && list.some((x) => String(x) === target));
+
+  if (team) {
+    if (hasId(team.participants, uid)) return true;
+    if (hasId(team.users, uid)) return true;
+    if (hasId(team.mus, mid)) return true;
+    if (hasId(team.countries, cid)) return true;
+  }
+  if (sideObj) {
+    if (hasId(sideObj.muOrders, mid)) return true;
+    if (hasId(sideObj.countryOrders, cid)) return true;
+  }
+  return false;
+}
+
+/**
  * Builds clean, human-readable gear-for-damage ladders from live WarEra battle rankings.
  */
 export function scoreBattleOpportunities(
@@ -261,6 +286,8 @@ export function scoreBattleOpportunities(
     limitToCapability = false,
     minRarity = 'all',
     sortBy = 'best_loot',
+    playerUserId = '',
+    playerMuId = '',
     playerCountryId = '',
     honorDiplomacy = true,
     nowMs = Date.now(),
@@ -280,6 +307,7 @@ export function scoreBattleOpportunities(
   const rows = [];
   let hiddenUnreachableCount = 0;
   let hiddenDiplomacyCount = 0;
+  let hiddenTournamentCount = 0;
 
   for (const b of Array.isArray(battles) ? battles : []) {
     const bid = String(b?._id || '');
@@ -289,11 +317,17 @@ export function scoreBattleOpportunities(
     const isTournament = b.type === 'tournament';
     const attCountryId = isTournament ? '' : String(b.attacker?.country || '');
     const defCountryId = isTournament ? '' : String(b.defender?.country || '');
+    const attTeam = isTournament ? b._tournamentTeams?.attacker || null : null;
+    const defTeam = isTournament ? b._tournamentTeams?.defender || null : null;
     const attName = isTournament && !b.attacker?.country
-      ? 'Team A (Tournament)'
+      ? attTeam?.number != null
+        ? `Team #${attTeam.number}`
+        : 'Team A (Tournament)'
       : countryName(attCountryId);
     const defName = isTournament && !b.defender?.country
-      ? 'Team B (Tournament)'
+      ? defTeam?.number != null
+        ? `Team #${defTeam.number}`
+        : 'Team B (Tournament)'
       : countryName(defCountryId);
     const regName = isTournament
       ? `Tournament${b.tournamentRoundNumber ? ` · Bracket R${b.tournamentRoundNumber}` : ''}`
@@ -305,6 +339,8 @@ export function scoreBattleOpportunities(
     const sides = [
       {
         side: 'attacker',
+        team: attTeam,
+        sideObj: b.attacker,
         sideCountryId: attCountryId,
         oppCountryId: defCountryId,
         sideName: attName,
@@ -317,6 +353,8 @@ export function scoreBattleOpportunities(
       },
       {
         side: 'defender',
+        team: defTeam,
+        sideObj: b.defender,
         sideCountryId: defCountryId,
         oppCountryId: attCountryId,
         sideName: defName,
@@ -330,7 +368,20 @@ export function scoreBattleOpportunities(
     ];
 
     for (const s of sides) {
-      if (honorDiplomacy && dip.hasDiplomacy && !isTournament) {
+      if (isTournament) {
+        const eligible = isPlayerInTournamentTeam(s.team, s.sideObj, {
+          userId: playerUserId,
+          muId: playerMuId,
+          countryId: playerCountryId,
+        });
+        if (!eligible) {
+          hiddenTournamentCount += 1;
+          continue;
+        }
+        if (s.team?.number != null) {
+          s.sideName = `Your Team (#${s.team.number})`;
+        }
+      } else if (honorDiplomacy && dip.hasDiplomacy) {
         const fightingAgainstFriendly = s.oppCountryId && dip.friendly.has(s.oppCountryId);
         const fightingForHostile = s.sideCountryId && dip.hostile.has(s.sideCountryId);
         if (fightingAgainstFriendly || fightingForHostile) {
@@ -454,7 +505,7 @@ export function scoreBattleOpportunities(
 
   const filteredRows = rows;
   const hiddenCount = hiddenUnreachableCount;
-  const totalCount = filteredRows.length + hiddenCount + hiddenDiplomacyCount;
+  const totalCount = filteredRows.length + hiddenCount + hiddenDiplomacyCount + hiddenTournamentCount;
 
   filteredRows.sort((a, b) => {
     if (sortBy === 'lowest_dmg') {
@@ -478,5 +529,6 @@ export function scoreBattleOpportunities(
     totalCount,
     hiddenCount,
     hiddenDiplomacyCount,
+    hiddenTournamentCount,
   };
 }

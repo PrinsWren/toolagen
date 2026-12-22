@@ -6959,6 +6959,7 @@ const sessionCache = {
   countriesById: null,
   ppMoneyValue: null,
   muById: {},
+  tournamentTeamById: {},
 };
 
 const rateState = {
@@ -7110,6 +7111,69 @@ async function trpcGet(procedure, inputObj = undefined, apiKey = '', { authMode 
 
   const json = await res.json();
   return unwrapTrpcResponse(json);
+}
+
+/**
+ * Performs a single read-only tRPC batch GET call (`?batch=1&input=...`).
+ * Returns an array matching `calls` length; individual failed entries are `null`.
+ */
+async function trpcBatchGet(calls = [], apiKey = '', { authMode = 'apiKey' } = {}) {
+  if (!Array.isArray(calls) || calls.length === 0) return [];
+  const now = Date.now();
+  if (now < rateState.blockedUntil) {
+    const waitSec = Math.ceil((rateState.blockedUntil - now) / 1000);
+    const err = new Error(`Rate-limit backoff active. Please wait ${waitSec}s before making another request.`);
+    err.code = 'RATE_LIMITED';
+    throw err;
+  }
+
+  const headers = { Accept: 'application/json' };
+  const cleanKey = (apiKey || '').trim();
+  if (cleanKey) {
+    if (authMode === 'bearer') headers.Authorization = `Bearer ${cleanKey}`;
+    else headers['X-API-Key'] = cleanKey;
+  }
+
+  const procs = calls.map((c) => encodeURIComponent(c.procedure)).join(',');
+  const inputMap = {};
+  calls.forEach((c, idx) => {
+    inputMap[String(idx)] = c.input ?? {};
+  });
+  const url = `${WARERA_API_BASE}/${procs}?batch=1&input=${encodeURIComponent(JSON.stringify(inputMap))}`;
+
+  const res = await fetch(url, {
+    method: 'GET',
+    headers,
+    mode: 'cors',
+    credentials: 'omit',
+  });
+  rateState.requestCountThisSession += 1;
+
+  if (res.status === 429) {
+    const retryAfter = Number(res.headers.get('retry-after') || res.headers.get('ratelimit-reset') || 30);
+    const waitMs = Math.max(5000, Math.min(120000, (Number.isFinite(retryAfter) ? retryAfter : 30) * 1000));
+    rateState.blockedUntil = Date.now() + waitMs;
+    const err = new Error(`WarEra API rate limit reached (HTTP 429). Cooling down for ${Math.ceil(waitMs / 1000)}s.`);
+    err.code = 'RATE_LIMITED';
+    throw err;
+  }
+  if (!res.ok) {
+    const err = new Error(`WarEra batch API HTTP ${res.status}`);
+    err.code = 'HTTP_ERROR';
+    throw err;
+  }
+
+  const json = await res.json();
+  const arr = Array.isArray(json) ? json : [json];
+  return calls.map((_, idx) => {
+    const entry = arr[idx];
+    if (!entry || entry.error) return null;
+    const data = entry?.result?.data;
+    if (data !== undefined && data !== null) {
+      return typeof data === 'object' && 'json' in data ? data.json : data;
+    }
+    return null;
+  });
 }
 
 /**
@@ -7563,6 +7627,7 @@ __exports["sessionCache"] = sessionCache;
 __exports["getRateState"] = getRateState;
 __exports["extractUserIdFromInput"] = extractUserIdFromInput;
 __exports["trpcGet"] = trpcGet;
+__exports["trpcBatchGet"] = trpcBatchGet;
 __exports["fetchGameDates"] = fetchGameDates;
 __exports["fetchGameConfig"] = fetchGameConfig;
 __exports["extractFoodConfigs"] = extractFoodConfigs;
@@ -11573,208 +11638,6 @@ __exports.default = {
 };
   };
 
-  // === tools/loot/api.js ===
-  __modules["tools/loot/api.js"] = function (__exports, __require) {
-/**
- * Toolagen — Loot Sniper API Loader
- *
- * Fetches active WarEra battles, real per-side round rankings (`lootItem` drops),
- * cached regions/countries/gameConfig, and fresh player combat stats so the tool
- * can show exactly what gear you can claim right now for X damage.
- */
-const { trpcGet, sessionCache, normalizePlayer, extractUserIdFromInput, searchPlayerSuggestions } = __require("js/warera-api.js");
-function extractCombatStats(rawUser, equip) {
-  if (!rawUser || !rawUser.skills) return null;
-  const s = rawUser.skills;
-  const num = (v, fb = 0) => (Number.isFinite(Number(v)) ? Number(v) : fb);
-
-  const hpCur = num(s.health?.currentBarValue, 0);
-  const hpMax = num(s.health?.total ?? s.health?.value, 100);
-  const hpRegen = num(s.health?.hourlyBarRegen, hpMax * 0.1);
-  const foodCur = num(s.hunger?.currentBarValue, 0);
-  const foodMax = num(s.hunger?.total ?? s.hunger?.value, 8);
-
-  const attackTotal = num(s.attack?.total ?? s.attack?.value, 100);
-  const critChance = num(s.criticalChance?.total ?? s.criticalChance?.value, 0);
-  const critDmg = num(s.criticalDamages?.total ?? s.criticalDamages?.value, 100);
-  const armorPct = num(s.armor?.totalAfterSoftCap ?? s.armor?.total ?? s.armor?.value, 0);
-  const dodgePct = num(s.dodge?.totalAfterSoftCap ?? s.dodge?.total ?? s.dodge?.value, 0);
-  const precisionPct = num(s.precision?.total ?? s.precision?.value, 100);
-  const lootChancePct = num(s.lootChance?.total ?? s.lootChance?.value, 5);
-
-  const weaponCode = equip?.weapon?.code || '';
-  const weaponAtk = num(equip?.weapon?.skills?.attack, 0);
-
-  return {
-    userId: String(rawUser._id || rawUser.id || ''),
-    username: String(rawUser.username || 'Player'),
-    countryId: String(rawUser.country || ''),
-    level: num(rawUser.leveling?.level, 0),
-    hpCur,
-    hpMax,
-    hpRegen,
-    foodCur,
-    foodMax,
-    attackTotal,
-    critChance,
-    critDmg,
-    armorPct,
-    dodgePct,
-    precisionPct,
-    lootChancePct,
-    weaponCode,
-    weaponAtk,
-  };
-}
-
-async function loadLootSniperData(
-  player,
-  apiKey = '',
-  { playerIdentifier = '', onProgress = null } = {}
-) {
-  const clean = (apiKey || '').trim();
-  let userId = extractUserIdFromInput(playerIdentifier) || '';
-  if (!userId && playerIdentifier.trim()) {
-    const sug = await searchPlayerSuggestions(playerIdentifier.trim(), clean).catch(() => []);
-    const exact = sug.find((s) => (s.username || '').toLowerCase() === playerIdentifier.trim().toLowerCase());
-    userId = exact?.id || sug[0]?.id || '';
-  }
-  if (!userId && player?.userId) userId = String(player.userId);
-  if (!userId && clean) {
-    const ownEmps = await trpcGet('employee.getMyEmployees', undefined, clean).catch(() => null);
-    const items = Array.isArray(ownEmps?.items) ? ownEmps.items : Array.isArray(ownEmps) ? ownEmps : [];
-    userId = String(items[0]?.owner || items[0]?.employer || '');
-  }
-
-  if (onProgress) onProgress('Fetching active WarEra battles & combat stats…');
-
-  const regionsPromise = sessionCache.regionsObject
-    ? Promise.resolve(sessionCache.regionsObject)
-    : trpcGet('region.getRegionsObject', {}, clean)
-        .then((r) => {
-          sessionCache.regionsObject = r;
-          return r;
-        })
-        .catch(() => ({}));
-
-  const countriesPromise = sessionCache.countriesById
-    ? Promise.resolve(sessionCache.countriesById)
-    : trpcGet('country.getAllCountries', {}, clean)
-        .then((list) => {
-          const map = {};
-          for (const c of Array.isArray(list) ? list : []) {
-            if (c?._id) map[c._id] = c;
-          }
-          sessionCache.countriesById = map;
-          return map;
-        })
-        .catch(() => ({}));
-
-  const cfgPromise = sessionCache.gameConfig
-    ? Promise.resolve(sessionCache.gameConfig)
-    : trpcGet('gameConfig.getGameConfig', undefined, clean)
-        .then((cfg) => {
-          if (cfg) sessionCache.gameConfig = cfg;
-          return cfg;
-        })
-        .catch(() => null);
-
-  const userPromise = userId
-    ? trpcGet('user.getUserById', { userId }, clean).catch(() => null)
-    : Promise.resolve(null);
-
-  const equipPromise = userId
-    ? trpcGet('inventory.fetchCurrentEquipment', { userId }, clean).catch(() => null)
-    : Promise.resolve(null);
-
-  const [battlesRes, regions, countriesById, gameConfig, rawUser, equip] = await Promise.all([
-    trpcGet('battle.getBattles', { isActive: true, limit: 100 }, clean),
-    regionsPromise,
-    countriesPromise,
-    cfgPromise,
-    userPromise,
-    equipPromise,
-  ]);
-
-  const rawBattles = Array.isArray(battlesRes?.items)
-    ? battlesRes.items
-    : Array.isArray(battlesRes)
-      ? battlesRes
-      : [];
-
-  // Prefer active battles with a live currentRound._id and modest-to-medium damage (best easy-loot pool!)
-  const getRoughRoundDmg = (b) => {
-    const r = b?.currentRound;
-    return (Number(r?.attacker?.damages) || 0) + (Number(r?.defender?.damages) || 0);
-  };
-  const withRound = rawBattles.filter((b) => b?.currentRound?._id);
-  const sortedByDmg = [...withRound].sort((a, b) => getRoughRoundDmg(a) - getRoughRoundDmg(b));
-  // Keep up to 18 battles: start from lowest damage > 0 (so loot actually exists), fallback to all
-  const activeWithDmg = sortedByDmg.filter((b) => getRoughRoundDmg(b) > 0);
-  const toRank = (activeWithDmg.length >= 12 ? activeWithDmg : sortedByDmg).slice(0, 18);
-
-  const tasks = [];
-  for (const b of toRank) {
-    const rid = String(b.currentRound._id);
-    const bid = String(b._id);
-    tasks.push({ bid, rid, side: 'attacker' });
-    tasks.push({ bid, rid, side: 'defender' });
-  }
-
-  const rankingsByBattle = new Map();
-  for (let i = 0; i < tasks.length; i += 6) {
-    const batch = tasks.slice(i, i + 6);
-    if (onProgress) {
-      onProgress(`Checking live gear loot ladders (${Math.min(i + 6, tasks.length)}/${tasks.length})…`);
-    }
-    await Promise.all(
-      batch.map(async (t) => {
-        const res = await trpcGet(
-          'battleRanking.getRanking',
-          { roundId: t.rid, dataType: 'damage', type: 'user', side: t.side, limit: 50 },
-          clean
-        ).catch(() => null);
-        const items = Array.isArray(res?.items) ? res.items : [];
-        if (!rankingsByBattle.has(t.bid)) rankingsByBattle.set(t.bid, { attacker: [], defender: [] });
-        rankingsByBattle.get(t.bid)[t.side] = items;
-      })
-    );
-  }
-
-  const enrichedBattles = toRank.map((b) => ({
-    ...b,
-    _rankings: rankingsByBattle.get(String(b._id)) || { attacker: [], defender: [] },
-  }));
-
-  const combatStats = extractCombatStats(rawUser, equip);
-  const normalizedPlayer = rawUser ? normalizePlayer(rawUser) : null;
-  const itemsCfg = gameConfig?.items || {};
-  const lootConfig = {
-    weaponChancePercent: Number(gameConfig?.loot?.weaponChancePercent) || 30,
-    damagePerLootItem: Number(gameConfig?.loot?.damagePerLootItem) || 200_000,
-    battleLootDamagePerLootItem: Number(gameConfig?.loot?.battleLootDamagePerLootItem) || 500_000,
-  };
-
-  return {
-    battles: enrichedBattles,
-    totalActiveBattles: rawBattles.length,
-    regions: regions || {},
-    countriesById: countriesById || {},
-    itemsCfg,
-    lootConfig,
-    combatStats,
-    normalizedPlayer,
-    playerCountryId: String(rawUser?.country || player?.countryId || ''),
-    fetchedAt: Date.now(),
-  };
-}
-
-const loadLootVultureData = loadLootSniperData;
-
-__exports["loadLootSniperData"] = loadLootSniperData;
-__exports["loadLootVultureData"] = loadLootVultureData;
-  };
-
   // === tools/loot/engine.js ===
   __modules["tools/loot/engine.js"] = function (__exports, __require) {
 /**
@@ -12028,6 +11891,31 @@ function buildDiplomacySets(playerCountryId, countriesById = {}, nowMs = Date.no
 }
 
 /**
+ * Returns true if the player belongs to a tournament side (by userId, MU, or country)
+ * using the fetched `tournamentTeam` doc and falling back to side order lists.
+ */
+function isPlayerInTournamentTeam(team, sideObj, { userId = '', muId = '', countryId = '' } = {}) {
+  const uid = String(userId || '');
+  const mid = String(muId || '');
+  const cid = String(countryId || '');
+  if (!uid && !mid && !cid) return false;
+
+  const hasId = (list, target) => Boolean(target && Array.isArray(list) && list.some((x) => String(x) === target));
+
+  if (team) {
+    if (hasId(team.participants, uid)) return true;
+    if (hasId(team.users, uid)) return true;
+    if (hasId(team.mus, mid)) return true;
+    if (hasId(team.countries, cid)) return true;
+  }
+  if (sideObj) {
+    if (hasId(sideObj.muOrders, mid)) return true;
+    if (hasId(sideObj.countryOrders, cid)) return true;
+  }
+  return false;
+}
+
+/**
  * Builds clean, human-readable gear-for-damage ladders from live WarEra battle rankings.
  */
 function scoreBattleOpportunities(
@@ -12040,6 +11928,8 @@ function scoreBattleOpportunities(
     limitToCapability = false,
     minRarity = 'all',
     sortBy = 'best_loot',
+    playerUserId = '',
+    playerMuId = '',
     playerCountryId = '',
     honorDiplomacy = true,
     nowMs = Date.now(),
@@ -12059,6 +11949,7 @@ function scoreBattleOpportunities(
   const rows = [];
   let hiddenUnreachableCount = 0;
   let hiddenDiplomacyCount = 0;
+  let hiddenTournamentCount = 0;
 
   for (const b of Array.isArray(battles) ? battles : []) {
     const bid = String(b?._id || '');
@@ -12068,11 +11959,17 @@ function scoreBattleOpportunities(
     const isTournament = b.type === 'tournament';
     const attCountryId = isTournament ? '' : String(b.attacker?.country || '');
     const defCountryId = isTournament ? '' : String(b.defender?.country || '');
+    const attTeam = isTournament ? b._tournamentTeams?.attacker || null : null;
+    const defTeam = isTournament ? b._tournamentTeams?.defender || null : null;
     const attName = isTournament && !b.attacker?.country
-      ? 'Team A (Tournament)'
+      ? attTeam?.number != null
+        ? `Team #${attTeam.number}`
+        : 'Team A (Tournament)'
       : countryName(attCountryId);
     const defName = isTournament && !b.defender?.country
-      ? 'Team B (Tournament)'
+      ? defTeam?.number != null
+        ? `Team #${defTeam.number}`
+        : 'Team B (Tournament)'
       : countryName(defCountryId);
     const regName = isTournament
       ? `Tournament${b.tournamentRoundNumber ? ` · Bracket R${b.tournamentRoundNumber}` : ''}`
@@ -12084,6 +11981,8 @@ function scoreBattleOpportunities(
     const sides = [
       {
         side: 'attacker',
+        team: attTeam,
+        sideObj: b.attacker,
         sideCountryId: attCountryId,
         oppCountryId: defCountryId,
         sideName: attName,
@@ -12096,6 +11995,8 @@ function scoreBattleOpportunities(
       },
       {
         side: 'defender',
+        team: defTeam,
+        sideObj: b.defender,
         sideCountryId: defCountryId,
         oppCountryId: attCountryId,
         sideName: defName,
@@ -12109,7 +12010,20 @@ function scoreBattleOpportunities(
     ];
 
     for (const s of sides) {
-      if (honorDiplomacy && dip.hasDiplomacy && !isTournament) {
+      if (isTournament) {
+        const eligible = isPlayerInTournamentTeam(s.team, s.sideObj, {
+          userId: playerUserId,
+          muId: playerMuId,
+          countryId: playerCountryId,
+        });
+        if (!eligible) {
+          hiddenTournamentCount += 1;
+          continue;
+        }
+        if (s.team?.number != null) {
+          s.sideName = `Your Team (#${s.team.number})`;
+        }
+      } else if (honorDiplomacy && dip.hasDiplomacy) {
         const fightingAgainstFriendly = s.oppCountryId && dip.friendly.has(s.oppCountryId);
         const fightingForHostile = s.sideCountryId && dip.hostile.has(s.sideCountryId);
         if (fightingAgainstFriendly || fightingForHostile) {
@@ -12233,7 +12147,7 @@ function scoreBattleOpportunities(
 
   const filteredRows = rows;
   const hiddenCount = hiddenUnreachableCount;
-  const totalCount = filteredRows.length + hiddenCount + hiddenDiplomacyCount;
+  const totalCount = filteredRows.length + hiddenCount + hiddenDiplomacyCount + hiddenTournamentCount;
 
   filteredRows.sort((a, b) => {
     if (sortBy === 'lowest_dmg') {
@@ -12257,6 +12171,7 @@ function scoreBattleOpportunities(
     totalCount,
     hiddenCount,
     hiddenDiplomacyCount,
+    hiddenTournamentCount,
   };
 }
 
@@ -12270,7 +12185,272 @@ __exports["formatGearLabel"] = formatGearLabel;
 __exports["getGearIconSvg"] = getGearIconSvg;
 __exports["computePlayerCombatCapability"] = computePlayerCombatCapability;
 __exports["buildDiplomacySets"] = buildDiplomacySets;
+__exports["isPlayerInTournamentTeam"] = isPlayerInTournamentTeam;
 __exports["scoreBattleOpportunities"] = scoreBattleOpportunities;
+  };
+
+  // === tools/loot/api.js ===
+  __modules["tools/loot/api.js"] = function (__exports, __require) {
+/**
+ * Toolagen — Loot Sniper API Loader
+ *
+ * Fetches active WarEra battles, real per-side round rankings (`lootItem` drops),
+ * cached regions/countries/gameConfig, and fresh player combat stats so the tool
+ * can show exactly what gear you can claim right now for X damage.
+ */
+const { trpcGet, trpcBatchGet, sessionCache, normalizePlayer, extractUserIdFromInput, searchPlayerSuggestions } = __require("js/warera-api.js");
+const { isPlayerInTournamentTeam } = __require("tools/loot/engine.js");
+function extractCombatStats(rawUser, equip) {
+  if (!rawUser || !rawUser.skills) return null;
+  const s = rawUser.skills;
+  const num = (v, fb = 0) => (Number.isFinite(Number(v)) ? Number(v) : fb);
+
+  const hpCur = num(s.health?.currentBarValue, 0);
+  const hpMax = num(s.health?.total ?? s.health?.value, 100);
+  const hpRegen = num(s.health?.hourlyBarRegen, hpMax * 0.1);
+  const foodCur = num(s.hunger?.currentBarValue, 0);
+  const foodMax = num(s.hunger?.total ?? s.hunger?.value, 8);
+
+  const attackTotal = num(s.attack?.total ?? s.attack?.value, 100);
+  const critChance = num(s.criticalChance?.total ?? s.criticalChance?.value, 0);
+  const critDmg = num(s.criticalDamages?.total ?? s.criticalDamages?.value, 100);
+  const armorPct = num(s.armor?.totalAfterSoftCap ?? s.armor?.total ?? s.armor?.value, 0);
+  const dodgePct = num(s.dodge?.totalAfterSoftCap ?? s.dodge?.total ?? s.dodge?.value, 0);
+  const precisionPct = num(s.precision?.total ?? s.precision?.value, 100);
+  const lootChancePct = num(s.lootChance?.total ?? s.lootChance?.value, 5);
+
+  const weaponCode = equip?.weapon?.code || '';
+  const weaponAtk = num(equip?.weapon?.skills?.attack, 0);
+
+  return {
+    userId: String(rawUser._id || rawUser.id || ''),
+    username: String(rawUser.username || 'Player'),
+    muId: String(rawUser.mu || ''),
+    countryId: String(rawUser.country || ''),
+    level: num(rawUser.leveling?.level, 0),
+    hpCur,
+    hpMax,
+    hpRegen,
+    foodCur,
+    foodMax,
+    attackTotal,
+    critChance,
+    critDmg,
+    armorPct,
+    dodgePct,
+    precisionPct,
+    lootChancePct,
+    weaponCode,
+    weaponAtk,
+  };
+}
+
+async function loadLootSniperData(
+  player,
+  apiKey = '',
+  { playerIdentifier = '', onProgress = null } = {}
+) {
+  const clean = (apiKey || '').trim();
+  let userId = extractUserIdFromInput(playerIdentifier) || '';
+  if (!userId && playerIdentifier.trim()) {
+    const sug = await searchPlayerSuggestions(playerIdentifier.trim(), clean).catch(() => []);
+    const exact = sug.find((s) => (s.username || '').toLowerCase() === playerIdentifier.trim().toLowerCase());
+    userId = exact?.id || sug[0]?.id || '';
+  }
+  if (!userId && player?.userId) userId = String(player.userId);
+  if (!userId && clean) {
+    const ownEmps = await trpcGet('employee.getMyEmployees', undefined, clean).catch(() => null);
+    const items = Array.isArray(ownEmps?.items) ? ownEmps.items : Array.isArray(ownEmps) ? ownEmps : [];
+    userId = String(items[0]?.owner || items[0]?.employer || '');
+  }
+
+  if (onProgress) onProgress('Fetching active WarEra battles & combat stats…');
+
+  const regionsPromise = sessionCache.regionsObject
+    ? Promise.resolve(sessionCache.regionsObject)
+    : trpcGet('region.getRegionsObject', {}, clean)
+        .then((r) => {
+          sessionCache.regionsObject = r;
+          return r;
+        })
+        .catch(() => ({}));
+
+  const countriesPromise = sessionCache.countriesById
+    ? Promise.resolve(sessionCache.countriesById)
+    : trpcGet('country.getAllCountries', {}, clean)
+        .then((list) => {
+          const map = {};
+          for (const c of Array.isArray(list) ? list : []) {
+            if (c?._id) map[c._id] = c;
+          }
+          sessionCache.countriesById = map;
+          return map;
+        })
+        .catch(() => ({}));
+
+  const cfgPromise = sessionCache.gameConfig
+    ? Promise.resolve(sessionCache.gameConfig)
+    : trpcGet('gameConfig.getGameConfig', undefined, clean)
+        .then((cfg) => {
+          if (cfg) sessionCache.gameConfig = cfg;
+          return cfg;
+        })
+        .catch(() => null);
+
+  const userPromise = userId
+    ? trpcGet('user.getUserById', { userId }, clean).catch(() => null)
+    : Promise.resolve(null);
+
+  const equipPromise = userId
+    ? trpcGet('inventory.fetchCurrentEquipment', { userId }, clean).catch(() => null)
+    : Promise.resolve(null);
+
+  const [battlesRes, regions, countriesById, gameConfig, rawUser, equip] = await Promise.all([
+    trpcGet('battle.getBattles', { isActive: true, limit: 100 }, clean),
+    regionsPromise,
+    countriesPromise,
+    cfgPromise,
+    userPromise,
+    equipPromise,
+  ]);
+
+  const rawBattles = Array.isArray(battlesRes?.items)
+    ? battlesRes.items
+    : Array.isArray(battlesRes)
+      ? battlesRes
+      : [];
+
+  // Prefer active battles with a live currentRound._id and modest-to-medium damage (best easy-loot pool!)
+  const getRoughRoundDmg = (b) => {
+    const r = b?.currentRound;
+    return (Number(r?.attacker?.damages) || 0) + (Number(r?.defender?.damages) || 0);
+  };
+  const playerUserId = String(rawUser?._id || userId || '');
+  const playerMuId = String(rawUser?.mu || player?.muId || '');
+  const playerCountryId = String(rawUser?.country || player?.countryId || '');
+
+  const withRound = rawBattles.filter((b) => b?.currentRound?._id);
+  const regularBattles = withRound.filter((b) => b.type !== 'tournament');
+  const tournamentBattles = withRound.filter((b) => b.type === 'tournament');
+
+  // Pre-filter tournaments BEFORE picking top 18 battles so inaccessible tournaments
+  // never waste battleRanking.getRanking slots or appear in results.
+  const eligibleTournaments = [];
+  let skippedTournamentsCount = 0;
+
+  if (!playerUserId && !playerMuId && !playerCountryId) {
+    skippedTournamentsCount = tournamentBattles.length;
+  } else if (tournamentBattles.length > 0) {
+    sessionCache.tournamentTeamById ||= {};
+    const teamIds = new Set();
+    for (const b of tournamentBattles) {
+      if (b.attacker?.tournamentTeam) teamIds.add(String(b.attacker.tournamentTeam));
+      if (b.defender?.tournamentTeam) teamIds.add(String(b.defender.tournamentTeam));
+    }
+    const missingIds = Array.from(teamIds).filter((id) => !(id in sessionCache.tournamentTeamById));
+    for (let i = 0; i < missingIds.length; i += 16) {
+      const chunk = missingIds.slice(i, i + 16);
+      const batchResults = await trpcBatchGet(
+        chunk.map((tournamentTeamId) => ({
+          procedure: 'tournamentTeam.getById',
+          input: { tournamentTeamId },
+        })),
+        clean
+      ).catch(() => chunk.map(() => null));
+      chunk.forEach((id, idx) => {
+        sessionCache.tournamentTeamById[id] = batchResults[idx] || null;
+      });
+    }
+
+    const identity = { userId: playerUserId, muId: playerMuId, countryId: playerCountryId };
+    for (const b of tournamentBattles) {
+      const attTeam = b.attacker?.tournamentTeam
+        ? sessionCache.tournamentTeamById[String(b.attacker.tournamentTeam)] || null
+        : null;
+      const defTeam = b.defender?.tournamentTeam
+        ? sessionCache.tournamentTeamById[String(b.defender.tournamentTeam)] || null
+        : null;
+      const inAtt = isPlayerInTournamentTeam(attTeam, b.attacker, identity);
+      const inDef = isPlayerInTournamentTeam(defTeam, b.defender, identity);
+      if (inAtt || inDef) {
+        eligibleTournaments.push({
+          ...b,
+          _tournamentTeams: { attacker: attTeam, defender: defTeam },
+        });
+      } else {
+        skippedTournamentsCount += 1;
+      }
+    }
+  }
+
+  const sortedRegular = [...regularBattles].sort((a, b) => getRoughRoundDmg(a) - getRoughRoundDmg(b));
+  const activeRegular = sortedRegular.filter((b) => getRoughRoundDmg(b) > 0);
+  const regPool = activeRegular.length >= 12 ? activeRegular : sortedRegular;
+  const toRank = [...eligibleTournaments, ...regPool].slice(0, 18);
+
+  const tasks = [];
+  for (const b of toRank) {
+    const rid = String(b.currentRound._id);
+    const bid = String(b._id);
+    tasks.push({ bid, rid, side: 'attacker' });
+    tasks.push({ bid, rid, side: 'defender' });
+  }
+
+  const rankingsByBattle = new Map();
+  for (let i = 0; i < tasks.length; i += 6) {
+    const batch = tasks.slice(i, i + 6);
+    if (onProgress) {
+      onProgress(`Checking live gear loot ladders (${Math.min(i + 6, tasks.length)}/${tasks.length})…`);
+    }
+    await Promise.all(
+      batch.map(async (t) => {
+        const res = await trpcGet(
+          'battleRanking.getRanking',
+          { roundId: t.rid, dataType: 'damage', type: 'user', side: t.side, limit: 50 },
+          clean
+        ).catch(() => null);
+        const items = Array.isArray(res?.items) ? res.items : [];
+        if (!rankingsByBattle.has(t.bid)) rankingsByBattle.set(t.bid, { attacker: [], defender: [] });
+        rankingsByBattle.get(t.bid)[t.side] = items;
+      })
+    );
+  }
+
+  const enrichedBattles = toRank.map((b) => ({
+    ...b,
+    _rankings: rankingsByBattle.get(String(b._id)) || { attacker: [], defender: [] },
+  }));
+
+  const combatStats = extractCombatStats(rawUser, equip);
+  const normalizedPlayer = rawUser ? normalizePlayer(rawUser) : null;
+  const itemsCfg = gameConfig?.items || {};
+  const lootConfig = {
+    weaponChancePercent: Number(gameConfig?.loot?.weaponChancePercent) || 30,
+    damagePerLootItem: Number(gameConfig?.loot?.damagePerLootItem) || 200_000,
+    battleLootDamagePerLootItem: Number(gameConfig?.loot?.battleLootDamagePerLootItem) || 500_000,
+  };
+
+  return {
+    battles: enrichedBattles,
+    totalActiveBattles: rawBattles.length,
+    regions: regions || {},
+    countriesById: countriesById || {},
+    itemsCfg,
+    lootConfig,
+    combatStats,
+    normalizedPlayer,
+    playerUserId,
+    playerMuId,
+    playerCountryId,
+    skippedTournamentsCount,
+    fetchedAt: Date.now(),
+  };
+}
+
+const loadLootVultureData = loadLootSniperData;
+
+__exports["loadLootSniperData"] = loadLootSniperData;
+__exports["loadLootVultureData"] = loadLootVultureData;
   };
 
   // === tools/loot/index.js ===
@@ -12525,6 +12705,16 @@ __exports.default = {
         if (els.capStrip) els.capStrip.hidden = true;
       }
 
+      const playerUserId =
+        st.data.playerUserId ||
+        st.data.combatStats?.userId ||
+        (host.state.mode === 'live' ? host.state.player?.userId : '') ||
+        '';
+      const playerMuId =
+        st.data.playerMuId ||
+        st.data.combatStats?.muId ||
+        (host.state.mode === 'live' ? host.state.player?.muId : '') ||
+        '';
       const playerCountryId =
         st.data.playerCountryId ||
         st.data.combatStats?.countryId ||
@@ -12538,6 +12728,8 @@ __exports.default = {
         limitToCapability: st.limitToCapability,
         minRarity: st.minRarity,
         sortBy: st.sortBy,
+        playerUserId,
+        playerMuId,
         playerCountryId,
         honorDiplomacy: st.honorDiplomacy,
       });
@@ -20190,6 +20382,18 @@ function computeCaseLuckStats(
     const personalAdjustedDiffPct =
       profile.tradable && ev.sellCasePrice > 0 ? (personalAdjustedDiffCC / ev.sellCasePrice) * 100 : 0;
 
+    // Combine realized EV ratio adjustment with luck-score percentile tilt so bad/good
+    // luck scores genuinely move the personalized verdict away from General EV.
+    const conf = Math.min(1, n / 20);
+    const luckTiltPct = ((percentile - 50) / 50) * 10 * conf;
+    const tiltAdjDiffPct = ev.evDiffPct + luckTiltPct;
+    const effectiveLuckDiffPct =
+      percentile < 50
+        ? Math.min(tiltAdjDiffPct, personalAdjustedDiffPct)
+        : percentile > 50
+          ? Math.max(tiltAdjDiffPct, personalAdjustedDiffPct)
+          : personalAdjustedDiffPct;
+
     let luckVerdict = 'Open (Untradable)';
     let luckVerdictCls = 'is-steady';
     let luckVerdictNote = '';
@@ -20210,18 +20414,18 @@ function computeCaseLuckStats(
       luckVerdictCls = luckMeta.cls;
       luckVerdictNote = 'Live prices unavailable';
     } else {
-      if (personalAdjustedDiffPct >= 2) {
+      if (effectiveLuckDiffPct >= 1.0) {
         luckVerdict = 'Open (Your Luck)';
         luckVerdictCls = 'is-stable';
-      } else if (personalAdjustedDiffPct <= -2) {
+      } else if (effectiveLuckDiffPct <= -1.0) {
         luckVerdict = 'Sell Case (Your Luck)';
         luckVerdictCls = 'is-spike';
       } else {
         luckVerdict = 'Break-Even (Your Luck)';
         luckVerdictCls = 'is-warn';
       }
-      const sign = personalAdjustedDiffPct >= 0 ? '+' : '';
-      luckVerdictNote = `${sign}${personalAdjustedDiffPct.toFixed(1)}% adj. EV${n < 15 ? ' · small n' : ''}`;
+      const sign = effectiveLuckDiffPct >= 0 ? '+' : '';
+      luckVerdictNote = `${percentile.toFixed(0)}th pct · ${sign}${effectiveLuckDiffPct.toFixed(1)}% luck-adj${n < 15 ? ' · small n' : ''}`;
     }
 
     byCase[code] = {
@@ -20245,6 +20449,7 @@ function computeCaseLuckStats(
       personalAdjustedEV_CC,
       personalAdjustedDiffCC,
       personalAdjustedDiffPct,
+      effectiveLuckDiffPct,
       luckVerdict,
       luckVerdictCls,
       luckVerdictNote,
@@ -20770,14 +20975,22 @@ __exports.default = {
                 <span class="mono">${hasOpenings ? `${fmtNum(c.actualProd / c.count, 1)} vs ${fmtNum(c.expectedProdPerBox, 1)} avg prod` : `Avg ${fmtNum(c.expectedProdPerBox, 1)} prod/box`}</span>
               </div>`;
 
+          const generalNote = c.tradable
+            ? c.sellCasePrice > 0 && c.scrapUnitPrice > 0
+              ? `${genSign}${fmtNum(c.evDiffPct, 1)}% EV`
+              : 'Live prices unavailable'
+            : 'Untradable';
+
           const verdictStripHtml = `<div class="cl-u-verdicts">
             <div class="cl-u-verdict">
               <span class="cl-verdict-k">General</span>
               <span class="mkt-stab-pill ${c.generalCls}">${escapeHtml(c.generalVerdict)}</span>
+              <span class="cl-verdict-note mono">${escapeHtml(generalNote)}</span>
             </div>
             <div class="cl-u-verdict">
               <span class="cl-verdict-k">Your Luck</span>
               <span class="mkt-stab-pill ${c.luckVerdictCls}">${escapeHtml(c.luckVerdict)}</span>
+              <span class="cl-verdict-note mono">${escapeHtml(c.luckVerdictNote)}</span>
             </div>
           </div>`;
 

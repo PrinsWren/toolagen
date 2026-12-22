@@ -672,6 +672,18 @@ export function computeCaseLuckStats(
     const personalAdjustedDiffPct =
       profile.tradable && ev.sellCasePrice > 0 ? (personalAdjustedDiffCC / ev.sellCasePrice) * 100 : 0;
 
+    // Combine realized EV ratio adjustment with luck-score percentile tilt so bad/good
+    // luck scores genuinely move the personalized verdict away from General EV.
+    const conf = Math.min(1, n / 20);
+    const luckTiltPct = ((percentile - 50) / 50) * 10 * conf;
+    const tiltAdjDiffPct = ev.evDiffPct + luckTiltPct;
+    const effectiveLuckDiffPct =
+      percentile < 50
+        ? Math.min(tiltAdjDiffPct, personalAdjustedDiffPct)
+        : percentile > 50
+          ? Math.max(tiltAdjDiffPct, personalAdjustedDiffPct)
+          : personalAdjustedDiffPct;
+
     let luckVerdict = 'Open (Untradable)';
     let luckVerdictCls = 'is-steady';
     let luckVerdictNote = '';
@@ -692,18 +704,18 @@ export function computeCaseLuckStats(
       luckVerdictCls = luckMeta.cls;
       luckVerdictNote = 'Live prices unavailable';
     } else {
-      if (personalAdjustedDiffPct >= 2) {
+      if (effectiveLuckDiffPct >= 1.0) {
         luckVerdict = 'Open (Your Luck)';
         luckVerdictCls = 'is-stable';
-      } else if (personalAdjustedDiffPct <= -2) {
+      } else if (effectiveLuckDiffPct <= -1.0) {
         luckVerdict = 'Sell Case (Your Luck)';
         luckVerdictCls = 'is-spike';
       } else {
         luckVerdict = 'Break-Even (Your Luck)';
         luckVerdictCls = 'is-warn';
       }
-      const sign = personalAdjustedDiffPct >= 0 ? '+' : '';
-      luckVerdictNote = `${sign}${personalAdjustedDiffPct.toFixed(1)}% adj. EV${n < 15 ? ' · small n' : ''}`;
+      const sign = effectiveLuckDiffPct >= 0 ? '+' : '';
+      luckVerdictNote = `${percentile.toFixed(0)}th pct · ${sign}${effectiveLuckDiffPct.toFixed(1)}% luck-adj${n < 15 ? ' · small n' : ''}`;
     }
 
     byCase[code] = {
@@ -727,6 +739,7 @@ export function computeCaseLuckStats(
       personalAdjustedEV_CC,
       personalAdjustedDiffCC,
       personalAdjustedDiffPct,
+      effectiveLuckDiffPct,
       luckVerdict,
       luckVerdictCls,
       luckVerdictNote,

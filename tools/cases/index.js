@@ -7,14 +7,14 @@
  * - 1 sleek unified card per case type (EV + Dual Verdicts + Rarity Bars + Best Pulls)
  * - Showcase Luck Card modal with live box-type toggles at the bottom
  */
-import { loadCaseMarketOnly, loadCaseLuckData } from './api.js?v=1.0.49-dev';
+import { loadCaseMarketOnly, loadCaseLuckData } from './api.js?v=1.0.50-dev';
 import {
   CASE_PROFILES,
   RARITY_ORDER,
   RARITY_LABELS,
   formatDropName,
   computeCaseLuckStats,
-} from './engine.js?v=1.0.49-dev';
+} from './engine.js?v=1.0.50-dev';
 
 const STORAGE_KEY = 'toolagen_case_luck_prefs_v1';
 const GAUGE_CIRC = 2 * Math.PI * 52; // r = 52
@@ -408,14 +408,22 @@ export default {
                 <span class="mono">${hasOpenings ? `${fmtNum(c.actualProd / c.count, 1)} vs ${fmtNum(c.expectedProdPerBox, 1)} avg prod` : `Avg ${fmtNum(c.expectedProdPerBox, 1)} prod/box`}</span>
               </div>`;
 
+          const generalNote = c.tradable
+            ? c.sellCasePrice > 0 && c.scrapUnitPrice > 0
+              ? `${genSign}${fmtNum(c.evDiffPct, 1)}% EV`
+              : 'Live prices unavailable'
+            : 'Untradable';
+
           const verdictStripHtml = `<div class="cl-u-verdicts">
             <div class="cl-u-verdict">
               <span class="cl-verdict-k">General</span>
               <span class="mkt-stab-pill ${c.generalCls}">${escapeHtml(c.generalVerdict)}</span>
+              <span class="cl-verdict-note mono">${escapeHtml(generalNote)}</span>
             </div>
             <div class="cl-u-verdict">
               <span class="cl-verdict-k">Your Luck</span>
               <span class="mkt-stab-pill ${c.luckVerdictCls}">${escapeHtml(c.luckVerdict)}</span>
+              <span class="cl-verdict-note mono">${escapeHtml(c.luckVerdictNote)}</span>
             </div>
           </div>`;
 

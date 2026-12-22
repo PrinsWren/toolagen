@@ -22,6 +22,7 @@ export const sessionCache = {
   countriesById: null,
   ppMoneyValue: null,
   muById: {},
+  tournamentTeamById: {},
 };
 
 const rateState = {
@@ -173,6 +174,69 @@ export async function trpcGet(procedure, inputObj = undefined, apiKey = '', { au
 
   const json = await res.json();
   return unwrapTrpcResponse(json);
+}
+
+/**
+ * Performs a single read-only tRPC batch GET call (`?batch=1&input=...`).
+ * Returns an array matching `calls` length; individual failed entries are `null`.
+ */
+export async function trpcBatchGet(calls = [], apiKey = '', { authMode = 'apiKey' } = {}) {
+  if (!Array.isArray(calls) || calls.length === 0) return [];
+  const now = Date.now();
+  if (now < rateState.blockedUntil) {
+    const waitSec = Math.ceil((rateState.blockedUntil - now) / 1000);
+    const err = new Error(`Rate-limit backoff active. Please wait ${waitSec}s before making another request.`);
+    err.code = 'RATE_LIMITED';
+    throw err;
+  }
+
+  const headers = { Accept: 'application/json' };
+  const cleanKey = (apiKey || '').trim();
+  if (cleanKey) {
+    if (authMode === 'bearer') headers.Authorization = `Bearer ${cleanKey}`;
+    else headers['X-API-Key'] = cleanKey;
+  }
+
+  const procs = calls.map((c) => encodeURIComponent(c.procedure)).join(',');
+  const inputMap = {};
+  calls.forEach((c, idx) => {
+    inputMap[String(idx)] = c.input ?? {};
+  });
+  const url = `${WARERA_API_BASE}/${procs}?batch=1&input=${encodeURIComponent(JSON.stringify(inputMap))}`;
+
+  const res = await fetch(url, {
+    method: 'GET',
+    headers,
+    mode: 'cors',
+    credentials: 'omit',
+  });
+  rateState.requestCountThisSession += 1;
+
+  if (res.status === 429) {
+    const retryAfter = Number(res.headers.get('retry-after') || res.headers.get('ratelimit-reset') || 30);
+    const waitMs = Math.max(5000, Math.min(120000, (Number.isFinite(retryAfter) ? retryAfter : 30) * 1000));
+    rateState.blockedUntil = Date.now() + waitMs;
+    const err = new Error(`WarEra API rate limit reached (HTTP 429). Cooling down for ${Math.ceil(waitMs / 1000)}s.`);
+    err.code = 'RATE_LIMITED';
+    throw err;
+  }
+  if (!res.ok) {
+    const err = new Error(`WarEra batch API HTTP ${res.status}`);
+    err.code = 'HTTP_ERROR';
+    throw err;
+  }
+
+  const json = await res.json();
+  const arr = Array.isArray(json) ? json : [json];
+  return calls.map((_, idx) => {
+    const entry = arr[idx];
+    if (!entry || entry.error) return null;
+    const data = entry?.result?.data;
+    if (data !== undefined && data !== null) {
+      return typeof data === 'object' && 'json' in data ? data.json : data;
+    }
+    return null;
+  });
 }
 
 /**
