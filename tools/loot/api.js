@@ -11,7 +11,7 @@ import {
   normalizePlayer,
   extractUserIdFromInput,
   searchPlayerSuggestions,
-} from '../../js/warera-api.js?v=1.0.47-dev';
+} from '../../js/warera-api.js?v=1.0.48-dev';
 
 function extractCombatStats(rawUser, equip) {
   if (!rawUser || !rawUser.skills) return null;

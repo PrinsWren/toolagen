@@ -33,7 +33,7 @@
       }
     })();
   </script>
-  <link rel="stylesheet" href="./css/styles.css?v=1.0.47-dev" />
+  <link rel="stylesheet" href="./css/styles.css?v=1.0.48-dev" />
 </head>
 <body>
   <header class="topbar">
@@ -302,20 +302,20 @@
 
       <div class="home-tools-grid" id="home-tools-grid"></div>
 
-      <!-- Sleek Horizontal Top Bar Reorder Modal -->
+      <!-- Vertical Pointer-Drag Top Bar Reorder Modal -->
       <div class="cl-modal-backdrop" id="home-reorder-modal" hidden role="dialog" aria-modal="true" aria-labelledby="home-reorder-title">
         <div class="cl-modal-card home-reorder-modal-card">
           <button type="button" class="cl-modal-close" id="btn-home-reorder-close" aria-label="Close top bar editor">×</button>
           <div class="home-reorder-head">
             <div>
               <h2 class="panel-title" id="home-reorder-title">Top Bar Layout</h2>
-              <p class="home-reorder-hint">Drag pills left/right, or click ← / → arrows. Unpin with × or add tools below.</p>
+              <p class="home-reorder-hint">Drag rows up or down to drop into the dashed slot. Click × to hide or + below to pin.</p>
             </div>
           </div>
 
           <div class="home-reorder-section">
-            <span class="home-reorder-k">Pinned in Top Bar (left → right)</span>
-            <div class="home-reorder-bar-preview" id="home-reorder-list"></div>
+            <span class="home-reorder-k">Pinned in Top Bar (top = left)</span>
+            <div class="home-reorder-vlist" id="home-reorder-list"></div>
           </div>
 
           <div class="home-reorder-section" id="home-reorder-unpinned-wrap" hidden>
@@ -445,6 +445,6 @@
     </p>
   </main>
 
-  <script type="module" src="./js/app.js?v=1.0.47-dev"></script>
+  <script type="module" src="./js/app.js?v=1.0.48-dev"></script>
 </body>
 </html>

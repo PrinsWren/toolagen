@@ -5753,12 +5753,12 @@ body.has-modal-open {
 }
 
 /* ============================================================================
-   Sleek Horizontal Top Bar Reorder Modal
+   Vertical Pointer-Drag Top Bar Reorder Modal
    ========================================================================== */
 .home-reorder-modal-card {
-  width: min(680px, 100%);
+  width: min(420px, 100%);
   align-items: stretch;
-  gap: 16px;
+  gap: 14px;
 }
 
 .home-reorder-section {
@@ -5775,70 +5775,105 @@ body.has-modal-open {
   color: var(--text-dim);
 }
 
-.home-reorder-bar-preview {
+.home-reorder-vlist {
   display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  padding: 12px;
+  flex-direction: column;
+  gap: 6px;
+  padding: 6px;
   border-radius: var(--radius-md);
-  border: 1px dashed var(--border-strong);
+  border: 1px solid var(--border);
   background: var(--surface-inset);
-  min-height: 58px;
-  align-items: center;
+  min-height: 54px;
 }
 
-.hr-pill {
-  display: inline-flex;
+body.is-hr-dragging {
+  cursor: grabbing !important;
+  user-select: none;
+}
+
+.hr-vrow {
+  display: flex;
   align-items: center;
-  gap: 8px;
-  padding: 6px 8px 6px 10px;
-  border-radius: 999px;
+  gap: 10px;
+  padding: 9px 11px;
+  border-radius: var(--radius-sm);
   background: var(--surface);
   border: 1px solid var(--border-strong);
   cursor: grab;
   user-select: none;
-  transition: border-color 120ms ease, transform 120ms ease, opacity 120ms ease;
+  touch-action: none;
+  transition: border-color 120ms ease, background 120ms ease;
 }
 
-.hr-pill:hover {
+.hr-vrow:hover {
   border-color: var(--accent);
 }
 
-.hr-pill.is-dragging {
-  opacity: 0.4;
+.hr-vrow.is-dragging-placeholder {
+  border: 1.5px dashed var(--accent);
+  background: var(--accent-dim, rgba(34, 197, 94, 0.12));
+  color: transparent;
+}
+
+.hr-vrow.is-dragging-placeholder > * {
+  opacity: 0;
+}
+
+.hr-drag-ghost {
+  position: fixed !important;
+  z-index: 400;
+  margin: 0 !important;
+  pointer-events: none;
   cursor: grabbing;
+  border-color: var(--accent) !important;
+  background: var(--surface) !important;
+  box-shadow: 0 14px 34px rgba(0, 0, 0, 0.48), 0 0 0 1px var(--accent);
+  opacity: 0.96;
+  will-change: transform;
 }
 
-.hr-pill.is-drag-over {
-  border-color: var(--accent);
-  background: var(--accent-dim, rgba(34, 197, 94, 0.16));
-  transform: scale(1.04);
+.hr-vrow-handle {
+  font-size: 13px;
+  letter-spacing: -2px;
+  color: var(--text-dim);
+  width: 14px;
+  text-align: center;
 }
 
-.hr-pill-main {
+.hr-vrow-idx {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--text-dim);
+  width: 16px;
+  text-align: right;
+}
+
+.hr-vrow-main {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
-  font-size: 12.5px;
+  gap: 8px;
+  flex: 1;
+  min-width: 0;
+  font-size: 13px;
   font-weight: 600;
 }
 
-.hr-pill-controls {
-  display: inline-flex;
-  align-items: center;
-  gap: 2px;
+.hr-vrow-name {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .hr-mini-btn {
-  width: 20px;
-  height: 20px;
+  width: 22px;
+  height: 22px;
   padding: 0;
   border-radius: 50%;
   border: 1px solid transparent;
   background: var(--surface-inset);
   color: var(--text-muted);
   cursor: pointer;
-  font-size: 11px;
+  font-size: 13px;
   line-height: 1;
   display: inline-flex;
   align-items: center;
@@ -5853,11 +5888,6 @@ body.has-modal-open {
 .hr-mini-btn.is-unpin:hover:not(:disabled) {
   color: var(--danger-text, #ef4444);
   border-color: rgba(239, 68, 68, 0.5);
-}
-
-.hr-mini-btn:disabled {
-  opacity: 0.3;
-  cursor: not-allowed;
 }
 
 .home-reorder-unpinned {
@@ -5896,12 +5926,365 @@ body.has-modal-open {
   border-top: 1px solid var(--border);
 }
 
+/* ============================================================================
+   Loot Vulture v2 — Clean Gear Icon Cards & Strict Filter Pills
+   ========================================================================== */
+.lv-controls-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.lv-primary-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.lv-rarity-pills {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 3px;
+  border-radius: 999px;
+  background: var(--surface-inset);
+  border: 1px solid var(--border);
+}
+
+.lv-rarity-pill {
+  padding: 5px 12px;
+  border-radius: 999px;
+  border: none;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 120ms ease, color 120ms ease;
+}
+
+.lv-rarity-pill:hover {
+  color: var(--text);
+}
+
+.lv-rarity-pill.is-active {
+  background: var(--accent);
+  color: #0b110d;
+}
+
+.lv-cap-toggle {
+  font-size: 12.5px;
+  color: var(--text);
+}
+
+.lv-scan-btn {
+  margin-left: auto;
+}
+
+.lv-setup-details {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface-inset);
+}
+
+.lv-setup-summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 7px 12px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-muted);
+  cursor: pointer;
+  list-style: none;
+}
+
+.lv-setup-summary::-webkit-details-marker {
+  display: none;
+}
+
+.lv-setup-summary:hover {
+  color: var(--text);
+}
+
+.lv-setup-summary-meta {
+  font-size: 11.5px;
+  color: var(--text-dim);
+}
+
+.lv-setup-grid {
+  padding: 4px 12px 12px;
+  border-top: 1px solid var(--border);
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  align-items: end;
+}
+
+.lv-setup-checkbox-field {
+  justify-content: center;
+  padding-bottom: 6px;
+}
+
+.lv-status-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.lv-cap-strip {
+  font-size: 11.5px;
+  color: var(--text-muted);
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: var(--surface-inset);
+  border: 1px solid var(--border);
+}
+
+.lv-cards-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(330px, 1fr));
+  gap: 10px;
+}
+
+.lv-gear-card {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border);
+  background: var(--surface-inset);
+  transition: border-color 140ms ease;
+}
+
+.lv-gear-card:hover {
+  border-color: var(--border-strong);
+}
+
+.lv-gear-card.is-claimable-card {
+  border-color: rgba(34, 197, 94, 0.45);
+}
+
+.lv-icon-badge {
+  width: 40px;
+  height: 40px;
+  flex-shrink: 0;
+  border-radius: 10px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--border-strong);
+  background: var(--surface);
+  color: var(--text-muted);
+}
+
+.lv-icon-badge.is-common { color: #d1d5db; background: rgba(156, 163, 175, 0.14); border-color: rgba(156, 163, 175, 0.35); }
+.lv-icon-badge.is-uncommon { color: #4ade80; background: rgba(34, 197, 94, 0.14); border-color: rgba(34, 197, 94, 0.45); }
+.lv-icon-badge.is-rare { color: #60a5fa; background: rgba(59, 130, 246, 0.14); border-color: rgba(59, 130, 246, 0.45); }
+.lv-icon-badge.is-epic { color: #c084fc; background: rgba(168, 85, 247, 0.16); border-color: rgba(168, 85, 247, 0.48); }
+.lv-icon-badge.is-legendary { color: #facc15; background: rgba(234, 179, 8, 0.16); border-color: rgba(234, 179, 8, 0.5); }
+.lv-icon-badge.is-mythic { color: #f87171; background: rgba(239, 68, 68, 0.18); border-color: rgba(239, 68, 68, 0.55); }
+
+.lv-card-body {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.lv-item-name { font-size: 14px; font-weight: 700; }
+.lv-item-name.is-rar-uncommon { color: #4ade80; }
+.lv-item-name.is-rar-rare { color: #60a5fa; }
+.lv-item-name.is-rar-epic { color: #c084fc; }
+.lv-item-name.is-rar-legendary { color: #facc15; }
+.lv-item-name.is-rar-mythic { color: #f87171; }
+
+.lv-for-text {
+  font-size: 12.5px;
+  color: var(--text-dim);
+}
+
+.lv-dmg-num {
+  font-size: 13.5px;
+  color: var(--text);
+}
+
+.lv-hits-pill {
+  font-size: 11px;
+  color: var(--text-muted);
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+}
+
+.lv-card-sub {
+  font-size: 12px;
+  color: var(--text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.lv-extra-tiers {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 3px;
+}
+
+.lv-mini-tier {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  font-size: 11px;
+  color: var(--text-muted);
+  background: var(--surface);
+  border: 1px solid var(--border);
+}
+
+.lv-mini-tier.is-claimable {
+  border-color: rgba(34, 197, 94, 0.45);
+  color: var(--text);
+}
+
+.lv-card-actions {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 5px;
+  flex-shrink: 0;
+}
+
+/* ============================================================================
+   Case Luck v2 — Unified Single Card Per Case Type
+   ========================================================================== */
+.cl-unified-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(340px, 1fr));
+  gap: 14px;
+}
+
+.cl-unified-card {
+  border-top: 3px solid var(--border-strong);
+  display: flex;
+  flex-direction: column;
+  gap: 11px;
+}
+
+.cl-unified-card.is-accent-legendary { border-top-color: #eab308; }
+.cl-unified-card.is-accent-mythic { border-top-color: #ef4444; }
+.cl-unified-card.is-accent-rare { border-top-color: #3b82f6; }
+
+.cl-u-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.cl-u-title-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.cl-u-sub {
+  font-size: 11.5px;
+  color: var(--text-dim);
+}
+
+.cl-u-ev-row {
+  display: grid;
+  grid-template-columns: 1fr 1.25fr;
+  gap: 8px;
+}
+
+.cl-u-ev-stat {
+  background: var(--surface-inset);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 8px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.cl-u-ev-stat.is-highlight {
+  border-color: var(--accent);
+  background: var(--accent-dim, rgba(34, 197, 94, 0.09));
+}
+
+.cl-u-ev-stat span {
+  font-size: 10.5px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--text-dim);
+}
+
+.cl-u-ev-stat strong {
+  font-size: 14.5px;
+}
+
+.cl-u-ev-stat small {
+  font-size: 11.5px;
+  font-weight: 700;
+}
+
+.cl-u-meta-line {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px;
+  font-size: 11.5px;
+  color: var(--text-muted);
+}
+
+.cl-u-verdicts {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: var(--radius-sm);
+  background: var(--surface-inset);
+  border: 1px solid var(--border);
+}
+
+.cl-u-verdict {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+}
+
+.cl-u-rarity-row {
+  grid-template-columns: 92px 1fr 102px !important;
+  gap: 8px;
+}
+
+.cl-u-rarity-row.has-strat {
+  grid-template-columns: 92px 1fr 50px 102px !important;
+}
+
 @media (max-width: 680px) {
-  .cl-breakdowns-grid {
+  .lv-cards-list,
+  .cl-unified-grid {
     grid-template-columns: 1fr;
   }
-  .cl-rarity-row.has-strat {
-    grid-template-columns: 82px 44px 1fr 64px 92px;
+  .lv-scan-btn {
+    margin-left: 0;
+    width: 100%;
+  }
+  .cl-u-rarity-row.has-strat {
+    grid-template-columns: 78px 1fr 44px 86px !important;
     gap: 5px;
     font-size: 11.5px;
   }

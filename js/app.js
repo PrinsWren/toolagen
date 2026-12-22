@@ -20,7 +20,7 @@ import {
   openNativeExternalUrl,
   onAndroidResume,
   registerNativeBackHandler,
-} from './native-bridge.js?v=1.0.47-dev';
+} from './native-bridge.js?v=1.0.48-dev';
 import {
   loadPlayerProfile,
   refreshPlayerStats,
@@ -31,8 +31,8 @@ import {
   searchPlayerSuggestions,
   rankPlayerSuggestions,
   extractUserIdFromInput,
-} from './warera-api.js?v=1.0.47-dev';
-import { REGISTERED_TOOLS } from './tools-registry.js?v=1.0.47-dev';
+} from './warera-api.js?v=1.0.48-dev';
+import { REGISTERED_TOOLS } from './tools-registry.js?v=1.0.48-dev';
 
 const STORAGE_KEYS = {
   token: 'warera_tools_api_key_v1',
@@ -1411,7 +1411,6 @@ const pinnedTabsState = {
   pinned: {},
   order: [],
 };
-let dragReorderToolId = null;
 
 function normalizeTopbarOrder(rawOrder) {
   const validIds = Array.from(tabElsById.keys());
@@ -1487,33 +1486,6 @@ function togglePinnedTool(toolId) {
   applyPinnedTabsUI();
 }
 
-function movePinnedToolInOrder(toolId, delta) {
-  const pinnedOrder = pinnedTabsState.order.filter((id) => Boolean(pinnedTabsState.pinned[id]));
-  const idx = pinnedOrder.indexOf(toolId);
-  const targetIdx = idx + delta;
-  if (idx < 0 || targetIdx < 0 || targetIdx >= pinnedOrder.length) return;
-  const swapId = pinnedOrder[targetIdx];
-  const fullA = pinnedTabsState.order.indexOf(toolId);
-  const fullB = pinnedTabsState.order.indexOf(swapId);
-  if (fullA < 0 || fullB < 0) return;
-  const copy = [...pinnedTabsState.order];
-  [copy[fullA], copy[fullB]] = [copy[fullB], copy[fullA]];
-  pinnedTabsState.order = copy;
-  saveTopbarOrderPrefs();
-  applyPinnedTabsUI();
-}
-
-function insertToolBeforeInOrder(dragId, targetId) {
-  if (!dragId || !targetId || dragId === targetId) return;
-  const copy = pinnedTabsState.order.filter((id) => id !== dragId);
-  const targetIdx = copy.indexOf(targetId);
-  if (targetIdx < 0) return;
-  copy.splice(targetIdx, 0, dragId);
-  pinnedTabsState.order = copy;
-  saveTopbarOrderPrefs();
-  applyPinnedTabsUI();
-}
-
 function renderHomeReorderList() {
   if (!els.homeReorderList) return;
   const pinnedOrder = pinnedTabsState.order.filter((id) => Boolean(pinnedTabsState.pinned[id]));
@@ -1529,13 +1501,11 @@ function renderHomeReorderList() {
         if (!tool) return '';
         const catMeta = CATEGORY_META[tool.category || 'war'] || CATEGORY_META.war;
         return `
-          <div class="hr-pill" draggable="true" data-reorder-id="${escapeHtml(id)}" title="Drag to reorder">
-            <span class="hr-pill-main">${catMeta.iconSvg(13)}<span>${escapeHtml(tool.shortName || tool.name)}</span></span>
-            <div class="hr-pill-controls">
-              <button type="button" class="hr-mini-btn" data-reorder-move="${escapeHtml(id)}" data-reorder-dir="-1" title="Move left"${idx === 0 ? ' disabled' : ''}>←</button>
-              <button type="button" class="hr-mini-btn" data-reorder-move="${escapeHtml(id)}" data-reorder-dir="1" title="Move right"${idx === pinnedOrder.length - 1 ? ' disabled' : ''}>→</button>
-              <button type="button" class="hr-mini-btn is-unpin" data-reorder-pin="${escapeHtml(id)}" title="Hide from top bar">×</button>
-            </div>
+          <div class="hr-vrow" data-reorder-id="${escapeHtml(id)}">
+            <span class="hr-vrow-handle" aria-hidden="true">⋮⋮</span>
+            <span class="hr-vrow-idx mono">${idx + 1}</span>
+            <span class="hr-vrow-main">${catMeta.iconSvg(14)}<span class="hr-vrow-name">${escapeHtml(tool.name)}</span></span>
+            <button type="button" class="hr-mini-btn is-unpin" data-reorder-pin="${escapeHtml(id)}" title="Hide from top bar" aria-label="Hide ${escapeHtml(tool.name)} from top bar">×</button>
           </div>
         `;
       })
@@ -1567,6 +1537,24 @@ function setHomeReorderPanelOpen(open) {
   els.homeReorderBtn.setAttribute('aria-expanded', String(open));
   document.body.classList.toggle('has-modal-open', open);
   if (open) renderHomeReorderList();
+}
+
+function commitReorderDomToState() {
+  if (!els.homeReorderList) return;
+  const newPinned = Array.from(els.homeReorderList.querySelectorAll('.hr-vrow[data-reorder-id]'))
+    .map((el) => el.dataset.reorderId)
+    .filter(Boolean);
+  const unpinned = pinnedTabsState.order.filter((id) => !pinnedTabsState.pinned[id]);
+  const seen = new Set();
+  const merged = [];
+  for (const id of [...newPinned, ...unpinned, ...pinnedTabsState.order]) {
+    if (!id || seen.has(id)) continue;
+    seen.add(id);
+    merged.push(id);
+  }
+  pinnedTabsState.order = merged;
+  saveTopbarOrderPrefs();
+  applyPinnedTabsUI();
 }
 
 function wireHomeReorderEvents() {
@@ -1608,51 +1596,94 @@ function wireHomeReorderEvents() {
     });
   }
   if (els.homeReorderList) {
+    let activeDrag = null;
+
+    const cleanupDrag = (commit) => {
+      if (!activeDrag) return;
+      const { row, ghost, onMove, onUp } = activeDrag;
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+      window.removeEventListener('pointercancel', onUp);
+      ghost.remove();
+      row.classList.remove('is-dragging-placeholder');
+      document.body.classList.remove('is-hr-dragging');
+      activeDrag = null;
+      if (commit) commitReorderDomToState();
+    };
+
     els.homeReorderList.addEventListener('click', (e) => {
       const pinBtn = e.target.closest('[data-reorder-pin]');
       if (pinBtn) {
         togglePinnedTool(pinBtn.dataset.reorderPin);
-        return;
       }
-      const btn = e.target.closest('[data-reorder-move]');
-      if (!btn || btn.disabled) return;
-      movePinnedToolInOrder(btn.dataset.reorderMove, Number(btn.dataset.reorderDir) || 0);
     });
-    els.homeReorderList.addEventListener('dragstart', (e) => {
-      const row = e.target.closest('.hr-pill');
+
+    els.homeReorderList.addEventListener('pointerdown', (e) => {
+      if (e.button !== 0 && e.pointerType === 'mouse') return;
+      if (e.target.closest('[data-reorder-pin]')) return;
+      const row = e.target.closest('.hr-vrow');
       if (!row) return;
-      dragReorderToolId = row.dataset.reorderId;
-      row.classList.add('is-dragging');
-      if (e.dataTransfer) {
-        e.dataTransfer.effectAllowed = 'move';
-        e.dataTransfer.setData('text/plain', dragReorderToolId);
-      }
-    });
-    els.homeReorderList.addEventListener('dragover', (e) => {
-      const row = e.target.closest('.hr-pill');
-      if (!row || !dragReorderToolId || row.dataset.reorderId === dragReorderToolId) return;
+      const list = els.homeReorderList;
+      const allRows = list.querySelectorAll('.hr-vrow');
+      if (allRows.length < 2) return;
+
       e.preventDefault();
-      els.homeReorderList.querySelectorAll('.is-drag-over').forEach((el) => el.classList.remove('is-drag-over'));
-      row.classList.add('is-drag-over');
-    });
-    els.homeReorderList.addEventListener('dragleave', (e) => {
-      const row = e.target.closest('.hr-pill');
-      if (row) row.classList.remove('is-drag-over');
-    });
-    els.homeReorderList.addEventListener('drop', (e) => {
-      const row = e.target.closest('.hr-pill');
-      if (!row || !dragReorderToolId) return;
-      e.preventDefault();
-      const targetId = row.dataset.reorderId;
-      row.classList.remove('is-drag-over');
-      insertToolBeforeInOrder(dragReorderToolId, targetId);
-      dragReorderToolId = null;
-    });
-    els.homeReorderList.addEventListener('dragend', () => {
-      dragReorderToolId = null;
-      els.homeReorderList
-        .querySelectorAll('.is-dragging, .is-drag-over')
-        .forEach((el) => el.classList.remove('is-dragging', 'is-drag-over'));
+      const rect = row.getBoundingClientRect();
+      const listRect = list.getBoundingClientRect();
+      const startY = e.clientY;
+
+      const ghost = row.cloneNode(true);
+      ghost.classList.add('hr-drag-ghost');
+      ghost.style.left = `${rect.left}px`;
+      ghost.style.top = `${rect.top}px`;
+      ghost.style.width = `${rect.width}px`;
+      ghost.style.height = `${rect.height}px`;
+      document.body.appendChild(ghost);
+
+      row.classList.add('is-dragging-placeholder');
+      document.body.classList.add('is-hr-dragging');
+
+      const updateNumbers = () => {
+        list.querySelectorAll('.hr-vrow .hr-vrow-idx').forEach((el, i) => {
+          el.textContent = String(i + 1);
+        });
+      };
+
+      const onMove = (ev) => {
+        if (!activeDrag) return;
+        const minTop = listRect.top - 10;
+        const maxTop = listRect.bottom - rect.height + 10;
+        const clampedTop = Math.max(minTop, Math.min(maxTop, rect.top + (ev.clientY - startY)));
+        const dy = clampedTop - rect.top;
+        ghost.style.transform = `translate3d(0, ${dy}px, 0)`;
+
+        const ghostCenterY = clampedTop + rect.height / 2;
+        const siblings = Array.from(list.querySelectorAll('.hr-vrow:not(.is-dragging-placeholder)'));
+        let insertBeforeEl = null;
+        for (const sib of siblings) {
+          const sr = sib.getBoundingClientRect();
+          if (ghostCenterY < sr.top + sr.height / 2) {
+            insertBeforeEl = sib;
+            break;
+          }
+        }
+        if (insertBeforeEl) {
+          if (row.nextElementSibling !== insertBeforeEl) {
+            list.insertBefore(row, insertBeforeEl);
+            updateNumbers();
+          }
+        } else if (list.lastElementChild !== row) {
+          list.appendChild(row);
+          updateNumbers();
+        }
+      };
+
+      const onUp = () => cleanupDrag(true);
+
+      activeDrag = { row, ghost, onMove, onUp };
+      window.addEventListener('pointermove', onMove, { passive: true });
+      window.addEventListener('pointerup', onUp);
+      window.addEventListener('pointercancel', onUp);
     });
   }
 }

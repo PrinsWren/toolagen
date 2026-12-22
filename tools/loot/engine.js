@@ -80,6 +80,37 @@ export function formatGearLabel(code, itemsCfg = {}) {
   return `${rarLabel} ${c.replace(/([a-z])([A-Z])/g, '$1 $2')}`;
 }
 
+export function getGearIconSvg(code, size = 20) {
+  const c = String(code || '').toLowerCase();
+  const m = /^([a-z]+?)(\d)?$/i.exec(c);
+  const base = m ? m[1] : c;
+  let body = '';
+  if (base === 'knife') {
+    body = '<path d="M19 5 9 15"/><path d="M14 4c3 0 6 3 6 6l-6 6-4-4 4-8Z"/><path d="m9 15-4 4"/>';
+  } else if (base === 'gun') {
+    body = '<path d="M4 10h13l3-2v4h-3v2h-3l-2 4H9l1-4H4z"/><path d="M8 10V7h4"/>';
+  } else if (base === 'rifle' || base === 'sniper') {
+    body = '<path d="M3 13h14l4-1v2l-4 1-3 3h-2l1-3H8l-2 3H4l1-3H3z"/><path d="M10 10h5"/><path d="M12.5 10v3"/>';
+  } else if (base === 'tank') {
+    body = '<rect x="3" y="13" width="18" height="6" rx="3"/><path d="M7 13v-3h8v3"/><path d="M15 11h6"/>';
+  } else if (base === 'jet') {
+    body = '<path d="M12 3 9 11l-6 4v2l6-2 1 5h4l1-5 6 2v-2l-6-4-3-8Z"/>';
+  } else if (base === 'helmet') {
+    body = '<path d="M4 14a8 8 0 0 1 16 0v3H4z"/><path d="M4 14h16"/><path d="M10 14v3"/><path d="M14 14v3"/>';
+  } else if (base === 'chest') {
+    body = '<path d="M8 4 4 7l2 4 2-1v10h8V10l2 1 2-4-4-3-2 2h-4L8 4Z"/>';
+  } else if (base === 'boots') {
+    body = '<path d="M7 5h6v9l5 2v3H5v-3l2-1V5Z"/><path d="M5 16h13"/>';
+  } else if (base === 'gloves') {
+    body = '<path d="M7 13V7a1.5 1.5 0 0 1 3 0v4"/><path d="M10 10V5.5a1.5 1.5 0 0 1 3 0V10"/><path d="M13 10V6.5a1.5 1.5 0 0 1 3 0V13a5 5 0 0 1-5 5H9a4 4 0 0 1-4-4v-2a1.5 1.5 0 0 1 2-1.4"/>';
+  } else if (base === 'pants') {
+    body = '<path d="M6 4h12l1 16h-5l-2-9-2 9H5L6 4Z"/><path d="M6 8h12"/>';
+  } else {
+    body = '<path d="M12 3 5 6v6c0 5 3.5 8 7 9 3.5-1 7-4 7-9V6l-7-3Z"/>';
+  }
+  return `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${body}</svg>`;
+}
+
 /**
  * Estimates a player's immediate burst combat capability using real WarEra stats.
  */
@@ -183,6 +214,7 @@ export function scoreBattleOpportunities(
   const minRarityRank = RARITY_RANK[minRarity] || 0;
 
   const rows = [];
+  let hiddenUnreachableCount = 0;
 
   for (const b of Array.isArray(battles) ? battles : []) {
     const bid = String(b?._id || '');
@@ -260,7 +292,7 @@ export function scoreBattleOpportunities(
         }
       }
 
-      const lootLadder = Array.from(tierMap.values())
+      const fullLadder = Array.from(tierMap.values())
         .sort((a, b) => b.rarityRank - a.rarityRank || a.minDmgNeeded - b.minDmgNeeded)
         .map((t) => ({
           ...t,
@@ -268,7 +300,32 @@ export function scoreBattleOpportunities(
           hitsNeeded: avgDmg > 0 ? Math.max(1, Math.ceil(t.minDmgNeeded / avgDmg)) : null,
         }));
 
-      const totalLootSlots = withLoot.length;
+      const rawTotalLootSlots = withLoot.length;
+
+      // Apply strict filters BEFORE picking cheapest/highest/primary tiers so
+      // excluded rarities or unreachable tiers NEVER appear inside a card.
+      let lootLadder = fullLadder;
+      if (minRarityRank > 0) {
+        lootLadder = lootLadder.filter((t) => t.rarityRank >= minRarityRank);
+        if (lootLadder.length === 0) continue;
+      }
+
+      const reachableLadder = cap && cap.maxHitsNow > 0
+        ? lootLadder.filter((t) => t.claimableNow)
+        : [];
+      const reachableByCurrentCap = cap
+        ? cap.maxHitsNow > 0 && reachableLadder.length > 0
+        : true;
+
+      if (limitToCapability && cap) {
+        if (!reachableByCurrentCap) {
+          hiddenUnreachableCount += 1;
+          continue;
+        }
+        lootLadder = reachableLadder;
+      }
+
+      const totalLootSlots = lootLadder.reduce((sum, t) => sum + t.countInTier, 0);
       const cheapestTier =
         lootLadder.length > 0
           ? [...lootLadder].sort((a, b) => a.minDmgNeeded - b.minDmgNeeded)[0]
@@ -276,17 +333,6 @@ export function scoreBattleOpportunities(
       const highestTier = lootLadder.length > 0 ? lootLadder[0] : null;
       const bestClaimableTier = lootLadder.find((t) => t.claimableNow) || null;
       const primaryTier = bestClaimableTier || cheapestTier;
-
-      // Filter by minRarity if selected
-      if (minRarityRank > 0) {
-        const hasMinRarity = lootLadder.some((t) => t.rarityRank >= minRarityRank);
-        if (!hasMinRarity) continue;
-      }
-
-      // Skip empty sides with zero loot slots if other real loot fronts exist (still kept unless capped)
-      const reachableByCurrentCap = cap
-        ? cap.maxHitsNow > 0 && (bestClaimableTier !== null || (totalLootSlots === 0 && s.sideDmg <= burstDmg * 2))
-        : true;
 
       // Simple Value Score for ranking: rewards high gear rarity for minimal damage + bounty bonus
       const refDmg = primaryTier ? primaryTier.minDmgNeeded : Math.max(1, s.sideDmg);
@@ -314,6 +360,7 @@ export function scoreBattleOpportunities(
         bountyPerK: s.perK,
         bountyPool: s.pool,
         totalLootSlots,
+        rawTotalLootSlots,
         lootLadder,
         cheapestTier,
         highestTier,
@@ -325,9 +372,9 @@ export function scoreBattleOpportunities(
     }
   }
 
-  const totalCount = rows.length;
-  const filteredRows = limitToCapability && cap ? rows.filter((r) => r.reachableByCurrentCap) : rows;
-  const hiddenCount = totalCount - filteredRows.length;
+  const filteredRows = rows;
+  const hiddenCount = hiddenUnreachableCount;
+  const totalCount = filteredRows.length + hiddenCount;
 
   filteredRows.sort((a, b) => {
     if (sortBy === 'lowest_dmg') {

@@ -6,14 +6,14 @@
  * swaps / 3-way rotations, and universal Hammer assignments in one unified plan.
  */
 
-import { loadCompanyOptimizerData } from './api.js?v=1.0.47-dev';
+import { loadCompanyOptimizerData } from './api.js?v=1.0.48-dev';
 import {
   HAMMER_TIERS,
   ITEM_LABELS,
   formatItemLabel,
   formatTraitLabel,
   optimizeFullPortfolio,
-} from './engine.js?v=1.0.47-dev';
+} from './engine.js?v=1.0.48-dev';
 
 const STORAGE_KEYS = {
   inventoryHammers: 'toolagen_inventory_hammers_v1', // Shared with Employee Manager!

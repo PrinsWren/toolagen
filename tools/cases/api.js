@@ -3,7 +3,8 @@
  *
  * Fetches live market orderbooks & prices for Case 1, Case 2, and Scraps,
  * live `itemMarket` fresh-gear sale prices per rarity (for true optimal
- * Sell-vs-Scrap EV), and up to 1,000 of a player's historical `openCase` pulls.
+ * Sell-vs-Scrap EV), and a player's FULL lifetime `openCase` history (up to
+ * 150 pages = 15,000 openings) with incremental localStorage caching.
  */
 import {
   trpcGet,
@@ -11,9 +12,100 @@ import {
   normalizePlayer,
   extractUserIdFromInput,
   searchPlayerSuggestions,
-} from '../../js/warera-api.js?v=1.0.47-dev';
+} from '../../js/warera-api.js?v=1.0.48-dev';
 
 const ITEM_MARKET_CACHE_TTL_MS = 5 * 60_000;
+const CASE_HIST_CACHE_KEY = 'toolagen_case_hist_v2';
+const MAX_CACHED_USERS = 5;
+const TRACKED_CASES = new Set(['case1', 'case2', 'toolbox']);
+const RARITY_LIST = ['common', 'uncommon', 'rare', 'epic', 'legendary', 'mythic'];
+const RARITY_RANK_MAP = {
+  common: 0,
+  uncommon: 1,
+  rare: 2,
+  epic: 3,
+  legendary: 4,
+  mythic: 5,
+};
+
+function makeEmptyCounts() {
+  return {
+    case1: { common: 0, uncommon: 0, rare: 0, epic: 0, legendary: 0, mythic: 0 },
+    case2: { common: 0, uncommon: 0, rare: 0, epic: 0, legendary: 0, mythic: 0 },
+    toolbox: { common: 0, uncommon: 0, rare: 0, epic: 0, legendary: 0, mythic: 0 },
+  };
+}
+
+function makeEmptyNotables() {
+  return { case1: [], case2: [], toolbox: [] };
+}
+
+function readHistoryCacheMap() {
+  try {
+    const raw = JSON.parse(localStorage.getItem(CASE_HIST_CACHE_KEY) || '{}');
+    return raw && typeof raw === 'object' ? raw : {};
+  } catch (_) {
+    return {};
+  }
+}
+
+function writeHistoryCacheEntry(entry) {
+  try {
+    const map = readHistoryCacheMap();
+    map[entry.userId] = entry;
+    const keys = Object.keys(map);
+    if (keys.length > MAX_CACHED_USERS) {
+      keys
+        .sort((a, b) => (Number(map[a]?.updatedAt) || 0) - (Number(map[b]?.updatedAt) || 0))
+        .slice(0, keys.length - MAX_CACHED_USERS)
+        .forEach((k) => delete map[k]);
+    }
+    localStorage.setItem(CASE_HIST_CACHE_KEY, JSON.stringify(map));
+  } catch (_) {}
+}
+
+function cloneCounts(src) {
+  const out = makeEmptyCounts();
+  for (const code of TRACKED_CASES) {
+    for (const r of RARITY_LIST) {
+      out[code][r] = Math.max(0, Number(src?.[code]?.[r]) || 0);
+    }
+  }
+  return out;
+}
+
+function cloneNotables(src) {
+  const out = makeEmptyNotables();
+  for (const code of TRACKED_CASES) {
+    if (Array.isArray(src?.[code])) {
+      out[code] = src[code].slice(0, 8).map((p) => ({ ...p }));
+    }
+  }
+  return out;
+}
+
+function countAllTracked(countsByCase) {
+  let total = 0;
+  for (const code of TRACKED_CASES) {
+    for (const r of RARITY_LIST) {
+      total += Number(countsByCase?.[code]?.[r]) || 0;
+    }
+  }
+  return total;
+}
+
+function mergePullIntoNotables(list, pull) {
+  const rank = RARITY_RANK_MAP[pull.dropRarity] ?? 0;
+  if (rank < 2) return; // Rare+ only
+  if (list.some((x) => x.id === pull.id)) return;
+  list.push(pull);
+  list.sort(
+    (a, b) =>
+      (RARITY_RANK_MAP[b.dropRarity] ?? 0) - (RARITY_RANK_MAP[a.dropRarity] ?? 0) ||
+      (Number(b.createdAtMs) || 0) - (Number(a.createdAtMs) || 0)
+  );
+  if (list.length > 8) list.length = 8;
+}
 
 function summarizeOrderbook(raw) {
   const buyLevels = Array.isArray(raw?.buyOrders) ? raw.buyOrders : [];
@@ -125,7 +217,13 @@ export async function loadCaseMarketOnly(apiKey = '') {
 
 export async function loadCaseLuckData(
   apiKey = '',
-  { playerIdentifier = '', fallbackUserId = '', maxPages = 10, onProgress = null } = {}
+  {
+    playerIdentifier = '',
+    fallbackUserId = '',
+    maxPages = 150,
+    forceFullResync = false,
+    onProgress = null,
+  } = {}
 ) {
   const clean = (apiKey || '').trim();
   if (onProgress) onProgress('Fetching live case, scrap & gear market prices…');
@@ -162,8 +260,13 @@ export async function loadCaseLuckData(
     return {
       user: null,
       normalizedPlayer: null,
-      openings: [],
+      countsByCase: makeEmptyCounts(),
+      notablePulls: makeEmptyNotables(),
+      totalOpenings: 0,
+      skippedLegacyCount: 0,
       reachedHistoryEnd: true,
+      usedCache: false,
+      newSyncedCount: 0,
       ...market,
     };
   }
@@ -171,37 +274,85 @@ export async function loadCaseLuckData(
   const rawUser = await trpcGet('user.getUserById', { userId }, clean).catch(() => null);
   const normalizedPlayer = rawUser ? normalizePlayer(rawUser) : null;
 
-  const openings = [];
+  const cacheMap = readHistoryCacheMap();
+  const cached = !forceFullResync ? cacheMap[userId] : null;
+  const useIncremental = Boolean(cached && cached.reachedEnd && cached.latestTxId && cached.countsByCase);
+
+  const countsByCase = useIncremental ? cloneCounts(cached.countsByCase) : makeEmptyCounts();
+  const notablePulls = useIncremental ? cloneNotables(cached.notablePulls) : makeEmptyNotables();
+  let skippedLegacyCount = useIncremental ? Number(cached.skippedLegacyCount) || 0 : 0;
+
   let cursor = undefined;
-  let reachedHistoryEnd = false;
+  let reachedHistoryEnd = useIncremental;
+  let newestTxId = useIncremental ? cached.latestTxId : '';
+  let newSyncedCount = 0;
+  let fetchedError = false;
+  let hitKnownTx = false;
 
   for (let page = 1; page <= maxPages; page++) {
+    const runningTotal = countAllTracked(countsByCase);
     if (onProgress) {
-      onProgress(`Loading case openings (${openings.length} found, page ${page}/${maxPages})…`);
+      onProgress(
+        useIncremental
+          ? `Checking new openings since last sync (${newSyncedCount} new)…`
+          : `Scanning lifetime history (${runningTotal.toLocaleString()} cases, page ${page})…`
+      );
     }
     const inp = { userId, transactionType: 'openCase', limit: 100 };
     if (cursor) inp.cursor = cursor;
     const res = await trpcGet('transaction.getPaginatedTransactions', inp, clean).catch(() => null);
+    if (!res) {
+      fetchedError = true;
+      break;
+    }
     const pageItems = Array.isArray(res?.items) ? res.items : [];
     if (pageItems.length === 0) {
       reachedHistoryEnd = true;
       break;
     }
+
     for (const t of pageItems) {
+      const txId = String(t?._id || '');
+      if (page === 1 && newSyncedCount === 0 && txId && !hitKnownTx) {
+        if (!useIncremental || txId !== cached.latestTxId) {
+          newestTxId = txId;
+        }
+      }
+      if (useIncremental && txId && txId === cached.latestTxId) {
+        hitKnownTx = true;
+        break;
+      }
+
       const caseCode = String(t?.itemCode || '');
+      if (!TRACKED_CASES.has(caseCode)) {
+        skippedLegacyCount += 1;
+        newSyncedCount += 1;
+        continue;
+      }
+
       const dropItem = t?.item || {};
       const dropCode = String(dropItem.code || '');
       const cfg = itemsCfg[dropCode] || {};
-      const dropRarity = String(cfg.rarity || 'common').toLowerCase();
-      openings.push({
-        id: String(t._id || `${caseCode}_${t.createdAt || openings.length}`),
-        caseCode,
-        dropCode,
-        dropRarity,
-        dropType: String(cfg.type || 'equipment'),
-        skills: dropItem.skills || {},
-        createdAtMs: t.createdAt ? Date.parse(t.createdAt) || 0 : 0,
-      });
+      const rawRar = String(cfg.rarity || 'common').toLowerCase();
+      const dropRarity = RARITY_LIST.includes(rawRar) ? rawRar : 'common';
+
+      countsByCase[caseCode][dropRarity] += 1;
+      newSyncedCount += 1;
+
+      if ((RARITY_RANK_MAP[dropRarity] ?? 0) >= 2) {
+        mergePullIntoNotables(notablePulls[caseCode], {
+          id: txId || `${caseCode}_${t.createdAt || newSyncedCount}`,
+          caseCode,
+          dropCode,
+          dropRarity,
+          createdAtMs: t.createdAt ? Date.parse(t.createdAt) || 0 : 0,
+        });
+      }
+    }
+
+    if (hitKnownTx) {
+      reachedHistoryEnd = true;
+      break;
     }
     cursor = res?.nextCursor || undefined;
     if (!cursor) {
@@ -210,13 +361,33 @@ export async function loadCaseLuckData(
     }
   }
 
+  const totalOpenings = countAllTracked(countsByCase);
+
+  // Persist only when we successfully completed the scan (or incremental sync) with data
+  if (!fetchedError && totalOpenings > 0 && newestTxId) {
+    writeHistoryCacheEntry({
+      userId,
+      latestTxId: newestTxId,
+      reachedEnd: reachedHistoryEnd,
+      skippedLegacyCount,
+      countsByCase,
+      notablePulls,
+      updatedAt: Date.now(),
+    });
+  }
+
   return {
     user: rawUser
       ? { id: String(rawUser._id || userId), username: String(rawUser.username || 'Player') }
       : { id: userId, username: playerIdentifier || 'Player' },
     normalizedPlayer,
-    openings,
+    countsByCase,
+    notablePulls,
+    totalOpenings,
+    skippedLegacyCount,
     reachedHistoryEnd,
+    usedCache: useIncremental && !fetchedError,
+    newSyncedCount,
     ...market,
   };
 }

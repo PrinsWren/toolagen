@@ -5789,12 +5789,12 @@ body.has-modal-open {
 }
 
 /* ============================================================================
-   Sleek Horizontal Top Bar Reorder Modal
+   Vertical Pointer-Drag Top Bar Reorder Modal
    ========================================================================== */
 .home-reorder-modal-card {
-  width: min(680px, 100%);
+  width: min(420px, 100%);
   align-items: stretch;
-  gap: 16px;
+  gap: 14px;
 }
 
 .home-reorder-section {
@@ -5811,70 +5811,105 @@ body.has-modal-open {
   color: var(--text-dim);
 }
 
-.home-reorder-bar-preview {
+.home-reorder-vlist {
   display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  padding: 12px;
+  flex-direction: column;
+  gap: 6px;
+  padding: 6px;
   border-radius: var(--radius-md);
-  border: 1px dashed var(--border-strong);
+  border: 1px solid var(--border);
   background: var(--surface-inset);
-  min-height: 58px;
-  align-items: center;
+  min-height: 54px;
 }
 
-.hr-pill {
-  display: inline-flex;
+body.is-hr-dragging {
+  cursor: grabbing !important;
+  user-select: none;
+}
+
+.hr-vrow {
+  display: flex;
   align-items: center;
-  gap: 8px;
-  padding: 6px 8px 6px 10px;
-  border-radius: 999px;
+  gap: 10px;
+  padding: 9px 11px;
+  border-radius: var(--radius-sm);
   background: var(--surface);
   border: 1px solid var(--border-strong);
   cursor: grab;
   user-select: none;
-  transition: border-color 120ms ease, transform 120ms ease, opacity 120ms ease;
+  touch-action: none;
+  transition: border-color 120ms ease, background 120ms ease;
 }
 
-.hr-pill:hover {
+.hr-vrow:hover {
   border-color: var(--accent);
 }
 
-.hr-pill.is-dragging {
-  opacity: 0.4;
+.hr-vrow.is-dragging-placeholder {
+  border: 1.5px dashed var(--accent);
+  background: var(--accent-dim, rgba(34, 197, 94, 0.12));
+  color: transparent;
+}
+
+.hr-vrow.is-dragging-placeholder > * {
+  opacity: 0;
+}
+
+.hr-drag-ghost {
+  position: fixed !important;
+  z-index: 400;
+  margin: 0 !important;
+  pointer-events: none;
   cursor: grabbing;
+  border-color: var(--accent) !important;
+  background: var(--surface) !important;
+  box-shadow: 0 14px 34px rgba(0, 0, 0, 0.48), 0 0 0 1px var(--accent);
+  opacity: 0.96;
+  will-change: transform;
 }
 
-.hr-pill.is-drag-over {
-  border-color: var(--accent);
-  background: var(--accent-dim, rgba(34, 197, 94, 0.16));
-  transform: scale(1.04);
+.hr-vrow-handle {
+  font-size: 13px;
+  letter-spacing: -2px;
+  color: var(--text-dim);
+  width: 14px;
+  text-align: center;
 }
 
-.hr-pill-main {
+.hr-vrow-idx {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--text-dim);
+  width: 16px;
+  text-align: right;
+}
+
+.hr-vrow-main {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
-  font-size: 12.5px;
+  gap: 8px;
+  flex: 1;
+  min-width: 0;
+  font-size: 13px;
   font-weight: 600;
 }
 
-.hr-pill-controls {
-  display: inline-flex;
-  align-items: center;
-  gap: 2px;
+.hr-vrow-name {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .hr-mini-btn {
-  width: 20px;
-  height: 20px;
+  width: 22px;
+  height: 22px;
   padding: 0;
   border-radius: 50%;
   border: 1px solid transparent;
   background: var(--surface-inset);
   color: var(--text-muted);
   cursor: pointer;
-  font-size: 11px;
+  font-size: 13px;
   line-height: 1;
   display: inline-flex;
   align-items: center;
@@ -5889,11 +5924,6 @@ body.has-modal-open {
 .hr-mini-btn.is-unpin:hover:not(:disabled) {
   color: var(--danger-text, #ef4444);
   border-color: rgba(239, 68, 68, 0.5);
-}
-
-.hr-mini-btn:disabled {
-  opacity: 0.3;
-  cursor: not-allowed;
 }
 
 .home-reorder-unpinned {
@@ -5932,12 +5962,365 @@ body.has-modal-open {
   border-top: 1px solid var(--border);
 }
 
+/* ============================================================================
+   Loot Vulture v2 — Clean Gear Icon Cards & Strict Filter Pills
+   ========================================================================== */
+.lv-controls-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.lv-primary-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.lv-rarity-pills {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 3px;
+  border-radius: 999px;
+  background: var(--surface-inset);
+  border: 1px solid var(--border);
+}
+
+.lv-rarity-pill {
+  padding: 5px 12px;
+  border-radius: 999px;
+  border: none;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 120ms ease, color 120ms ease;
+}
+
+.lv-rarity-pill:hover {
+  color: var(--text);
+}
+
+.lv-rarity-pill.is-active {
+  background: var(--accent);
+  color: #0b110d;
+}
+
+.lv-cap-toggle {
+  font-size: 12.5px;
+  color: var(--text);
+}
+
+.lv-scan-btn {
+  margin-left: auto;
+}
+
+.lv-setup-details {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface-inset);
+}
+
+.lv-setup-summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 7px 12px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-muted);
+  cursor: pointer;
+  list-style: none;
+}
+
+.lv-setup-summary::-webkit-details-marker {
+  display: none;
+}
+
+.lv-setup-summary:hover {
+  color: var(--text);
+}
+
+.lv-setup-summary-meta {
+  font-size: 11.5px;
+  color: var(--text-dim);
+}
+
+.lv-setup-grid {
+  padding: 4px 12px 12px;
+  border-top: 1px solid var(--border);
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  align-items: end;
+}
+
+.lv-setup-checkbox-field {
+  justify-content: center;
+  padding-bottom: 6px;
+}
+
+.lv-status-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.lv-cap-strip {
+  font-size: 11.5px;
+  color: var(--text-muted);
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: var(--surface-inset);
+  border: 1px solid var(--border);
+}
+
+.lv-cards-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(330px, 1fr));
+  gap: 10px;
+}
+
+.lv-gear-card {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border);
+  background: var(--surface-inset);
+  transition: border-color 140ms ease;
+}
+
+.lv-gear-card:hover {
+  border-color: var(--border-strong);
+}
+
+.lv-gear-card.is-claimable-card {
+  border-color: rgba(34, 197, 94, 0.45);
+}
+
+.lv-icon-badge {
+  width: 40px;
+  height: 40px;
+  flex-shrink: 0;
+  border-radius: 10px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--border-strong);
+  background: var(--surface);
+  color: var(--text-muted);
+}
+
+.lv-icon-badge.is-common { color: #d1d5db; background: rgba(156, 163, 175, 0.14); border-color: rgba(156, 163, 175, 0.35); }
+.lv-icon-badge.is-uncommon { color: #4ade80; background: rgba(34, 197, 94, 0.14); border-color: rgba(34, 197, 94, 0.45); }
+.lv-icon-badge.is-rare { color: #60a5fa; background: rgba(59, 130, 246, 0.14); border-color: rgba(59, 130, 246, 0.45); }
+.lv-icon-badge.is-epic { color: #c084fc; background: rgba(168, 85, 247, 0.16); border-color: rgba(168, 85, 247, 0.48); }
+.lv-icon-badge.is-legendary { color: #facc15; background: rgba(234, 179, 8, 0.16); border-color: rgba(234, 179, 8, 0.5); }
+.lv-icon-badge.is-mythic { color: #f87171; background: rgba(239, 68, 68, 0.18); border-color: rgba(239, 68, 68, 0.55); }
+
+.lv-card-body {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.lv-item-name { font-size: 14px; font-weight: 700; }
+.lv-item-name.is-rar-uncommon { color: #4ade80; }
+.lv-item-name.is-rar-rare { color: #60a5fa; }
+.lv-item-name.is-rar-epic { color: #c084fc; }
+.lv-item-name.is-rar-legendary { color: #facc15; }
+.lv-item-name.is-rar-mythic { color: #f87171; }
+
+.lv-for-text {
+  font-size: 12.5px;
+  color: var(--text-dim);
+}
+
+.lv-dmg-num {
+  font-size: 13.5px;
+  color: var(--text);
+}
+
+.lv-hits-pill {
+  font-size: 11px;
+  color: var(--text-muted);
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+}
+
+.lv-card-sub {
+  font-size: 12px;
+  color: var(--text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.lv-extra-tiers {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 3px;
+}
+
+.lv-mini-tier {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  font-size: 11px;
+  color: var(--text-muted);
+  background: var(--surface);
+  border: 1px solid var(--border);
+}
+
+.lv-mini-tier.is-claimable {
+  border-color: rgba(34, 197, 94, 0.45);
+  color: var(--text);
+}
+
+.lv-card-actions {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 5px;
+  flex-shrink: 0;
+}
+
+/* ============================================================================
+   Case Luck v2 — Unified Single Card Per Case Type
+   ========================================================================== */
+.cl-unified-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(340px, 1fr));
+  gap: 14px;
+}
+
+.cl-unified-card {
+  border-top: 3px solid var(--border-strong);
+  display: flex;
+  flex-direction: column;
+  gap: 11px;
+}
+
+.cl-unified-card.is-accent-legendary { border-top-color: #eab308; }
+.cl-unified-card.is-accent-mythic { border-top-color: #ef4444; }
+.cl-unified-card.is-accent-rare { border-top-color: #3b82f6; }
+
+.cl-u-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.cl-u-title-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.cl-u-sub {
+  font-size: 11.5px;
+  color: var(--text-dim);
+}
+
+.cl-u-ev-row {
+  display: grid;
+  grid-template-columns: 1fr 1.25fr;
+  gap: 8px;
+}
+
+.cl-u-ev-stat {
+  background: var(--surface-inset);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 8px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.cl-u-ev-stat.is-highlight {
+  border-color: var(--accent);
+  background: var(--accent-dim, rgba(34, 197, 94, 0.09));
+}
+
+.cl-u-ev-stat span {
+  font-size: 10.5px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--text-dim);
+}
+
+.cl-u-ev-stat strong {
+  font-size: 14.5px;
+}
+
+.cl-u-ev-stat small {
+  font-size: 11.5px;
+  font-weight: 700;
+}
+
+.cl-u-meta-line {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px;
+  font-size: 11.5px;
+  color: var(--text-muted);
+}
+
+.cl-u-verdicts {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: var(--radius-sm);
+  background: var(--surface-inset);
+  border: 1px solid var(--border);
+}
+
+.cl-u-verdict {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+}
+
+.cl-u-rarity-row {
+  grid-template-columns: 92px 1fr 102px !important;
+  gap: 8px;
+}
+
+.cl-u-rarity-row.has-strat {
+  grid-template-columns: 92px 1fr 50px 102px !important;
+}
+
 @media (max-width: 680px) {
-  .cl-breakdowns-grid {
+  .lv-cards-list,
+  .cl-unified-grid {
     grid-template-columns: 1fr;
   }
-  .cl-rarity-row.has-strat {
-    grid-template-columns: 82px 44px 1fr 64px 92px;
+  .lv-scan-btn {
+    margin-left: 0;
+    width: 100%;
+  }
+  .cl-u-rarity-row.has-strat {
+    grid-template-columns: 78px 1fr 44px 86px !important;
     gap: 5px;
     font-size: 11.5px;
   }
@@ -6212,20 +6595,20 @@ body.has-modal-open {
 
       <div class="home-tools-grid" id="home-tools-grid"></div>
 
-      <!-- Sleek Horizontal Top Bar Reorder Modal -->
+      <!-- Vertical Pointer-Drag Top Bar Reorder Modal -->
       <div class="cl-modal-backdrop" id="home-reorder-modal" hidden role="dialog" aria-modal="true" aria-labelledby="home-reorder-title">
         <div class="cl-modal-card home-reorder-modal-card">
           <button type="button" class="cl-modal-close" id="btn-home-reorder-close" aria-label="Close top bar editor">×</button>
           <div class="home-reorder-head">
             <div>
               <h2 class="panel-title" id="home-reorder-title">Top Bar Layout</h2>
-              <p class="home-reorder-hint">Drag pills left/right, or click ← / → arrows. Unpin with × or add tools below.</p>
+              <p class="home-reorder-hint">Drag rows up or down to drop into the dashed slot. Click × to hide or + below to pin.</p>
             </div>
           </div>
 
           <div class="home-reorder-section">
-            <span class="home-reorder-k">Pinned in Top Bar (left → right)</span>
-            <div class="home-reorder-bar-preview" id="home-reorder-list"></div>
+            <span class="home-reorder-k">Pinned in Top Bar (top = left)</span>
+            <div class="home-reorder-vlist" id="home-reorder-list"></div>
           </div>
 
           <div class="home-reorder-section" id="home-reorder-unpinned-wrap" hidden>
@@ -11385,6 +11768,37 @@ function formatGearLabel(code, itemsCfg = {}) {
   return `${rarLabel} ${c.replace(/([a-z])([A-Z])/g, '$1 $2')}`;
 }
 
+function getGearIconSvg(code, size = 20) {
+  const c = String(code || '').toLowerCase();
+  const m = /^([a-z]+?)(\d)?$/i.exec(c);
+  const base = m ? m[1] : c;
+  let body = '';
+  if (base === 'knife') {
+    body = '<path d="M19 5 9 15"/><path d="M14 4c3 0 6 3 6 6l-6 6-4-4 4-8Z"/><path d="m9 15-4 4"/>';
+  } else if (base === 'gun') {
+    body = '<path d="M4 10h13l3-2v4h-3v2h-3l-2 4H9l1-4H4z"/><path d="M8 10V7h4"/>';
+  } else if (base === 'rifle' || base === 'sniper') {
+    body = '<path d="M3 13h14l4-1v2l-4 1-3 3h-2l1-3H8l-2 3H4l1-3H3z"/><path d="M10 10h5"/><path d="M12.5 10v3"/>';
+  } else if (base === 'tank') {
+    body = '<rect x="3" y="13" width="18" height="6" rx="3"/><path d="M7 13v-3h8v3"/><path d="M15 11h6"/>';
+  } else if (base === 'jet') {
+    body = '<path d="M12 3 9 11l-6 4v2l6-2 1 5h4l1-5 6 2v-2l-6-4-3-8Z"/>';
+  } else if (base === 'helmet') {
+    body = '<path d="M4 14a8 8 0 0 1 16 0v3H4z"/><path d="M4 14h16"/><path d="M10 14v3"/><path d="M14 14v3"/>';
+  } else if (base === 'chest') {
+    body = '<path d="M8 4 4 7l2 4 2-1v10h8V10l2 1 2-4-4-3-2 2h-4L8 4Z"/>';
+  } else if (base === 'boots') {
+    body = '<path d="M7 5h6v9l5 2v3H5v-3l2-1V5Z"/><path d="M5 16h13"/>';
+  } else if (base === 'gloves') {
+    body = '<path d="M7 13V7a1.5 1.5 0 0 1 3 0v4"/><path d="M10 10V5.5a1.5 1.5 0 0 1 3 0V10"/><path d="M13 10V6.5a1.5 1.5 0 0 1 3 0V13a5 5 0 0 1-5 5H9a4 4 0 0 1-4-4v-2a1.5 1.5 0 0 1 2-1.4"/>';
+  } else if (base === 'pants') {
+    body = '<path d="M6 4h12l1 16h-5l-2-9-2 9H5L6 4Z"/><path d="M6 8h12"/>';
+  } else {
+    body = '<path d="M12 3 5 6v6c0 5 3.5 8 7 9 3.5-1 7-4 7-9V6l-7-3Z"/>';
+  }
+  return `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${body}</svg>`;
+}
+
 /**
  * Estimates a player's immediate burst combat capability using real WarEra stats.
  */
@@ -11488,6 +11902,7 @@ function scoreBattleOpportunities(
   const minRarityRank = RARITY_RANK[minRarity] || 0;
 
   const rows = [];
+  let hiddenUnreachableCount = 0;
 
   for (const b of Array.isArray(battles) ? battles : []) {
     const bid = String(b?._id || '');
@@ -11565,7 +11980,7 @@ function scoreBattleOpportunities(
         }
       }
 
-      const lootLadder = Array.from(tierMap.values())
+      const fullLadder = Array.from(tierMap.values())
         .sort((a, b) => b.rarityRank - a.rarityRank || a.minDmgNeeded - b.minDmgNeeded)
         .map((t) => ({
           ...t,
@@ -11573,7 +11988,32 @@ function scoreBattleOpportunities(
           hitsNeeded: avgDmg > 0 ? Math.max(1, Math.ceil(t.minDmgNeeded / avgDmg)) : null,
         }));
 
-      const totalLootSlots = withLoot.length;
+      const rawTotalLootSlots = withLoot.length;
+
+      // Apply strict filters BEFORE picking cheapest/highest/primary tiers so
+      // excluded rarities or unreachable tiers NEVER appear inside a card.
+      let lootLadder = fullLadder;
+      if (minRarityRank > 0) {
+        lootLadder = lootLadder.filter((t) => t.rarityRank >= minRarityRank);
+        if (lootLadder.length === 0) continue;
+      }
+
+      const reachableLadder = cap && cap.maxHitsNow > 0
+        ? lootLadder.filter((t) => t.claimableNow)
+        : [];
+      const reachableByCurrentCap = cap
+        ? cap.maxHitsNow > 0 && reachableLadder.length > 0
+        : true;
+
+      if (limitToCapability && cap) {
+        if (!reachableByCurrentCap) {
+          hiddenUnreachableCount += 1;
+          continue;
+        }
+        lootLadder = reachableLadder;
+      }
+
+      const totalLootSlots = lootLadder.reduce((sum, t) => sum + t.countInTier, 0);
       const cheapestTier =
         lootLadder.length > 0
           ? [...lootLadder].sort((a, b) => a.minDmgNeeded - b.minDmgNeeded)[0]
@@ -11581,17 +12021,6 @@ function scoreBattleOpportunities(
       const highestTier = lootLadder.length > 0 ? lootLadder[0] : null;
       const bestClaimableTier = lootLadder.find((t) => t.claimableNow) || null;
       const primaryTier = bestClaimableTier || cheapestTier;
-
-      // Filter by minRarity if selected
-      if (minRarityRank > 0) {
-        const hasMinRarity = lootLadder.some((t) => t.rarityRank >= minRarityRank);
-        if (!hasMinRarity) continue;
-      }
-
-      // Skip empty sides with zero loot slots if other real loot fronts exist (still kept unless capped)
-      const reachableByCurrentCap = cap
-        ? cap.maxHitsNow > 0 && (bestClaimableTier !== null || (totalLootSlots === 0 && s.sideDmg <= burstDmg * 2))
-        : true;
 
       // Simple Value Score for ranking: rewards high gear rarity for minimal damage + bounty bonus
       const refDmg = primaryTier ? primaryTier.minDmgNeeded : Math.max(1, s.sideDmg);
@@ -11619,6 +12048,7 @@ function scoreBattleOpportunities(
         bountyPerK: s.perK,
         bountyPool: s.pool,
         totalLootSlots,
+        rawTotalLootSlots,
         lootLadder,
         cheapestTier,
         highestTier,
@@ -11630,9 +12060,9 @@ function scoreBattleOpportunities(
     }
   }
 
-  const totalCount = rows.length;
-  const filteredRows = limitToCapability && cap ? rows.filter((r) => r.reachableByCurrentCap) : rows;
-  const hiddenCount = totalCount - filteredRows.length;
+  const filteredRows = rows;
+  const hiddenCount = hiddenUnreachableCount;
+  const totalCount = filteredRows.length + hiddenCount;
 
   filteredRows.sort((a, b) => {
     if (sortBy === 'lowest_dmg') {
@@ -11665,6 +12095,7 @@ __exports["RARITY_RANK"] = RARITY_RANK;
 __exports["RARITY_LABELS"] = RARITY_LABELS;
 __exports["inferGearRarity"] = inferGearRarity;
 __exports["formatGearLabel"] = formatGearLabel;
+__exports["getGearIconSvg"] = getGearIconSvg;
 __exports["computePlayerCombatCapability"] = computePlayerCombatCapability;
 __exports["scoreBattleOpportunities"] = scoreBattleOpportunities;
   };
@@ -11674,107 +12105,103 @@ __exports["scoreBattleOpportunities"] = scoreBattleOpportunities;
 /**
  * Toolagen — Loot Vulture Tool Module
  *
- * Simple & crystal-clear live loot tracker:
- * "For X damage, you can currently get: Y gear."
+ * Clean, zero-clutter gear-for-damage finder:
+ * Pick a rarity filter → see the exact gear icon, item name, and damage needed.
  */
 const { loadLootVultureData } = __require("tools/loot/api.js");
-const { FOOD_OPTIONS, AMMO_OPTIONS, computePlayerCombatCapability, scoreBattleOpportunities } = __require("tools/loot/engine.js");
+const { FOOD_OPTIONS, AMMO_OPTIONS, getGearIconSvg, computePlayerCombatCapability, scoreBattleOpportunities } = __require("tools/loot/engine.js");
 const STORAGE_KEY = 'toolagen_loot_vulture_prefs_v1';
 
+const RARITY_FILTERS = [
+  { id: 'all', label: 'All' },
+  { id: 'uncommon', label: 'Uncommon+' },
+  { id: 'rare', label: 'Rare+' },
+  { id: 'epic', label: 'Epic+' },
+];
+
+const SORT_LABELS = {
+  best_loot: 'Best Value',
+  lowest_dmg: 'Lowest Dmg',
+  highest_rarity: 'Highest Tier',
+  bounty: 'Best Bounty',
+};
+
 const playerMetaHtml = `
-            <span class="meta-chip">Burst Hits <strong class="mono" id="lv-meta-hits">—</strong></span>
-            <span class="meta-chip">Max Burst <strong class="mono" id="lv-meta-dmg">—</strong></span>
-            <span class="meta-chip">Loot Chance <strong class="mono" id="lv-meta-loot">—</strong></span>
+            <span class="meta-chip">Burst <strong class="mono" id="lv-meta-dmg">—</strong></span>
+            <span class="meta-chip">Hits <strong class="mono" id="lv-meta-hits">—</strong></span>
 `;
 
 const templateHtml = `
-      <section class="panel emp-settings-panel" aria-label="Loot Vulture controls">
-        <div class="opt-settings-grid lv-controls-grid">
-          <div class="field">
-            <label for="lv-food-select"><span>Food Used</span></label>
-            <select id="lv-food-select" class="ga-select">
-              ${FOOD_OPTIONS.map((f) => `<option value="${f.id}"${f.id === 'steak' ? ' selected' : ''}>${f.label}</option>`).join('')}
-            </select>
+      <section class="panel emp-settings-panel lv-controls-panel" aria-label="Loot Vulture controls">
+        <div class="lv-primary-bar">
+          <div class="lv-rarity-pills" id="lv-rarity-pills" role="group" aria-label="Minimum gear rarity">
+            ${RARITY_FILTERS.map(
+              (f) =>
+                `<button type="button" class="lv-rarity-pill${f.id === 'all' ? ' is-active' : ''}" data-lv-rarity="${f.id}">${f.label}</button>`
+            ).join('')}
           </div>
-          <div class="field">
-            <label for="lv-ammo-select"><span>Ammo Tier</span></label>
-            <select id="lv-ammo-select" class="ga-select">
-              ${AMMO_OPTIONS.map((a) => `<option value="${a.id}"${a.id === 'lightAmmo' ? ' selected' : ''}>${a.label}</option>`).join('')}
-            </select>
-          </div>
-          <div class="field">
-            <label for="lv-rarity-select"><span>Min Gear</span></label>
-            <select id="lv-rarity-select" class="ga-select">
-              <option value="all" selected>Any Rarity</option>
-              <option value="uncommon">Uncommon+</option>
-              <option value="rare">Rare+</option>
-              <option value="epic">Epic+</option>
-            </select>
-          </div>
-          <div class="field">
-            <label for="lv-sort-select"><span>Sort By</span></label>
-            <select id="lv-sort-select" class="ga-select">
-              <option value="best_loot" selected>Best Gear for Least Damage</option>
-              <option value="lowest_dmg">Lowest Damage Needed</option>
-              <option value="highest_rarity">Highest Rarity Available</option>
-              <option value="bounty">Highest Bounty / 1k</option>
-            </select>
-          </div>
-        </div>
 
-        <div class="emp-toggles-row opt-toggles-row">
-          <label class="checkbox-label">
+          <label class="checkbox-label lv-cap-toggle">
             <input type="checkbox" id="lv-chk-limit-cap" checked />
-            <span>Only show gear I can reach right now</span>
+            <span>Only gear I can reach now</span>
           </label>
-          <label class="checkbox-label">
-            <input type="checkbox" id="lv-chk-use-food" checked />
-            <span>Include available Food heals</span>
-          </label>
+
+          <button type="button" class="btn btn-primary lv-scan-btn" id="btn-lv-scan">Scan Battles</button>
         </div>
 
-        <div class="opt-run-bar">
-          <span class="opt-run-hint mono" id="lv-scan-hint">Click Scan Active Battles to see what gear each front pays</span>
-          <button type="button" class="btn btn-primary" id="btn-lv-scan">Scan Active Battles</button>
-        </div>
-      </section>
-
-      <section class="mkt-kpi-grid" id="lv-kpi-grid" hidden aria-label="Your current burst capability">
-        <div class="mkt-kpi-card">
-          <span class="mkt-kpi-label">Hits Available Now</span>
-          <strong class="mkt-kpi-value mono" id="lv-kpi-hits">—</strong>
-          <span class="mkt-kpi-sub mono" id="lv-kpi-hits-sub">—</span>
-        </div>
-        <div class="mkt-kpi-card">
-          <span class="mkt-kpi-label">Max Burst Damage</span>
-          <strong class="mkt-kpi-value mono text-safe" id="lv-kpi-dmg">—</strong>
-          <span class="mkt-kpi-sub mono" id="lv-kpi-dmg-sub">—</span>
-        </div>
-        <div class="mkt-kpi-card">
-          <span class="mkt-kpi-label">Bonus Case Drops</span>
-          <strong class="mkt-kpi-value mono" id="lv-kpi-cases">—</strong>
-          <span class="mkt-kpi-sub mono" id="lv-kpi-cases-sub">—</span>
-        </div>
-        <div class="mkt-kpi-card">
-          <span class="mkt-kpi-label">HP Cost / Click</span>
-          <strong class="mkt-kpi-value mono" id="lv-kpi-hpclick">—</strong>
-          <span class="mkt-kpi-sub mono" id="lv-kpi-hpclick-sub">—</span>
-        </div>
-      </section>
-
-      <section class="panel" id="lv-results-panel" hidden aria-labelledby="lv-results-heading">
-        <div class="panel-header">
-          <div>
-            <h3 class="panel-title" id="lv-results-heading">What Gear You Can Get Right Now</h3>
+        <details class="lv-setup-details" id="lv-setup-details">
+          <summary class="lv-setup-summary">
+            <span>⚙ Combat Setup</span>
+            <span class="lv-setup-summary-meta mono" id="lv-setup-summary-meta">Steak · Light Ammo · Best Value</span>
+          </summary>
+          <div class="opt-settings-grid lv-setup-grid">
+            <div class="field">
+              <label for="lv-food-select"><span>Food Used</span></label>
+              <select id="lv-food-select" class="ga-select">
+                ${FOOD_OPTIONS.map((f) => `<option value="${f.id}"${f.id === 'steak' ? ' selected' : ''}>${f.label}</option>`).join('')}
+              </select>
+            </div>
+            <div class="field">
+              <label for="lv-ammo-select"><span>Ammo Tier</span></label>
+              <select id="lv-ammo-select" class="ga-select">
+                ${AMMO_OPTIONS.map((a) => `<option value="${a.id}"${a.id === 'lightAmmo' ? ' selected' : ''}>${a.label}</option>`).join('')}
+              </select>
+            </div>
+            <div class="field">
+              <label for="lv-sort-select"><span>Sort By</span></label>
+              <select id="lv-sort-select" class="ga-select">
+                <option value="best_loot" selected>Best Gear for Least Damage</option>
+                <option value="lowest_dmg">Lowest Damage Needed</option>
+                <option value="highest_rarity">Highest Rarity Available</option>
+                <option value="bounty">Highest Bounty / 1k</option>
+              </select>
+            </div>
+            <div class="field lv-setup-checkbox-field">
+              <label class="checkbox-label">
+                <input type="checkbox" id="lv-chk-use-food" checked />
+                <span>Include available Food heals</span>
+              </label>
+            </div>
           </div>
+        </details>
+
+        <div class="lv-status-row">
+          <span class="opt-run-hint mono" id="lv-scan-hint">Click Scan Battles to check live gear thresholds</span>
+          <span class="lv-cap-strip mono" id="lv-cap-strip" hidden></span>
+        </div>
+      </section>
+
+      <section class="panel lv-results-panel" id="lv-results-panel" hidden aria-labelledby="lv-results-heading">
+        <div class="panel-header">
+          <h3 class="panel-title" id="lv-results-heading">Available Gear Drops</h3>
           <span class="ga-badge" id="lv-results-badge">0 fronts</span>
         </div>
         <div class="emp-inv-note" id="lv-filter-note" hidden></div>
-        <div class="emp-rec-list" id="lv-results-list"></div>
+        <div class="lv-cards-list" id="lv-results-list"></div>
       </section>
 
       <div class="ga-empty-state" id="lv-empty-prompt">
-        <p>Click <strong>Scan Active Battles</strong> to see live gear thresholds — e.g. <em>"For 26.5k dmg → Uncommon Pants"</em> — straight from active WarEra round leaderboards.</p>
+        <p>Click <strong>Scan Battles</strong> to see live gear drops — each card shows the item icon and exact damage needed to claim it.</p>
       </div>
 `;
 
@@ -11786,7 +12213,7 @@ __exports.default = {
   category: 'war',
   homeTag: 'Easy Gear & Loot',
   description:
-    'Simple live loot finder: see exactly how much damage gets you Common, Uncommon, Rare, or Epic gear on each active front — filtered to your current HP & stats.',
+    'Simple live loot finder: pick a rarity filter and see the exact gear icon and damage needed on each active front — filtered to your current HP & stats.',
   homeCta: 'Find gear →',
   usesPlayerBar: true,
   supportsManualOverride: false,
@@ -11794,32 +12221,24 @@ __exports.default = {
   supportsNotifications: false,
   suppressDefaultLoadBanner: true,
   emptyIdentifierMessage:
-    'Enter a player username/ID to see which gear tiers your current HP, Food, Skills & Armor can reach — or click Scan Active Battles directly.',
+    'Enter a player username/ID to filter drops to your current HP, Food & Armor — or click Scan Battles directly.',
   playerMetaHtml,
   templateHtml,
 
   create(host) {
     const els = {
+      rarityPills: document.getElementById('lv-rarity-pills'),
       foodSelect: document.getElementById('lv-food-select'),
       ammoSelect: document.getElementById('lv-ammo-select'),
-      raritySelect: document.getElementById('lv-rarity-select'),
       sortSelect: document.getElementById('lv-sort-select'),
       chkLimitCap: document.getElementById('lv-chk-limit-cap'),
       chkUseFood: document.getElementById('lv-chk-use-food'),
+      setupSummaryMeta: document.getElementById('lv-setup-summary-meta'),
       scanBtn: document.getElementById('btn-lv-scan'),
       scanHint: document.getElementById('lv-scan-hint'),
+      capStrip: document.getElementById('lv-cap-strip'),
       metaHits: document.getElementById('lv-meta-hits'),
       metaDmg: document.getElementById('lv-meta-dmg'),
-      metaLoot: document.getElementById('lv-meta-loot'),
-      kpiGrid: document.getElementById('lv-kpi-grid'),
-      kpiHits: document.getElementById('lv-kpi-hits'),
-      kpiHitsSub: document.getElementById('lv-kpi-hits-sub'),
-      kpiDmg: document.getElementById('lv-kpi-dmg'),
-      kpiDmgSub: document.getElementById('lv-kpi-dmg-sub'),
-      kpiCases: document.getElementById('lv-kpi-cases'),
-      kpiCasesSub: document.getElementById('lv-kpi-cases-sub'),
-      kpiHpClick: document.getElementById('lv-kpi-hpclick'),
-      kpiHpClickSub: document.getElementById('lv-kpi-hpclick-sub'),
       resultsPanel: document.getElementById('lv-results-panel'),
       resultsBadge: document.getElementById('lv-results-badge'),
       filterNote: document.getElementById('lv-filter-note'),
@@ -11838,6 +12257,26 @@ __exports.default = {
       useFood: true,
     };
 
+    function syncFilterUI() {
+      if (els.rarityPills) {
+        els.rarityPills.querySelectorAll('[data-lv-rarity]').forEach((btn) => {
+          btn.classList.toggle('is-active', btn.dataset.lvRarity === st.minRarity);
+        });
+      }
+      if (els.foodSelect) els.foodSelect.value = st.foodId;
+      if (els.ammoSelect) els.ammoSelect.value = st.ammoId;
+      if (els.sortSelect) els.sortSelect.value = st.sortBy;
+      if (els.chkLimitCap) els.chkLimitCap.checked = st.limitToCapability;
+      if (els.chkUseFood) els.chkUseFood.checked = st.useFood;
+
+      if (els.setupSummaryMeta) {
+        const foodName = (FOOD_OPTIONS.find((f) => f.id === st.foodId)?.label || 'Steak').split(' (')[0];
+        const ammoName = (AMMO_OPTIONS.find((a) => a.id === st.ammoId)?.label || 'Light Ammo').split(' (')[0];
+        const sortName = SORT_LABELS[st.sortBy] || 'Best Value';
+        els.setupSummaryMeta.textContent = `${st.useFood ? foodName : 'No Food'} · ${ammoName} · ${sortName}`;
+      }
+    }
+
     function loadPrefs() {
       try {
         const raw = JSON.parse(localStorage.getItem(STORAGE_KEY) || 'null');
@@ -11850,12 +12289,7 @@ __exports.default = {
           if (typeof raw.useFood === 'boolean') st.useFood = raw.useFood;
         }
       } catch (_) {}
-      if (els.foodSelect) els.foodSelect.value = st.foodId;
-      if (els.ammoSelect) els.ammoSelect.value = st.ammoId;
-      if (els.raritySelect) els.raritySelect.value = st.minRarity;
-      if (els.sortSelect) els.sortSelect.value = st.sortBy;
-      if (els.chkLimitCap) els.chkLimitCap.checked = st.limitToCapability;
-      if (els.chkUseFood) els.chkUseFood.checked = st.useFood;
+      syncFilterUI();
     }
 
     function savePrefs() {
@@ -11895,27 +12329,16 @@ __exports.default = {
       });
 
       if (capability.hasStats) {
-        const cs = st.data.combatStats;
-        els.kpiGrid.hidden = false;
-        els.metaHits.textContent = String(capability.maxHitsNow);
-        els.metaDmg.textContent = fmtCompactDmg(capability.maxBurstDamage);
-        els.metaLoot.textContent = `${fmtNum(capability.caseDropChancePerHitPct, 0)}%`;
-
-        els.kpiHits.textContent = `${capability.maxHitsNow} hits`;
-        els.kpiHitsSub.textContent = st.useFood
-          ? `HP ${fmtNum(cs.hpCur, 0)}/${fmtNum(cs.hpMax, 0)} + ${capability.foodUnitsUsable} food`
-          : `HP ${fmtNum(cs.hpCur, 0)}/${fmtNum(cs.hpMax, 0)} (no food)`;
-        els.kpiDmg.textContent = fmtCompactDmg(capability.maxBurstDamage);
-        els.kpiDmgSub.textContent = `${fmtCompactDmg(capability.avgDmgPerHit)} avg/hit · Full bar: ${fmtCompactDmg(capability.fullBarDamage)}`;
-        els.kpiCases.textContent = `${fmtNum(capability.expectedCasesNow, 2)} cases`;
-        els.kpiCasesSub.textContent = `${fmtNum(capability.caseDropChancePerHitPct, 0)}%/hit · Elite ${fmtNum(capability.expectedEliteNow, 3)}`;
-        els.kpiHpClick.textContent = `${fmtNum(capability.avgHpPerClick, 2)} HP`;
-        els.kpiHpClickSub.textContent = `Armor ${fmtNum(cs.armorPct, 0)}% · Dodge ${fmtNum(cs.dodgePct, 0)}%`;
+        if (els.metaHits) els.metaHits.textContent = String(capability.maxHitsNow);
+        if (els.metaDmg) els.metaDmg.textContent = fmtCompactDmg(capability.maxBurstDamage);
+        if (els.capStrip) {
+          els.capStrip.innerHTML = `Max <strong>${fmtCompactDmg(capability.maxBurstDamage)}</strong> dmg · <strong>${capability.maxHitsNow}</strong> hits · ${fmtNum(capability.caseDropChancePerHitPct, 0)}% case/hit`;
+          els.capStrip.hidden = false;
+        }
       } else {
-        els.kpiGrid.hidden = true;
-        els.metaHits.textContent = '—';
-        els.metaDmg.textContent = '—';
-        els.metaLoot.textContent = '—';
+        if (els.metaHits) els.metaHits.textContent = '—';
+        if (els.metaDmg) els.metaDmg.textContent = '—';
+        if (els.capStrip) els.capStrip.hidden = true;
       }
 
       const scored = scoreBattleOpportunities(st.data.battles, {
@@ -11929,23 +12352,27 @@ __exports.default = {
       });
 
       els.resultsPanel.hidden = false;
-      els.resultsBadge.textContent = `${scored.rows.length} shown${scored.hiddenCount > 0 ? ` · ${scored.hiddenCount} unreachable` : ''}`;
+      const activeFilterLabel = RARITY_FILTERS.find((f) => f.id === st.minRarity)?.label || 'All';
+      els.resultsBadge.textContent =
+        st.minRarity !== 'all'
+          ? `${scored.rows.length} ${activeFilterLabel}`
+          : `${scored.rows.length} ${scored.rows.length === 1 ? 'front' : 'fronts'}`;
 
       if (els.filterNote) {
         if (!capability.hasStats && st.limitToCapability) {
           els.filterNote.className = 'emp-inv-note is-warn';
           els.filterNote.textContent =
-            'Load a player above to check which gear tiers your current HP, Food, Skills & Armor can reach — showing all live gear ladders for now.';
+            'Load a player above to filter by your current burst damage — showing all matching drops for now.';
           els.filterNote.hidden = false;
         } else if (capability.hasStats && st.limitToCapability && capability.maxHitsNow === 0) {
           els.filterNote.className = 'emp-inv-note is-warn';
           els.filterNote.textContent = !host.api.getActiveApiKey()
-            ? 'Public API mode hides your current HP & Food bars (showing 0/0). Add your Player API key in the top-right API menu — or uncheck "Only show gear I can reach right now" to browse all live gear thresholds.'
-            : 'Your current HP & Food cannot perform 1 hit right now. Enable Food heals, wait for regen, or uncheck the filter above to browse all fronts.';
+            ? 'Public API mode hides your current HP & Food bars. Add your Player API key (top-right) or uncheck "Only gear I can reach now".'
+            : 'No HP or Food available for a hit right now. Enable Food heals or uncheck "Only gear I can reach now".';
           els.filterNote.hidden = false;
         } else if (capability.hasStats && st.limitToCapability && scored.hiddenCount > 0) {
           els.filterNote.className = 'emp-inv-note';
-          els.filterNote.textContent = `Hid ${scored.hiddenCount} sides where even the cheapest gear drop requires more than your current ${fmtCompactDmg(capability.maxBurstDamage)} burst damage. Uncheck the toggle above to see higher tiers.`;
+          els.filterNote.textContent = `Hid ${scored.hiddenCount} unreachable fronts above your ${fmtCompactDmg(capability.maxBurstDamage)} burst damage.`;
           els.filterNote.hidden = false;
         } else {
           els.filterNote.hidden = true;
@@ -11954,62 +12381,69 @@ __exports.default = {
 
       if (scored.rows.length === 0) {
         els.resultsList.innerHTML =
-          '<div class="ga-empty-state"><p>No matching fronts found. Try lowering <strong>Min Gear</strong>, enabling Food heals, or unchecking <strong>Only show gear I can reach right now</strong>.</p></div>';
+          '<div class="ga-empty-state"><p>No matching drops right now. Try selecting a lower rarity filter or unchecking <strong>Only gear I can reach now</strong>.</p></div>';
         return;
       }
 
       els.resultsList.innerHTML = scored.rows
         .slice(0, 36)
         .map((r) => {
+          const p = r.primaryTier;
+          const iconRarity = p ? p.rarity : 'common';
+          const iconSvg = p ? getGearIconSvg(p.sampleItemCode, 20) : getGearIconSvg('shield', 20);
           const bountyBadge =
             r.bountyPerK > 0 && r.bountyPool > 0
-              ? `<span class="ga-badge is-embedded">${fmtNum(r.bountyPerK, 3)} cc/1k · Pool ${fmtNum(r.bountyPool, 0)}</span>`
+              ? `<span class="ga-badge is-embedded">${fmtNum(r.bountyPerK, 3)} cc/1k</span>`
               : '';
 
-          let headline = '';
-          if (r.bestClaimableTier) {
-            const t = r.bestClaimableTier;
-            const hitsTxt = t.hitsNeeded ? ` (~${t.hitsNeeded} ${t.hitsNeeded === 1 ? 'hit' : 'hits'})` : '';
-            headline = `<span class="emp-tier-dot is-${t.rarity}"></span> You can get <strong>${escapeHtml(t.sampleItemLabel)}</strong> for <strong>${fmtCompactDmg(t.minDmgNeeded)} dmg</strong>${hitsTxt}`;
-          } else if (r.cheapestTier) {
-            const t = r.cheapestTier;
-            const hitsTxt = t.hitsNeeded ? ` (~${t.hitsNeeded} ${t.hitsNeeded === 1 ? 'hit' : 'hits'})` : '';
-            headline = `<span class="emp-tier-dot is-${t.rarity}"></span> For <strong>${fmtCompactDmg(t.minDmgNeeded)} dmg</strong>${hitsTxt} → <strong>${escapeHtml(t.sampleItemLabel)}</strong>`;
-          } else {
-            headline = 'No gear drops claimed yet — first hits take top loot slot';
-          }
+          const hitsPill =
+            p && p.hitsNeeded
+              ? `<span class="lv-hits-pill mono">~${p.hitsNeeded} ${p.hitsNeeded === 1 ? 'hit' : 'hits'}</span>`
+              : '';
+          const checkMark = p && p.claimableNow ? '<span class="lv-check" title="Reachable right now">✓</span>' : '';
 
-          const ladderHtml =
-            r.lootLadder.length > 0
-              ? `<div class="lv-ladder">
-                  ${r.lootLadder
+          const headlineHtml = p
+            ? `<div class="lv-headline">
+                <strong class="lv-item-name is-rar-${p.rarity}">${escapeHtml(p.sampleItemLabel)}</strong>
+                <span class="lv-for-text">for</span>
+                <strong class="mono lv-dmg-num">${fmtCompactDmg(p.minDmgNeeded)} dmg</strong>
+                ${hitsPill}
+                ${checkMark}
+              </div>`
+            : `<div class="lv-headline"><strong class="lv-item-name">Open loot slot</strong></div>`;
+
+          // Show only OTHER tiers that survived the strict filter (never repeat the primary tier)
+          const extraTiers = p
+            ? r.lootLadder.filter((t) => t.rarity !== p.rarity)
+            : r.lootLadder;
+          const extraHtml =
+            extraTiers.length > 0
+              ? `<div class="lv-extra-tiers">
+                  ${extraTiers
                     .map(
-                      (t) => `
-                    <span class="lv-ladder-pill is-${t.rarity}${t.claimableNow ? ' is-claimable' : ''}" title="${escapeHtml(t.sampleItemLabel)} · currently rank #${t.rankSlot} (${t.countInTier} in tier)">
-                      <span class="emp-tier-dot is-${t.rarity}"></span>
-                      <span>${escapeHtml(t.rarityLabel)}</span>
-                      <strong class="mono">${fmtCompactDmg(t.minDmgNeeded)}</strong>
-                      ${t.claimableNow ? '<span class="lv-check">✓</span>' : ''}
-                    </span>
-                  `
+                      (t) =>
+                        `<span class="lv-mini-tier is-${t.rarity}${t.claimableNow ? ' is-claimable' : ''}" title="${escapeHtml(t.sampleItemLabel)} · rank #${t.rankSlot}"><span class="emp-tier-dot is-${t.rarity}"></span>${escapeHtml(t.rarityLabel)} <strong class="mono">${fmtCompactDmg(t.minDmgNeeded)}</strong></span>`
                     )
                     .join('')}
                 </div>`
               : '';
 
+          const subParts = [`${r.sideName} vs ${r.oppName}`];
+          if (r.regionName) subParts.push(r.regionName);
+          subParts.push(`R${r.roundNumber}`);
+
           return `
-            <div class="emp-rec-card lv-battle-card${r.bestClaimableTier ? ' is-claimable-card' : ''}">
-              <div class="emp-rec-top">
-                <div style="min-width:0; flex:1;">
-                  <div class="lv-headline">${headline}</div>
-                  <div class="emp-rec-sub">Fight for <strong>${escapeHtml(r.sideName)}</strong> vs ${escapeHtml(r.oppName)}${r.regionName ? ` · ${escapeHtml(r.regionName)}` : ''} · R${r.roundNumber} · ${r.totalLootSlots} loot ${r.totalLootSlots === 1 ? 'slot' : 'slots'} active</div>
-                </div>
-                <div class="ga-badges">
-                  ${bountyBadge}
-                  <a href="${escapeHtml(r.url)}" target="_blank" rel="noopener noreferrer" class="btn btn-ghost lv-fight-link">Fight ↗</a>
-                </div>
+            <div class="lv-gear-card${p && p.claimableNow ? ' is-claimable-card' : ''}">
+              <div class="lv-icon-badge is-${iconRarity}" aria-hidden="true">${iconSvg}</div>
+              <div class="lv-card-body">
+                ${headlineHtml}
+                <div class="lv-card-sub">${escapeHtml(subParts.join(' · '))}</div>
+                ${extraHtml}
               </div>
-              ${ladderHtml}
+              <div class="lv-card-actions">
+                ${bountyBadge}
+                <a href="${escapeHtml(r.url)}" target="_blank" rel="noopener noreferrer" class="btn btn-ghost lv-fight-link">Fight ↗</a>
+              </div>
             </div>
           `;
         })
@@ -12023,7 +12457,7 @@ __exports.default = {
         els.scanBtn.disabled = true;
         els.scanBtn.textContent = 'Scanning…';
       }
-      if (els.scanHint) els.scanHint.textContent = 'Scanning live battles & gear drops…';
+      if (els.scanHint) els.scanHint.textContent = 'Scanning live battles…';
       try {
         const apiKey = apiKeyOverride !== null ? apiKeyOverride : host.api.getActiveApiKey();
         const player = overridePlayer || (host.state.mode === 'live' ? host.state.player : null);
@@ -12048,7 +12482,7 @@ __exports.default = {
         }
         if (playerIdentifier && data.normalizedPlayer) {
           host.ui.showBanner(
-            `Scanned ${data.battles.length} active battles with gear ladders for ${data.normalizedPlayer.username}.`,
+            `Scanned ${data.battles.length} active battles for ${data.normalizedPlayer.username}.`,
             'success'
           );
         }
@@ -12059,21 +12493,31 @@ __exports.default = {
         st.loading = false;
         if (els.scanBtn) {
           els.scanBtn.disabled = false;
-          els.scanBtn.textContent = 'Scan Active Battles';
+          els.scanBtn.textContent = 'Scan Battles';
         }
       }
     }
 
     if (els.scanBtn) els.scanBtn.addEventListener('click', () => runScan());
+    if (els.rarityPills) {
+      els.rarityPills.addEventListener('click', (e) => {
+        const btn = e.target.closest('[data-lv-rarity]');
+        if (!btn) return;
+        st.minRarity = btn.dataset.lvRarity;
+        syncFilterUI();
+        savePrefs();
+        renderResults();
+      });
+    }
     [
       [els.foodSelect, 'foodId'],
       [els.ammoSelect, 'ammoId'],
-      [els.raritySelect, 'minRarity'],
       [els.sortSelect, 'sortBy'],
     ].forEach(([el, key]) => {
       if (el) {
         el.addEventListener('change', () => {
           st[key] = el.value;
+          syncFilterUI();
           savePrefs();
           renderResults();
         });
@@ -12089,6 +12533,7 @@ __exports.default = {
     if (els.chkUseFood) {
       els.chkUseFood.addEventListener('change', () => {
         st.useFood = els.chkUseFood.checked;
+        syncFilterUI();
         savePrefs();
         renderResults();
       });
@@ -18455,10 +18900,102 @@ __exports.default = {
  *
  * Fetches live market orderbooks & prices for Case 1, Case 2, and Scraps,
  * live `itemMarket` fresh-gear sale prices per rarity (for true optimal
- * Sell-vs-Scrap EV), and up to 1,000 of a player's historical `openCase` pulls.
+ * Sell-vs-Scrap EV), and a player's FULL lifetime `openCase` history (up to
+ * 150 pages = 15,000 openings) with incremental localStorage caching.
  */
 const { trpcGet, sessionCache, normalizePlayer, extractUserIdFromInput, searchPlayerSuggestions } = __require("js/warera-api.js");
 const ITEM_MARKET_CACHE_TTL_MS = 5 * 60_000;
+const CASE_HIST_CACHE_KEY = 'toolagen_case_hist_v2';
+const MAX_CACHED_USERS = 5;
+const TRACKED_CASES = new Set(['case1', 'case2', 'toolbox']);
+const RARITY_LIST = ['common', 'uncommon', 'rare', 'epic', 'legendary', 'mythic'];
+const RARITY_RANK_MAP = {
+  common: 0,
+  uncommon: 1,
+  rare: 2,
+  epic: 3,
+  legendary: 4,
+  mythic: 5,
+};
+
+function makeEmptyCounts() {
+  return {
+    case1: { common: 0, uncommon: 0, rare: 0, epic: 0, legendary: 0, mythic: 0 },
+    case2: { common: 0, uncommon: 0, rare: 0, epic: 0, legendary: 0, mythic: 0 },
+    toolbox: { common: 0, uncommon: 0, rare: 0, epic: 0, legendary: 0, mythic: 0 },
+  };
+}
+
+function makeEmptyNotables() {
+  return { case1: [], case2: [], toolbox: [] };
+}
+
+function readHistoryCacheMap() {
+  try {
+    const raw = JSON.parse(localStorage.getItem(CASE_HIST_CACHE_KEY) || '{}');
+    return raw && typeof raw === 'object' ? raw : {};
+  } catch (_) {
+    return {};
+  }
+}
+
+function writeHistoryCacheEntry(entry) {
+  try {
+    const map = readHistoryCacheMap();
+    map[entry.userId] = entry;
+    const keys = Object.keys(map);
+    if (keys.length > MAX_CACHED_USERS) {
+      keys
+        .sort((a, b) => (Number(map[a]?.updatedAt) || 0) - (Number(map[b]?.updatedAt) || 0))
+        .slice(0, keys.length - MAX_CACHED_USERS)
+        .forEach((k) => delete map[k]);
+    }
+    localStorage.setItem(CASE_HIST_CACHE_KEY, JSON.stringify(map));
+  } catch (_) {}
+}
+
+function cloneCounts(src) {
+  const out = makeEmptyCounts();
+  for (const code of TRACKED_CASES) {
+    for (const r of RARITY_LIST) {
+      out[code][r] = Math.max(0, Number(src?.[code]?.[r]) || 0);
+    }
+  }
+  return out;
+}
+
+function cloneNotables(src) {
+  const out = makeEmptyNotables();
+  for (const code of TRACKED_CASES) {
+    if (Array.isArray(src?.[code])) {
+      out[code] = src[code].slice(0, 8).map((p) => ({ ...p }));
+    }
+  }
+  return out;
+}
+
+function countAllTracked(countsByCase) {
+  let total = 0;
+  for (const code of TRACKED_CASES) {
+    for (const r of RARITY_LIST) {
+      total += Number(countsByCase?.[code]?.[r]) || 0;
+    }
+  }
+  return total;
+}
+
+function mergePullIntoNotables(list, pull) {
+  const rank = RARITY_RANK_MAP[pull.dropRarity] ?? 0;
+  if (rank < 2) return; // Rare+ only
+  if (list.some((x) => x.id === pull.id)) return;
+  list.push(pull);
+  list.sort(
+    (a, b) =>
+      (RARITY_RANK_MAP[b.dropRarity] ?? 0) - (RARITY_RANK_MAP[a.dropRarity] ?? 0) ||
+      (Number(b.createdAtMs) || 0) - (Number(a.createdAtMs) || 0)
+  );
+  if (list.length > 8) list.length = 8;
+}
 
 function summarizeOrderbook(raw) {
   const buyLevels = Array.isArray(raw?.buyOrders) ? raw.buyOrders : [];
@@ -18570,7 +19107,13 @@ async function loadCaseMarketOnly(apiKey = '') {
 
 async function loadCaseLuckData(
   apiKey = '',
-  { playerIdentifier = '', fallbackUserId = '', maxPages = 10, onProgress = null } = {}
+  {
+    playerIdentifier = '',
+    fallbackUserId = '',
+    maxPages = 150,
+    forceFullResync = false,
+    onProgress = null,
+  } = {}
 ) {
   const clean = (apiKey || '').trim();
   if (onProgress) onProgress('Fetching live case, scrap & gear market prices…');
@@ -18607,8 +19150,13 @@ async function loadCaseLuckData(
     return {
       user: null,
       normalizedPlayer: null,
-      openings: [],
+      countsByCase: makeEmptyCounts(),
+      notablePulls: makeEmptyNotables(),
+      totalOpenings: 0,
+      skippedLegacyCount: 0,
       reachedHistoryEnd: true,
+      usedCache: false,
+      newSyncedCount: 0,
       ...market,
     };
   }
@@ -18616,37 +19164,85 @@ async function loadCaseLuckData(
   const rawUser = await trpcGet('user.getUserById', { userId }, clean).catch(() => null);
   const normalizedPlayer = rawUser ? normalizePlayer(rawUser) : null;
 
-  const openings = [];
+  const cacheMap = readHistoryCacheMap();
+  const cached = !forceFullResync ? cacheMap[userId] : null;
+  const useIncremental = Boolean(cached && cached.reachedEnd && cached.latestTxId && cached.countsByCase);
+
+  const countsByCase = useIncremental ? cloneCounts(cached.countsByCase) : makeEmptyCounts();
+  const notablePulls = useIncremental ? cloneNotables(cached.notablePulls) : makeEmptyNotables();
+  let skippedLegacyCount = useIncremental ? Number(cached.skippedLegacyCount) || 0 : 0;
+
   let cursor = undefined;
-  let reachedHistoryEnd = false;
+  let reachedHistoryEnd = useIncremental;
+  let newestTxId = useIncremental ? cached.latestTxId : '';
+  let newSyncedCount = 0;
+  let fetchedError = false;
+  let hitKnownTx = false;
 
   for (let page = 1; page <= maxPages; page++) {
+    const runningTotal = countAllTracked(countsByCase);
     if (onProgress) {
-      onProgress(`Loading case openings (${openings.length} found, page ${page}/${maxPages})…`);
+      onProgress(
+        useIncremental
+          ? `Checking new openings since last sync (${newSyncedCount} new)…`
+          : `Scanning lifetime history (${runningTotal.toLocaleString()} cases, page ${page})…`
+      );
     }
     const inp = { userId, transactionType: 'openCase', limit: 100 };
     if (cursor) inp.cursor = cursor;
     const res = await trpcGet('transaction.getPaginatedTransactions', inp, clean).catch(() => null);
+    if (!res) {
+      fetchedError = true;
+      break;
+    }
     const pageItems = Array.isArray(res?.items) ? res.items : [];
     if (pageItems.length === 0) {
       reachedHistoryEnd = true;
       break;
     }
+
     for (const t of pageItems) {
+      const txId = String(t?._id || '');
+      if (page === 1 && newSyncedCount === 0 && txId && !hitKnownTx) {
+        if (!useIncremental || txId !== cached.latestTxId) {
+          newestTxId = txId;
+        }
+      }
+      if (useIncremental && txId && txId === cached.latestTxId) {
+        hitKnownTx = true;
+        break;
+      }
+
       const caseCode = String(t?.itemCode || '');
+      if (!TRACKED_CASES.has(caseCode)) {
+        skippedLegacyCount += 1;
+        newSyncedCount += 1;
+        continue;
+      }
+
       const dropItem = t?.item || {};
       const dropCode = String(dropItem.code || '');
       const cfg = itemsCfg[dropCode] || {};
-      const dropRarity = String(cfg.rarity || 'common').toLowerCase();
-      openings.push({
-        id: String(t._id || `${caseCode}_${t.createdAt || openings.length}`),
-        caseCode,
-        dropCode,
-        dropRarity,
-        dropType: String(cfg.type || 'equipment'),
-        skills: dropItem.skills || {},
-        createdAtMs: t.createdAt ? Date.parse(t.createdAt) || 0 : 0,
-      });
+      const rawRar = String(cfg.rarity || 'common').toLowerCase();
+      const dropRarity = RARITY_LIST.includes(rawRar) ? rawRar : 'common';
+
+      countsByCase[caseCode][dropRarity] += 1;
+      newSyncedCount += 1;
+
+      if ((RARITY_RANK_MAP[dropRarity] ?? 0) >= 2) {
+        mergePullIntoNotables(notablePulls[caseCode], {
+          id: txId || `${caseCode}_${t.createdAt || newSyncedCount}`,
+          caseCode,
+          dropCode,
+          dropRarity,
+          createdAtMs: t.createdAt ? Date.parse(t.createdAt) || 0 : 0,
+        });
+      }
+    }
+
+    if (hitKnownTx) {
+      reachedHistoryEnd = true;
+      break;
     }
     cursor = res?.nextCursor || undefined;
     if (!cursor) {
@@ -18655,13 +19251,33 @@ async function loadCaseLuckData(
     }
   }
 
+  const totalOpenings = countAllTracked(countsByCase);
+
+  // Persist only when we successfully completed the scan (or incremental sync) with data
+  if (!fetchedError && totalOpenings > 0 && newestTxId) {
+    writeHistoryCacheEntry({
+      userId,
+      latestTxId: newestTxId,
+      reachedEnd: reachedHistoryEnd,
+      skippedLegacyCount,
+      countsByCase,
+      notablePulls,
+      updatedAt: Date.now(),
+    });
+  }
+
   return {
     user: rawUser
       ? { id: String(rawUser._id || userId), username: String(rawUser.username || 'Player') }
       : { id: userId, username: playerIdentifier || 'Player' },
     normalizedPlayer,
-    openings,
+    countsByCase,
+    notablePulls,
+    totalOpenings,
+    skippedLegacyCount,
     reachedHistoryEnd,
+    usedCache: useIncremental && !fetchedError,
+    newSyncedCount,
     ...market,
   };
 }
@@ -18675,10 +19291,11 @@ __exports["loadCaseLuckData"] = loadCaseLuckData;
 /**
  * Toolagen — Case Luck & Optimal Sell-or-Scrap EV Engine
  *
- * Uses REAL optimal per-rarity value:
- *   For every drop rarity, compare `sell item on Item Market` vs `dismantle to scraps`,
- *   always choosing `max(marketSale, scrapValue)`! That fixes the underestimation of
- *   pure scrap-only math (since Epic/Legendary/Mythic fresh gear sells far above scrap).
+ * - True Optimal Sell-or-Scrap EV: compares `sell fresh item on Item Market` vs
+ *   `dismantle to scraps` per rarity, always taking `max(market, scrap)`.
+ * - Exact Seeded Multinomial Monte Carlo Percentiles (M = 2000 trials):
+ *   accurately captures discrete right-skewed tails of rare/epic/legendary/mythic
+ *   drops instead of relying on naive symmetric Normal CDF.
  */
 
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
@@ -18722,7 +19339,7 @@ const CASE_PROFILES = {
     shortName: 'Case 1',
     accentRarity: 'legendary',
     tradable: true,
-    rateNote: 'Official WarEra Wiki drop rates',
+    rateNote: 'Official drop rates',
     rates: {
       common: 0.62,
       uncommon: 0.3,
@@ -18738,7 +19355,7 @@ const CASE_PROFILES = {
     shortName: 'Case 2',
     accentRarity: 'mythic',
     tradable: true,
-    rateNote: 'Empirical rates (n=500 live drops)',
+    rateNote: 'Empirical rates (n=500)',
     rates: {
       common: 0.0,
       uncommon: 0.48,
@@ -18754,7 +19371,7 @@ const CASE_PROFILES = {
     shortName: 'Toolbox',
     accentRarity: 'rare',
     tradable: false,
-    rateNote: 'Empirical rates (n=500 live drops · tier luck pts)',
+    rateNote: 'Empirical rates (n=500)',
     rates: {
       common: 0.33,
       uncommon: 0.35,
@@ -18773,16 +19390,100 @@ function formatDropName(code) {
     .replace(/^./, (c) => c.toUpperCase());
 }
 
-// Error-function approximation for normal CDF (max error < 1.5e-7)
-function normalCdf(z) {
-  const t = 1 / (1 + 0.2316419 * Math.abs(z));
-  const d = 0.3989422804014327 * Math.exp((-z * z) / 2);
-  const p =
-    d *
-    t *
-    (0.31938153 +
-      t * (-0.356563782 + t * (1.781477937 + t * (-1.821255978 + t * 1.330274429))));
-  return z >= 0 ? 1 - p : p;
+// Deterministic fast 32-bit PRNG (Mulberry32)
+function mulberry32(seed) {
+  let a = seed >>> 0;
+  return function rng() {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+function hashSeed(str) {
+  let h = 2166136261 >>> 0;
+  for (let i = 0; i < str.length; i++) {
+    h ^= str.charCodeAt(i);
+    h = Math.imul(h, 16777619) >>> 0;
+  }
+  return h || 0x9e3779b9;
+}
+
+// Exact Knuth Poisson sampler for small lambda (preserves discrete tail skew)
+function samplePoisson(lambda, rng) {
+  if (lambda <= 0) return 0;
+  const L = Math.exp(-lambda);
+  let k = 0;
+  let p = 1;
+  do {
+    k += 1;
+    p *= rng();
+  } while (p > L);
+  return k - 1;
+}
+
+function sampleNormal(rng) {
+  const u1 = Math.max(1e-12, rng());
+  const u2 = rng();
+  return Math.sqrt(-2 * Math.log(u1)) * Math.cos(2 * Math.PI * u2);
+}
+
+// Accurate fast Binomial sampler: exact Bernoulli for small n, Poisson for skewed tails,
+// Normal approximation only when both np >= 25 and n(1-p) >= 25.
+function sampleBinomial(n, p, rng) {
+  if (n <= 0 || p <= 0) return 0;
+  if (p >= 1) return n;
+  if (n <= 60) {
+    let k = 0;
+    for (let i = 0; i < n; i++) {
+      if (rng() < p) k += 1;
+    }
+    return k;
+  }
+  const np = n * p;
+  const nq = n * (1 - p);
+  if (np < 25) return Math.min(n, samplePoisson(np, rng));
+  if (nq < 25) return Math.max(0, n - samplePoisson(nq, rng));
+  const val = Math.round(np + Math.sqrt(np * (1 - p)) * sampleNormal(rng));
+  return Math.max(0, Math.min(n, val));
+}
+
+/**
+ * Computes exact mid-p percentile of `actualTotal` under a sum of independent
+ * multinomial case draws using deterministic Monte Carlo simulation.
+ */
+function simulateMultinomialPercentile(casesSpec, actualTotal, seed = 1337, trials = 2000) {
+  const active = casesSpec.filter((s) => s.n > 0 && s.probs.length > 0);
+  if (active.length === 0) return 50;
+
+  const rng = mulberry32(seed);
+  const tol = Math.max(1e-9, Math.abs(actualTotal) * 1e-9);
+  let below = 0;
+  let equal = 0;
+
+  for (let t = 0; t < trials; t++) {
+    let simTotal = 0;
+    for (let s = 0; s < active.length; s++) {
+      const spec = active[s];
+      let remN = spec.n;
+      let remP = spec.probSum;
+      const lastIdx = spec.probs.length - 1;
+      for (let j = 0; j < lastIdx; j++) {
+        if (remN <= 0) break;
+        const pj = spec.probs[j];
+        const k = remP > 0 ? sampleBinomial(remN, Math.min(1, pj / remP), rng) : 0;
+        simTotal += k * spec.weights[j];
+        remN -= k;
+        remP -= pj;
+      }
+      if (remN > 0) simTotal += remN * spec.weights[lastIdx];
+    }
+    if (simTotal < actualTotal - tol) below += 1;
+    else if (Math.abs(simTotal - actualTotal) <= tol) equal += 1;
+  }
+
+  return clamp(((below + 0.5 * equal) / trials) * 100, 0.1, 99.9);
 }
 
 function pickPrice(code, { orderbooks = {}, officialPrices = {}, pricingMode = 'instant' }) {
@@ -18813,6 +19514,40 @@ function buildStrategySummary(perRarityStrategy, activeRarities) {
   if (scrapRars.length > 0) parts.push(`Scrap ${fmtSpan(scrapRars)}`);
   if (sellRars.length > 0) parts.push(`Sell ${fmtSpan(sellRars)}`);
   return parts.join(' · ') || 'Scrap all';
+}
+
+function normalizeInputToAggregates(input) {
+  // Accept pre-aggregated `{ countsByCase, notablePulls }` OR raw `openings[]` array
+  if (input && !Array.isArray(input) && input.countsByCase) {
+    return {
+      countsByCase: input.countsByCase,
+      notableByCase: input.notablePulls || {},
+    };
+  }
+  const countsByCase = {};
+  const notableByCase = {};
+  for (const code of Object.keys(CASE_PROFILES)) {
+    countsByCase[code] = { common: 0, uncommon: 0, rare: 0, epic: 0, legendary: 0, mythic: 0 };
+    notableByCase[code] = [];
+  }
+  const list = Array.isArray(input) ? input : [];
+  for (const o of list) {
+    if (!o || !CASE_PROFILES[o.caseCode]) continue;
+    const rar = RARITY_ORDER.includes(o.dropRarity) ? o.dropRarity : 'common';
+    countsByCase[o.caseCode][rar] += 1;
+    if (RARITY_ORDER.indexOf(rar) >= 2) {
+      notableByCase[o.caseCode].push(o);
+    }
+  }
+  for (const code of Object.keys(CASE_PROFILES)) {
+    notableByCase[code].sort(
+      (a, b) =>
+        RARITY_ORDER.indexOf(b.dropRarity) - RARITY_ORDER.indexOf(a.dropRarity) ||
+        (Number(b.createdAtMs) || 0) - (Number(a.createdAtMs) || 0)
+    );
+    notableByCase[code] = notableByCase[code].slice(0, 8);
+  }
+  return { countsByCase, notableByCase };
 }
 
 /**
@@ -18883,7 +19618,7 @@ function computeCaseEV(
   let generalCls = 'is-steady';
   if (profile.tradable) {
     if (sellCasePrice <= 0 || scrapUnitPrice <= 0) {
-      generalVerdict = 'No live market price';
+      generalVerdict = 'No live price';
       generalCls = 'is-neutral';
     } else if (evDiffPct >= 2) {
       generalVerdict = 'Open (Optimal)';
@@ -18915,7 +19650,7 @@ function computeCaseEV(
     scrapUnitPrice,
     scrapAllEV_CC,
     scrapOnlyDiffPct,
-    expectedScrapEV_CC: scrapAllEV_CC, // Backwards-compat alias
+    expectedScrapEV_CC: scrapAllEV_CC,
     optimalOpenEV_CC,
     optimalVarianceCC,
     evDiffCC,
@@ -18928,14 +19663,38 @@ function computeCaseEV(
   };
 }
 
+function buildCaseSimSpec(code, n, ev, useCC) {
+  const profile = CASE_PROFILES[code];
+  const probs = [];
+  const weights = [];
+  let probSum = 0;
+  for (const r of RARITY_ORDER) {
+    const p = profile.rates[r] || 0;
+    if (p <= 0) continue;
+    probs.push(p);
+    weights.push(useCC ? ev.perRarityStrategy[r]?.optimalCC || 0 : SCRAPS_AT_100[r] || 0);
+    probSum += p;
+  }
+  return { n, probs, weights, probSum };
+}
+
 /**
  * Computes per-case-type & combined luck statistics using Optimal Sell-or-Scrap EV
- * alongside the Scrap-All comparison.
+ * and exact seeded Multinomial Monte Carlo percentiles.
+ * Accepts either raw `openings[]` or pre-aggregated `{ countsByCase, notablePulls }`.
  */
 function computeCaseLuckStats(
-  openings = [],
-  { enabledCases = null, orderbooks = {}, officialPrices = {}, itemMarketByRarity = {}, pricingMode = 'instant' } = {}
+  input = [],
+  {
+    enabledCases = null,
+    orderbooks = {},
+    officialPrices = {},
+    itemMarketByRarity = {},
+    pricingMode = 'instant',
+    mcTrials = 2000,
+  } = {}
 ) {
+  const { countsByCase, notableByCase } = normalizeInputToAggregates(input);
   const activeCodes = Object.keys(CASE_PROFILES).filter(
     (code) => !enabledCases || enabledCases.has(code)
   );
@@ -18952,49 +19711,57 @@ function computeCaseLuckStats(
   let tradableOpened = 0;
   let bestPull = null;
 
+  const overallTradableSpecs = [];
+  const overallScrapSpecs = [];
+  const seedParts = [];
+
   for (const code of Object.keys(CASE_PROFILES)) {
     const profile = CASE_PROFILES[code];
     const ev = computeCaseEV(code, { orderbooks, officialPrices, itemMarketByRarity, pricingMode });
-    const list = openings.filter((o) => o.caseCode === code);
-    const n = list.length;
+    const rawCounts = countsByCase?.[code] || {};
 
     const actualByRarity = {};
     const expectedByRarity = {};
+    let n = 0;
     let actualScrapsValue = 0;
     let actualOptimalCC = 0;
-    const notablePulls = [];
 
     for (const r of RARITY_ORDER) {
-      actualByRarity[r] = 0;
+      const cnt = Math.max(0, Number(rawCounts[r]) || 0);
+      actualByRarity[r] = cnt;
+      n += cnt;
+      actualScrapsValue += cnt * (SCRAPS_AT_100[r] || 0);
+      if (profile.tradable) {
+        actualOptimalCC += cnt * (ev.perRarityStrategy[r]?.optimalCC || 0);
+      }
+    }
+    for (const r of RARITY_ORDER) {
       expectedByRarity[r] = n * (profile.rates[r] || 0);
     }
 
-    for (const o of list) {
-      const rar = RARITY_ORDER.includes(o.dropRarity) ? o.dropRarity : 'common';
-      actualByRarity[rar] += 1;
-      actualScrapsValue += SCRAPS_AT_100[rar] || 0;
-      if (profile.tradable) {
-        actualOptimalCC += ev.perRarityStrategy[rar]?.optimalCC || 0;
-      }
-      const rIdx = RARITY_ORDER.indexOf(rar);
-      if (rIdx >= 2) notablePulls.push(o);
-      if (enabledCases === null || enabledCases.has(code)) {
+    const notablePulls = Array.isArray(notableByCase?.[code]) ? notableByCase[code].slice(0, 8) : [];
+    if (activeCodes.includes(code)) {
+      for (const p of notablePulls) {
+        const rIdx = RARITY_ORDER.indexOf(p.dropRarity);
         if (!bestPull || rIdx > RARITY_ORDER.indexOf(bestPull.dropRarity)) {
-          bestPull = o;
+          bestPull = p;
+        }
+      }
+      // Fallback bestPull if no notablePulls metadata was passed (pure counts mode)
+      if (!bestPull && n > 0) {
+        for (let i = RARITY_ORDER.length - 1; i >= 0; i--) {
+          const r = RARITY_ORDER[i];
+          if (actualByRarity[r] > 0) {
+            bestPull = { caseCode: code, dropCode: `${RARITY_LABELS[r]} drop`, dropRarity: r };
+            break;
+          }
         }
       }
     }
 
-    notablePulls.sort(
-      (a, b) =>
-        RARITY_ORDER.indexOf(b.dropRarity) - RARITY_ORDER.indexOf(a.dropRarity) ||
-        b.createdAtMs - a.createdAtMs
-    );
-
     const expectedScrapsValue = n * ev.expectedScrapsPerCase;
     const expectedOptimalCC = n * (profile.tradable ? ev.optimalOpenEV_CC : 0);
 
-    // Use optimal cc variance for tradable cases (with live prices), else scrap-tier variance
     const useCCMetric = profile.tradable && ev.optimalVarianceCC > 0 && ev.scrapUnitPrice > 0;
     const metricAct = useCCMetric ? actualOptimalCC : actualScrapsValue;
     const metricExp = useCCMetric ? expectedOptimalCC : expectedScrapsValue;
@@ -19003,7 +19770,17 @@ function computeCaseLuckStats(
 
     const luckRatio = metricExp > 0 ? metricAct / metricExp : 1;
     const zScore = metricVar > 0 ? (metricAct - metricExp) / Math.sqrt(metricVar) : 0;
-    const percentile = n > 0 ? clamp(normalCdf(zScore) * 100, 0.1, 99.9) : 50;
+
+    const caseSeed = hashSeed(`${code}:${Object.values(actualByRarity).join(',')}`);
+    const percentile =
+      n > 0
+        ? simulateMultinomialPercentile(
+            [buildCaseSimSpec(code, n, ev, useCCMetric)],
+            metricAct,
+            caseSeed,
+            mcTrials
+          )
+        : 50;
     const luckMeta = luckLabelFromPct(percentile);
 
     // Shrinkage-damped luck ratio for small samples
@@ -19023,20 +19800,20 @@ function computeCaseLuckStats(
     let luckVerdictNote = '';
 
     if (!profile.tradable) {
-      luckVerdict = n > 0 ? `${luckMeta.label} (${percentile.toFixed(0)}th pct)` : 'Open (Untradable)';
+      luckVerdict = n > 0 ? `${luckMeta.label} (${percentile.toFixed(0)}th)` : 'Open (Untradable)';
       luckVerdictCls = n > 0 ? luckMeta.cls : 'is-steady';
       luckVerdictNote =
         n > 0
-          ? `${luckRatio * 100 - 100 >= 0 ? '+' : ''}${(luckRatio * 100 - 100).toFixed(1)}% vs avg tier value`
-          : 'Cannot be sold on market';
+          ? `${luckRatio * 100 - 100 >= 0 ? '+' : ''}${(luckRatio * 100 - 100).toFixed(1)}% vs expected`
+          : 'Cannot sell on market';
     } else if (n === 0) {
       luckVerdict = 'No openings yet';
       luckVerdictCls = 'is-neutral';
       luckVerdictNote = `Follow general: ${ev.generalVerdict}`;
     } else if (ev.sellCasePrice <= 0 || ev.scrapUnitPrice <= 0) {
-      luckVerdict = `${luckMeta.label} (${percentile.toFixed(0)}th pct)`;
+      luckVerdict = `${luckMeta.label} (${percentile.toFixed(0)}th)`;
       luckVerdictCls = luckMeta.cls;
-      luckVerdictNote = 'Live market prices unavailable';
+      luckVerdictNote = 'Live prices unavailable';
     } else {
       if (personalAdjustedDiffPct >= 2) {
         luckVerdict = 'Open (Your Luck)';
@@ -19049,7 +19826,7 @@ function computeCaseLuckStats(
         luckVerdictCls = 'is-warn';
       }
       const sign = personalAdjustedDiffPct >= 0 ? '+' : '';
-      luckVerdictNote = `${sign}${personalAdjustedDiffPct.toFixed(1)}% adj. EV (${percentile.toFixed(0)}th pct${n < 15 ? ', small sample' : ''})`;
+      luckVerdictNote = `${sign}${personalAdjustedDiffPct.toFixed(1)}% adj. EV${n < 15 ? ' · small n' : ''}`;
     }
 
     byCase[code] = {
@@ -19074,7 +19851,7 @@ function computeCaseLuckStats(
       luckVerdict,
       luckVerdictCls,
       luckVerdictNote,
-      notablePulls: notablePulls.slice(0, 8),
+      notablePulls,
     };
 
     if (activeCodes.includes(code)) {
@@ -19082,16 +19859,18 @@ function computeCaseLuckStats(
       totalActualScraps += actualScrapsValue;
       totalExpectedScraps += expectedScrapsValue;
       totalScrapVariance += n * ev.scrapVariance;
+      seedParts.push(`${code}:${Object.values(actualByRarity).join(',')}`);
+      if (n > 0) overallScrapSpecs.push(buildCaseSimSpec(code, n, ev, false));
       if (profile.tradable) {
         tradableOpened += n;
         totalActualOptimalCC += actualOptimalCC;
         totalExpectedOptimalCC += expectedOptimalCC;
         totalOptimalVarCC += n * ev.optimalVarianceCC;
+        if (n > 0) overallTradableSpecs.push(buildCaseSimSpec(code, n, ev, true));
       }
     }
   }
 
-  // Overall luck percentile uses true optimal cc when tradable cases are included, else tier pts
   const onlyUntradable = tradableOpened === 0 || scrapUnitPrice <= 0;
   const overallZ = onlyUntradable
     ? totalScrapVariance > 0
@@ -19100,7 +19879,15 @@ function computeCaseLuckStats(
     : totalOptimalVarCC > 0
       ? (totalActualOptimalCC - totalExpectedOptimalCC) / Math.sqrt(totalOptimalVarCC)
       : 0;
-  const overallPercentile = totalOpened > 0 ? clamp(normalCdf(overallZ) * 100, 0.1, 99.9) : 50;
+  const overallPercentile =
+    totalOpened > 0
+      ? simulateMultinomialPercentile(
+          onlyUntradable ? overallScrapSpecs : overallTradableSpecs,
+          onlyUntradable ? totalActualScraps : totalActualOptimalCC,
+          hashSeed(`all:${seedParts.join('|')}`),
+          mcTrials
+        )
+      : 50;
   const overallRatio = onlyUntradable
     ? totalExpectedScraps > 0
       ? totalActualScraps / totalExpectedScraps
@@ -19142,6 +19929,7 @@ __exports["SCRAPS_AT_100"] = SCRAPS_AT_100;
 __exports["FALLBACK_MARKET_MULT"] = FALLBACK_MARKET_MULT;
 __exports["CASE_PROFILES"] = CASE_PROFILES;
 __exports["formatDropName"] = formatDropName;
+__exports["simulateMultinomialPercentile"] = simulateMultinomialPercentile;
 __exports["computeCaseEV"] = computeCaseEV;
 __exports["computeCaseLuckStats"] = computeCaseLuckStats;
   };
@@ -19151,9 +19939,10 @@ __exports["computeCaseLuckStats"] = computeCaseLuckStats;
 /**
  * Toolagen — Case Luck Tool Module
  *
- * Shows TRUE Optimal Sell-or-Scrap EV (selling high-tier drops on the item market
- * instead of blindly scrapping everything!) alongside a polished Luck Card modal
- * with live case-type toggles at the bottom and visually rich per-case views.
+ * - Scans FULL lifetime `openCase` history (with incremental localStorage cache)
+ * - Exact Multinomial Monte Carlo luck percentiles
+ * - 1 sleek unified card per case type (EV + Dual Verdicts + Rarity Bars + Best Pulls)
+ * - Showcase Luck Card modal with live box-type toggles at the bottom
  */
 const { loadCaseMarketOnly, loadCaseLuckData } = __require("tools/cases/api.js");
 const { CASE_PROFILES, RARITY_ORDER, RARITY_LABELS, formatDropName, computeCaseLuckStats } = __require("tools/cases/engine.js");
@@ -19214,15 +20003,16 @@ const templateHtml = `
         </div>
 
         <div class="opt-run-bar">
-          <span class="opt-run-hint mono" id="cl-status-hint">Check live Optimal EV or load a player above for your Luck Card</span>
+          <span class="opt-run-hint mono" id="cl-status-hint">Check live EV or load a player above for your full lifetime Luck Card</span>
           <div style="display:flex; gap:8px; flex-wrap:wrap;">
+            <button type="button" class="btn btn-ghost" id="btn-cl-resync" hidden title="Re-scan full lifetime case history from scratch">↻ Re-sync</button>
             <button type="button" class="btn btn-ghost" id="btn-cl-open-modal" hidden>✨ View Luck Card</button>
-            <button type="button" class="btn btn-primary" id="btn-cl-market">Check Live Market EV</button>
+            <button type="button" class="btn btn-primary" id="btn-cl-market">Refresh Market EV</button>
           </div>
         </div>
       </section>
 
-      <!-- Compact Hero Luck Summary Banner -->
+      <!-- Hero Luck Summary Banner -->
       <section class="cl-hero-banner" id="cl-hero-banner" hidden aria-label="Overall case luck overview">
         <div class="cl-hero-left">
           <div id="cl-hero-gauge"></div>
@@ -19249,23 +20039,13 @@ const templateHtml = `
         </div>
       </section>
 
-      <!-- Optimal Sell vs Open EV & Dual Verdicts -->
-      <section class="panel" id="cl-ev-panel" hidden aria-labelledby="cl-ev-heading">
-        <div class="panel-header">
-          <div>
-            <h3 class="panel-title" id="cl-ev-heading">Sell Case vs Open (Optimal Sell-or-Scrap)</h3>
-            <div class="emp-rec-sub" id="cl-ev-source-note">Values each drop at the better of selling it on the Item Market or scrapping it.</div>
-          </div>
-          <span class="ga-badge" id="cl-scrap-price-badge">Scraps: —</span>
-        </div>
-        <div class="cl-ev-grid" id="cl-ev-grid"></div>
-      </section>
+      <div class="emp-inv-note is-warn" id="cl-api-warn" hidden></div>
 
-      <!-- Visually Polished Case-by-Case Breakdown Cards -->
-      <div class="cl-breakdowns-grid" id="cl-case-breakdowns"></div>
+      <!-- Unified, Clean Single Card Per Case Type -->
+      <div class="cl-unified-grid" id="cl-case-breakdowns"></div>
 
       <div class="ga-empty-state" id="cl-empty-prompt">
-        <p>Click <strong>Check Live Market EV</strong> to see true Optimal Sell-or-Scrap values — or load a player above to unlock your animated <strong>Luck Card</strong> and inspect up to 1,000 past openings.</p>
+        <p>Click <strong>Refresh Market EV</strong> to see Optimal Sell-or-Scrap values — or load a player above to scan your <strong>full lifetime case history</strong> and unlock your Luck Card.</p>
       </div>
 
       <!-- Showcase Luck Card Modal (with live box toggles at the bottom) -->
@@ -19273,7 +20053,7 @@ const templateHtml = `
         <div class="cl-modal-card">
           <button type="button" class="cl-modal-close" id="btn-cl-modal-close" aria-label="Close luck card">×</button>
           <div class="cl-modal-header">
-            <span class="cl-modal-eyebrow">WarEra Luck Report</span>
+            <span class="cl-modal-eyebrow">WarEra Lifetime Luck Report</span>
             <h2 class="cl-modal-title" id="cl-modal-title">Player Luck Card</h2>
           </div>
 
@@ -19323,7 +20103,7 @@ __exports.default = {
   category: 'eco',
   homeTag: 'Luck & Case EV',
   description:
-    'True Sell-vs-Open EV (selling high-tier drops instead of scrapping everything) plus an interactive Luck Card modal with live box toggles.',
+    'Full lifetime luck inspector with exact multinomial percentiles, Optimal Sell-or-Scrap EV, and an interactive Luck Card modal.',
   homeCta: 'Inspect cases →',
   usesPlayerBar: true,
   supportsManualOverride: false,
@@ -19331,7 +20111,7 @@ __exports.default = {
   supportsNotifications: false,
   suppressDefaultLoadBanner: true,
   emptyIdentifierMessage:
-    'Enter a player username/ID above to open your Luck Card — or click Check Live Market EV below.',
+    'Enter a player username/ID above to open your Luck Card — or click Refresh Market EV below.',
   playerMetaHtml,
   templateHtml,
 
@@ -19341,6 +20121,7 @@ __exports.default = {
       modalToggles: document.getElementById('cl-modal-toggles'),
       pricingSelect: document.getElementById('cl-pricing-select'),
       marketBtn: document.getElementById('btn-cl-market'),
+      resyncBtn: document.getElementById('btn-cl-resync'),
       openModalBtn: document.getElementById('btn-cl-open-modal'),
       openModalHeroBtn: document.getElementById('btn-cl-open-modal-hero'),
       closeModalBtn: document.getElementById('btn-cl-modal-close'),
@@ -19363,13 +20144,10 @@ __exports.default = {
       heroOpened: document.getElementById('cl-hero-opened'),
       heroNetCC: document.getElementById('cl-hero-netcc'),
       heroBest: document.getElementById('cl-hero-best'),
+      apiWarn: document.getElementById('cl-api-warn'),
       statusHint: document.getElementById('cl-status-hint'),
       metaOpened: document.getElementById('cl-meta-opened'),
       metaLuck: document.getElementById('cl-meta-luck'),
-      evPanel: document.getElementById('cl-ev-panel'),
-      evSourceNote: document.getElementById('cl-ev-source-note'),
-      scrapPriceBadge: document.getElementById('cl-scrap-price-badge'),
-      evGrid: document.getElementById('cl-ev-grid'),
       breakdowns: document.getElementById('cl-case-breakdowns'),
       emptyPrompt: document.getElementById('cl-empty-prompt'),
     };
@@ -19437,14 +20215,18 @@ __exports.default = {
         ov.totalOpened > 0 ? ov.overallPercentile : 50,
         ov.overallColor,
         ov.totalOpened > 0 ? `${ov.overallPercentile.toFixed(0)}th` : '—',
-        ov.totalOpened > 0 ? 'percentile' : 'no pulls'
+        ov.totalOpened > 0 ? 'exact pct' : 'no pulls'
       );
       els.modalVerdictBadge.textContent = ov.totalOpened > 0 ? ov.overallLabel : 'No openings yet';
       els.modalVerdictBadge.className = `cl-modal-verdict mkt-stab-pill ${ov.overallCls}`;
-      els.mOpened.textContent = String(ov.totalOpened);
+      els.mOpened.textContent = ov.totalOpened.toLocaleString();
       els.mMult.textContent = ov.totalOpened > 0 ? `${ov.overallRatio.toFixed(2)}×` : '—';
       els.mNetCC.textContent =
-        ov.tradableOpened > 0 ? fmtSigned(ov.netLuckCC, 1, ' cc') : ov.totalOpened > 0 ? fmtSigned(ov.netLuckScraps, 0, ' pts') : '—';
+        ov.tradableOpened > 0
+          ? fmtSigned(ov.netLuckCC, 1, ' cc')
+          : ov.totalOpened > 0
+            ? fmtSigned(ov.netLuckScraps, 0, ' pts')
+            : '—';
       els.mNetCC.className = `mono ${ov.overallZ >= 0 ? 'text-safe' : 'text-warn'}`;
       els.mZ.textContent = ov.totalOpened > 0 ? fmtSigned(ov.overallZ, 2) : '—';
 
@@ -19464,7 +20246,11 @@ __exports.default = {
       if (!st.data) return;
       if (els.emptyPrompt) els.emptyPrompt.hidden = true;
 
-      const stats = computeCaseLuckStats(st.data.openings || [], {
+      const input = st.data.countsByCase
+        ? { countsByCase: st.data.countsByCase, notablePulls: st.data.notablePulls || {} }
+        : st.data.openings || [];
+
+      const stats = computeCaseLuckStats(input, {
         enabledCases: st.enabledCases,
         orderbooks: st.data.orderbooks || {},
         officialPrices: st.data.officialPrices || {},
@@ -19475,11 +20261,12 @@ __exports.default = {
       const ov = stats.overview;
       const hasPlayer = Boolean(st.data.user);
 
-      els.metaOpened.textContent = hasPlayer ? String(ov.totalOpened) : '—';
+      els.metaOpened.textContent = hasPlayer ? ov.totalOpened.toLocaleString() : '—';
       els.metaLuck.textContent =
         hasPlayer && ov.totalOpened > 0 ? `${ov.overallLabel} (${ov.overallPercentile.toFixed(0)}th)` : '—';
 
       if (els.openModalBtn) els.openModalBtn.hidden = !hasPlayer;
+      if (els.resyncBtn) els.resyncBtn.hidden = !hasPlayer;
 
       // Hero Luck Banner
       if (hasPlayer) {
@@ -19491,14 +20278,15 @@ __exports.default = {
           ov.totalOpened > 0 ? `${ov.overallPercentile.toFixed(0)}th` : '—',
           'pct'
         );
-        els.heroEyebrow.textContent = `${st.data.user.username} · ${stats.activeCodes.length} box ${stats.activeCodes.length === 1 ? 'type' : 'types'}`;
+        const partialNote = st.data.reachedHistoryEnd === false ? ' · partial' : '';
+        els.heroEyebrow.textContent = `${st.data.user.username} · ${stats.activeCodes.length} box ${stats.activeCodes.length === 1 ? 'type' : 'types'}${partialNote}`;
         els.heroTitle.textContent = ov.totalOpened > 0 ? ov.overallLabel : 'No case openings found';
         els.heroTitle.style.color = ov.overallColor;
         els.heroSub.textContent =
           ov.totalOpened > 0
-            ? `${ov.overallRatio.toFixed(2)}× expected value · z=${fmtSigned(ov.overallZ, 2)}`
+            ? `${ov.overallRatio.toFixed(2)}× expected · z=${fmtSigned(ov.overallZ, 2)} · exact multinomial`
             : 'Add your Player API key in top-right if Public API hid history';
-        els.heroOpened.textContent = String(ov.totalOpened);
+        els.heroOpened.textContent = ov.totalOpened.toLocaleString();
         els.heroNetCC.textContent = ov.tradableOpened > 0 ? fmtSigned(ov.netLuckCC, 1, ' cc') : '—';
         els.heroNetCC.className = `mono ${ov.netLuckCC >= 0 ? 'text-safe' : 'text-warn'}`;
         els.heroBest.textContent = ov.bestPull ? formatDropName(ov.bestPull.dropCode) : '—';
@@ -19507,106 +20295,85 @@ __exports.default = {
         els.heroBanner.hidden = true;
       }
 
-      // Optimal EV & Dual Verdicts
-      els.evPanel.hidden = false;
-      els.scrapPriceBadge.textContent = `Scraps: ${ov.scrapUnitPrice > 0 ? `${fmtNum(ov.scrapUnitPrice, 4)} cc` : '—'}`;
-      if (els.evSourceNote) {
-        els.evSourceNote.textContent = st.data.isLiveItemMarket
-          ? `Using live Item Market fresh-gear sales (n=${st.data.itemMarketSampleCount}) — choosing max(Sell Item, Scrap) per rarity.`
-          : 'Using calibrated Item Market rarity premiums (add Player API key for live itemMarket sales) — choosing max(Sell Item, Scrap) per rarity.';
+      if (els.apiWarn) {
+        if (hasPlayer && ov.totalOpened === 0 && !host.api.getActiveApiKey()) {
+          els.apiWarn.textContent =
+            'Public API mode hides personal case-opening history. Add your Player API key in the top-right API menu to unlock your lifetime Luck Card.';
+          els.apiWarn.hidden = false;
+        } else {
+          els.apiWarn.hidden = true;
+        }
       }
 
-      const apiWarnHtml =
-        hasPlayer && ov.totalOpened === 0 && !host.api.getActiveApiKey()
-          ? '<div class="emp-inv-note is-warn" style="grid-column:1 / -1; margin-bottom:4px;">Public API mode hides personal case-opening history (401). Add your Player API key in the top-right API menu to unlock your personal Luck Card &amp; luck-adjusted verdicts.</div>'
-          : '';
-
-      els.evGrid.innerHTML =
-        apiWarnHtml +
-        stats.activeCodes
-          .map((code) => {
-            const c = stats.byCase[code];
-            const genSign = c.evDiffPct >= 0 ? '+' : '';
-            const scrSign = c.scrapOnlyDiffPct >= 0 ? '+' : '';
-            return `
-              <div class="cl-ev-card is-accent-${c.accentRarity}">
-                <div class="emp-company-head">
-                  <span class="emp-company-name"><span class="emp-tier-dot is-${c.accentRarity}"></span> ${escapeHtml(c.name)}</span>
-                  <span class="ga-badge mono">${c.count} opened</span>
-                </div>
-                ${
-                  c.tradable
-                    ? `<div class="cl-ev-strip">
-                        <div class="cl-ev-stat">
-                          <span>Sell Case</span>
-                          <strong class="mono">${fmtNum(c.sellCasePrice, 2)} cc</strong>
-                        </div>
-                        <div class="cl-ev-stat is-highlight">
-                          <span>Optimal Open EV</span>
-                          <strong class="mono ${c.evDiffPct >= 0 ? 'text-safe' : ''}">${fmtNum(c.optimalOpenEV_CC, 2)} cc</strong>
-                          <small class="mono ${c.evDiffPct >= 0 ? 'text-safe' : 'text-warn'}">${genSign}${fmtNum(c.evDiffPct, 1)}%</small>
-                        </div>
-                        <div class="cl-ev-stat">
-                          <span>Scrap-All EV</span>
-                          <strong class="mono">${fmtNum(c.scrapAllEV_CC, 2)} cc</strong>
-                          <small class="mono">${scrSign}${fmtNum(c.scrapOnlyDiffPct, 1)}%</small>
-                        </div>
-                      </div>`
-                    : `<div class="cl-ev-strip">
-                        <div class="cl-ev-stat"><span>Container</span><strong>Untradable</strong></div>
-                        <div class="cl-ev-stat is-highlight"><span>Avg Tier Pts</span><strong class="mono">${fmtNum(c.expectedScrapsPerCase, 1)}</strong></div>
-                      </div>`
-                }
-                <div class="cl-strategy-line">Strategy: <strong>${escapeHtml(c.strategySummary)}</strong></div>
-                <div class="cl-verdict-pair">
-                  <div class="cl-verdict-box">
-                    <span class="cl-verdict-k">General Verdict</span>
-                    <span class="mkt-stab-pill ${c.generalCls}">${escapeHtml(c.generalVerdict)}</span>
-                  </div>
-                  <div class="cl-verdict-box">
-                    <span class="cl-verdict-k">Your Luck Verdict</span>
-                    <span class="mkt-stab-pill ${c.luckVerdictCls}">${escapeHtml(c.luckVerdict)}</span>
-                    <span class="cl-verdict-note mono">${escapeHtml(c.luckVerdictNote)}</span>
-                  </div>
-                </div>
-              </div>
-            `;
-          })
-          .join('');
-
-      // Visually Polished Case-by-Case Breakdown Cards
+      // 1 Sleek Unified Card Per Active Case Type
       els.breakdowns.innerHTML = stats.activeCodes
         .map((code) => {
           const c = stats.byCase[code];
           const hasOpenings = hasPlayer && c.count > 0;
+          const genSign = c.evDiffPct >= 0 ? '+' : '';
+
+          const evHeaderHtml = c.tradable
+            ? `<div class="cl-u-ev-row">
+                <div class="cl-u-ev-stat">
+                  <span>Sell Case</span>
+                  <strong class="mono">${fmtNum(c.sellCasePrice, 2)} cc</strong>
+                </div>
+                <div class="cl-u-ev-stat is-highlight">
+                  <span>Open (Optimal)</span>
+                  <strong class="mono ${c.evDiffPct >= 0 ? 'text-safe' : ''}">${fmtNum(c.optimalOpenEV_CC, 2)} cc <small class="mono ${c.evDiffPct >= 0 ? 'text-safe' : 'text-warn'}">${genSign}${fmtNum(c.evDiffPct, 1)}%</small></strong>
+                </div>
+              </div>
+              <div class="cl-u-meta-line">
+                <span>${escapeHtml(c.strategySummary)}</span>
+                <span class="mono">Scrap-only: ${fmtNum(c.scrapAllEV_CC, 2)} cc</span>
+              </div>`
+            : `<div class="cl-u-meta-line">
+                <span>Untradable container · keep best tools, salvage spares</span>
+                <span class="mono">Avg ${fmtNum(c.expectedScrapsPerCase, 1)} tier pts</span>
+              </div>`;
+
+          const verdictStripHtml = `<div class="cl-u-verdicts">
+            <div class="cl-u-verdict">
+              <span class="cl-verdict-k">General</span>
+              <span class="mkt-stab-pill ${c.generalCls}">${escapeHtml(c.generalVerdict)}</span>
+            </div>
+            <div class="cl-u-verdict">
+              <span class="cl-verdict-k">Your Luck</span>
+              <span class="mkt-stab-pill ${c.luckVerdictCls}">${escapeHtml(c.luckVerdict)}</span>
+            </div>
+          </div>`;
+
           const notableHtml =
             hasOpenings && c.notablePulls.length > 0
               ? `<div class="cl-notable-row">
                   <span class="cl-notable-label">Best pulls:</span>
                   ${c.notablePulls
+                    .slice(0, 5)
                     .map(
-                      (p) => `<span class="ga-badge"><span class="emp-tier-dot is-${p.dropRarity}"></span>${escapeHtml(formatDropName(p.dropCode))}</span>`
+                      (p) =>
+                        `<span class="ga-badge"><span class="emp-tier-dot is-${p.dropRarity}"></span>${escapeHtml(formatDropName(p.dropCode))}</span>`
                     )
                     .join('')}
                 </div>`
               : '';
 
           return `
-            <section class="panel cl-case-card is-accent-${c.accentRarity}">
-              <div class="panel-header">
-                <div>
-                  <h3 class="panel-title"><span class="emp-tier-dot is-${c.accentRarity}"></span> ${escapeHtml(c.name)}</h3>
-                  <div class="emp-rec-sub">${escapeHtml(c.rateNote)}${hasOpenings ? ` · ${c.count} opened` : ''}</div>
+            <section class="panel cl-unified-card is-accent-${c.accentRarity}">
+              <div class="cl-u-head">
+                <div class="cl-u-title-wrap">
+                  <h3 class="panel-title"><span class="emp-tier-dot is-${c.accentRarity}"></span> ${escapeHtml(c.shortName)}</h3>
+                  <span class="cl-u-sub mono">${hasOpenings ? `${c.count.toLocaleString()} opened` : escapeHtml(c.rateNote)}</span>
                 </div>
-                <div class="ga-badges">
-                  ${
-                    hasOpenings
-                      ? `<span class="mkt-stab-pill ${c.luckCls}">${escapeHtml(c.luckLabel)} · ${c.percentile.toFixed(0)}th pct</span>
-                         <span class="ga-badge mono">${c.luckRatio.toFixed(2)}×</span>`
-                      : '<span class="ga-badge">Drop rates</span>'
-                  }
-                </div>
+                ${
+                  hasOpenings
+                    ? `<span class="mkt-stab-pill ${c.luckCls}">${escapeHtml(c.luckLabel)} · ${c.percentile.toFixed(0)}th</span>`
+                    : `<span class="ga-badge">${c.tradable ? `${fmtNum(ov.scrapUnitPrice, 3)} cc/scrap` : 'Drop rates'}</span>`
+                }
               </div>
+
+              ${evHeaderHtml}
+              ${verdictStripHtml}
+
               <div class="cl-rarity-bars">
                 ${RARITY_ORDER.map((r) => {
                   const ratePct = (CASE_PROFILES[code].rates[r] || 0) * 100;
@@ -19616,29 +20383,28 @@ __exports.default = {
                   const strat = c.perRarityStrategy[r];
                   const stratPill = c.tradable
                     ? strat.action === 'sell'
-                      ? `<span class="cl-strat-pill is-sell" title="Sell fresh item (~${fmtNum(strat.marketCC, 1)} cc) vs scrap (~${fmtNum(strat.scrapCC, 1)} cc)">Sell +${fmtNum(strat.premiumPct, 0)}%</span>`
-                      : `<span class="cl-strat-pill is-scrap" title="Scrap yield: ${strat.scraps} scraps (~${fmtNum(strat.scrapCC, 1)} cc)">Scrap</span>`
+                      ? `<span class="cl-strat-pill is-sell" title="Sell (~${fmtNum(strat.marketCC, 1)} cc) vs scrap (~${fmtNum(strat.scrapCC, 1)} cc)">Sell</span>`
+                      : `<span class="cl-strat-pill is-scrap" title="Scrap: ${strat.scraps} scraps (~${fmtNum(strat.scrapCC, 1)} cc)">Scrap</span>`
                     : '';
                   const diff = act - exp;
                   const diffCls = diff > 0.25 ? 'text-safe' : diff < -0.25 ? 'text-warn' : '';
-                  const barW = hasOpenings
-                    ? Math.min(100, (act / Math.max(1, c.count)) * 135)
-                    : Math.min(100, ratePct * 1.35);
+                  const actPct = hasOpenings ? (act / Math.max(1, c.count)) * 100 : ratePct;
+                  const barW = Math.min(100, actPct * 1.35);
                   const markerLeft = Math.min(99, ratePct * 1.35);
                   return `
-                    <div class="cl-rarity-row${c.tradable ? ' has-strat' : ''}">
+                    <div class="cl-rarity-row${c.tradable ? ' has-strat' : ''} cl-u-rarity-row">
                       <span class="cl-rarity-name"><span class="emp-tier-dot is-${r}"></span>${RARITY_LABELS[r]}</span>
-                      <span class="mono cl-rarity-rate">${fmtNum(ratePct, ratePct < 1 ? 2 : 1)}%</span>
                       <div class="cl-bar-track">
                         <div class="cl-bar-fill is-${r}" style="width:${barW}%;"></div>
-                        ${hasOpenings ? `<span class="cl-bar-marker" style="left:${markerLeft}%;" title="Expected ${fmtNum(ratePct, 2)}%"></span>` : ''}
+                        ${hasOpenings ? `<span class="cl-bar-marker" style="left:${markerLeft}%;" title="Expected ${fmtNum(ratePct, ratePct < 1 ? 2 : 1)}%"></span>` : ''}
                       </div>
                       ${stratPill}
-                      <span class="mono cl-rarity-nums">${hasOpenings ? `<strong>${act}</strong> / ${fmtNum(exp, 1)} <span class="${diffCls}">(${fmtSigned(diff, 1)})</span>` : '—'}</span>
+                      <span class="mono cl-rarity-nums">${hasOpenings ? `<strong>${act.toLocaleString()}</strong> <span class="${diffCls}">(${fmtSigned(diff, diff === Math.round(diff) ? 0 : 1)})</span>` : `${fmtNum(ratePct, ratePct < 1 ? 2 : 1)}%`}</span>
                     </div>
                   `;
                 }).join('')}
               </div>
+
               ${notableHtml}
             </section>
           `;
@@ -19651,12 +20417,12 @@ __exports.default = {
       st.loading = true;
       if (els.marketBtn) {
         els.marketBtn.disabled = true;
-        els.marketBtn.textContent = 'Checking…';
+        els.marketBtn.textContent = 'Refreshing…';
       }
       try {
         const market = await loadCaseMarketOnly(host.api.getActiveApiKey());
         st.data = {
-          ...(st.data || { user: null, openings: [], reachedHistoryEnd: true }),
+          ...(st.data || { user: null, countsByCase: null, notablePulls: null, reachedHistoryEnd: true }),
           ...market,
         };
         renderAll();
@@ -19667,8 +20433,65 @@ __exports.default = {
         st.loading = false;
         if (els.marketBtn) {
           els.marketBtn.disabled = false;
-          els.marketBtn.textContent = 'Check Live Market EV';
+          els.marketBtn.textContent = 'Refresh Market EV';
         }
+      }
+    }
+
+    async function loadPlayerHistory({ identifier = '', apiKey = '', fallbackUserId = '', forceFullResync = false } = {}) {
+      if (st.loading) return;
+      st.loading = true;
+      if (els.resyncBtn) els.resyncBtn.disabled = true;
+      if (els.statusHint) {
+        els.statusHint.textContent = forceFullResync
+          ? 'Re-scanning full lifetime history…'
+          : 'Loading full lifetime case history…';
+      }
+      try {
+        const data = await loadCaseLuckData(apiKey, {
+          playerIdentifier: identifier,
+          fallbackUserId,
+          forceFullResync,
+          onProgress: (msg) => {
+            if (els.statusHint) els.statusHint.textContent = msg;
+          },
+        });
+        st.data = data;
+        st.loadedUserId = data.user?.id || '';
+        if (data.normalizedPlayer) {
+          host.player.applyLoadedPlayerResult(
+            { player: data.normalizedPlayer, fetchedAt: data.fetchedAt },
+            apiKey,
+            'Loaded case history for',
+            { showStatus: false }
+          );
+        }
+        renderAll();
+        if (els.statusHint) {
+          if (data.user) {
+            const syncLabel = data.usedCache
+              ? data.newSyncedCount > 0
+                ? `+${data.newSyncedCount} synced`
+                : 'cached'
+              : data.reachedHistoryEnd
+                ? 'full lifetime'
+                : 'partial';
+            els.statusHint.textContent = `${data.user.username}: ${data.totalOpenings.toLocaleString()} cases (${syncLabel})`;
+          } else {
+            els.statusHint.textContent = 'Live EV loaded — load a player above for your Luck Card';
+          }
+        }
+        if (data.user && data.totalOpenings > 0 && !data.usedCache) {
+          host.ui.showBanner(
+            `Scanned ${data.totalOpenings.toLocaleString()} lifetime case openings for ${data.user.username}!`,
+            'success'
+          );
+        }
+      } catch (err) {
+        host.ui.showBanner(err?.message || 'Failed to load Case Luck data.', 'error');
+      } finally {
+        st.loading = false;
+        if (els.resyncBtn) els.resyncBtn.disabled = false;
       }
     }
 
@@ -19685,6 +20508,16 @@ __exports.default = {
     }
 
     if (els.marketBtn) els.marketBtn.addEventListener('click', checkMarketEV);
+    if (els.resyncBtn) {
+      els.resyncBtn.addEventListener('click', () => {
+        if (!st.loadedUserId) return;
+        loadPlayerHistory({
+          identifier: st.loadedUserId,
+          apiKey: host.api.getActiveApiKey(),
+          forceFullResync: true,
+        });
+      });
+    }
     if (els.openModalBtn) els.openModalBtn.addEventListener('click', () => setModalOpen(true));
     if (els.openModalHeroBtn) els.openModalHeroBtn.addEventListener('click', () => setModalOpen(true));
     if (els.closeModalBtn) els.closeModalBtn.addEventListener('click', () => setModalOpen(false));
@@ -19720,44 +20553,12 @@ __exports.default = {
         }
       },
       async customLoadPlayer({ identifier, apiKey, opts = {} }) {
-        st.loading = true;
-        if (els.statusHint) els.statusHint.textContent = 'Loading case openings & Optimal EV…';
-        try {
-          const data = await loadCaseLuckData(apiKey, {
-            playerIdentifier: identifier,
-            fallbackUserId:
-              opts.forcedIdentifier !== undefined && host.state.mode === 'live' ? host.state.player.userId : '',
-            onProgress: (msg) => {
-              if (els.statusHint) els.statusHint.textContent = msg;
-            },
-          });
-          st.data = data;
-          st.loadedUserId = data.user?.id || '';
-          if (data.normalizedPlayer) {
-            host.player.applyLoadedPlayerResult(
-              { player: data.normalizedPlayer, fetchedAt: data.fetchedAt },
-              apiKey,
-              'Loaded case history for',
-              { showStatus: false }
-            );
-          }
-          renderAll();
-          if (els.statusHint) {
-            els.statusHint.textContent = data.user
-              ? `Loaded ${data.openings.length} openings for ${data.user.username}`
-              : 'Live Optimal EV loaded — load a player above for your Luck Card';
-          }
-          if (data.user && data.openings.length > 0) {
-            host.ui.showBanner(
-              `Loaded ${data.openings.length} case openings for ${data.user.username}. Click ✨ Luck Card to view your showcase!`,
-              'success'
-            );
-          }
-        } catch (err) {
-          host.ui.showBanner(err?.message || 'Failed to load Case Luck data.', 'error');
-        } finally {
-          st.loading = false;
-        }
+        await loadPlayerHistory({
+          identifier,
+          apiKey,
+          fallbackUserId:
+            opts.forcedIdentifier !== undefined && host.state.mode === 'live' ? host.state.player.userId : '',
+        });
       },
       isBusy() {
         return st.loading;
@@ -21885,7 +22686,6 @@ const pinnedTabsState = {
   pinned: {},
   order: [],
 };
-let dragReorderToolId = null;
 
 function normalizeTopbarOrder(rawOrder) {
   const validIds = Array.from(tabElsById.keys());
@@ -21961,33 +22761,6 @@ function togglePinnedTool(toolId) {
   applyPinnedTabsUI();
 }
 
-function movePinnedToolInOrder(toolId, delta) {
-  const pinnedOrder = pinnedTabsState.order.filter((id) => Boolean(pinnedTabsState.pinned[id]));
-  const idx = pinnedOrder.indexOf(toolId);
-  const targetIdx = idx + delta;
-  if (idx < 0 || targetIdx < 0 || targetIdx >= pinnedOrder.length) return;
-  const swapId = pinnedOrder[targetIdx];
-  const fullA = pinnedTabsState.order.indexOf(toolId);
-  const fullB = pinnedTabsState.order.indexOf(swapId);
-  if (fullA < 0 || fullB < 0) return;
-  const copy = [...pinnedTabsState.order];
-  [copy[fullA], copy[fullB]] = [copy[fullB], copy[fullA]];
-  pinnedTabsState.order = copy;
-  saveTopbarOrderPrefs();
-  applyPinnedTabsUI();
-}
-
-function insertToolBeforeInOrder(dragId, targetId) {
-  if (!dragId || !targetId || dragId === targetId) return;
-  const copy = pinnedTabsState.order.filter((id) => id !== dragId);
-  const targetIdx = copy.indexOf(targetId);
-  if (targetIdx < 0) return;
-  copy.splice(targetIdx, 0, dragId);
-  pinnedTabsState.order = copy;
-  saveTopbarOrderPrefs();
-  applyPinnedTabsUI();
-}
-
 function renderHomeReorderList() {
   if (!els.homeReorderList) return;
   const pinnedOrder = pinnedTabsState.order.filter((id) => Boolean(pinnedTabsState.pinned[id]));
@@ -22003,13 +22776,11 @@ function renderHomeReorderList() {
         if (!tool) return '';
         const catMeta = CATEGORY_META[tool.category || 'war'] || CATEGORY_META.war;
         return `
-          <div class="hr-pill" draggable="true" data-reorder-id="${escapeHtml(id)}" title="Drag to reorder">
-            <span class="hr-pill-main">${catMeta.iconSvg(13)}<span>${escapeHtml(tool.shortName || tool.name)}</span></span>
-            <div class="hr-pill-controls">
-              <button type="button" class="hr-mini-btn" data-reorder-move="${escapeHtml(id)}" data-reorder-dir="-1" title="Move left"${idx === 0 ? ' disabled' : ''}>←</button>
-              <button type="button" class="hr-mini-btn" data-reorder-move="${escapeHtml(id)}" data-reorder-dir="1" title="Move right"${idx === pinnedOrder.length - 1 ? ' disabled' : ''}>→</button>
-              <button type="button" class="hr-mini-btn is-unpin" data-reorder-pin="${escapeHtml(id)}" title="Hide from top bar">×</button>
-            </div>
+          <div class="hr-vrow" data-reorder-id="${escapeHtml(id)}">
+            <span class="hr-vrow-handle" aria-hidden="true">⋮⋮</span>
+            <span class="hr-vrow-idx mono">${idx + 1}</span>
+            <span class="hr-vrow-main">${catMeta.iconSvg(14)}<span class="hr-vrow-name">${escapeHtml(tool.name)}</span></span>
+            <button type="button" class="hr-mini-btn is-unpin" data-reorder-pin="${escapeHtml(id)}" title="Hide from top bar" aria-label="Hide ${escapeHtml(tool.name)} from top bar">×</button>
           </div>
         `;
       })
@@ -22041,6 +22812,24 @@ function setHomeReorderPanelOpen(open) {
   els.homeReorderBtn.setAttribute('aria-expanded', String(open));
   document.body.classList.toggle('has-modal-open', open);
   if (open) renderHomeReorderList();
+}
+
+function commitReorderDomToState() {
+  if (!els.homeReorderList) return;
+  const newPinned = Array.from(els.homeReorderList.querySelectorAll('.hr-vrow[data-reorder-id]'))
+    .map((el) => el.dataset.reorderId)
+    .filter(Boolean);
+  const unpinned = pinnedTabsState.order.filter((id) => !pinnedTabsState.pinned[id]);
+  const seen = new Set();
+  const merged = [];
+  for (const id of [...newPinned, ...unpinned, ...pinnedTabsState.order]) {
+    if (!id || seen.has(id)) continue;
+    seen.add(id);
+    merged.push(id);
+  }
+  pinnedTabsState.order = merged;
+  saveTopbarOrderPrefs();
+  applyPinnedTabsUI();
 }
 
 function wireHomeReorderEvents() {
@@ -22082,51 +22871,94 @@ function wireHomeReorderEvents() {
     });
   }
   if (els.homeReorderList) {
+    let activeDrag = null;
+
+    const cleanupDrag = (commit) => {
+      if (!activeDrag) return;
+      const { row, ghost, onMove, onUp } = activeDrag;
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+      window.removeEventListener('pointercancel', onUp);
+      ghost.remove();
+      row.classList.remove('is-dragging-placeholder');
+      document.body.classList.remove('is-hr-dragging');
+      activeDrag = null;
+      if (commit) commitReorderDomToState();
+    };
+
     els.homeReorderList.addEventListener('click', (e) => {
       const pinBtn = e.target.closest('[data-reorder-pin]');
       if (pinBtn) {
         togglePinnedTool(pinBtn.dataset.reorderPin);
-        return;
       }
-      const btn = e.target.closest('[data-reorder-move]');
-      if (!btn || btn.disabled) return;
-      movePinnedToolInOrder(btn.dataset.reorderMove, Number(btn.dataset.reorderDir) || 0);
     });
-    els.homeReorderList.addEventListener('dragstart', (e) => {
-      const row = e.target.closest('.hr-pill');
+
+    els.homeReorderList.addEventListener('pointerdown', (e) => {
+      if (e.button !== 0 && e.pointerType === 'mouse') return;
+      if (e.target.closest('[data-reorder-pin]')) return;
+      const row = e.target.closest('.hr-vrow');
       if (!row) return;
-      dragReorderToolId = row.dataset.reorderId;
-      row.classList.add('is-dragging');
-      if (e.dataTransfer) {
-        e.dataTransfer.effectAllowed = 'move';
-        e.dataTransfer.setData('text/plain', dragReorderToolId);
-      }
-    });
-    els.homeReorderList.addEventListener('dragover', (e) => {
-      const row = e.target.closest('.hr-pill');
-      if (!row || !dragReorderToolId || row.dataset.reorderId === dragReorderToolId) return;
+      const list = els.homeReorderList;
+      const allRows = list.querySelectorAll('.hr-vrow');
+      if (allRows.length < 2) return;
+
       e.preventDefault();
-      els.homeReorderList.querySelectorAll('.is-drag-over').forEach((el) => el.classList.remove('is-drag-over'));
-      row.classList.add('is-drag-over');
-    });
-    els.homeReorderList.addEventListener('dragleave', (e) => {
-      const row = e.target.closest('.hr-pill');
-      if (row) row.classList.remove('is-drag-over');
-    });
-    els.homeReorderList.addEventListener('drop', (e) => {
-      const row = e.target.closest('.hr-pill');
-      if (!row || !dragReorderToolId) return;
-      e.preventDefault();
-      const targetId = row.dataset.reorderId;
-      row.classList.remove('is-drag-over');
-      insertToolBeforeInOrder(dragReorderToolId, targetId);
-      dragReorderToolId = null;
-    });
-    els.homeReorderList.addEventListener('dragend', () => {
-      dragReorderToolId = null;
-      els.homeReorderList
-        .querySelectorAll('.is-dragging, .is-drag-over')
-        .forEach((el) => el.classList.remove('is-dragging', 'is-drag-over'));
+      const rect = row.getBoundingClientRect();
+      const listRect = list.getBoundingClientRect();
+      const startY = e.clientY;
+
+      const ghost = row.cloneNode(true);
+      ghost.classList.add('hr-drag-ghost');
+      ghost.style.left = `${rect.left}px`;
+      ghost.style.top = `${rect.top}px`;
+      ghost.style.width = `${rect.width}px`;
+      ghost.style.height = `${rect.height}px`;
+      document.body.appendChild(ghost);
+
+      row.classList.add('is-dragging-placeholder');
+      document.body.classList.add('is-hr-dragging');
+
+      const updateNumbers = () => {
+        list.querySelectorAll('.hr-vrow .hr-vrow-idx').forEach((el, i) => {
+          el.textContent = String(i + 1);
+        });
+      };
+
+      const onMove = (ev) => {
+        if (!activeDrag) return;
+        const minTop = listRect.top - 10;
+        const maxTop = listRect.bottom - rect.height + 10;
+        const clampedTop = Math.max(minTop, Math.min(maxTop, rect.top + (ev.clientY - startY)));
+        const dy = clampedTop - rect.top;
+        ghost.style.transform = `translate3d(0, ${dy}px, 0)`;
+
+        const ghostCenterY = clampedTop + rect.height / 2;
+        const siblings = Array.from(list.querySelectorAll('.hr-vrow:not(.is-dragging-placeholder)'));
+        let insertBeforeEl = null;
+        for (const sib of siblings) {
+          const sr = sib.getBoundingClientRect();
+          if (ghostCenterY < sr.top + sr.height / 2) {
+            insertBeforeEl = sib;
+            break;
+          }
+        }
+        if (insertBeforeEl) {
+          if (row.nextElementSibling !== insertBeforeEl) {
+            list.insertBefore(row, insertBeforeEl);
+            updateNumbers();
+          }
+        } else if (list.lastElementChild !== row) {
+          list.appendChild(row);
+          updateNumbers();
+        }
+      };
+
+      const onUp = () => cleanupDrag(true);
+
+      activeDrag = { row, ghost, onMove, onUp };
+      window.addEventListener('pointermove', onMove, { passive: true });
+      window.addEventListener('pointerup', onUp);
+      window.addEventListener('pointercancel', onUp);
     });
   }
 }

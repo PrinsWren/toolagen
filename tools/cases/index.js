@@ -1,18 +1,19 @@
 /**
  * Toolagen — Case Luck Tool Module
  *
- * Shows TRUE Optimal Sell-or-Scrap EV (selling high-tier drops on the item market
- * instead of blindly scrapping everything!) alongside a polished Luck Card modal
- * with live case-type toggles at the bottom and visually rich per-case views.
+ * - Scans FULL lifetime `openCase` history (with incremental localStorage cache)
+ * - Exact Multinomial Monte Carlo luck percentiles
+ * - 1 sleek unified card per case type (EV + Dual Verdicts + Rarity Bars + Best Pulls)
+ * - Showcase Luck Card modal with live box-type toggles at the bottom
  */
-import { loadCaseMarketOnly, loadCaseLuckData } from './api.js?v=1.0.47-dev';
+import { loadCaseMarketOnly, loadCaseLuckData } from './api.js?v=1.0.48-dev';
 import {
   CASE_PROFILES,
   RARITY_ORDER,
   RARITY_LABELS,
   formatDropName,
   computeCaseLuckStats,
-} from './engine.js?v=1.0.47-dev';
+} from './engine.js?v=1.0.48-dev';
 
 const STORAGE_KEY = 'toolagen_case_luck_prefs_v1';
 const GAUGE_CIRC = 2 * Math.PI * 52; // r = 52
@@ -71,15 +72,16 @@ const templateHtml = `
         </div>
 
         <div class="opt-run-bar">
-          <span class="opt-run-hint mono" id="cl-status-hint">Check live Optimal EV or load a player above for your Luck Card</span>
+          <span class="opt-run-hint mono" id="cl-status-hint">Check live EV or load a player above for your full lifetime Luck Card</span>
           <div style="display:flex; gap:8px; flex-wrap:wrap;">
+            <button type="button" class="btn btn-ghost" id="btn-cl-resync" hidden title="Re-scan full lifetime case history from scratch">↻ Re-sync</button>
             <button type="button" class="btn btn-ghost" id="btn-cl-open-modal" hidden>✨ View Luck Card</button>
-            <button type="button" class="btn btn-primary" id="btn-cl-market">Check Live Market EV</button>
+            <button type="button" class="btn btn-primary" id="btn-cl-market">Refresh Market EV</button>
           </div>
         </div>
       </section>
 
-      <!-- Compact Hero Luck Summary Banner -->
+      <!-- Hero Luck Summary Banner -->
       <section class="cl-hero-banner" id="cl-hero-banner" hidden aria-label="Overall case luck overview">
         <div class="cl-hero-left">
           <div id="cl-hero-gauge"></div>
@@ -106,23 +108,13 @@ const templateHtml = `
         </div>
       </section>
 
-      <!-- Optimal Sell vs Open EV & Dual Verdicts -->
-      <section class="panel" id="cl-ev-panel" hidden aria-labelledby="cl-ev-heading">
-        <div class="panel-header">
-          <div>
-            <h3 class="panel-title" id="cl-ev-heading">Sell Case vs Open (Optimal Sell-or-Scrap)</h3>
-            <div class="emp-rec-sub" id="cl-ev-source-note">Values each drop at the better of selling it on the Item Market or scrapping it.</div>
-          </div>
-          <span class="ga-badge" id="cl-scrap-price-badge">Scraps: —</span>
-        </div>
-        <div class="cl-ev-grid" id="cl-ev-grid"></div>
-      </section>
+      <div class="emp-inv-note is-warn" id="cl-api-warn" hidden></div>
 
-      <!-- Visually Polished Case-by-Case Breakdown Cards -->
-      <div class="cl-breakdowns-grid" id="cl-case-breakdowns"></div>
+      <!-- Unified, Clean Single Card Per Case Type -->
+      <div class="cl-unified-grid" id="cl-case-breakdowns"></div>
 
       <div class="ga-empty-state" id="cl-empty-prompt">
-        <p>Click <strong>Check Live Market EV</strong> to see true Optimal Sell-or-Scrap values — or load a player above to unlock your animated <strong>Luck Card</strong> and inspect up to 1,000 past openings.</p>
+        <p>Click <strong>Refresh Market EV</strong> to see Optimal Sell-or-Scrap values — or load a player above to scan your <strong>full lifetime case history</strong> and unlock your Luck Card.</p>
       </div>
 
       <!-- Showcase Luck Card Modal (with live box toggles at the bottom) -->
@@ -130,7 +122,7 @@ const templateHtml = `
         <div class="cl-modal-card">
           <button type="button" class="cl-modal-close" id="btn-cl-modal-close" aria-label="Close luck card">×</button>
           <div class="cl-modal-header">
-            <span class="cl-modal-eyebrow">WarEra Luck Report</span>
+            <span class="cl-modal-eyebrow">WarEra Lifetime Luck Report</span>
             <h2 class="cl-modal-title" id="cl-modal-title">Player Luck Card</h2>
           </div>
 
@@ -180,7 +172,7 @@ export default {
   category: 'eco',
   homeTag: 'Luck & Case EV',
   description:
-    'True Sell-vs-Open EV (selling high-tier drops instead of scrapping everything) plus an interactive Luck Card modal with live box toggles.',
+    'Full lifetime luck inspector with exact multinomial percentiles, Optimal Sell-or-Scrap EV, and an interactive Luck Card modal.',
   homeCta: 'Inspect cases →',
   usesPlayerBar: true,
   supportsManualOverride: false,
@@ -188,7 +180,7 @@ export default {
   supportsNotifications: false,
   suppressDefaultLoadBanner: true,
   emptyIdentifierMessage:
-    'Enter a player username/ID above to open your Luck Card — or click Check Live Market EV below.',
+    'Enter a player username/ID above to open your Luck Card — or click Refresh Market EV below.',
   playerMetaHtml,
   templateHtml,
 
@@ -198,6 +190,7 @@ export default {
       modalToggles: document.getElementById('cl-modal-toggles'),
       pricingSelect: document.getElementById('cl-pricing-select'),
       marketBtn: document.getElementById('btn-cl-market'),
+      resyncBtn: document.getElementById('btn-cl-resync'),
       openModalBtn: document.getElementById('btn-cl-open-modal'),
       openModalHeroBtn: document.getElementById('btn-cl-open-modal-hero'),
       closeModalBtn: document.getElementById('btn-cl-modal-close'),
@@ -220,13 +213,10 @@ export default {
       heroOpened: document.getElementById('cl-hero-opened'),
       heroNetCC: document.getElementById('cl-hero-netcc'),
       heroBest: document.getElementById('cl-hero-best'),
+      apiWarn: document.getElementById('cl-api-warn'),
       statusHint: document.getElementById('cl-status-hint'),
       metaOpened: document.getElementById('cl-meta-opened'),
       metaLuck: document.getElementById('cl-meta-luck'),
-      evPanel: document.getElementById('cl-ev-panel'),
-      evSourceNote: document.getElementById('cl-ev-source-note'),
-      scrapPriceBadge: document.getElementById('cl-scrap-price-badge'),
-      evGrid: document.getElementById('cl-ev-grid'),
       breakdowns: document.getElementById('cl-case-breakdowns'),
       emptyPrompt: document.getElementById('cl-empty-prompt'),
     };
@@ -294,14 +284,18 @@ export default {
         ov.totalOpened > 0 ? ov.overallPercentile : 50,
         ov.overallColor,
         ov.totalOpened > 0 ? `${ov.overallPercentile.toFixed(0)}th` : '—',
-        ov.totalOpened > 0 ? 'percentile' : 'no pulls'
+        ov.totalOpened > 0 ? 'exact pct' : 'no pulls'
       );
       els.modalVerdictBadge.textContent = ov.totalOpened > 0 ? ov.overallLabel : 'No openings yet';
       els.modalVerdictBadge.className = `cl-modal-verdict mkt-stab-pill ${ov.overallCls}`;
-      els.mOpened.textContent = String(ov.totalOpened);
+      els.mOpened.textContent = ov.totalOpened.toLocaleString();
       els.mMult.textContent = ov.totalOpened > 0 ? `${ov.overallRatio.toFixed(2)}×` : '—';
       els.mNetCC.textContent =
-        ov.tradableOpened > 0 ? fmtSigned(ov.netLuckCC, 1, ' cc') : ov.totalOpened > 0 ? fmtSigned(ov.netLuckScraps, 0, ' pts') : '—';
+        ov.tradableOpened > 0
+          ? fmtSigned(ov.netLuckCC, 1, ' cc')
+          : ov.totalOpened > 0
+            ? fmtSigned(ov.netLuckScraps, 0, ' pts')
+            : '—';
       els.mNetCC.className = `mono ${ov.overallZ >= 0 ? 'text-safe' : 'text-warn'}`;
       els.mZ.textContent = ov.totalOpened > 0 ? fmtSigned(ov.overallZ, 2) : '—';
 
@@ -321,7 +315,11 @@ export default {
       if (!st.data) return;
       if (els.emptyPrompt) els.emptyPrompt.hidden = true;
 
-      const stats = computeCaseLuckStats(st.data.openings || [], {
+      const input = st.data.countsByCase
+        ? { countsByCase: st.data.countsByCase, notablePulls: st.data.notablePulls || {} }
+        : st.data.openings || [];
+
+      const stats = computeCaseLuckStats(input, {
         enabledCases: st.enabledCases,
         orderbooks: st.data.orderbooks || {},
         officialPrices: st.data.officialPrices || {},
@@ -332,11 +330,12 @@ export default {
       const ov = stats.overview;
       const hasPlayer = Boolean(st.data.user);
 
-      els.metaOpened.textContent = hasPlayer ? String(ov.totalOpened) : '—';
+      els.metaOpened.textContent = hasPlayer ? ov.totalOpened.toLocaleString() : '—';
       els.metaLuck.textContent =
         hasPlayer && ov.totalOpened > 0 ? `${ov.overallLabel} (${ov.overallPercentile.toFixed(0)}th)` : '—';
 
       if (els.openModalBtn) els.openModalBtn.hidden = !hasPlayer;
+      if (els.resyncBtn) els.resyncBtn.hidden = !hasPlayer;
 
       // Hero Luck Banner
       if (hasPlayer) {
@@ -348,14 +347,15 @@ export default {
           ov.totalOpened > 0 ? `${ov.overallPercentile.toFixed(0)}th` : '—',
           'pct'
         );
-        els.heroEyebrow.textContent = `${st.data.user.username} · ${stats.activeCodes.length} box ${stats.activeCodes.length === 1 ? 'type' : 'types'}`;
+        const partialNote = st.data.reachedHistoryEnd === false ? ' · partial' : '';
+        els.heroEyebrow.textContent = `${st.data.user.username} · ${stats.activeCodes.length} box ${stats.activeCodes.length === 1 ? 'type' : 'types'}${partialNote}`;
         els.heroTitle.textContent = ov.totalOpened > 0 ? ov.overallLabel : 'No case openings found';
         els.heroTitle.style.color = ov.overallColor;
         els.heroSub.textContent =
           ov.totalOpened > 0
-            ? `${ov.overallRatio.toFixed(2)}× expected value · z=${fmtSigned(ov.overallZ, 2)}`
+            ? `${ov.overallRatio.toFixed(2)}× expected · z=${fmtSigned(ov.overallZ, 2)} · exact multinomial`
             : 'Add your Player API key in top-right if Public API hid history';
-        els.heroOpened.textContent = String(ov.totalOpened);
+        els.heroOpened.textContent = ov.totalOpened.toLocaleString();
         els.heroNetCC.textContent = ov.tradableOpened > 0 ? fmtSigned(ov.netLuckCC, 1, ' cc') : '—';
         els.heroNetCC.className = `mono ${ov.netLuckCC >= 0 ? 'text-safe' : 'text-warn'}`;
         els.heroBest.textContent = ov.bestPull ? formatDropName(ov.bestPull.dropCode) : '—';
@@ -364,106 +364,85 @@ export default {
         els.heroBanner.hidden = true;
       }
 
-      // Optimal EV & Dual Verdicts
-      els.evPanel.hidden = false;
-      els.scrapPriceBadge.textContent = `Scraps: ${ov.scrapUnitPrice > 0 ? `${fmtNum(ov.scrapUnitPrice, 4)} cc` : '—'}`;
-      if (els.evSourceNote) {
-        els.evSourceNote.textContent = st.data.isLiveItemMarket
-          ? `Using live Item Market fresh-gear sales (n=${st.data.itemMarketSampleCount}) — choosing max(Sell Item, Scrap) per rarity.`
-          : 'Using calibrated Item Market rarity premiums (add Player API key for live itemMarket sales) — choosing max(Sell Item, Scrap) per rarity.';
+      if (els.apiWarn) {
+        if (hasPlayer && ov.totalOpened === 0 && !host.api.getActiveApiKey()) {
+          els.apiWarn.textContent =
+            'Public API mode hides personal case-opening history. Add your Player API key in the top-right API menu to unlock your lifetime Luck Card.';
+          els.apiWarn.hidden = false;
+        } else {
+          els.apiWarn.hidden = true;
+        }
       }
 
-      const apiWarnHtml =
-        hasPlayer && ov.totalOpened === 0 && !host.api.getActiveApiKey()
-          ? '<div class="emp-inv-note is-warn" style="grid-column:1 / -1; margin-bottom:4px;">Public API mode hides personal case-opening history (401). Add your Player API key in the top-right API menu to unlock your personal Luck Card &amp; luck-adjusted verdicts.</div>'
-          : '';
-
-      els.evGrid.innerHTML =
-        apiWarnHtml +
-        stats.activeCodes
-          .map((code) => {
-            const c = stats.byCase[code];
-            const genSign = c.evDiffPct >= 0 ? '+' : '';
-            const scrSign = c.scrapOnlyDiffPct >= 0 ? '+' : '';
-            return `
-              <div class="cl-ev-card is-accent-${c.accentRarity}">
-                <div class="emp-company-head">
-                  <span class="emp-company-name"><span class="emp-tier-dot is-${c.accentRarity}"></span> ${escapeHtml(c.name)}</span>
-                  <span class="ga-badge mono">${c.count} opened</span>
-                </div>
-                ${
-                  c.tradable
-                    ? `<div class="cl-ev-strip">
-                        <div class="cl-ev-stat">
-                          <span>Sell Case</span>
-                          <strong class="mono">${fmtNum(c.sellCasePrice, 2)} cc</strong>
-                        </div>
-                        <div class="cl-ev-stat is-highlight">
-                          <span>Optimal Open EV</span>
-                          <strong class="mono ${c.evDiffPct >= 0 ? 'text-safe' : ''}">${fmtNum(c.optimalOpenEV_CC, 2)} cc</strong>
-                          <small class="mono ${c.evDiffPct >= 0 ? 'text-safe' : 'text-warn'}">${genSign}${fmtNum(c.evDiffPct, 1)}%</small>
-                        </div>
-                        <div class="cl-ev-stat">
-                          <span>Scrap-All EV</span>
-                          <strong class="mono">${fmtNum(c.scrapAllEV_CC, 2)} cc</strong>
-                          <small class="mono">${scrSign}${fmtNum(c.scrapOnlyDiffPct, 1)}%</small>
-                        </div>
-                      </div>`
-                    : `<div class="cl-ev-strip">
-                        <div class="cl-ev-stat"><span>Container</span><strong>Untradable</strong></div>
-                        <div class="cl-ev-stat is-highlight"><span>Avg Tier Pts</span><strong class="mono">${fmtNum(c.expectedScrapsPerCase, 1)}</strong></div>
-                      </div>`
-                }
-                <div class="cl-strategy-line">Strategy: <strong>${escapeHtml(c.strategySummary)}</strong></div>
-                <div class="cl-verdict-pair">
-                  <div class="cl-verdict-box">
-                    <span class="cl-verdict-k">General Verdict</span>
-                    <span class="mkt-stab-pill ${c.generalCls}">${escapeHtml(c.generalVerdict)}</span>
-                  </div>
-                  <div class="cl-verdict-box">
-                    <span class="cl-verdict-k">Your Luck Verdict</span>
-                    <span class="mkt-stab-pill ${c.luckVerdictCls}">${escapeHtml(c.luckVerdict)}</span>
-                    <span class="cl-verdict-note mono">${escapeHtml(c.luckVerdictNote)}</span>
-                  </div>
-                </div>
-              </div>
-            `;
-          })
-          .join('');
-
-      // Visually Polished Case-by-Case Breakdown Cards
+      // 1 Sleek Unified Card Per Active Case Type
       els.breakdowns.innerHTML = stats.activeCodes
         .map((code) => {
           const c = stats.byCase[code];
           const hasOpenings = hasPlayer && c.count > 0;
+          const genSign = c.evDiffPct >= 0 ? '+' : '';
+
+          const evHeaderHtml = c.tradable
+            ? `<div class="cl-u-ev-row">
+                <div class="cl-u-ev-stat">
+                  <span>Sell Case</span>
+                  <strong class="mono">${fmtNum(c.sellCasePrice, 2)} cc</strong>
+                </div>
+                <div class="cl-u-ev-stat is-highlight">
+                  <span>Open (Optimal)</span>
+                  <strong class="mono ${c.evDiffPct >= 0 ? 'text-safe' : ''}">${fmtNum(c.optimalOpenEV_CC, 2)} cc <small class="mono ${c.evDiffPct >= 0 ? 'text-safe' : 'text-warn'}">${genSign}${fmtNum(c.evDiffPct, 1)}%</small></strong>
+                </div>
+              </div>
+              <div class="cl-u-meta-line">
+                <span>${escapeHtml(c.strategySummary)}</span>
+                <span class="mono">Scrap-only: ${fmtNum(c.scrapAllEV_CC, 2)} cc</span>
+              </div>`
+            : `<div class="cl-u-meta-line">
+                <span>Untradable container · keep best tools, salvage spares</span>
+                <span class="mono">Avg ${fmtNum(c.expectedScrapsPerCase, 1)} tier pts</span>
+              </div>`;
+
+          const verdictStripHtml = `<div class="cl-u-verdicts">
+            <div class="cl-u-verdict">
+              <span class="cl-verdict-k">General</span>
+              <span class="mkt-stab-pill ${c.generalCls}">${escapeHtml(c.generalVerdict)}</span>
+            </div>
+            <div class="cl-u-verdict">
+              <span class="cl-verdict-k">Your Luck</span>
+              <span class="mkt-stab-pill ${c.luckVerdictCls}">${escapeHtml(c.luckVerdict)}</span>
+            </div>
+          </div>`;
+
           const notableHtml =
             hasOpenings && c.notablePulls.length > 0
               ? `<div class="cl-notable-row">
                   <span class="cl-notable-label">Best pulls:</span>
                   ${c.notablePulls
+                    .slice(0, 5)
                     .map(
-                      (p) => `<span class="ga-badge"><span class="emp-tier-dot is-${p.dropRarity}"></span>${escapeHtml(formatDropName(p.dropCode))}</span>`
+                      (p) =>
+                        `<span class="ga-badge"><span class="emp-tier-dot is-${p.dropRarity}"></span>${escapeHtml(formatDropName(p.dropCode))}</span>`
                     )
                     .join('')}
                 </div>`
               : '';
 
           return `
-            <section class="panel cl-case-card is-accent-${c.accentRarity}">
-              <div class="panel-header">
-                <div>
-                  <h3 class="panel-title"><span class="emp-tier-dot is-${c.accentRarity}"></span> ${escapeHtml(c.name)}</h3>
-                  <div class="emp-rec-sub">${escapeHtml(c.rateNote)}${hasOpenings ? ` · ${c.count} opened` : ''}</div>
+            <section class="panel cl-unified-card is-accent-${c.accentRarity}">
+              <div class="cl-u-head">
+                <div class="cl-u-title-wrap">
+                  <h3 class="panel-title"><span class="emp-tier-dot is-${c.accentRarity}"></span> ${escapeHtml(c.shortName)}</h3>
+                  <span class="cl-u-sub mono">${hasOpenings ? `${c.count.toLocaleString()} opened` : escapeHtml(c.rateNote)}</span>
                 </div>
-                <div class="ga-badges">
-                  ${
-                    hasOpenings
-                      ? `<span class="mkt-stab-pill ${c.luckCls}">${escapeHtml(c.luckLabel)} · ${c.percentile.toFixed(0)}th pct</span>
-                         <span class="ga-badge mono">${c.luckRatio.toFixed(2)}×</span>`
-                      : '<span class="ga-badge">Drop rates</span>'
-                  }
-                </div>
+                ${
+                  hasOpenings
+                    ? `<span class="mkt-stab-pill ${c.luckCls}">${escapeHtml(c.luckLabel)} · ${c.percentile.toFixed(0)}th</span>`
+                    : `<span class="ga-badge">${c.tradable ? `${fmtNum(ov.scrapUnitPrice, 3)} cc/scrap` : 'Drop rates'}</span>`
+                }
               </div>
+
+              ${evHeaderHtml}
+              ${verdictStripHtml}
+
               <div class="cl-rarity-bars">
                 ${RARITY_ORDER.map((r) => {
                   const ratePct = (CASE_PROFILES[code].rates[r] || 0) * 100;
@@ -473,29 +452,28 @@ export default {
                   const strat = c.perRarityStrategy[r];
                   const stratPill = c.tradable
                     ? strat.action === 'sell'
-                      ? `<span class="cl-strat-pill is-sell" title="Sell fresh item (~${fmtNum(strat.marketCC, 1)} cc) vs scrap (~${fmtNum(strat.scrapCC, 1)} cc)">Sell +${fmtNum(strat.premiumPct, 0)}%</span>`
-                      : `<span class="cl-strat-pill is-scrap" title="Scrap yield: ${strat.scraps} scraps (~${fmtNum(strat.scrapCC, 1)} cc)">Scrap</span>`
+                      ? `<span class="cl-strat-pill is-sell" title="Sell (~${fmtNum(strat.marketCC, 1)} cc) vs scrap (~${fmtNum(strat.scrapCC, 1)} cc)">Sell</span>`
+                      : `<span class="cl-strat-pill is-scrap" title="Scrap: ${strat.scraps} scraps (~${fmtNum(strat.scrapCC, 1)} cc)">Scrap</span>`
                     : '';
                   const diff = act - exp;
                   const diffCls = diff > 0.25 ? 'text-safe' : diff < -0.25 ? 'text-warn' : '';
-                  const barW = hasOpenings
-                    ? Math.min(100, (act / Math.max(1, c.count)) * 135)
-                    : Math.min(100, ratePct * 1.35);
+                  const actPct = hasOpenings ? (act / Math.max(1, c.count)) * 100 : ratePct;
+                  const barW = Math.min(100, actPct * 1.35);
                   const markerLeft = Math.min(99, ratePct * 1.35);
                   return `
-                    <div class="cl-rarity-row${c.tradable ? ' has-strat' : ''}">
+                    <div class="cl-rarity-row${c.tradable ? ' has-strat' : ''} cl-u-rarity-row">
                       <span class="cl-rarity-name"><span class="emp-tier-dot is-${r}"></span>${RARITY_LABELS[r]}</span>
-                      <span class="mono cl-rarity-rate">${fmtNum(ratePct, ratePct < 1 ? 2 : 1)}%</span>
                       <div class="cl-bar-track">
                         <div class="cl-bar-fill is-${r}" style="width:${barW}%;"></div>
-                        ${hasOpenings ? `<span class="cl-bar-marker" style="left:${markerLeft}%;" title="Expected ${fmtNum(ratePct, 2)}%"></span>` : ''}
+                        ${hasOpenings ? `<span class="cl-bar-marker" style="left:${markerLeft}%;" title="Expected ${fmtNum(ratePct, ratePct < 1 ? 2 : 1)}%"></span>` : ''}
                       </div>
                       ${stratPill}
-                      <span class="mono cl-rarity-nums">${hasOpenings ? `<strong>${act}</strong> / ${fmtNum(exp, 1)} <span class="${diffCls}">(${fmtSigned(diff, 1)})</span>` : '—'}</span>
+                      <span class="mono cl-rarity-nums">${hasOpenings ? `<strong>${act.toLocaleString()}</strong> <span class="${diffCls}">(${fmtSigned(diff, diff === Math.round(diff) ? 0 : 1)})</span>` : `${fmtNum(ratePct, ratePct < 1 ? 2 : 1)}%`}</span>
                     </div>
                   `;
                 }).join('')}
               </div>
+
               ${notableHtml}
             </section>
           `;
@@ -508,12 +486,12 @@ export default {
       st.loading = true;
       if (els.marketBtn) {
         els.marketBtn.disabled = true;
-        els.marketBtn.textContent = 'Checking…';
+        els.marketBtn.textContent = 'Refreshing…';
       }
       try {
         const market = await loadCaseMarketOnly(host.api.getActiveApiKey());
         st.data = {
-          ...(st.data || { user: null, openings: [], reachedHistoryEnd: true }),
+          ...(st.data || { user: null, countsByCase: null, notablePulls: null, reachedHistoryEnd: true }),
           ...market,
         };
         renderAll();
@@ -524,8 +502,65 @@ export default {
         st.loading = false;
         if (els.marketBtn) {
           els.marketBtn.disabled = false;
-          els.marketBtn.textContent = 'Check Live Market EV';
+          els.marketBtn.textContent = 'Refresh Market EV';
         }
+      }
+    }
+
+    async function loadPlayerHistory({ identifier = '', apiKey = '', fallbackUserId = '', forceFullResync = false } = {}) {
+      if (st.loading) return;
+      st.loading = true;
+      if (els.resyncBtn) els.resyncBtn.disabled = true;
+      if (els.statusHint) {
+        els.statusHint.textContent = forceFullResync
+          ? 'Re-scanning full lifetime history…'
+          : 'Loading full lifetime case history…';
+      }
+      try {
+        const data = await loadCaseLuckData(apiKey, {
+          playerIdentifier: identifier,
+          fallbackUserId,
+          forceFullResync,
+          onProgress: (msg) => {
+            if (els.statusHint) els.statusHint.textContent = msg;
+          },
+        });
+        st.data = data;
+        st.loadedUserId = data.user?.id || '';
+        if (data.normalizedPlayer) {
+          host.player.applyLoadedPlayerResult(
+            { player: data.normalizedPlayer, fetchedAt: data.fetchedAt },
+            apiKey,
+            'Loaded case history for',
+            { showStatus: false }
+          );
+        }
+        renderAll();
+        if (els.statusHint) {
+          if (data.user) {
+            const syncLabel = data.usedCache
+              ? data.newSyncedCount > 0
+                ? `+${data.newSyncedCount} synced`
+                : 'cached'
+              : data.reachedHistoryEnd
+                ? 'full lifetime'
+                : 'partial';
+            els.statusHint.textContent = `${data.user.username}: ${data.totalOpenings.toLocaleString()} cases (${syncLabel})`;
+          } else {
+            els.statusHint.textContent = 'Live EV loaded — load a player above for your Luck Card';
+          }
+        }
+        if (data.user && data.totalOpenings > 0 && !data.usedCache) {
+          host.ui.showBanner(
+            `Scanned ${data.totalOpenings.toLocaleString()} lifetime case openings for ${data.user.username}!`,
+            'success'
+          );
+        }
+      } catch (err) {
+        host.ui.showBanner(err?.message || 'Failed to load Case Luck data.', 'error');
+      } finally {
+        st.loading = false;
+        if (els.resyncBtn) els.resyncBtn.disabled = false;
       }
     }
 
@@ -542,6 +577,16 @@ export default {
     }
 
     if (els.marketBtn) els.marketBtn.addEventListener('click', checkMarketEV);
+    if (els.resyncBtn) {
+      els.resyncBtn.addEventListener('click', () => {
+        if (!st.loadedUserId) return;
+        loadPlayerHistory({
+          identifier: st.loadedUserId,
+          apiKey: host.api.getActiveApiKey(),
+          forceFullResync: true,
+        });
+      });
+    }
     if (els.openModalBtn) els.openModalBtn.addEventListener('click', () => setModalOpen(true));
     if (els.openModalHeroBtn) els.openModalHeroBtn.addEventListener('click', () => setModalOpen(true));
     if (els.closeModalBtn) els.closeModalBtn.addEventListener('click', () => setModalOpen(false));
@@ -577,44 +622,12 @@ export default {
         }
       },
       async customLoadPlayer({ identifier, apiKey, opts = {} }) {
-        st.loading = true;
-        if (els.statusHint) els.statusHint.textContent = 'Loading case openings & Optimal EV…';
-        try {
-          const data = await loadCaseLuckData(apiKey, {
-            playerIdentifier: identifier,
-            fallbackUserId:
-              opts.forcedIdentifier !== undefined && host.state.mode === 'live' ? host.state.player.userId : '',
-            onProgress: (msg) => {
-              if (els.statusHint) els.statusHint.textContent = msg;
-            },
-          });
-          st.data = data;
-          st.loadedUserId = data.user?.id || '';
-          if (data.normalizedPlayer) {
-            host.player.applyLoadedPlayerResult(
-              { player: data.normalizedPlayer, fetchedAt: data.fetchedAt },
-              apiKey,
-              'Loaded case history for',
-              { showStatus: false }
-            );
-          }
-          renderAll();
-          if (els.statusHint) {
-            els.statusHint.textContent = data.user
-              ? `Loaded ${data.openings.length} openings for ${data.user.username}`
-              : 'Live Optimal EV loaded — load a player above for your Luck Card';
-          }
-          if (data.user && data.openings.length > 0) {
-            host.ui.showBanner(
-              `Loaded ${data.openings.length} case openings for ${data.user.username}. Click ✨ Luck Card to view your showcase!`,
-              'success'
-            );
-          }
-        } catch (err) {
-          host.ui.showBanner(err?.message || 'Failed to load Case Luck data.', 'error');
-        } finally {
-          st.loading = false;
-        }
+        await loadPlayerHistory({
+          identifier,
+          apiKey,
+          fallbackUserId:
+            opts.forcedIdentifier !== undefined && host.state.mode === 'live' ? host.state.player.userId : '',
+        });
       },
       isBusy() {
         return st.loading;
