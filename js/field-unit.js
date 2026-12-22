@@ -10,8 +10,8 @@
  *    with the real Edging Calculator, Active Wars pinging the map, quick ↗ links)
  */
 
-import { WARERA_WORLD_SNAPSHOT } from './world-snapshot.js?v=1.0.54-dev';
-import { WARERA_WORLD_GEO } from './world-geo.js?v=1.0.54-dev';
+import { WARERA_WORLD_SNAPSHOT } from './world-snapshot.js?v=1.0.55-dev';
+import { WARERA_WORLD_GEO } from './world-geo.js?v=1.0.55-dev';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 const WIDGET_STORAGE_KEY = 'wrr_field_unit_widgets_v1';
@@ -108,13 +108,14 @@ const WIDGET_CATALOG = [
   { id: 'press', name: 'Giveaways & Pressroom', cls: 'press', toolId: 'giveaways' },
 ];
 
-const geo = WARERA_WORLD_GEO || { viewBox: '0 0 1000 500', landBg: '', paths: {}, centers: {} };
+const geo = WARERA_WORLD_GEO || { viewBox: '0 0 1000 469', width: 1000, height: 469, landBg: '', paths: {}, centers: {} };
+const MAP_W = Number(geo.width) || 1000;
+const MAP_H = Number(geo.height) || 469;
 
 const state = {
   mode: 'light',
   snap: WARERA_WORLD_SNAPSHOT || { capturedAt: '', countries: {}, regions: [], battles: [] },
   mapMode: 'political',
-  showCapitals: false,
   selectedCountryId: null,
   searchQuery: '',
   cam: { scale: 1, x: 0, y: 0 },
@@ -140,7 +141,6 @@ let layerGrat = null;
 let layerLandBg = null;
 let layerRegions = null;
 let layerOccupied = null;
-let layerCapitals = null;
 let layerWars = null;
 let layerPing = null;
 let tooltip = null;
@@ -224,7 +224,6 @@ function syncMapTheme(mode) {
   if (hatchLine) hatchLine.setAttribute('stroke', pal.hatchStroke);
 
   countryColorCache.clear();
-  renderTopEmpires();
   renderMapState();
   renderWidgets();
 }
@@ -248,13 +247,6 @@ function distributeKeypadCards() {
       const card = byId.get(item.id);
       if (!card) continue;
       placed.add(item.id);
-      const tag = card.querySelector('.home-tool-tag');
-      if (tag && !tag.querySelector('.fu-key-code')) {
-        const badge = document.createElement('span');
-        badge.className = 'fu-key-code';
-        badge.textContent = item.code;
-        tag.prepend(badge);
-      }
       bankEl.appendChild(card);
     }
   };
@@ -366,18 +358,23 @@ function rebuildIndexes() {
     snapTimeEl.textContent = `UTC ${String(d.getUTCHours()).padStart(2, '0')}:${String(d.getUTCMinutes()).padStart(2, '0')}`;
   }
 
-  renderTopEmpires();
 }
 
 function buildBaseSvg() {
   if (!layerRegions) return;
+  if (svg) svg.setAttribute('viewBox', geo.viewBox || `0 0 ${MAP_W} ${MAP_H}`);
+  const oceanRect = document.getElementById('wrr-ocean-rect');
+  if (oceanRect) {
+    oceanRect.setAttribute('width', String(MAP_W));
+    oceanRect.setAttribute('height', String(MAP_H));
+  }
   if (layerGrat) {
     layerGrat.innerHTML = '';
-    for (let x = 100; x < 1000; x += 100) {
-      layerGrat.appendChild(svgEl('line', { x1: x, y1: 0, x2: x, y2: 500, class: 'wrr-grat-line' }));
+    for (let x = 100; x < MAP_W; x += 100) {
+      layerGrat.appendChild(svgEl('line', { x1: x, y1: 0, x2: x, y2: MAP_H, class: 'wrr-grat-line' }));
     }
-    for (let y = 100; y < 500; y += 100) {
-      layerGrat.appendChild(svgEl('line', { x1: 0, y1: y, x2: 1000, y2: y, class: 'wrr-grat-line' }));
+    for (let y = 94; y < MAP_H; y += 94) {
+      layerGrat.appendChild(svgEl('line', { x1: 0, y1: y, x2: MAP_W, y2: y, class: 'wrr-grat-line' }));
     }
   }
   if (layerLandBg && geo.landBg) {
@@ -420,7 +417,6 @@ function renderMapState() {
   };
 
   const occFrag = document.createDocumentFragment();
-  const capFrag = document.createDocumentFragment();
 
   for (const r of state.snap.regions) {
     const [rid, , , , cid, initCid, isCap, , resource] = r;
@@ -471,32 +467,13 @@ function renderMapState() {
       const d = geo.paths[rid];
       if (d) occFrag.appendChild(svgEl('path', { d, class: 'wrr-occ-overlay' }));
     }
-    if (state.showCapitals && isCap && (!hasFilter || focused)) {
-      const pt = geo.centers[rid];
-      if (pt) {
-        const sz = 4.2;
-        capFrag.appendChild(svgEl('rect', {
-          x: (pt[0] - sz / 2).toFixed(1),
-          y: (pt[1] - sz / 2).toFixed(1),
-          width: sz,
-          height: sz,
-          transform: `rotate(45 ${pt[0].toFixed(1)} ${pt[1].toFixed(1)})`,
-          class: 'wrr-cap-diamond',
-        }));
-      }
-    }
+
   }
 
   if (layerOccupied) {
     layerOccupied.innerHTML = '';
     layerOccupied.appendChild(occFrag);
   }
-  if (layerCapitals) {
-    layerCapitals.innerHTML = '';
-    layerCapitals.appendChild(capFrag);
-    layerCapitals.hidden = !state.showCapitals;
-  }
-
   if (layerWars) {
     layerWars.innerHTML = '';
     if (state.mapMode === 'political' || state.mapMode === 'wars') {
@@ -507,28 +484,23 @@ function renderMapState() {
         if (!pt) continue;
         const isRes = btype === 'resistance';
         const focused = !hasFilter || matchesCountry(atkC) || matchesCountry(defC);
-        const opacity = focused ? 1 : 0.16;
-
-        if (!isRes) {
-          const src = countryCentroids.get(atkC);
-          if (src) {
-            const dist = Math.hypot(pt[0] - src[0], pt[1] - src[1]);
-            if (dist > 14 && dist < 720) {
-              const mx = (src[0] + pt[0]) / 2;
-              const my = (src[1] + pt[1]) / 2 - Math.min(55, dist * 0.22);
-              warFrag.appendChild(svgEl('path', {
-                d: `M${src[0].toFixed(1)},${src[1].toFixed(1)} Q${mx.toFixed(1)},${my.toFixed(1)} ${pt[0].toFixed(1)},${pt[1].toFixed(1)}`,
-                class: 'wrr-war-arc',
-                stroke: pal.warColor,
-                opacity: (focused ? 0.85 : 0.12).toFixed(2),
-              }));
-            }
-          }
-        }
-
+        const opacity = focused ? 1 : 0.18;
         const color = isRes ? pal.resColor : pal.warColor;
-        warFrag.appendChild(svgEl('circle', { cx: pt[0], cy: pt[1], r: state.mapMode === 'wars' ? 5.4 : 4.2, class: 'wrr-war-pulse', stroke: color, opacity }));
-        warFrag.appendChild(svgEl('circle', { cx: pt[0], cy: pt[1], r: state.mapMode === 'wars' ? 3.8 : 2.9, fill: color, stroke: pal.warDotStroke, 'stroke-width': 0.9, 'vector-effect': 'non-scaling-stroke', class: 'wrr-war-dot', opacity }));
+        const sz = state.mapMode === 'wars' ? 5.6 : 4.0;
+        warFrag.appendChild(svgEl('rect', {
+          x: (pt[0] - sz / 2).toFixed(1),
+          y: (pt[1] - sz / 2).toFixed(1),
+          width: sz,
+          height: sz,
+          rx: 0.6,
+          fill: color,
+          stroke: pal.warDotStroke,
+          'stroke-width': 0.85,
+          'vector-effect': 'non-scaling-stroke',
+          transform: `rotate(45 ${pt[0].toFixed(1)} ${pt[1].toFixed(1)})`,
+          class: 'wrr-war-diamond',
+          opacity,
+        }));
       }
       layerWars.appendChild(warFrag);
     }
@@ -557,26 +529,6 @@ function renderLegend() {
       <span class="leg-item"><i class="leg-occ"></i>Occupied</span>
       <span class="wrr-snap-time" id="wrr-snap-time">${escapeHtml(snapText)}</span>`;
   }
-}
-
-function renderTopEmpires() {
-  const row = document.getElementById('wrr-empires-row');
-  if (!row) return;
-  const top = Array.from(countryStats.entries()).sort((a, b) => b[1].regions - a[1].regions).slice(0, 6);
-  row.innerHTML = top
-    .map(([cid, st]) => `<button type="button" class="wrr-emp-chip${state.selectedCountryId === cid ? ' is-active' : ''}" data-cid="${escapeHtml(cid)}">
-      <span class="wrr-emp-dot" style="background:${countryColor(cid)}"></span>
-      <span>${escapeHtml(countryName(cid))}</span>
-      <span class="mono" style="opacity:.7">${st.regions}</span>
-    </button>`)
-    .join('');
-
-  row.querySelectorAll('.wrr-emp-chip').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      const cid = btn.dataset.cid;
-      selectCountry(state.selectedCountryId === cid ? null : cid);
-    });
-  });
 }
 
 function selectCountry(cid) {
@@ -622,7 +574,6 @@ function selectCountry(cid) {
       card.hidden = false;
     }
   }
-  renderTopEmpires();
   renderMapState();
 }
 
@@ -633,13 +584,13 @@ function applyTransform() {
 }
 
 function clampPan() {
-  const maxPanX = 1000 * (state.cam.scale - 1);
-  const maxPanY = 500 * (state.cam.scale - 1);
+  const maxPanX = MAP_W * (state.cam.scale - 1);
+  const maxPanY = MAP_H * (state.cam.scale - 1);
   state.cam.x = Math.max(-maxPanX, Math.min(0, state.cam.x));
   state.cam.y = Math.max(-maxPanY, Math.min(0, state.cam.y));
 }
 
-function zoomAt(factor, svgX = 500, svgY = 250) {
+function zoomAt(factor, svgX = MAP_W / 2, svgY = MAP_H / 2) {
   const next = Math.max(1, Math.min(8, state.cam.scale * factor));
   const ratio = next / state.cam.scale;
   state.cam.x = svgX - (svgX - state.cam.x) * ratio;
@@ -653,8 +604,8 @@ function focusOnRegion(rid, targetScale = 3.0) {
   const pt = geo.centers[rid];
   if (!pt) return;
   state.cam.scale = Math.max(state.cam.scale, targetScale);
-  state.cam.x = 500 - pt[0] * state.cam.scale;
-  state.cam.y = 250 - pt[1] * state.cam.scale;
+  state.cam.x = (MAP_W / 2) - pt[0] * state.cam.scale;
+  state.cam.y = (MAP_H / 2) - pt[1] * state.cam.scale;
   clampPan();
   applyTransform();
   if (layerPing) {
@@ -666,12 +617,12 @@ function focusOnRegion(rid, targetScale = 3.0) {
 }
 
 function clientToSvg(clientX, clientY) {
-  if (!svg) return { x: 500, y: 250 };
+  if (!svg) return { x: MAP_W / 2, y: MAP_H / 2 };
   const pt = svg.createSVGPoint();
   pt.x = clientX;
   pt.y = clientY;
   const ctm = svg.getScreenCTM();
-  return ctm ? pt.matrixTransform(ctm.inverse()) : { x: 500, y: 250 };
+  return ctm ? pt.matrixTransform(ctm.inverse()) : { x: MAP_W / 2, y: MAP_H / 2 };
 }
 
 function showTooltip(rid, clientX, clientY) {
@@ -756,16 +707,6 @@ function wireMapEvents() {
       renderMapState();
     });
   });
-
-  const capBtn = document.getElementById('btn-toggle-capitals');
-  if (capBtn) {
-    capBtn.addEventListener('click', () => {
-      state.showCapitals = !state.showCapitals;
-      capBtn.classList.toggle('is-active', state.showCapitals);
-      capBtn.setAttribute('aria-pressed', String(state.showCapitals));
-      renderMapState();
-    });
-  }
 
   const searchInput = document.getElementById('wrr-country-search');
   if (searchInput) {
@@ -859,7 +800,7 @@ function widgetContent(id) {
       </div>
       <div class="w-edg-foot">
         <div class="w-edg-top mono" style="font-size:10px"><span>Away (synced)</span><strong style="color:${pal.upColor}" id="ww-hrs">${Number.isInteger(t) ? t : t.toFixed(1)}h</strong></div>
-        <input type="range" class="w-slider" id="ww-slider" min="0" max="16" step="0.5" value="${t}" aria-label="Away time hours" />
+        <input type="range" class="w-slider" id="ww-slider" min="0" max="10" step="0.5" value="${Math.min(10, t)}" aria-label="Away time hours" />
       </div>`,
     };
   }
@@ -1056,7 +997,7 @@ function renderWidgets() {
   const wwSlider = grid.querySelector('#ww-slider');
   if (wwSlider) {
     wwSlider.addEventListener('input', () => {
-      const t = parseFloat(wwSlider.value);
+      const t = Math.min(10, Math.max(0, parseFloat(wwSlider.value) || 0));
       state.edgingHours = t;
       const realSlider = document.getElementById('hours-slider');
       if (realSlider) {
@@ -1126,7 +1067,6 @@ export function initFieldUnit() {
   layerLandBg = document.getElementById('wrr-layer-landbg');
   layerRegions = document.getElementById('wrr-layer-regions');
   layerOccupied = document.getElementById('wrr-layer-occupied');
-  layerCapitals = document.getElementById('wrr-layer-capitals');
   layerWars = document.getElementById('wrr-layer-wars');
   layerPing = document.getElementById('wrr-layer-ping');
   tooltip = document.getElementById('wrr-map-tooltip');
@@ -1160,6 +1100,14 @@ export function initFieldUnit() {
 
   renderWidgets();
   distributeKeypadCards();
+  document.querySelectorAll('[data-collapse-bank]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const well = btn.closest('.fu-key-well');
+      if (!well) return;
+      const collapsed = well.classList.toggle('is-collapsed');
+      btn.setAttribute('aria-expanded', String(!collapsed));
+    });
+  });
   wireNavigationSync();
   tickTelemetry();
   setInterval(tickTelemetry, 600);

@@ -1,7 +1,7 @@
 /**
  * Toolagen — Bounty Hunter API Scanner
  */
-import { trpcGet, sessionCache, normalizePlayer } from '../../js/warera-api.js?v=1.0.54-dev';
+import { trpcGet, sessionCache, normalizePlayer } from '../../js/warera-api.js?v=1.0.55-dev';
 
 /**
  * Scans live WarEra battles, MU/Country battle orders, active/upcoming bounties,

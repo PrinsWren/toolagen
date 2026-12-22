@@ -9,8 +9,8 @@ import {
   resolveClockTargetMs,
   calculateFullEdging,
   calculateFineTill,
-} from './edging.js?v=1.0.54-dev';
-import { ReturnClock } from './clock.js?v=1.0.54-dev';
+} from './edging.js?v=1.0.55-dev';
+import { ReturnClock } from './clock.js?v=1.0.55-dev';
 
 const STORAGE_KEY_NOTIFY = 'toolagen_edging_notify_v1';
 const EDGE_AUTOSYNC_INTERVAL_MS = 5 * 60_000;
@@ -42,14 +42,14 @@ const templateHtml = `
           <div class="hours-stepper">
             <button type="button" class="step-btn" id="btn-hours-minus" aria-label="Decrease hours by 1">−</button>
             <div class="hours-input-box">
-              <input id="hours-input" type="number" min="0" max="24" step="0.5" value="6" />
+              <input id="hours-input" type="number" min="0" max="10" step="0.5" value="6" />
               <span class="hours-unit">hrs</span>
             </div>
             <button type="button" class="step-btn" id="btn-hours-plus" aria-label="Increase hours by 1">+</button>
           </div>
         </div>
 
-        <input id="hours-slider" class="hours-slider" type="range" min="0" max="16" step="0.5" value="6" aria-label="Hours away slider" />
+        <input id="hours-slider" class="hours-slider" type="range" min="0" max="10" step="0.5" value="6" aria-label="Hours away slider" />
 
         <div class="preset-row" role="group" aria-label="Quick hour presets">
           <button type="button" class="preset-btn" data-hours="2">2h</button>
@@ -59,10 +59,9 @@ const templateHtml = `
           <button type="button" class="preset-btn" data-hours="10">10h</button>
         </div>
 
-        <!-- Interactive 12h Dual-Ring Clock Dial (Outer AM / Inner PM) -->
+        <!-- Interactive 12h Single-Ring Return Clock (0–10h) -->
         <div class="clock-section">
           <div class="clock-mount" id="return-clock-mount"></div>
-          <div class="clock-ring-legend mono">Outer: AM (00–11) · Inner: PM (12–23)</div>
           <div class="clock-time-row">
             <label for="clock-time-input" style="font-size:12px; color: var(--text-muted);">Return time</label>
             <input id="clock-time-input" type="time" step="60" />
@@ -409,9 +408,17 @@ export default {
       let targetMs;
       if (edgeState.timeInputMode === 'clock' && edgeState.clockHour !== null && edgeState.clockMinute !== null) {
         targetMs = resolveClockTargetMs(nowMs, edgeState.clockHour, edgeState.clockMinute);
-        edgeState.hoursAway = Math.max(0, (targetMs - nowMs) / HOUR_MS);
+        const maxTargetMs = nowMs + 10 * HOUR_MS;
+        if (targetMs > maxTargetMs) {
+          targetMs = maxTargetMs;
+          const clampedTd = new Date(targetMs);
+          edgeState.clockHour = clampedTd.getHours();
+          edgeState.clockMinute = clampedTd.getMinutes();
+        }
+        edgeState.hoursAway = Math.max(0, Math.min(10, (targetMs - nowMs) / HOUR_MS));
       } else {
-        const hrs = Math.max(0, Math.min(24, Number(edgeState.hoursAway) || 0));
+        const hrs = Math.max(0, Math.min(10, Number(edgeState.hoursAway) || 0));
+        edgeState.hoursAway = hrs;
         targetMs = nowMs + hrs * HOUR_MS;
         const td = new Date(targetMs);
         edgeState.clockHour = td.getHours();
@@ -1083,7 +1090,7 @@ export default {
     // Event wiring
     function setHoursAway(hrs) {
       edgeState.timeInputMode = 'hours';
-      edgeState.hoursAway = Math.min(24, Math.max(0, Number(hrs) || 0));
+      edgeState.hoursAway = Math.min(10, Math.max(0, Number(hrs) || 0));
       rearmEdgingTicksTarget();
       host.ui.renderAll();
     }

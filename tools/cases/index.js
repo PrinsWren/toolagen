@@ -7,14 +7,14 @@
  * - 1 sleek unified card per case type (EV + Dual Verdicts + Rarity Bars + Best Pulls)
  * - Showcase Luck Card modal with live box-type toggles at the bottom
  */
-import { loadCaseMarketOnly, loadCaseLuckData } from './api.js?v=1.0.54-dev';
+import { loadCaseMarketOnly, loadCaseLuckData } from './api.js?v=1.0.55-dev';
 import {
   CASE_PROFILES,
   RARITY_ORDER,
   RARITY_LABELS,
   formatDropName,
   computeCaseLuckStats,
-} from './engine.js?v=1.0.54-dev';
+} from './engine.js?v=1.0.55-dev';
 
 const STORAGE_KEY = 'toolagen_case_luck_prefs_v2';
 const GAUGE_CIRC = 2 * Math.PI * 52; // r = 52
@@ -56,31 +56,28 @@ function buildGaugeSvg(size, pct, color, label, sub) {
 }
 
 const templateHtml = `
-      <section class="panel emp-settings-panel" aria-label="Case Analyser controls">
-        <div class="cl-top-controls">
+      <section class="panel emp-settings-panel cl-unified-bar-panel" aria-label="Case Analyser controls">
+        <div class="cl-joined-bar">
           <div class="cl-case-toggles" id="cl-case-toggles" role="group" aria-label="Boxes counted in overall luck score">
-            <span class="cl-toggles-caption">Overall score:</span>
+            <span class="cl-toggles-caption">Score:</span>
             ${renderCaseTogglesHtml('cl-chk')}
           </div>
 
-          <div class="field cl-pricing-field">
-            <label for="cl-pricing-select"><span>Market Pricing</span></label>
-            <select id="cl-pricing-select" class="ga-select">
-              <option value="instant" selected>Instant (Bid / Ask)</option>
-              <option value="limit">Limit (Ask / Bid)</option>
-              <option value="official">Official Avg</option>
-            </select>
-          </div>
-        </div>
-
-        <div class="opt-run-bar">
-          <span class="opt-run-hint mono" id="cl-status-hint">Check live EV or load a player above for your full lifetime Luck Card</span>
-          <div style="display:flex; gap:8px; flex-wrap:wrap;">
+          <div class="cl-joined-right">
+            <label class="cl-pricing-inline" for="cl-pricing-select">
+              <span>Pricing</span>
+              <select id="cl-pricing-select" class="ga-select">
+                <option value="instant" selected>Instant (Bid / Ask)</option>
+                <option value="limit">Limit (Ask / Bid)</option>
+                <option value="official">Official Avg</option>
+              </select>
+            </label>
             <button type="button" class="btn btn-ghost" id="btn-cl-resync" hidden title="Re-scan full lifetime case history from scratch">↻ Re-sync</button>
             <button type="button" class="btn btn-ghost" id="btn-cl-open-modal" hidden>✨ View Luck Card</button>
             <button type="button" class="btn btn-primary" id="btn-cl-market">Refresh Market EV</button>
           </div>
         </div>
+        <div class="cl-status-line mono" id="cl-status-hint">Check live EV or load a player from the top bar for your full lifetime Luck Card</div>
       </section>
 
       <!-- Hero Luck Summary Banner -->
@@ -116,7 +113,7 @@ const templateHtml = `
       <div class="cl-unified-grid" id="cl-case-breakdowns"></div>
 
       <div class="ga-empty-state" id="cl-empty-prompt">
-        <p>Click <strong>Refresh Market EV</strong> to see Optimal Sell-or-Scrap values — or load a player above to scan your <strong>full lifetime case history</strong> and unlock your Luck Card.</p>
+        <p>Click <strong>Refresh Market EV</strong> to see Optimal Sell-or-Scrap values — or load a player from the top bar to scan your <strong>full lifetime case history</strong> and unlock your Luck Card.</p>
       </div>
 
       <!-- Showcase Luck Card Modal (with live box toggles at the bottom) -->

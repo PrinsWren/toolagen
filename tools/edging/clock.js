@@ -1,20 +1,17 @@
 /**
- * Interactive 12-Hour Dual-Ring Analog Clock Dial (SVG)
+ * Interactive Single-Ring 12-Hour Analog Return Clock (SVG)
  *
- * Android-alarm-style 2-ring clock:
- * - Outer ring: AM (00, 1..11)
- * - Inner ring: PM (12, 13..23)
- *
- * Visually shows:
- * - Current time hand
- * - Selected return time hand + draggable knob (snaps to outer AM or inner PM ring)
- * - Shaded AFK arc across rings (<=10h normal regen vs >10h cap-overflow)
- * - Discrete hourly regen tick dots along each ring's rim
+ * Clean, calm hardware dial capped cleanly to WarEra's 10h zero-loss away window:
+ * - Single crisp 12-hour ring (12, 1..11) with 60 minute tick marks
+ * - Clockwise drag offset from current time (0h..10h, snapped to 15 min)
+ * - Smooth sweep arc showing away duration + hourly regen tick dots
+ * - Clean center digital readout: return HH:MM + "+Xh Ym · TODAY/TOMORROW"
  */
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 const CLOCK_HOUR_MS = 3_600_000;
 const CLOCK_HALF_DAY_MS = 12 * CLOCK_HOUR_MS;
+const MAX_AWAY_HOURS = 10;
 
 function el(tag, attrs = {}) {
   const node = document.createElementNS(SVG_NS, tag);
@@ -34,7 +31,7 @@ function polarToCartesian(cx, cy, r, angleDeg) {
 
 function describeArcSweep(cx, cy, r, startAngle, sweepDeg) {
   let sweep = sweepDeg;
-  if (sweep <= 0.15) return '';
+  if (sweep <= 0.25) return '';
   if (sweep >= 359.95) sweep = 359.95;
   const start = polarToCartesian(cx, cy, r, startAngle);
   const end = polarToCartesian(cx, cy, r, startAngle + sweep);
@@ -47,14 +44,6 @@ function timeToAngle12(dateObj) {
   return (mins12 / (12 * 60)) * 360;
 }
 
-function nextHalfDayBoundaryMs(ms) {
-  const d = new Date(ms);
-  if (d.getHours() < 12) {
-    return new Date(d.getFullYear(), d.getMonth(), d.getDate(), 12, 0, 0, 0).getTime();
-  }
-  return new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1, 0, 0, 0, 0).getTime();
-}
-
 export class ReturnClock {
   constructor(container, { onChange }) {
     this.container = container;
@@ -63,12 +52,11 @@ export class ReturnClock {
     this.size = 260;
     this.cx = 130;
     this.cy = 130;
-    this.rOuter = 104;
-    this.rInner = 74;
-    this.outerWidth = 22;
-    this.innerWidth = 19;
-    this.rSplit = (this.rOuter + this.rInner) / 2;
-    this._lastAngle = 0;
+    this.rTrack = 92;
+    this.trackWidth = 14;
+    this.rLabels = 114;
+    this._lastNowMs = Date.now();
+    this._lastTargetDate = new Date(this._lastNowMs + 6 * CLOCK_HOUR_MS);
 
     this._buildSvg();
     this._bindEvents();
@@ -80,138 +68,138 @@ export class ReturnClock {
       viewBox: `0 0 ${this.size} ${this.size}`,
       class: 'clock-svg',
       role: 'slider',
-      'aria-label': 'Return time 12-hour dual-ring clock dial (outer AM, inner PM)',
+      'aria-label': 'Return time 12-hour analog clock (0 to 10 hours away)',
       tabindex: '0',
     });
 
-    // Outer face & dual concentric tracks (outer = AM, inner = PM)
+    // Outer recessed bezel face
     svg.appendChild(el('circle', { cx: this.cx, cy: this.cy, r: 126, class: 'clock-face' }));
+
+    // Subtle 60-minute perimeter ticks
+    const ticksGroup = el('g', { class: 'clock-perimeter-ticks' });
+    for (let m = 0; m < 60; m++) {
+      const isMajor = m % 5 === 0;
+      const a = m * 6;
+      const p1 = polarToCartesian(this.cx, this.cy, this.rTrack + (isMajor ? 10.5 : 8.5), a);
+      const p2 = polarToCartesian(this.cx, this.cy, this.rTrack + (isMajor ? 15.0 : 12.0), a);
+      ticksGroup.appendChild(
+        el('line', {
+          x1: p1.x.toFixed(1),
+          y1: p1.y.toFixed(1),
+          x2: p2.x.toFixed(1),
+          y2: p2.y.toFixed(1),
+          class: isMajor ? 'clock-tick-major' : 'clock-tick-minor',
+        })
+      );
+    }
+    svg.appendChild(ticksGroup);
+
+    // Single clean analog ring track
     svg.appendChild(
       el('circle', {
         cx: this.cx,
         cy: this.cy,
-        r: this.rOuter,
-        'stroke-width': this.outerWidth,
-        class: 'clock-track clock-track-outer',
-      })
-    );
-    svg.appendChild(
-      el('circle', {
-        cx: this.cx,
-        cy: this.cy,
-        r: this.rInner,
-        'stroke-width': this.innerWidth,
-        class: 'clock-track clock-track-inner',
+        r: this.rTrack,
+        'stroke-width': this.trackWidth,
+        class: 'clock-track',
       })
     );
 
-    // Dynamic AFK arc layers (rendered behind hands & hour labels)
+    // Sweep arc showing away window
     this.arcGroup = el('g', { class: 'clock-arcs' });
     svg.appendChild(this.arcGroup);
 
-    // Regen tick dots along outer/inner rims
+    // Regen tick dots along sweep arc
     this.tickDotsGroup = el('g', { class: 'clock-regen-dots' });
     svg.appendChild(this.tickDotsGroup);
 
-    // Current time hand + tip dot
+    // 12-hour dial labels (12, 1..11) outside the ring
+    this.hourLabels = new Map();
+    const labelsGroup = el('g', { class: 'clock-labels' });
+    for (let i = 0; i < 12; i++) {
+      const angle = i * 30;
+      const p = polarToCartesian(this.cx, this.cy, this.rLabels, angle);
+      const lbl = el('text', {
+        x: p.x.toFixed(1),
+        y: p.y.toFixed(1),
+        class: 'clock-label',
+        'text-anchor': 'middle',
+        'dominant-baseline': 'central',
+      });
+      lbl.textContent = i === 0 ? '12' : String(i);
+      labelsGroup.appendChild(lbl);
+      this.hourLabels.set(i, lbl);
+    }
+    svg.appendChild(labelsGroup);
+
+    // Current time ("now") marker on track + subtle hand
     this.nowHand = el('line', {
       x1: this.cx,
       y1: this.cy,
       x2: this.cx,
-      y2: this.cy - this.rInner,
+      y2: this.cy - this.rTrack,
       class: 'clock-hand-now',
     });
     this.nowDot = el('circle', {
       cx: this.cx,
-      cy: this.cy - this.rInner,
-      r: 3,
+      cy: this.cy - this.rTrack,
+      r: 3.6,
       class: 'clock-now-dot',
     });
     svg.appendChild(this.nowHand);
     svg.appendChild(this.nowDot);
 
-    // Target return time hand + Android-style selection circle behind the hour label
+    // Target return hand + tactile draggable handle knob
     this.targetHand = el('line', {
       x1: this.cx,
       y1: this.cy,
       x2: this.cx,
-      y2: this.cy - this.rOuter,
+      y2: this.cy - this.rTrack,
       class: 'clock-hand-target',
     });
     svg.appendChild(this.targetHand);
 
     this.targetKnob = el('circle', {
       cx: this.cx,
-      cy: this.cy - this.rOuter,
-      r: 11.5,
+      cy: this.cy - this.rTrack,
+      r: 9.5,
       class: 'clock-knob',
     });
-    svg.appendChild(this.targetKnob);
-
     this.targetKnobPip = el('circle', {
       cx: this.cx,
-      cy: this.cy - this.rOuter,
-      r: 2.3,
+      cy: this.cy - this.rTrack,
+      r: 2.8,
       class: 'clock-knob-pip',
     });
+    svg.appendChild(this.targetKnob);
     svg.appendChild(this.targetKnobPip);
 
-    // Center hub
-    svg.appendChild(el('circle', { cx: this.cx, cy: this.cy, r: 3.5, class: 'clock-hub' }));
+    // Center digital readout backdrop pill
+    svg.appendChild(el('circle', { cx: this.cx, cy: this.cy, r: 58, class: 'clock-inner-well' }));
 
-    // Hour labels: outer ring = AM (00, 1..11), inner ring = PM (12, 13..23)
-    this.hourLabels = new Map();
-    const labelsGroup = el('g', { class: 'clock-labels' });
-
-    for (let i = 0; i < 12; i++) {
-      const angle = i * 30;
-
-      // Outer ring: AM (0..11)
-      const amHour = i;
-      const pOuter = polarToCartesian(this.cx, this.cy, this.rOuter, angle);
-      const amLabel = el('text', {
-        x: pOuter.x.toFixed(1),
-        y: pOuter.y.toFixed(1),
-        class: 'clock-label clock-label-am',
-        'text-anchor': 'middle',
-        'dominant-baseline': 'central',
-      });
-      amLabel.textContent = amHour === 0 ? '00' : String(amHour);
-      labelsGroup.appendChild(amLabel);
-      this.hourLabels.set(amHour, amLabel);
-
-      // Inner ring: PM (12..23)
-      const pmHour = i + 12;
-      const pInner = polarToCartesian(this.cx, this.cy, this.rInner, angle);
-      const pmLabel = el('text', {
-        x: pInner.x.toFixed(1),
-        y: pInner.y.toFixed(1),
-        class: 'clock-label clock-label-pm',
-        'text-anchor': 'middle',
-        'dominant-baseline': 'central',
-      });
-      pmLabel.textContent = String(pmHour);
-      labelsGroup.appendChild(pmLabel);
-      this.hourLabels.set(pmHour, pmLabel);
-    }
-    svg.appendChild(labelsGroup);
-
-    // Center digital readout
     this.centerTimeText = el('text', {
       x: this.cx,
-      y: this.cy - 6,
+      y: this.cy - 9,
       class: 'clock-center-time',
+      'text-anchor': 'middle',
+      'dominant-baseline': 'central',
+    });
+    this.centerDurText = el('text', {
+      x: this.cx,
+      y: this.cy + 11,
+      class: 'clock-center-dur',
       'text-anchor': 'middle',
       'dominant-baseline': 'central',
     });
     this.centerSubText = el('text', {
       x: this.cx,
-      y: this.cy + 14,
+      y: this.cy + 27,
       class: 'clock-center-sub',
       'text-anchor': 'middle',
       'dominant-baseline': 'central',
     });
     svg.appendChild(this.centerTimeText);
+    svg.appendChild(this.centerDurText);
     svg.appendChild(this.centerSubText);
 
     this.svg = svg;
@@ -223,24 +211,23 @@ export class ReturnClock {
       const rect = this.svg.getBoundingClientRect();
       const x = ((clientX - rect.left) / rect.width) * this.size - this.cx;
       const y = ((clientY - rect.top) / rect.height) * this.size - this.cy;
-      const dist = Math.hypot(x, y);
+      if (Math.hypot(x, y) < 16) return;
 
-      let angle = this._lastAngle;
-      if (dist >= 12) {
-        angle = (Math.atan2(y, x) * 180) / Math.PI + 90;
-        if (angle < 0) angle += 360;
-        this._lastAngle = angle;
-      }
+      let angle = (Math.atan2(y, x) * 180) / Math.PI + 90;
+      if (angle < 0) angle += 360;
 
-      // Outer ring = AM (00–11), Inner ring = PM (12–23)
-      const isPm = dist < this.rSplit;
+      const nowMs = this._lastNowMs || Date.now();
+      const nowAngle = timeToAngle12(new Date(nowMs));
+      let deltaDeg = (angle - nowAngle + 360) % 360;
 
-      // Snap to 15-minute increments around the 12-hour dial
-      const mins12Raw = (angle / 360) * 12 * 60;
-      const snapped12 = (Math.round(mins12Raw / 15) * 15) % (12 * 60);
-      const hour = Math.floor(snapped12 / 60) + (isPm ? 12 : 0);
-      const minute = snapped12 % 60;
-      this.onChange(hour, minute);
+      // Wrap protection around "now": >330deg snaps to 0h, >300deg (10h) clamps to 10h
+      if (deltaDeg > 330) deltaDeg = 0;
+      else if (deltaDeg > MAX_AWAY_HOURS * 30) deltaDeg = MAX_AWAY_HOURS * 30;
+
+      const rawMins = (deltaDeg / 30) * 60;
+      const snappedMins = Math.min(MAX_AWAY_HOURS * 60, Math.max(0, Math.round(rawMins / 15) * 15));
+      const targetDate = new Date(nowMs + snappedMins * 60_000);
+      this.onChange(targetDate.getHours(), targetDate.getMinutes());
     };
 
     const onDown = (e) => {
@@ -267,145 +254,110 @@ export class ReturnClock {
     window.addEventListener('pointerup', onUp);
     window.addEventListener('pointercancel', onUp);
 
-    // Keyboard arrow support (±30m per press)
+    // Keyboard arrow support (±15m clamped 0..10h)
     this.svg.addEventListener('keydown', (e) => {
       if (!this._lastTargetDate) return;
       let delta = 0;
-      if (e.key === 'ArrowRight' || e.key === 'ArrowUp') delta = 30;
-      if (e.key === 'ArrowLeft' || e.key === 'ArrowDown') delta = -30;
+      if (e.key === 'ArrowRight' || e.key === 'ArrowUp') delta = 15;
+      if (e.key === 'ArrowLeft' || e.key === 'ArrowDown') delta = -15;
       if (!delta) return;
       e.preventDefault();
-      const curMins = this._lastTargetDate.getHours() * 60 + this._lastTargetDate.getMinutes();
-      const nextMins = (curMins + delta + 1440) % 1440;
-      this.onChange(Math.floor(nextMins / 60), nextMins % 60);
+      const nowMs = this._lastNowMs || Date.now();
+      const curOffsetMins = Math.round((this._lastTargetDate.getTime() - nowMs) / 60_000);
+      const nextOffsetMins = Math.min(MAX_AWAY_HOURS * 60, Math.max(0, curOffsetMins + delta));
+      const td = new Date(nowMs + nextOffsetMins * 60_000);
+      this.onChange(td.getHours(), td.getMinutes());
     });
   }
 
-  _appendArcInterval(startMs, endMs, className) {
-    let cur = startMs;
-    let guard = 0;
-    while (cur < endMs - 1000 && guard++ < 6) {
-      const d = new Date(cur);
-      const isPm = d.getHours() >= 12;
-      const boundary = nextHalfDayBoundaryMs(cur);
-      const segEnd = Math.min(endMs, boundary);
-      const durationMs = Math.max(0, segEnd - cur);
-      if (durationMs <= 1000) {
-        cur = segEnd + 1000;
-        continue;
-      }
-      const startAngle = timeToAngle12(d);
-      const sweepDeg = Math.min(359.95, (durationMs / CLOCK_HALF_DAY_MS) * 360);
-      const r = isPm ? this.rInner : this.rOuter;
-      const strokeWidth = isPm ? this.innerWidth : this.outerWidth;
-      const pathD = describeArcSweep(this.cx, this.cy, r, startAngle, sweepDeg);
-      if (pathD) {
-        this.arcGroup.appendChild(
-          el('path', {
-            d: pathD,
-            fill: 'none',
-            'stroke-width': strokeWidth,
-            class: className,
-          })
-        );
-      }
-      cur = segEnd;
-    }
-  }
-
   render({ nowMs, targetMs, tickTimes = [], hoursAway = 0, fullCycleHours = 10 }) {
+    this._lastNowMs = nowMs;
     const nowDate = new Date(nowMs);
-    const targetDate = new Date(targetMs);
+    const clampedHours = Math.max(0, Math.min(MAX_AWAY_HOURS, Number(hoursAway) || 0));
+    const clampedTargetMs = Math.min(targetMs, nowMs + MAX_AWAY_HOURS * CLOCK_HOUR_MS);
+    const targetDate = new Date(clampedTargetMs);
     this._lastTargetDate = targetDate;
 
-    const nowIsPm = nowDate.getHours() >= 12;
-    const targetHour = targetDate.getHours();
-    const targetMin = targetDate.getMinutes();
-    const targetIsPm = targetHour >= 12;
-
     const nowAngle = timeToAngle12(nowDate);
-    const targetAngle = timeToAngle12(targetDate);
-    this._lastAngle = targetAngle;
+    const targetAngle = (nowAngle + (clampedHours / 12) * 360) % 360;
 
-    // Current time hand
-    const rNow = nowIsPm ? this.rInner : this.rOuter;
-    const nowPt = polarToCartesian(this.cx, this.cy, rNow, nowAngle);
+    // Now hand & dot
+    const nowPt = polarToCartesian(this.cx, this.cy, this.rTrack, nowAngle);
+    const nowInner = polarToCartesian(this.cx, this.cy, 60, nowAngle);
+    this.nowHand.setAttribute('x1', nowInner.x.toFixed(1));
+    this.nowHand.setAttribute('y1', nowInner.y.toFixed(1));
     this.nowHand.setAttribute('x2', nowPt.x.toFixed(1));
     this.nowHand.setAttribute('y2', nowPt.y.toFixed(1));
     this.nowDot.setAttribute('cx', nowPt.x.toFixed(1));
     this.nowDot.setAttribute('cy', nowPt.y.toFixed(1));
 
-    // Target hand + Android-style ring selector knob
-    const rTarget = targetIsPm ? this.rInner : this.rOuter;
-    const knobRadius = targetIsPm ? 10 : 11.5;
-    const targetPt = polarToCartesian(this.cx, this.cy, rTarget, targetAngle);
-    const handEndPt = polarToCartesian(this.cx, this.cy, Math.max(0, rTarget - knobRadius), targetAngle);
-
-    this.targetHand.setAttribute('x2', handEndPt.x.toFixed(1));
-    this.targetHand.setAttribute('y2', handEndPt.y.toFixed(1));
+    // Target hand & draggable knob
+    const targetPt = polarToCartesian(this.cx, this.cy, this.rTrack, targetAngle);
+    const targetInner = polarToCartesian(this.cx, this.cy, 60, targetAngle);
+    this.targetHand.setAttribute('x1', targetInner.x.toFixed(1));
+    this.targetHand.setAttribute('y1', targetInner.y.toFixed(1));
+    this.targetHand.setAttribute('x2', targetPt.x.toFixed(1));
+    this.targetHand.setAttribute('y2', targetPt.y.toFixed(1));
     this.targetKnob.setAttribute('cx', targetPt.x.toFixed(1));
     this.targetKnob.setAttribute('cy', targetPt.y.toFixed(1));
-    this.targetKnob.setAttribute('r', String(knobRadius));
-
-    // Show center pip inside knob when on a fractional minute (not centered directly on an hour label)
-    const isExactHour = targetMin === 0;
     this.targetKnobPip.setAttribute('cx', targetPt.x.toFixed(1));
     this.targetKnobPip.setAttribute('cy', targetPt.y.toFixed(1));
-    this.targetKnobPip.setAttribute('opacity', isExactHour ? '0' : '1');
 
-    // Highlight active ring & exact selected hour label
-    this.hourLabels.forEach((labelEl, h) => {
-      const isLabelPm = h >= 12;
-      const isSelected = isExactHour && h === targetHour;
-      labelEl.classList.toggle('is-selected', isSelected);
-      labelEl.classList.toggle('is-active-ring', isLabelPm === targetIsPm);
+    // Highlight nearest target hour label
+    const activeHour12 = targetDate.getHours() % 12;
+    this.hourLabels.forEach((lbl, h12) => {
+      lbl.classList.toggle('is-selected', h12 === activeHour12);
     });
 
-    // AFK sweep arcs split cleanly across AM (outer) and PM (inner) rings
+    // Sweep arc from now -> target (max 10h = 300°)
     this.arcGroup.innerHTML = '';
-    const clampedHours = Math.max(0, Math.min(24, hoursAway));
-    const normalHours = Math.min(clampedHours, fullCycleHours);
-    const overflowHours = Math.max(0, clampedHours - fullCycleHours);
-
-    const normalEndMs = nowMs + normalHours * CLOCK_HOUR_MS;
-    const totalEndMs = nowMs + clampedHours * CLOCK_HOUR_MS;
-
-    if (normalHours > 0.01) {
-      this._appendArcInterval(nowMs, normalEndMs, 'clock-arc-normal');
+    const sweepDeg = Math.min(MAX_AWAY_HOURS * 30, (clampedHours * CLOCK_HOUR_MS / CLOCK_HALF_DAY_MS) * 360);
+    if (sweepDeg > 0.25) {
+      const pathD = describeArcSweep(this.cx, this.cy, this.rTrack, nowAngle, sweepDeg);
+      if (pathD) {
+        this.arcGroup.appendChild(
+          el('path', {
+            d: pathD,
+            fill: 'none',
+            'stroke-width': this.trackWidth,
+            'stroke-linecap': 'round',
+            class: 'clock-arc-normal',
+          })
+        );
+      }
     }
-    if (overflowHours > 0.01) {
-      this._appendArcInterval(normalEndMs, totalEndMs, 'clock-arc-overflow');
-    }
 
-    // Regen tick dots along outer AM rim (rOuter + 14) and inner PM rim (rInner - 13)
+    // Discrete hourly regen tick dots along the track
     this.tickDotsGroup.innerHTML = '';
-    const visibleTicks = tickTimes.slice(0, 24);
-    visibleTicks.forEach((tMs, idx) => {
+    tickTimes.slice(0, MAX_AWAY_HOURS).forEach((tMs, idx) => {
+      if (tMs > clampedTargetMs + 1000) return;
       const td = new Date(tMs);
-      const isPm = td.getHours() >= 12;
       const a = timeToAngle12(td);
-      const rDot = isPm ? this.rInner - 13 : this.rOuter + 14;
-      const p = polarToCartesian(this.cx, this.cy, rDot, a);
-      const isOverflowTick = idx >= fullCycleHours;
+      const p = polarToCartesian(this.cx, this.cy, this.rTrack, a);
       this.tickDotsGroup.appendChild(
         el('circle', {
           cx: p.x.toFixed(1),
           cy: p.y.toFixed(1),
-          r: 2.7,
-          class: isOverflowTick ? 'clock-regen-dot is-overflow' : 'clock-regen-dot',
+          r: 2.6,
+          class: idx >= fullCycleHours ? 'clock-regen-dot is-overflow' : 'clock-regen-dot',
         })
       );
     });
 
     // Center digital readout
-    const hh = String(targetHour).padStart(2, '0');
-    const mm = String(targetMin).padStart(2, '0');
+    const hh = String(targetDate.getHours()).padStart(2, '0');
+    const mm = String(targetDate.getMinutes()).padStart(2, '0');
     this.centerTimeText.textContent = `${hh}:${mm}`;
+
+    const totalMins = Math.round(clampedHours * 60);
+    const durH = Math.floor(totalMins / 60);
+    const durM = totalMins % 60;
+    this.centerDurText.textContent = durM ? `+${durH}h ${durM}m` : `+${durH}h`;
 
     const sameDay =
       nowDate.getFullYear() === targetDate.getFullYear() &&
       nowDate.getMonth() === targetDate.getMonth() &&
       nowDate.getDate() === targetDate.getDate();
-    this.centerSubText.textContent = `${sameDay ? 'TODAY' : 'TOMORROW'} · ${targetIsPm ? 'PM' : 'AM'}`;
+    this.centerSubText.textContent = sameDay ? 'TODAY' : 'TOMORROW';
   }
 }

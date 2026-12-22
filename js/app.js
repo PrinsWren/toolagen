@@ -20,7 +20,7 @@ import {
   openNativeExternalUrl,
   onAndroidResume,
   registerNativeBackHandler,
-} from './native-bridge.js?v=1.0.54-dev';
+} from './native-bridge.js?v=1.0.55-dev';
 import {
   loadPlayerProfile,
   refreshPlayerStats,
@@ -31,11 +31,11 @@ import {
   searchPlayerSuggestions,
   rankPlayerSuggestions,
   extractUserIdFromInput,
-} from './warera-api.js?v=1.0.54-dev';
-import { REGISTERED_TOOLS } from './tools-registry.js?v=1.0.54-dev';
-import { initFieldUnit } from './field-unit.js?v=1.0.54-dev';
+} from './warera-api.js?v=1.0.55-dev';
+import { REGISTERED_TOOLS } from './tools-registry.js?v=1.0.55-dev';
+import { initFieldUnit } from './field-unit.js?v=1.0.55-dev';
 
-const APP_VERSION = 'v1.0.54-dev';
+const APP_VERSION = 'v1.0.55-dev';
 
 const STORAGE_KEYS = {
   token: 'warera_tools_api_key_v1',
@@ -47,7 +47,6 @@ const STORAGE_KEYS = {
   customTheme: 'toolagen_field_unit_theme_v2',
   visibleTabs: 'toolagen_visible_tabs_v1',
   topbarOrder: 'toolagen_topbar_order_v2',
-  devTasks: 'toolagen_dev_private_tasks_v1',
   unreadNotifs: 'toolagen_unread_notifs_v1',
 };
 
@@ -157,20 +156,6 @@ const els = {
   homeReorderResetBtn: document.getElementById('btn-home-reorder-reset'),
   homeReorderDoneBtn: document.getElementById('btn-home-reorder-done'),
 
-  devTasksWrap: document.getElementById('dev-tasks-wrap'),
-  devTasksToggleBtn: document.getElementById('btn-dev-tasks-toggle'),
-  devTasksBadge: document.getElementById('dev-tasks-badge'),
-  devTasksDropdown: document.getElementById('dev-tasks-dropdown'),
-  devTasksMdBtn: document.getElementById('btn-dev-tasks-md'),
-  devTasksClearDoneBtn: document.getElementById('btn-dev-tasks-clear-done'),
-  devTasksForm: document.getElementById('dev-tasks-form'),
-  devTasksInput: document.getElementById('dev-tasks-input'),
-  devTasksFilters: document.getElementById('dev-tasks-filters'),
-  devTasksList: document.getElementById('dev-tasks-list'),
-  devTasksMdBox: document.getElementById('dev-tasks-md-box'),
-  devTasksMdText: document.getElementById('dev-tasks-md-text'),
-  devTasksCopyMdBtn: document.getElementById('btn-dev-tasks-copy-md'),
-  devTasksImportMdBtn: document.getElementById('btn-dev-tasks-import-md'),
   playerMetaContainer: document.getElementById('player-meta-container'),
   toolViewsContainer: document.getElementById('tool-views-container'),
   viewHome: document.getElementById('tool-view-home'),
@@ -216,12 +201,12 @@ const els = {
   apiKeyStatus: document.getElementById('api-key-status'),
   sessionApiCounter: document.getElementById('session-api-counter'),
 
-  connectPanel: document.getElementById('connect-panel'),
-  connectBody: document.getElementById('connect-body'),
+  playerMenuWrap: document.getElementById('player-menu-wrap'),
+  playerToggleBtn: document.getElementById('btn-player-menu-toggle'),
+  playerDropdown: document.getElementById('player-dropdown'),
+  playerPillSub: document.getElementById('fu-player-pill-sub'),
+  corePlayerStats: document.getElementById('fu-core-player-stats'),
   connectKeyHint: document.getElementById('connect-key-hint'),
-  playerStrip: document.getElementById('player-strip'),
-  foldHintLabel: document.getElementById('fold-hint-label'),
-  minimizeConnectBtn: document.getElementById('btn-minimize-connect'),
 
   connectForm: document.getElementById('connect-form'),
   tokenInput: document.getElementById('api-token-input'),
@@ -339,7 +324,7 @@ function updateApiModeUI() {
   const hasKey = Boolean(getActiveApiKey());
   els.apiMenuToggle.classList.toggle('is-player-api', hasKey);
   els.apiModeBadge.classList.toggle('is-player-api', hasKey);
-  els.apiModeBtnLabel.textContent = hasKey ? 'Player API' : 'Public API';
+  els.apiModeBtnLabel.textContent = hasKey ? 'Private' : 'Public';
   els.apiModeBadge.textContent = hasKey ? 'Private API' : 'Public API';
   els.apiModeDesc.textContent = hasKey
     ? 'Site-wide · Using your personal key (200 req/min)'
@@ -574,6 +559,17 @@ function renderAll() {
   } else {
     els.displayUsername.textContent = state.player.username;
   }
+  if (els.playerPillSub) {
+    const p = state.player;
+    els.playerPillSub.textContent = `Lvl ${p.level} · ♥ ${Math.round(p.hpCur)}/${Math.round(p.hpMax)} · 🍖 ${fmtNum(p.foodCur, 1)}`;
+  }
+  if (els.corePlayerStats) {
+    const p = state.player;
+    els.corePlayerStats.innerHTML = `<span class="meta-chip">Lvl <strong class="mono">${p.level}</strong></span>`
+      + `<span class="meta-chip">HP <strong class="mono">${Math.round(p.hpCur)} / ${Math.round(p.hpMax)}</strong></span>`
+      + `<span class="meta-chip">Food <strong class="mono">${fmtNum(p.foodCur, 1)} / ${fmtNum(p.foodMax, 1)}</strong></span>`
+      + `<span class="meta-chip">Armor <strong class="mono">${Math.round(p.armorPct)}%</strong> · Dodge <strong class="mono">${Math.round(p.dodgePct)}%</strong></span>`;
+  }
 
   for (const inst of toolInstances.values()) {
     inst.onRender?.(nowMs);
@@ -589,7 +585,7 @@ function setApiDropdownOpen(open) {
     if (els.themeDropdown && !els.themeDropdown.hidden) setThemeDropdownOpen(false);
     if (els.contactDropdown && !els.contactDropdown.hidden) setContactDropdownOpen(false);
     if (els.notifDropdown && !els.notifDropdown.hidden) setNotifDropdownOpen(false);
-    if (els.devTasksDropdown && !els.devTasksDropdown.hidden) setDevTasksDropdownOpen(false);
+    if (els.playerDropdown && !els.playerDropdown.hidden) setPlayerDropdownOpen(false);
   }
   els.apiDropdown.hidden = !open;
   els.apiMenuToggle.setAttribute('aria-expanded', String(open));
@@ -648,27 +644,41 @@ els.rememberChk.addEventListener('change', () => {
   } catch (_) {}
 });
 
-function setConnectionCollapsed(collapsed) {
-  els.connectBody.hidden = collapsed;
-  els.connectPanel.classList.toggle('is-collapsed', collapsed);
-  els.playerStrip.setAttribute('aria-expanded', String(!collapsed));
-  els.foldHintLabel.hidden = !collapsed;
-  els.foldHintLabel.textContent = collapsed ? 'Switch ▾' : 'Hide ▴';
+function setPlayerDropdownOpen(open) {
+  if (!els.playerDropdown || !els.playerToggleBtn) return;
+  if (open) {
+    if (!els.apiDropdown.hidden) setApiDropdownOpen(false);
+    if (els.themeDropdown && !els.themeDropdown.hidden) setThemeDropdownOpen(false);
+    if (els.contactDropdown && !els.contactDropdown.hidden) setContactDropdownOpen(false);
+    if (els.notifDropdown && !els.notifDropdown.hidden) setNotifDropdownOpen(false);
+  }
+  els.playerDropdown.hidden = !open;
+  els.playerToggleBtn.setAttribute('aria-expanded', String(open));
 }
 
-els.playerStrip.addEventListener('click', (e) => {
-  if (e.target.closest('#btn-refresh-player')) return;
-  setConnectionCollapsed(!els.connectBody.hidden);
-});
+function setConnectionCollapsed(collapsed) {
+  setPlayerDropdownOpen(!collapsed);
+}
 
-els.playerStrip.addEventListener('keydown', (e) => {
-  if (e.key === 'Enter' || e.key === ' ') {
-    e.preventDefault();
-    setConnectionCollapsed(!els.connectBody.hidden);
+if (els.playerToggleBtn && els.playerDropdown) {
+  els.playerToggleBtn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    setPlayerDropdownOpen(els.playerDropdown.hidden);
+  });
+}
+
+document.addEventListener('click', (e) => {
+  if (els.playerDropdown && !els.playerDropdown.hidden && els.playerMenuWrap && !els.playerMenuWrap.contains(e.target)) {
+    setPlayerDropdownOpen(false);
   }
 });
 
-els.minimizeConnectBtn.addEventListener('click', () => setConnectionCollapsed(true));
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && els.playerDropdown && !els.playerDropdown.hidden) {
+    setPlayerDropdownOpen(false);
+    els.playerToggleBtn?.focus();
+  }
+});
 
 // === Top-5 Autofill Dropdown Controller ===
 function highlightMatch(username, query) {
@@ -1295,9 +1305,14 @@ function relLuminance([r, g, b]) {
   return (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255;
 }
 
+function detectSystemMode() {
+  return window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+}
+
 const themeState = {
-  mode: 'light',
+  mode: detectSystemMode(),
   accent: '',
+  isAuto: true,
 };
 
 function loadSavedTheme() {
@@ -1305,19 +1320,20 @@ function loadSavedTheme() {
     const raw = localStorage.getItem(STORAGE_KEYS.customTheme);
     if (raw) {
       const parsed = JSON.parse(raw);
-      const mode = parsed?.mode === 'dark' ? 'dark' : 'light';
+      const hasMode = parsed?.mode === 'dark' || parsed?.mode === 'light';
+      const mode = hasMode ? parsed.mode : detectSystemMode();
       const accent = parseHex(parsed?.accent) ? parsed.accent.toLowerCase() : '';
-      return { mode, accent };
+      return { mode, accent, isAuto: !hasMode };
     }
     const legacyMode = localStorage.getItem('wrr_field_unit_mode_v1');
     if (legacyMode === 'dark' || legacyMode === 'light') {
-      return { mode: legacyMode, accent: '' };
+      return { mode: legacyMode, accent: '', isAuto: false };
     }
   } catch (_) {}
-  return { ...DEFAULT_THEME };
+  return { mode: detectSystemMode(), accent: '', isAuto: true };
 }
 
-function applyFieldTheme(mode, accentHex, { persist = false } = {}) {
+function applyFieldTheme(mode, accentHex, { persist = false, isAuto = false } = {}) {
   const cleanMode = mode === 'dark' ? 'dark' : 'light';
   const customAccent = parseHex(accentHex) ? accentHex.toLowerCase() : '';
   const effectiveAccent = customAccent || DEFAULT_MODE_ACCENTS[cleanMode];
@@ -1326,6 +1342,7 @@ function applyFieldTheme(mode, accentHex, { persist = false } = {}) {
 
   themeState.mode = cleanMode;
   themeState.accent = customAccent;
+  themeState.isAuto = Boolean(isAuto);
 
   const root = document.documentElement;
   root.setAttribute('data-theme', cleanMode);
@@ -1353,7 +1370,7 @@ function applyFieldTheme(mode, accentHex, { persist = false } = {}) {
     faviconEl.href = `data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cdefs%3E%3CclipPath id='g'%3E%3Ccircle cx='32' cy='32' r='26'/%3E%3C/clipPath%3E%3C/defs%3E%3Ccircle cx='32' cy='32' r='26' fill='%234a5058'/%3E%3Cg clip-path='url(%23g)'%3E%3Ccircle cx='26' cy='24' r='21' fill='%23606872' opacity='.55'/%3E%3Cpath d='M12 18c4-3 9-2 11 2 1 3-1 6 1 9 2 3 5 4 4 9-1 4-4 8-7 9-3 0-5-4-4-8 0-3-3-5-5-8-2-4-2-9 0-13Z' fill='%238a929c'/%3E%3Cpath d='M32 11c5-1 11 1 14 5 2 3 1 7-2 9-2 1-4 1-5 3-1 3 3 5 3 9 0 5-3 10-7 11-3 1-6-2-6-6 0-4 2-7 1-10-1-3-4-4-4-8 0-5 2-11 6-13Z' fill='%238a929c'/%3E%3Cpath d='M48 16c5 3 8 9 8 15 0 4-2 8-4 11-2-3-3-7-2-11 1-4-2-6-3-9-1-3 0-5 1-6Z' fill='%23767e88'/%3E%3C/g%3E%3Ccircle cx='32' cy='32' r='26' fill='none' stroke='%239ca3af' stroke-width='1.8'/%3E%3Cpath d='M10 23C10 14 18 9 27 12C30 10 34 9 38 9.5C49.5 11 57 21 56.5 33C56 43 47 50 35 50C43 47.5 47.5 40.5 47.5 32.5C47.5 23 41 17 32.5 17.5C30 17.7 28 18.5 26.5 19.5C27.5 25.5 23.5 31 17 31.5C15.2 31.6 14.5 30.2 15.8 29.2L21 25.2L20.5 20.5L15.8 18.8L11.4 23.2C10.6 24 10 23.8 10 23Z' fill='${encAccent}' stroke='%23111315' stroke-width='2' stroke-linejoin='round' paint-order='stroke'/%3E%3Cpath d='M56.5 32C57.5 44.5 47.5 55.5 34 55.5C25.5 55.5 19 52 14.8 47.2L10.8 49.6L13 35.5L26.5 40.2L22.2 42.6C25.5 46.2 30 48.2 35.5 48C46 47.5 54 41 56.5 32Z' fill='%230b0d10' stroke='%23e5e7eb' stroke-opacity='.35' stroke-width='1.4' stroke-linejoin='round' paint-order='stroke'/%3E%3C/svg%3E`;
   }
 
-  if (els.themeModeLabel) els.themeModeLabel.textContent = isDark ? 'Graphite Dark' : 'Ceramic Light';
+  if (els.themeModeLabel) els.themeModeLabel.textContent = (isDark ? 'Graphite Dark' : 'Ceramic Light') + (themeState.isAuto ? ' · Auto' : '');
   els.themeModeBtns.forEach((btn) => {
     const active = btn.dataset.fuModeBtn === cleanMode;
     btn.classList.toggle('is-active', active);
@@ -1383,7 +1400,7 @@ function setThemeDropdownOpen(open) {
     if (!els.apiDropdown.hidden) setApiDropdownOpen(false);
     if (els.contactDropdown && !els.contactDropdown.hidden) setContactDropdownOpen(false);
     if (els.notifDropdown && !els.notifDropdown.hidden) setNotifDropdownOpen(false);
-    if (els.devTasksDropdown && !els.devTasksDropdown.hidden) setDevTasksDropdownOpen(false);
+    if (els.playerDropdown && !els.playerDropdown.hidden) setPlayerDropdownOpen(false);
   }
   els.themeDropdown.hidden = !open;
   els.themeToggleBtn.setAttribute('aria-expanded', String(open));
@@ -1410,13 +1427,13 @@ document.addEventListener('keydown', (e) => {
 els.themeModeBtns.forEach((btn) => {
   btn.addEventListener('click', () => {
     const nextMode = btn.dataset.fuModeBtn === 'dark' ? 'dark' : 'light';
-    applyFieldTheme(nextMode, themeState.accent, { persist: true });
+    applyFieldTheme(nextMode, themeState.accent, { persist: true, isAuto: false });
   });
 });
 
 if (els.themeAccentInput) {
   els.themeAccentInput.addEventListener('input', () => {
-    applyFieldTheme(themeState.mode, els.themeAccentInput.value, { persist: true });
+    applyFieldTheme(themeState.mode, els.themeAccentInput.value, { persist: true, isAuto: themeState.isAuto });
   });
 }
 
@@ -1424,7 +1441,7 @@ els.themeSwatches.forEach((btn) => {
   btn.addEventListener('click', () => {
     const color = btn.dataset.color;
     if (!color) return;
-    applyFieldTheme(themeState.mode, color, { persist: true });
+    applyFieldTheme(themeState.mode, color, { persist: true, isAuto: themeState.isAuto });
   });
 });
 
@@ -1434,8 +1451,17 @@ if (els.themeResetBtn) {
       localStorage.removeItem(STORAGE_KEYS.customTheme);
       localStorage.removeItem('wrr_field_unit_mode_v1');
     } catch (_) {}
-    applyFieldTheme(DEFAULT_THEME.mode, DEFAULT_THEME.accent);
+    applyFieldTheme(detectSystemMode(), '', { persist: false, isAuto: true });
   });
+}
+
+if (window.matchMedia) {
+  const mqDark = window.matchMedia('(prefers-color-scheme: dark)');
+  const onOsTheme = (e) => {
+    if (!themeState.isAuto) return;
+    applyFieldTheme(e.matches ? 'dark' : 'light', themeState.accent, { persist: false, isAuto: true });
+  };
+  if (mqDark.addEventListener) mqDark.addEventListener('change', onOsTheme);
 }
 
 // === Homescreen Pinned & Ordered Topbar Tools ===
@@ -1723,242 +1749,6 @@ function wireHomeReorderEvents() {
   }
 }
 
-// === DEV-Only Private Local Task List (100% browser localStorage, never committed) ===
-const devTasksState = {
-  items: [],
-  filter: 'all',
-  mdOpen: false,
-};
-
-function makeDevTaskId() {
-  return `t_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
-}
-
-function loadDevTasks() {
-  try {
-    const raw = JSON.parse(localStorage.getItem(STORAGE_KEYS.devTasks) || '[]');
-    if (Array.isArray(raw)) {
-      devTasksState.items = raw
-        .filter((it) => it && typeof it === 'object' && typeof it.text === 'string')
-        .map((it) => ({ id: String(it.id || makeDevTaskId()), text: it.text, done: Boolean(it.done) }));
-    }
-  } catch (_) {
-    devTasksState.items = [];
-  }
-}
-
-function saveDevTasks() {
-  try {
-    localStorage.setItem(STORAGE_KEYS.devTasks, JSON.stringify(devTasksState.items));
-  } catch (_) {}
-  updateDevTasksBadge();
-}
-
-function updateDevTasksBadge() {
-  if (!els.devTasksBadge) return;
-  const openCount = devTasksState.items.filter((it) => !it.done).length;
-  els.devTasksBadge.textContent = String(openCount);
-  els.devTasksBadge.hidden = openCount === 0;
-}
-
-function exportDevTasksMarkdown() {
-  return devTasksState.items.map((it) => `- [${it.done ? 'x' : ' '}] ${it.text}`).join('\n');
-}
-
-function renderDevTasks() {
-  updateDevTasksBadge();
-  if (els.devTasksFilters) {
-    els.devTasksFilters.querySelectorAll('[data-dt-filter]').forEach((btn) => {
-      btn.classList.toggle('is-active', btn.dataset.dtFilter === devTasksState.filter);
-    });
-  }
-  if (els.devTasksMdBox) {
-    els.devTasksMdBox.hidden = !devTasksState.mdOpen;
-    if (els.devTasksMdBtn) els.devTasksMdBtn.setAttribute('aria-expanded', String(devTasksState.mdOpen));
-    if (devTasksState.mdOpen && els.devTasksMdText && document.activeElement !== els.devTasksMdText) {
-      els.devTasksMdText.value = exportDevTasksMarkdown();
-    }
-  }
-  if (!els.devTasksList) return;
-  const filtered = devTasksState.items.filter((it) => {
-    if (devTasksState.filter === 'open') return !it.done;
-    if (devTasksState.filter === 'done') return it.done;
-    return true;
-  });
-  if (filtered.length === 0) {
-    els.devTasksList.innerHTML = `<div class="dt-empty">${
-      devTasksState.items.length === 0
-        ? 'No tasks yet. Add one above or click MD to paste a checklist.'
-        : 'No tasks match this filter.'
-    }</div>`;
-    return;
-  }
-  els.devTasksList.innerHTML = filtered
-    .map((it) => {
-      const fullIdx = devTasksState.items.indexOf(it);
-      return `
-        <div class="dt-row${it.done ? ' is-done' : ''}" data-dt-row="${escapeHtml(it.id)}">
-          <input type="checkbox" class="dt-chk" data-dt-toggle="${escapeHtml(it.id)}"${it.done ? ' checked' : ''} aria-label="Mark task done" />
-          <input type="text" class="dt-text-input" data-dt-edit="${escapeHtml(it.id)}" value="${escapeHtml(it.text)}" aria-label="Edit task" />
-          <div class="dt-row-btns">
-            <button type="button" class="dt-icon-btn" data-dt-up="${escapeHtml(it.id)}" title="Move up"${fullIdx <= 0 ? ' disabled' : ''}>↑</button>
-            <button type="button" class="dt-icon-btn" data-dt-down="${escapeHtml(it.id)}" title="Move down"${fullIdx >= devTasksState.items.length - 1 ? ' disabled' : ''}>↓</button>
-            <button type="button" class="dt-icon-btn is-del" data-dt-del="${escapeHtml(it.id)}" title="Delete task">×</button>
-          </div>
-        </div>
-      `;
-    })
-    .join('');
-}
-
-function setDevTasksDropdownOpen(open) {
-  if (!els.devTasksDropdown || !els.devTasksToggleBtn) return;
-  if (open) {
-    if (!els.apiDropdown.hidden) setApiDropdownOpen(false);
-    if (!els.themeDropdown.hidden) setThemeDropdownOpen(false);
-    if (els.contactDropdown && !els.contactDropdown.hidden) setContactDropdownOpen(false);
-    if (els.notifDropdown && !els.notifDropdown.hidden) setNotifDropdownOpen(false);
-    renderDevTasks();
-  }
-  els.devTasksDropdown.hidden = !open;
-  els.devTasksToggleBtn.setAttribute('aria-expanded', String(open));
-  if (open && els.devTasksInput) {
-    setTimeout(() => els.devTasksInput.focus(), 10);
-  }
-}
-
-function wireDevTasksEvents() {
-  if (!els.devTasksToggleBtn || !els.devTasksDropdown) return;
-  els.devTasksToggleBtn.addEventListener('click', (e) => {
-    e.stopPropagation();
-    setDevTasksDropdownOpen(els.devTasksDropdown.hidden);
-  });
-  if (els.devTasksForm) {
-    els.devTasksForm.addEventListener('submit', (e) => {
-      e.preventDefault();
-      const text = (els.devTasksInput?.value || '').trim();
-      if (!text) return;
-      devTasksState.items.unshift({ id: makeDevTaskId(), text, done: false });
-      els.devTasksInput.value = '';
-      saveDevTasks();
-      renderDevTasks();
-      els.devTasksInput.focus();
-    });
-  }
-  if (els.devTasksFilters) {
-    els.devTasksFilters.addEventListener('click', (e) => {
-      const btn = e.target.closest('[data-dt-filter]');
-      if (!btn) return;
-      devTasksState.filter = btn.dataset.dtFilter || 'all';
-      renderDevTasks();
-    });
-  }
-  if (els.devTasksMdBtn) {
-    els.devTasksMdBtn.addEventListener('click', () => {
-      devTasksState.mdOpen = !devTasksState.mdOpen;
-      renderDevTasks();
-    });
-  }
-  if (els.devTasksClearDoneBtn) {
-    els.devTasksClearDoneBtn.addEventListener('click', () => {
-      devTasksState.items = devTasksState.items.filter((it) => !it.done);
-      saveDevTasks();
-      renderDevTasks();
-    });
-  }
-  if (els.devTasksCopyMdBtn) {
-    els.devTasksCopyMdBtn.addEventListener('click', async () => {
-      const md = exportDevTasksMarkdown();
-      if (els.devTasksMdText) els.devTasksMdText.value = md;
-      try {
-        await navigator.clipboard.writeText(md);
-        showBanner('Copied private task list as Markdown.', 'success');
-      } catch (_) {
-        els.devTasksMdText?.select();
-      }
-    });
-  }
-  if (els.devTasksImportMdBtn) {
-    els.devTasksImportMdBtn.addEventListener('click', () => {
-      const raw = els.devTasksMdText?.value || '';
-      const parsed = [];
-      for (const line of raw.split(/\r?\n/)) {
-        const m = /^\s*(?:[-*]\s+)?\[( |x|X)\]\s+(.+?)\s*$/.exec(line);
-        if (m) {
-          parsed.push({ id: makeDevTaskId(), done: m[1].toLowerCase() === 'x', text: m[2] });
-        }
-      }
-      if (parsed.length === 0) return;
-      devTasksState.items = parsed;
-      saveDevTasks();
-      renderDevTasks();
-    });
-  }
-  if (els.devTasksList) {
-    els.devTasksList.addEventListener('change', (e) => {
-      const chk = e.target.closest('[data-dt-toggle]');
-      if (!chk) return;
-      const item = devTasksState.items.find((it) => it.id === chk.dataset.dtToggle);
-      if (!item) return;
-      item.done = chk.checked;
-      saveDevTasks();
-      renderDevTasks();
-    });
-    els.devTasksList.addEventListener('input', (e) => {
-      const inp = e.target.closest('[data-dt-edit]');
-      if (!inp) return;
-      const item = devTasksState.items.find((it) => it.id === inp.dataset.dtEdit);
-      if (!item) return;
-      item.text = inp.value;
-      saveDevTasks();
-    });
-    els.devTasksList.addEventListener('click', (e) => {
-      const del = e.target.closest('[data-dt-del]');
-      if (del) {
-        devTasksState.items = devTasksState.items.filter((it) => it.id !== del.dataset.dtDel);
-        saveDevTasks();
-        renderDevTasks();
-        return;
-      }
-      const up = e.target.closest('[data-dt-up]');
-      if (up && !up.disabled) {
-        const i = devTasksState.items.findIndex((it) => it.id === up.dataset.dtUp);
-        if (i > 0) {
-          [devTasksState.items[i - 1], devTasksState.items[i]] = [devTasksState.items[i], devTasksState.items[i - 1]];
-          saveDevTasks();
-          renderDevTasks();
-        }
-        return;
-      }
-      const down = e.target.closest('[data-dt-down]');
-      if (down && !down.disabled) {
-        const i = devTasksState.items.findIndex((it) => it.id === down.dataset.dtDown);
-        if (i >= 0 && i < devTasksState.items.length - 1) {
-          [devTasksState.items[i + 1], devTasksState.items[i]] = [devTasksState.items[i], devTasksState.items[i + 1]];
-          saveDevTasks();
-          renderDevTasks();
-        }
-      }
-    });
-  }
-  document.addEventListener('click', (e) => {
-    if (
-      els.devTasksDropdown &&
-      !els.devTasksDropdown.hidden &&
-      els.devTasksWrap &&
-      !els.devTasksWrap.contains(e.target)
-    ) {
-      setDevTasksDropdownOpen(false);
-    }
-  });
-  document.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape' && els.devTasksDropdown && !els.devTasksDropdown.hidden) {
-      setDevTasksDropdownOpen(false);
-      els.devTasksToggleBtn.focus();
-    }
-  });
-}
-
 // === Contact / Bug & Suggestion Feedback Menu ===
 let contactType = 'suggestion';
 
@@ -1968,7 +1758,7 @@ function setContactDropdownOpen(open) {
     if (!els.apiDropdown.hidden) setApiDropdownOpen(false);
     if (!els.themeDropdown.hidden) setThemeDropdownOpen(false);
     if (els.notifDropdown && !els.notifDropdown.hidden) setNotifDropdownOpen(false);
-    if (els.devTasksDropdown && !els.devTasksDropdown.hidden) setDevTasksDropdownOpen(false);
+    if (els.playerDropdown && !els.playerDropdown.hidden) setPlayerDropdownOpen(false);
     if (els.contactStatus) els.contactStatus.hidden = true;
   }
   els.contactDropdown.hidden = !open;
@@ -2069,26 +1859,34 @@ function syncGlobalPlayerPanelForView() {
   const activeInst = toolInstances.get(view);
   const usesPlayer = Boolean(activeTool?.usesPlayerBar);
 
-  els.connectPanel.hidden = !usesPlayer;
   if (!usesPlayer) {
     hideBanner();
-    return;
   }
 
-  const supportsManual = Boolean(activeTool?.supportsManualOverride);
+  const supportsManual = view === 'home' || view === 'edging' || Boolean(activeTool?.supportsManualOverride);
   els.toggleManualBtn.hidden = !supportsManual;
   if (!supportsManual) {
     els.manualEditor.hidden = true;
     els.toggleManualBtn.textContent = 'Manual';
   }
 
+  let hasActiveToolMeta = false;
   for (const [id, metaEl] of playerMetaElsById.entries()) {
-    metaEl.hidden = id !== view;
+    const show = usesPlayer && id === view;
+    metaEl.hidden = !show;
+    if (show) hasActiveToolMeta = true;
+  }
+  if (els.corePlayerStats) {
+    els.corePlayerStats.hidden = hasActiveToolMeta;
+  }
+
+  if (els.homeReorderBtn) {
+    els.homeReorderBtn.hidden = view !== 'home';
   }
 
   if (els.connectKeyHint) els.connectKeyHint.hidden = !Boolean(getActiveApiKey());
   if (state.mode !== 'live') {
-    els.lastSyncLabel.textContent = activeTool?.supportsDemoMode
+    els.lastSyncLabel.textContent = (activeTool?.supportsDemoMode || view === 'home')
       ? state.mode === 'manual'
         ? 'Mode: Manual stats'
         : 'Demo stats'
@@ -2446,7 +2244,7 @@ function setNotifDropdownOpen(open) {
     if (!els.apiDropdown.hidden) setApiDropdownOpen(false);
     if (!els.themeDropdown.hidden) setThemeDropdownOpen(false);
     if (els.contactDropdown && !els.contactDropdown.hidden) setContactDropdownOpen(false);
-    if (els.devTasksDropdown && !els.devTasksDropdown.hidden) setDevTasksDropdownOpen(false);
+    if (els.playerDropdown && !els.playerDropdown.hidden) setPlayerDropdownOpen(false);
     if (unreadNotifs.length > 0) {
       dropdownSeenNotifs = [...unreadNotifs, ...dropdownSeenNotifs].slice(0, 10);
       unreadNotifs = [];
@@ -2627,17 +2425,6 @@ async function init() {
   } catch (_) {}
 
   const isDevBuild = typeof window !== 'undefined' && /\/dev(\/|$)/.test(window.location.pathname || '');
-  const isLocalPreview =
-    typeof window !== 'undefined' &&
-    (/^(localhost|127\.0\.0\.1)$/i.test(window.location.hostname || '') || window.location.protocol === 'file:');
-  if (els.devTasksWrap) {
-    els.devTasksWrap.hidden = !(isDevBuild || isLocalPreview);
-    if (!els.devTasksWrap.hidden) {
-      loadDevTasks();
-      renderDevTasks();
-      wireDevTasksEvents();
-    }
-  }
   if (isAndroidApp()) {
     if (els.footerVersion) els.footerVersion.textContent = `${APP_VERSION.replace('-dev', '')} Android`;
     if (els.branchSwitchSep) els.branchSwitchSep.hidden = false;
@@ -2664,7 +2451,7 @@ async function init() {
   }
 
   const savedTheme = loadSavedTheme();
-  applyFieldTheme(savedTheme.mode, savedTheme.accent);
+  applyFieldTheme(savedTheme.mode, savedTheme.accent, { persist: false, isAuto: savedTheme.isAuto });
   loadPlayerHistory();
 
   for (const inst of toolInstances.values()) {
@@ -2691,8 +2478,8 @@ async function init() {
       setNotifDropdownOpen(false);
       return true;
     }
-    if (els.devTasksDropdown && !els.devTasksDropdown.hidden) {
-      setDevTasksDropdownOpen(false);
+    if (els.playerDropdown && !els.playerDropdown.hidden) {
+      setPlayerDropdownOpen(false);
       return true;
     }
     if (state.activeView !== 'home') {

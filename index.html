@@ -18,7 +18,7 @@
   <link id="site-favicon" rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cdefs%3E%3CclipPath id='g'%3E%3Ccircle cx='32' cy='32' r='26'/%3E%3C/clipPath%3E%3C/defs%3E%3Ccircle cx='32' cy='32' r='26' fill='%234a5058'/%3E%3Cg clip-path='url(%23g)'%3E%3Ccircle cx='26' cy='24' r='21' fill='%23606872' opacity='.55'/%3E%3Cpath d='M12 18c4-3 9-2 11 2 1 3-1 6 1 9 2 3 5 4 4 9-1 4-4 8-7 9-3 0-5-4-4-8 0-3-3-5-5-8-2-4-2-9 0-13Z' fill='%238a929c'/%3E%3Cpath d='M32 11c5-1 11 1 14 5 2 3 1 7-2 9-2 1-4 1-5 3-1 3 3 5 3 9 0 5-3 10-7 11-3 1-6-2-6-6 0-4 2-7 1-10-1-3-4-4-4-8 0-5 2-11 6-13Z' fill='%238a929c'/%3E%3Cpath d='M48 16c5 3 8 9 8 15 0 4-2 8-4 11-2-3-3-7-2-11 1-4-2-6-3-9-1-3 0-5 1-6Z' fill='%23767e88'/%3E%3C/g%3E%3Ccircle cx='32' cy='32' r='26' fill='none' stroke='%239ca3af' stroke-width='1.8'/%3E%3Cpath d='M10 23C10 14 18 9 27 12C30 10 34 9 38 9.5C49.5 11 57 21 56.5 33C56 43 47 50 35 50C43 47.5 47.5 40.5 47.5 32.5C47.5 23 41 17 32.5 17.5C30 17.7 28 18.5 26.5 19.5C27.5 25.5 23.5 31 17 31.5C15.2 31.6 14.5 30.2 15.8 29.2L21 25.2L20.5 20.5L15.8 18.8L11.4 23.2C10.6 24 10 23.8 10 23Z' fill='%23c45238' stroke='%23111315' stroke-width='2' stroke-linejoin='round' paint-order='stroke'/%3E%3Cpath d='M56.5 32C57.5 44.5 47.5 55.5 34 55.5C25.5 55.5 19 52 14.8 47.2L10.8 49.6L13 35.5L26.5 40.2L22.2 42.6C25.5 46.2 30 48.2 35.5 48C46 47.5 54 41 56.5 32Z' fill='%230b0d10' stroke='%23e5e7eb' stroke-opacity='.35' stroke-width='1.4' stroke-linejoin='round' paint-order='stroke'/%3E%3C/svg%3E" />
   <script>
     (function () {
-      var mode = 'light';
+      var mode = null;
       try {
         var raw = localStorage.getItem('toolagen_field_unit_theme_v2');
         if (raw) {
@@ -29,11 +29,14 @@
           if (legacy === 'dark' || legacy === 'light') mode = legacy;
         }
       } catch (_) {}
+      if (!mode) {
+        mode = (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches) ? 'dark' : 'light';
+      }
       window.__FU_INIT_THEME = { mode: mode };
       document.documentElement.setAttribute('data-theme', mode);
     })();
   </script>
-  <link rel="stylesheet" href="./css/styles.css?v=1.0.54-dev" />
+  <link rel="stylesheet" href="./css/styles.css?v=1.0.55-dev" />
 </head>
 <body class="fu-body" data-fu-mode="light">
   <script>
@@ -47,85 +50,108 @@
       <!-- TOP RECESSED LCD TELEMETRY & UTILITY BAR -->
       <header class="topbar fu-lcd-bar">
         <div class="fu-lcd-left">
-          <div class="brand-cluster fu-brand-cluster">
-            <button type="button" class="brand-btn fu-brand-btn" id="btn-go-home" title="Return to Field Map">
-              <span class="fu-pwr-led" aria-hidden="true"></span>
-              <span class="brand-mark fu-brand-mark" aria-hidden="true">
-                <svg width="24" height="24" viewBox="0 0 64 64" fill="none">
-                  <rect x="6" y="6" width="52" height="52" rx="11" fill="#2a2b28" stroke="currentColor" stroke-width="2.5" stroke-opacity="0.35"/>
-                  <circle cx="28" cy="32" r="14" stroke="var(--accent)" stroke-width="3.5"/>
-                  <line x1="28" y1="14" x2="28" y2="50" stroke="var(--accent)" stroke-width="2" stroke-opacity="0.65"/>
-                  <line x1="10" y1="32" x2="46" y2="32" stroke="var(--accent)" stroke-width="2" stroke-opacity="0.65"/>
-                  <circle cx="48" cy="20" r="4" fill="#c7ccb3"/>
-                </svg>
-              </span>
-              <span class="fu-brand-text">
-                <span class="brand-title fu-brand-title">Toolagen</span>
-                <span class="fu-brand-sub mono">WRN-06 // FIELD UNIT</span>
-              </span>
-              <span class="dev-pill fu-dev-pill" id="dev-branch-pill" hidden>DEV</span>
+          <button type="button" class="brand-btn fu-brand-btn" id="btn-go-home" title="Toolagen Home">
+            <span class="brand-mark" aria-hidden="true">
+              <svg width="30" height="30" viewBox="0 0 64 64" fill="none" aria-hidden="true">
+                <defs>
+                  <clipPath id="toolagen-globe-clip">
+                    <circle cx="32" cy="32" r="26"/>
+                  </clipPath>
+                </defs>
+                <!-- Gray WarEra-style Globe background -->
+                <circle cx="32" cy="32" r="26" fill="#4a5058"/>
+                <g clip-path="url(#toolagen-globe-clip)">
+                  <circle cx="26" cy="24" r="21" fill="#606872" opacity="0.55"/>
+                  <path d="M12 18c4-3 9-2 11 2 1 3-1 6 1 9 2 3 5 4 4 9-1 4-4 8-7 9-3 0-5-4-4-8 0-3-3-5-5-8-2-4-2-9 0-13Z" fill="#8a929c"/>
+                  <path d="M32 11c5-1 11 1 14 5 2 3 1 7-2 9-2 1-4 1-5 3-1 3 3 5 3 9 0 5-3 10-7 11-3 1-6-2-6-6 0-4 2-7 1-10-1-3-4-4-4-8 0-5 2-11 6-13Z" fill="#8a929c"/>
+                  <path d="M48 16c5 3 8 9 8 15 0 4-2 8-4 11-2-3-3-7-2-11 1-4-2-6-3-9-1-3 0-5 1-6Z" fill="#767e88"/>
+                  <ellipse cx="32" cy="32" rx="13" ry="26" stroke="rgba(255,255,255,0.16)" stroke-width="1"/>
+                  <line x1="6" y1="32" x2="58" y2="32" stroke="rgba(255,255,255,0.16)" stroke-width="1"/>
+                </g>
+                <circle cx="32" cy="32" r="26" stroke="#9ca3af" stroke-width="1.6"/>
+                <!-- Wrench head & upper-right circular arm (responds to theme accent color) -->
+                <path d="M10 23C10 14 18 9 27 12C30 10 34 9 38 9.5C49.5 11 57 21 56.5 33C56 43 47 50 35 50C43 47.5 47.5 40.5 47.5 32.5C47.5 23 41 17 32.5 17.5C30 17.7 28 18.5 26.5 19.5C27.5 25.5 23.5 31 17 31.5C15.2 31.6 14.5 30.2 15.8 29.2L21 25.2L20.5 20.5L15.8 18.8L11.4 23.2C10.6 24 10 23.8 10 23Z" fill="var(--accent)" stroke="#111315" stroke-width="2" stroke-linejoin="round" paint-order="stroke"/>
+                <path d="M12.5 19.5C15 13.5 21 11 27.5 13.2C31.5 11.2 35.5 10.8 40 11.8C48.5 13.8 54 21 54.8 29.5C52.5 20.5 46 14.8 37.5 14C32.5 13.5 28.5 14.8 25.5 16.2C20.5 14 15.5 15.5 12.5 19.5Z" fill="rgba(255,255,255,0.24)"/>
+                <!-- Lower sweeping rewind arrow (black) -->
+                <path d="M56.5 32C57.5 44.5 47.5 55.5 34 55.5C25.5 55.5 19 52 14.8 47.2L10.8 49.6L13 35.5L26.5 40.2L22.2 42.6C25.5 46.2 30 48.2 35.5 48C46 47.5 54 41 56.5 32Z" fill="#0b0d10" stroke="rgba(229,231,235,0.35)" stroke-width="1.4" stroke-linejoin="round" paint-order="stroke"/>
+              </svg>
+            </span>
+            <span class="brand-title fu-brand-title">Toolagen</span>
+            <span class="dev-pill fu-dev-pill" id="dev-branch-pill" hidden>DEV</span>
+          </button>
+
+          <span class="fu-topbar-sep" aria-hidden="true"></span>
+
+          <div class="fu-tick-chip mono" title="Next hourly regen tick">
+            <small>Tick</small>
+            <strong id="fu-next-tick">--:--</strong>
+          </div>
+
+          <!-- Global Selected Player Pill + Popover Card -->
+          <div class="fu-player-menu-wrap" id="player-menu-wrap">
+            <button type="button" class="fu-player-pill" id="btn-player-menu-toggle" aria-expanded="false" aria-haspopup="true" aria-controls="player-dropdown" title="View player info or switch player">
+              <span class="fu-player-pill-dot" aria-hidden="true"></span>
+              <span class="fu-player-name" id="display-username">Demo Commander</span>
+              <span class="fu-player-pill-sub mono" id="fu-player-pill-sub">Lvl 18 · ♥ 92/100 · 🍖 7.4</span>
+              <span class="api-caret" aria-hidden="true">▾</span>
             </button>
 
-            <div class="dev-tasks-wrap" id="dev-tasks-wrap" hidden>
-              <button type="button" class="dev-tasks-btn fu-lcd-icon-btn" id="btn-dev-tasks-toggle" aria-expanded="false" aria-haspopup="true" aria-controls="dev-tasks-dropdown" aria-label="Private local task list" title="Private local task list (saved only in this browser)">
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                  <rect x="3" y="5" width="6" height="6" rx="1"/>
-                  <path d="m3 17 2 2 4-4"/>
-                  <path d="M13 6h8"/><path d="M13 12h8"/><path d="M13 18h8"/>
-                </svg>
-                <span class="dev-tasks-badge mono" id="dev-tasks-badge" hidden>0</span>
-              </button>
+            <div class="fu-player-dropdown" id="player-dropdown" hidden role="dialog" aria-label="Player profile and selector">
+              <div class="fu-pd-head">
+                <div>
+                  <div class="api-dropdown-title" id="connect-heading">Player Profile</div>
+                  <div class="api-dropdown-sub mono" id="last-sync-label">Demo stats</div>
+                </div>
+                <div class="player-actions">
+                  <button type="button" class="btn btn-ghost dt-mini-btn" id="btn-toggle-manual">Manual</button>
+                  <button type="button" class="btn btn-ghost dt-mini-btn" id="btn-refresh-player" disabled>↻ Refresh</button>
+                </div>
+              </div>
 
-              <div class="dev-tasks-dropdown" id="dev-tasks-dropdown" hidden role="dialog" aria-label="Private local task list">
-                <div class="dt-header">
-                  <div>
-                    <div class="api-dropdown-title">Private Tasks</div>
-                    <div class="dt-sub">Local to this browser only</div>
+              <div class="fu-player-meta-bar">
+                <div class="fu-core-stats" id="fu-core-player-stats"></div>
+                <span id="player-meta-container" style="display:contents;"></span>
+              </div>
+
+              <form id="connect-form" class="fu-pd-form" autocomplete="off">
+                <div class="field autocomplete-field">
+                  <label for="player-identifier-input">
+                    <span>Switch player (username, ID, or URL)</span>
+                    <span class="connect-key-hint" id="connect-key-hint" hidden>Blank = API key owner</span>
+                  </label>
+                  <div class="input-wrap">
+                    <input id="player-identifier-input" type="text" placeholder="Username, 24-char ID, or profile link" spellcheck="false" autocomplete="off" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="autofill-list" />
                   </div>
-                  <div class="dt-head-actions">
-                    <button type="button" class="btn btn-ghost dt-mini-btn" id="btn-dev-tasks-md" aria-expanded="false" title="Import or export Markdown">MD</button>
-                    <button type="button" class="btn btn-ghost dt-mini-btn" id="btn-dev-tasks-clear-done" title="Remove completed tasks">Clear done</button>
+                  <div class="autofill-menu" id="autofill-menu" hidden>
+                    <div class="autofill-header">
+                      <span id="autofill-source-label">Matches</span>
+                      <span>Enter to load</span>
+                    </div>
+                    <ul class="autofill-list" id="autofill-list" role="listbox"></ul>
                   </div>
                 </div>
-                <form class="dt-add-form" id="dev-tasks-form" autocomplete="off">
-                  <input type="text" id="dev-tasks-input" class="dt-add-input" placeholder="Add a task and press Enter…" aria-label="New task" />
-                  <button type="submit" class="btn btn-primary dt-add-btn">+ Add</button>
-                </form>
-                <div class="dt-filters" id="dev-tasks-filters" role="group" aria-label="Filter tasks">
-                  <button type="button" class="dt-filter-btn is-active" data-dt-filter="all">All</button>
-                  <button type="button" class="dt-filter-btn" data-dt-filter="open">Open</button>
-                  <button type="button" class="dt-filter-btn" data-dt-filter="done">Done</button>
-                </div>
-                <div class="dt-list" id="dev-tasks-list"></div>
-                <div class="dt-md-box" id="dev-tasks-md-box" hidden>
-                  <textarea id="dev-tasks-md-text" class="dt-md-text mono" rows="5" placeholder="- [ ] Paste Markdown checklist items here&#10;- [x] Completed task" aria-label="Markdown checklist"></textarea>
-                  <div class="dt-md-actions">
-                    <button type="button" class="btn btn-ghost dt-mini-btn" id="btn-dev-tasks-copy-md">Copy MD</button>
-                    <button type="button" class="btn btn-primary dt-mini-btn" id="btn-dev-tasks-import-md">Import MD</button>
-                  </div>
+                <button type="submit" class="btn btn-primary" id="btn-load-player">Load</button>
+              </form>
+
+              <div class="player-history-bar" id="player-history-bar" hidden aria-label="Pinned and recent players"></div>
+
+              <div class="manual-editor" id="manual-editor" hidden>
+                <div class="manual-grid">
+                  <div class="field"><label for="m-hp-cur">Current Health</label><input id="m-hp-cur" type="number" min="0" step="1" value="92" /></div>
+                  <div class="field"><label for="m-hp-max">Max Health</label><input id="m-hp-max" type="number" min="10" step="10" value="100" /></div>
+                  <div class="field"><label for="m-hp-regen">HP Regen / hr</label><input id="m-hp-regen" type="number" min="0.1" step="0.5" value="10" /></div>
+                  <div class="field"><label for="m-food-cur">Current Food</label><input id="m-food-cur" type="number" min="0" step="0.1" value="7.4" /></div>
+                  <div class="field"><label for="m-food-max">Max Food</label><input id="m-food-max" type="number" min="1" step="1" value="8" /></div>
+                  <div class="field"><label for="m-food-regen">Food Regen / hr</label><input id="m-food-regen" type="number" min="0.05" step="0.1" value="0.8" /></div>
+                  <div class="field"><label for="m-armor">Armor %</label><input id="m-armor" type="number" min="0" max="90" step="1" value="20" /></div>
+                  <div class="field"><label for="m-dodge">Dodge %</label><input id="m-dodge" type="number" min="0" max="90" step="1" value="8" /></div>
                 </div>
               </div>
             </div>
           </div>
         </div>
 
-        <!-- Recessed LCD Telemetry Readouts -->
-        <div class="fu-lcd-readouts mono" aria-label="Live telemetry readouts">
-          <div class="fu-lcd-cell">
-            <small>Next Tick</small>
-            <strong id="fu-next-tick">--:--</strong>
-          </div>
-          <div class="fu-lcd-cell">
-            <small>World</small>
-            <strong><span id="wb-regions">742</span> reg · <span id="wb-occupied">—</span> occ</strong>
-          </div>
-          <div class="fu-lcd-cell">
-            <small>Fronts</small>
-            <strong><span id="wb-wars">—</span> war · <span id="wb-res">—</span> res</strong>
-          </div>
-        </div>
-
-        <!-- Right Utility Controls (Unified Mode + Accent Dropdown) -->
+        <!-- Right Utility Controls (Unified Mode + Accent Dropdown + Compact API) -->
         <div class="topbar-controls fu-utility-cluster">
           <div class="theme-menu-wrap" id="theme-menu-wrap">
             <button type="button" class="theme-toggle-btn fu-lcd-icon-btn" id="btn-theme-toggle" aria-expanded="false" aria-haspopup="true" aria-controls="theme-dropdown" aria-label="Appearance settings" title="Appearance: Light / Dark &amp; Accent">
@@ -144,10 +170,10 @@
               <div class="theme-picker-group">
                 <div class="theme-picker-row">
                   <label>Mode</label>
-                  <span class="mono theme-hex" id="theme-mode-label">Ceramic Light</span>
+                  <span class="mono theme-hex" id="theme-mode-label">Auto</span>
                 </div>
                 <div class="fu-mode-seg" role="group" aria-label="Color mode">
-                  <button type="button" class="fu-mode-seg-btn is-active" id="btn-mode-light" data-fu-mode-btn="light">☀ Ceramic</button>
+                  <button type="button" class="fu-mode-seg-btn" id="btn-mode-light" data-fu-mode-btn="light">☀ Ceramic</button>
                   <button type="button" class="fu-mode-seg-btn" id="btn-mode-dark" data-fu-mode-btn="dark">☾ Graphite</button>
                 </div>
               </div>
@@ -219,9 +245,9 @@
           </div>
 
           <div class="api-menu-wrap" id="api-menu-wrap">
-            <button type="button" class="compliance-btn fu-api-btn" id="btn-api-menu-toggle" aria-expanded="false" aria-haspopup="true" aria-controls="api-dropdown">
+            <button type="button" class="compliance-btn fu-api-btn fu-api-btn-compact" id="btn-api-menu-toggle" aria-expanded="false" aria-haspopup="true" aria-controls="api-dropdown" title="WarEra API Key &amp; Mode">
               <span class="status-dot" aria-hidden="true"></span>
-              <span id="api-mode-btn-label">Public API</span>
+              <span id="api-mode-btn-label">Public</span>
               <span class="api-caret" aria-hidden="true">▾</span>
             </button>
             <div class="api-dropdown" id="api-dropdown" hidden role="dialog" aria-label="WarEra API settings">
@@ -270,10 +296,12 @@
 
       <!-- MAIN HARDWARE WORKSPACE -->
       <main class="page fu-page">
-        <!-- HOME VIEW: WRN-06 FIELD MAP + KEYPAD BANKS + EXPANSION BAY -->
+        <div class="status-banner" id="api-status-banner" hidden role="status" aria-live="polite"></div>
+
+        <!-- HOME VIEW: EQUAL EARTH WORLD MAP + COLLAPSIBLE CATEGORY KEYPADS + EXPANSION BAY -->
         <div class="tool-view" id="tool-view-home">
           <div class="fu-home-deck">
-            <!-- LEFT 64%: ROUNDED-BEZEL WORLD MAP MONITOR -->
+            <!-- LEFT 64%: ROUNDED-BEZEL WORLD MAP MONITOR (EQUAL EARTH PROJECTION) -->
             <section class="fu-map-bezel" aria-label="Field Map Monitor">
               <div class="fu-bezel-top">
                 <div class="fu-bezel-modes" id="wrr-mode-pills" role="group" aria-label="Map view modes">
@@ -281,7 +309,6 @@
                   <button type="button" class="wrr-lpill" data-mode="wars">Wars</button>
                   <button type="button" class="wrr-lpill" data-mode="occupied">Occupied</button>
                   <button type="button" class="wrr-lpill" data-mode="resources">Resources</button>
-                  <button type="button" class="wrr-lpill" id="btn-toggle-capitals" aria-pressed="false">★ Cap</button>
                 </div>
                 <div class="fu-bezel-ctrls">
                   <input type="search" id="wrr-country-search" class="wrr-map-search" placeholder="Find nation…" aria-label="Highlight country on map" />
@@ -295,19 +322,18 @@
               </div>
 
               <div class="wrr-map-viewport" id="wrr-map-viewport">
-                <svg id="wrr-map-svg" viewBox="0 0 1000 500" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Interactive WarEra world map showing real region polygons, country control, and active wars">
+                <svg id="wrr-map-svg" viewBox="0 0 1000 469" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Interactive WarEra world map using Equal Earth true-size projection">
                   <defs>
                     <pattern id="wrr-occ-hatch" width="6" height="6" patternTransform="rotate(45)" patternUnits="userSpaceOnUse">
                       <line id="wrr-occ-hatch-line" x1="0" y1="0" x2="0" y2="6" stroke="rgba(34,35,32,0.44)" stroke-width="1.2"/>
                     </pattern>
                   </defs>
-                  <rect id="wrr-ocean-rect" x="0" y="0" width="1000" height="500" fill="#cfd6d1"/>
+                  <rect id="wrr-ocean-rect" x="0" y="0" width="1000" height="469" fill="#cfd6d1"/>
                   <g id="wrr-map-root">
                     <g id="wrr-layer-graticule"></g>
                     <g id="wrr-layer-landbg"></g>
                     <g id="wrr-layer-regions"></g>
                     <g id="wrr-layer-occupied"></g>
-                    <g id="wrr-layer-capitals" hidden></g>
                     <g id="wrr-layer-wars"></g>
                     <g id="wrr-layer-ping"></g>
                   </g>
@@ -331,42 +357,44 @@
               </div>
 
               <div class="fu-bezel-foot">
-                <div class="wrr-empires-row" id="wrr-empires-row" aria-label="Top controlling countries"></div>
+                <div class="fu-bezel-summary mono">
+                  <span id="wb-regions">742</span> reg · <span id="wb-occupied">—</span> occ · <span id="wb-wars">—</span> war · <span id="wb-res">—</span> res
+                </div>
                 <div class="wrr-legend-meta mono" id="wrr-legend-meta">
                   <span class="wrr-snap-time" id="wrr-snap-time">Snapshot</span>
                 </div>
               </div>
             </section>
 
-            <!-- RIGHT 36%: TACTILE TOOL KEYPAD BANKS (Real Live Tool Cards!) -->
-            <aside class="fu-keypad-panel" aria-label="Hardware tool keypad">
-              <div class="fu-key-well">
-                <div class="fu-well-head mono">
-                  <span><i class="fu-well-dot war"></i>Bank A · War Operations</span>
-                  <span>03 Keys</span>
-                </div>
+            <!-- RIGHT 36%: COLLAPSIBLE CATEGORY TOOL KEYPADS -->
+            <aside class="fu-keypad-panel" aria-label="Tool categories">
+              <div class="fu-key-well" data-bank-well="war">
+                <button type="button" class="fu-well-toggle mono" data-collapse-bank="war" aria-expanded="true">
+                  <span class="fu-wt-left"><i class="fu-well-dot war"></i>War</span>
+                  <span class="fu-wt-right"><span class="fu-well-cnt">3</span><span class="fu-well-chev" aria-hidden="true">▾</span></span>
+                </button>
                 <div class="fu-well-grid" id="fu-war-tools"></div>
               </div>
 
-              <div class="fu-key-well">
-                <div class="fu-well-head mono">
-                  <span><i class="fu-well-dot eco"></i>Bank B · Economy &amp; Markets</span>
-                  <span>04 Keys</span>
-                </div>
+              <div class="fu-key-well" data-bank-well="eco">
+                <button type="button" class="fu-well-toggle mono" data-collapse-bank="eco" aria-expanded="true">
+                  <span class="fu-wt-left"><i class="fu-well-dot eco"></i>Economy</span>
+                  <span class="fu-wt-right"><span class="fu-well-cnt">4</span><span class="fu-well-chev" aria-hidden="true">▾</span></span>
+                </button>
                 <div class="fu-well-grid" id="fu-eco-tools"></div>
               </div>
 
-              <div class="fu-key-well is-single">
-                <div class="fu-well-head mono">
-                  <span><i class="fu-well-dot press"></i>Bank C · Press &amp; Utility</span>
-                  <span>01 Key</span>
-                </div>
+              <div class="fu-key-well is-single" data-bank-well="press">
+                <button type="button" class="fu-well-toggle mono" data-collapse-bank="press" aria-expanded="true">
+                  <span class="fu-wt-left"><i class="fu-well-dot press"></i>Press</span>
+                  <span class="fu-wt-right"><span class="fu-well-cnt">1</span><span class="fu-well-chev" aria-hidden="true">▾</span></span>
+                </button>
                 <div class="fu-well-grid" id="fu-press-tools"></div>
               </div>
             </aside>
           </div>
 
-          <!-- Mount target for js/app.js (field-unit.js moves live nodes into the 3 banks) -->
+          <!-- Mount target for js/app.js (field-unit.js moves live nodes into the 3 category wells) -->
           <div class="home-tools-grid" id="home-tools-grid"></div>
 
           <!-- BOTTOM EXPANSION BAY: 4 CUSTOMIZABLE QUICK-VIEW WIDGETS -->
@@ -374,7 +402,7 @@
             <div class="fu-bay-head">
               <div>
                 <h2 class="mono">Expansion Bay · Quick-View Modules</h2>
-                <span class="fu-bay-sub">Pin live snapshots, adjust Edging away-time live, ping fronts on the map, or press <strong>↗</strong> to open the full instrument.</span>
+                <span class="fu-bay-sub">Pin live snapshots, adjust Edging away-time live, ping fronts on the map, or press <strong>↗</strong> to open the full tool.</span>
               </div>
               <button type="button" class="fu-reset-btn mono" id="btn-reset-widgets">Reset Modules</button>
             </div>
@@ -382,77 +410,10 @@
           </section>
         </div>
 
-        <!-- Shared Global Player Selector (shown on player-based tools) -->
-        <section class="panel fu-connect-panel" id="connect-panel" hidden aria-labelledby="connect-heading">
-          <div class="connect-body" id="connect-body">
-            <div class="panel-header">
-              <div>
-                <h2 class="panel-title" id="connect-heading">Player</h2>
-              </div>
-              <div class="player-actions">
-                <button type="button" class="btn btn-ghost" id="btn-toggle-manual">Manual</button>
-                <button type="button" class="btn btn-ghost" id="btn-minimize-connect" title="Hide player selector">Hide ▴</button>
-              </div>
-            </div>
-
-            <form id="connect-form" class="connect-grid" autocomplete="off">
-              <div class="field autocomplete-field">
-                <label for="player-identifier-input">
-                  <span>Username, ID, or Profile URL</span>
-                  <span class="connect-key-hint" id="connect-key-hint" hidden>Or leave blank to load your API key</span>
-                </label>
-                <div class="input-wrap">
-                  <input id="player-identifier-input" type="text" placeholder="Username, 24-char ID, or profile link" spellcheck="false" autocomplete="off" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="autofill-list" />
-                </div>
-                <div class="autofill-menu" id="autofill-menu" hidden>
-                  <div class="autofill-header">
-                    <span id="autofill-source-label">Matches</span>
-                    <span>Enter to load</span>
-                  </div>
-                  <ul class="autofill-list" id="autofill-list" role="listbox"></ul>
-                </div>
-              </div>
-              <button type="submit" class="btn btn-primary" id="btn-load-player">Load</button>
-            </form>
-
-            <div class="player-history-bar" id="player-history-bar" hidden aria-label="Pinned and recent players"></div>
-
-            <div class="connect-footer">
-              <span class="mono" id="last-sync-label">Demo stats</span>
-            </div>
-
-            <div class="manual-editor" id="manual-editor" hidden>
-              <div class="manual-grid">
-                <div class="field"><label for="m-hp-cur">Current Health</label><input id="m-hp-cur" type="number" min="0" step="1" value="92" /></div>
-                <div class="field"><label for="m-hp-max">Max Health</label><input id="m-hp-max" type="number" min="10" step="10" value="100" /></div>
-                <div class="field"><label for="m-hp-regen">HP Regen / hr</label><input id="m-hp-regen" type="number" min="0.1" step="0.5" value="10" /></div>
-                <div class="field"><label for="m-food-cur">Current Food</label><input id="m-food-cur" type="number" min="0" step="0.1" value="7.4" /></div>
-                <div class="field"><label for="m-food-max">Max Food</label><input id="m-food-max" type="number" min="1" step="1" value="8" /></div>
-                <div class="field"><label for="m-food-regen">Food Regen / hr</label><input id="m-food-regen" type="number" min="0.05" step="0.1" value="0.8" /></div>
-                <div class="field"><label for="m-armor">Armor %</label><input id="m-armor" type="number" min="0" max="90" step="1" value="20" /></div>
-                <div class="field"><label for="m-dodge">Dodge %</label><input id="m-dodge" type="number" min="0" max="90" step="1" value="8" /></div>
-              </div>
-            </div>
-          </div>
-
-          <div class="player-strip" id="player-strip" role="button" tabindex="0" aria-expanded="true" aria-controls="connect-body" title="Click to switch player">
-            <div class="player-meta">
-              <span class="player-name" id="display-username">Demo Commander</span>
-              <span id="player-meta-container" style="display:contents;"></span>
-            </div>
-            <div class="player-actions">
-              <button type="button" class="btn btn-ghost" id="btn-refresh-player" disabled>Refresh</button>
-              <span class="fold-hint" id="fold-hint-label" hidden>Hide ▴</span>
-            </div>
-          </div>
-        </section>
-
-        <div class="status-banner" id="api-status-banner" hidden role="status" aria-live="polite"></div>
-
         <!-- Dynamically mounted real dev tools from js/tools-registry.js -->
         <div id="tool-views-container"></div>
 
-        <!-- Channel Key Reorder Modal (accessible from both Home and tools) -->
+        <!-- Channel Key Reorder Modal (Home page only trigger) -->
         <div class="cl-modal-backdrop" id="home-reorder-modal" hidden role="dialog" aria-modal="true" aria-labelledby="home-reorder-title">
           <div class="cl-modal-card home-reorder-modal-card">
             <button type="button" class="cl-modal-close" id="btn-home-reorder-close" aria-label="Close channel key editor">×</button>
@@ -478,7 +439,7 @@
         </div>
 
         <p class="footer-note fu-footer-note mono">
-          <span>Toolagen <span id="footer-version">v1.0.54-dev</span> · WarEra tools by Bornagen</span>
+          <span>Toolagen <span id="footer-version">v1.0.55-dev</span> · WarEra tools by Bornagen</span>
           <span class="footer-sep" id="branch-switch-sep" aria-hidden="true" hidden>·</span>
           <a href="../" class="footer-link" id="branch-switch-link" hidden>Stable (main)</a>
         </p>
@@ -486,6 +447,6 @@
     </div>
   </div>
 
-  <script type="module" src="./js/app.js?v=1.0.54-dev"></script>
+  <script type="module" src="./js/app.js?v=1.0.55-dev"></script>
 </body>
 </html>
