@@ -2,7 +2,7 @@
  * Toolagen — Giveaway Finder Tool Module
  */
 
-import { scanArticlesForGiveaways } from './api.js?v=1.0.72-dev';
+import { scanArticlesForGiveaways } from './api.js?v=1.0.73-dev';
 
 const STORAGE_KEY_JOINED = 'warera_tools_joined_giveaways_v1';
 

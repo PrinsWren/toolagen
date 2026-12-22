@@ -5,14 +5,14 @@
  * Pick a rarity filter → see the exact gear icon, item name, and damage needed,
  * honoring your country's alliances, defensive pacts, NAPs, and wars by default.
  */
-import { loadLootSniperData } from './api.js?v=1.0.72-dev';
+import { loadLootSniperData } from './api.js?v=1.0.73-dev';
 import {
   FOOD_OPTIONS,
   AMMO_OPTIONS,
   getGearIconSvg,
   computePlayerCombatCapability,
   scoreBattleOpportunities,
-} from './engine.js?v=1.0.72-dev';
+} from './engine.js?v=1.0.73-dev';
 
 const STORAGE_KEY = 'toolagen_loot_vulture_prefs_v1';
 
@@ -348,15 +348,19 @@ export default {
               : '';
           const checkMark = p && p.claimableNow ? '<span class="lv-check" title="Reachable right now">✓</span>' : '';
 
-          const headlineHtml = p
-            ? `<div class="lv-headline">
-                <strong class="lv-item-name is-rar-${p.rarity}">${escapeHtml(p.sampleItemLabel)}</strong>
-                <span class="lv-for-text">for</span>
+          const itemRowHtml = p
+            ? `<div class="lv-item-row">
+                <strong class="lv-item-name is-rar-${p.rarity}" title="${escapeHtml(p.sampleItemLabel)}">${escapeHtml(p.sampleItemLabel)}</strong>
+                <span class="lv-item-status">${hitsPill}${checkMark}</span>
+              </div>
+              <div class="lv-dmg-row">
                 <strong class="mono lv-dmg-num">${fmtCompactDmg(p.minDmgNeeded)} dmg</strong>
-                ${hitsPill}
-                ${checkMark}
+                ${bountyBadge}
               </div>`
-            : `<div class="lv-headline"><strong class="lv-item-name">Open loot slot</strong></div>`;
+            : `<div class="lv-item-row">
+                <strong class="lv-item-name">Open loot slot</strong>
+              </div>
+              ${bountyBadge ? `<div class="lv-dmg-row">${bountyBadge}</div>` : ''}`;
 
           // Show only OTHER tiers that survived the strict filter (never repeat the primary tier)
           const extraTiers = p
@@ -384,18 +388,21 @@ export default {
 
           return `
             <div class="lv-gear-card${p && p.claimableNow ? ' is-claimable-card' : ''}">
-              <div class="lv-icon-badge is-${iconRarity}" aria-hidden="true">${iconSvg}</div>
-              <div class="lv-card-body">
-                ${headlineHtml}
-                <div class="lv-side-row">
-                  <span class="lv-role-pill ${roleClass}">${roleIcon} ${roleLabel}</span>
-                  <strong class="lv-side-target">${escapeHtml(r.sideName)}</strong>
-                  <span class="lv-side-meta">${escapeHtml(battleMeta)}</span>
+              <div class="lv-card-top">
+                <div class="lv-icon-badge is-${iconRarity}" aria-hidden="true">${iconSvg}</div>
+                <div class="lv-card-head">
+                  ${itemRowHtml}
                 </div>
-                ${extraHtml}
               </div>
-              <div class="lv-card-actions">
-                ${bountyBadge}
+              <div class="lv-side-box ${roleClass}">
+                <div class="lv-side-primary">
+                  <span class="lv-role-pill ${roleClass}">${roleIcon} ${roleLabel}</span>
+                  <strong class="lv-side-target" title="${escapeHtml(r.sideName)}">${escapeHtml(r.sideName)}</strong>
+                </div>
+                ${battleMeta ? `<div class="lv-side-meta" title="${escapeHtml(battleMeta)}">${escapeHtml(battleMeta)}</div>` : ''}
+              </div>
+              ${extraHtml}
+              <div class="lv-card-footer">
                 <a href="${escapeHtml(r.url)}" target="_blank" rel="noopener noreferrer" class="btn btn-ghost lv-fight-link" title="Open battle — ${roleLabel} ${escapeHtml(r.sideName)} vs ${escapeHtml(r.oppName)}">Fight for ${escapeHtml(r.sideName)} ↗</a>
               </div>
             </div>

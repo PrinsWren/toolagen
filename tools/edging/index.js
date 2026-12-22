@@ -9,8 +9,8 @@ import {
   resolveClockTargetMs,
   calculateFullEdging,
   calculateFineTill,
-} from './edging.js?v=1.0.72-dev';
-import { ReturnClock } from './clock.js?v=1.0.72-dev';
+} from './edging.js?v=1.0.73-dev';
+import { ReturnClock } from './clock.js?v=1.0.73-dev';
 
 const STORAGE_KEY_NOTIFY = 'toolagen_edging_notify_v1';
 const EDGE_AUTOSYNC_INTERVAL_MS = 5 * 60_000;

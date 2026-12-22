@@ -6584,14 +6584,15 @@ body.is-hr-dragging {
 
 .lv-cards-list {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(330px, 1fr));
-  gap: 10px;
+  grid-template-columns: repeat(auto-fill, minmax(310px, 1fr));
+  gap: 12px;
+  align-items: stretch;
 }
 
 .lv-gear-card {
   display: flex;
-  align-items: center;
-  gap: 12px;
+  flex-direction: column;
+  gap: 10px;
   padding: 12px 14px;
   border-radius: var(--radius-md);
   border: 1px solid var(--border);
@@ -6604,14 +6605,21 @@ body.is-hr-dragging {
 }
 
 .lv-gear-card.is-claimable-card {
-  border-color: rgba(34, 197, 94, 0.45);
+  border-color: var(--safe-border);
+}
+
+.lv-card-top {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
 }
 
 .lv-icon-badge {
-  width: 40px;
-  height: 40px;
+  width: 38px;
+  height: 38px;
   flex-shrink: 0;
-  border-radius: 10px;
+  border-radius: 9px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -6627,7 +6635,14 @@ body.is-hr-dragging {
 .lv-icon-badge.is-legendary { color: #facc15; background: rgba(234, 179, 8, 0.16); border-color: rgba(234, 179, 8, 0.5); }
 .lv-icon-badge.is-mythic { color: #f87171; background: rgba(239, 68, 68, 0.18); border-color: rgba(239, 68, 68, 0.55); }
 
-.lv-card-body {
+[data-theme='light'] .lv-icon-badge.is-common { color: #4b5563; background: rgba(75, 85, 99, 0.1); border-color: rgba(75, 85, 99, 0.3); }
+[data-theme='light'] .lv-icon-badge.is-uncommon { color: #15803d; background: rgba(21, 128, 61, 0.1); border-color: rgba(21, 128, 61, 0.34); }
+[data-theme='light'] .lv-icon-badge.is-rare { color: #2563eb; background: rgba(37, 99, 235, 0.1); border-color: rgba(37, 99, 235, 0.34); }
+[data-theme='light'] .lv-icon-badge.is-epic { color: #7e22ce; background: rgba(126, 34, 206, 0.1); border-color: rgba(126, 34, 206, 0.34); }
+[data-theme='light'] .lv-icon-badge.is-legendary { color: #b45309; background: rgba(180, 83, 9, 0.11); border-color: rgba(180, 83, 9, 0.34); }
+[data-theme='light'] .lv-icon-badge.is-mythic { color: #dc2626; background: rgba(220, 38, 38, 0.1); border-color: rgba(220, 38, 38, 0.36); }
+
+.lv-card-head {
   flex: 1;
   min-width: 0;
   display: flex;
@@ -6635,20 +6650,52 @@ body.is-hr-dragging {
   gap: 3px;
 }
 
-.lv-item-name { font-size: 14px; font-weight: 700; }
+.lv-item-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.lv-item-name {
+  font-size: 14px;
+  font-weight: 700;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
 .lv-item-name.is-rar-uncommon { color: #4ade80; }
 .lv-item-name.is-rar-rare { color: #60a5fa; }
 .lv-item-name.is-rar-epic { color: #c084fc; }
 .lv-item-name.is-rar-legendary { color: #facc15; }
 .lv-item-name.is-rar-mythic { color: #f87171; }
 
-.lv-for-text {
+[data-theme='light'] .lv-item-name.is-rar-common { color: #4b5563; }
+[data-theme='light'] .lv-item-name.is-rar-uncommon { color: #15803d; }
+[data-theme='light'] .lv-item-name.is-rar-rare { color: #2563eb; }
+[data-theme='light'] .lv-item-name.is-rar-epic { color: #7e22ce; }
+[data-theme='light'] .lv-item-name.is-rar-legendary { color: #b45309; }
+[data-theme='light'] .lv-item-name.is-rar-mythic { color: #dc2626; }
+
+.lv-item-status {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex-shrink: 0;
+}
+
+.lv-dmg-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
   font-size: 12.5px;
-  color: var(--text-dim);
+  line-height: 1.25;
 }
 
 .lv-dmg-num {
-  font-size: 13.5px;
+  font-size: 12.5px;
   color: var(--text);
 }
 
@@ -6659,6 +6706,7 @@ body.is-hr-dragging {
   border-radius: 999px;
   background: var(--surface);
   border: 1px solid var(--border);
+  white-space: nowrap;
 }
 
 .lv-card-sub {
@@ -6669,14 +6717,31 @@ body.is-hr-dragging {
   text-overflow: ellipsis;
 }
 
-.lv-side-row {
+.lv-side-box {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 7px 10px;
+  border-radius: 8px;
+  background: var(--fu-well, var(--surface));
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--border-strong);
+  min-width: 0;
+}
+
+.lv-side-box.is-attacker {
+  border-left-color: var(--health, #ef4444);
+}
+
+.lv-side-box.is-defender {
+  border-left-color: var(--safe, #22c55e);
+}
+
+.lv-side-primary {
   display: flex;
   align-items: center;
-  flex-wrap: wrap;
-  gap: 6px;
-  margin-top: 2px;
-  font-size: 12px;
-  line-height: 1.3;
+  gap: 7px;
+  min-width: 0;
 }
 
 .lv-role-pill {
@@ -6689,13 +6754,14 @@ body.is-hr-dragging {
   font-weight: 700;
   letter-spacing: 0.02em;
   white-space: nowrap;
+  flex-shrink: 0;
   border: 1px solid var(--border);
 }
 
 .lv-role-pill.is-attacker {
-  background: rgba(239, 68, 68, 0.14);
-  border-color: rgba(239, 68, 68, 0.38);
-  color: var(--danger, #f87171);
+  background: var(--health-dim, rgba(239, 68, 68, 0.14));
+  border-color: var(--health-border, rgba(239, 68, 68, 0.38));
+  color: var(--health-text, #f87171);
 }
 
 .lv-role-pill.is-defender {
@@ -6705,35 +6771,33 @@ body.is-hr-dragging {
 }
 
 .lv-side-target {
-  font-size: 12.5px;
+  font-size: 13px;
   font-weight: 700;
   color: var(--text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .lv-side-meta {
   font-size: 11.5px;
   color: var(--text-muted);
-}
-
-.lv-fight-link {
-  max-width: 190px;
+  white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 .lv-extra-tiers {
   display: flex;
   flex-wrap: wrap;
   gap: 4px;
-  margin-top: 3px;
 }
 
 .lv-mini-tier {
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  padding: 1px 7px;
+  padding: 2px 7px;
   border-radius: 999px;
   font-size: 11px;
   color: var(--text-muted);
@@ -6742,16 +6806,28 @@ body.is-hr-dragging {
 }
 
 .lv-mini-tier.is-claimable {
-  border-color: rgba(34, 197, 94, 0.45);
+  border-color: var(--safe-border);
   color: var(--text);
 }
 
-.lv-card-actions {
+.lv-card-footer {
+  margin-top: auto;
+  padding-top: 2px;
+}
+
+.lv-fight-link {
   display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  gap: 5px;
-  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  max-width: none;
+  padding: 6px 12px;
+  font-size: 12px;
+  font-weight: 600;
+  text-decoration: none;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 /* ============================================================================
@@ -8342,6 +8418,10 @@ body.fu-body[data-fu-mode='dark'] .wrr-cap-diamond {
   border: 1px solid var(--fu-key-border);
   border-radius: 12px;
   box-shadow: 0 3px 0 var(--fu-key-lip), inset 0 1px 0 var(--fu-key-top);
+}
+
+.fu-page .lv-gear-card.is-claimable-card {
+  border-color: var(--safe-border);
 }
 
 .fu-page #connect-panel {

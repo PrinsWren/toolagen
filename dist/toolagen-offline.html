@@ -6623,14 +6623,15 @@ body.is-hr-dragging {
 
 .lv-cards-list {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(330px, 1fr));
-  gap: 10px;
+  grid-template-columns: repeat(auto-fill, minmax(310px, 1fr));
+  gap: 12px;
+  align-items: stretch;
 }
 
 .lv-gear-card {
   display: flex;
-  align-items: center;
-  gap: 12px;
+  flex-direction: column;
+  gap: 10px;
   padding: 12px 14px;
   border-radius: var(--radius-md);
   border: 1px solid var(--border);
@@ -6643,14 +6644,21 @@ body.is-hr-dragging {
 }
 
 .lv-gear-card.is-claimable-card {
-  border-color: rgba(34, 197, 94, 0.45);
+  border-color: var(--safe-border);
+}
+
+.lv-card-top {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
 }
 
 .lv-icon-badge {
-  width: 40px;
-  height: 40px;
+  width: 38px;
+  height: 38px;
   flex-shrink: 0;
-  border-radius: 10px;
+  border-radius: 9px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -6666,7 +6674,14 @@ body.is-hr-dragging {
 .lv-icon-badge.is-legendary { color: #facc15; background: rgba(234, 179, 8, 0.16); border-color: rgba(234, 179, 8, 0.5); }
 .lv-icon-badge.is-mythic { color: #f87171; background: rgba(239, 68, 68, 0.18); border-color: rgba(239, 68, 68, 0.55); }
 
-.lv-card-body {
+[data-theme='light'] .lv-icon-badge.is-common { color: #4b5563; background: rgba(75, 85, 99, 0.1); border-color: rgba(75, 85, 99, 0.3); }
+[data-theme='light'] .lv-icon-badge.is-uncommon { color: #15803d; background: rgba(21, 128, 61, 0.1); border-color: rgba(21, 128, 61, 0.34); }
+[data-theme='light'] .lv-icon-badge.is-rare { color: #2563eb; background: rgba(37, 99, 235, 0.1); border-color: rgba(37, 99, 235, 0.34); }
+[data-theme='light'] .lv-icon-badge.is-epic { color: #7e22ce; background: rgba(126, 34, 206, 0.1); border-color: rgba(126, 34, 206, 0.34); }
+[data-theme='light'] .lv-icon-badge.is-legendary { color: #b45309; background: rgba(180, 83, 9, 0.11); border-color: rgba(180, 83, 9, 0.34); }
+[data-theme='light'] .lv-icon-badge.is-mythic { color: #dc2626; background: rgba(220, 38, 38, 0.1); border-color: rgba(220, 38, 38, 0.36); }
+
+.lv-card-head {
   flex: 1;
   min-width: 0;
   display: flex;
@@ -6674,20 +6689,52 @@ body.is-hr-dragging {
   gap: 3px;
 }
 
-.lv-item-name { font-size: 14px; font-weight: 700; }
+.lv-item-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.lv-item-name {
+  font-size: 14px;
+  font-weight: 700;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
 .lv-item-name.is-rar-uncommon { color: #4ade80; }
 .lv-item-name.is-rar-rare { color: #60a5fa; }
 .lv-item-name.is-rar-epic { color: #c084fc; }
 .lv-item-name.is-rar-legendary { color: #facc15; }
 .lv-item-name.is-rar-mythic { color: #f87171; }
 
-.lv-for-text {
+[data-theme='light'] .lv-item-name.is-rar-common { color: #4b5563; }
+[data-theme='light'] .lv-item-name.is-rar-uncommon { color: #15803d; }
+[data-theme='light'] .lv-item-name.is-rar-rare { color: #2563eb; }
+[data-theme='light'] .lv-item-name.is-rar-epic { color: #7e22ce; }
+[data-theme='light'] .lv-item-name.is-rar-legendary { color: #b45309; }
+[data-theme='light'] .lv-item-name.is-rar-mythic { color: #dc2626; }
+
+.lv-item-status {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex-shrink: 0;
+}
+
+.lv-dmg-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
   font-size: 12.5px;
-  color: var(--text-dim);
+  line-height: 1.25;
 }
 
 .lv-dmg-num {
-  font-size: 13.5px;
+  font-size: 12.5px;
   color: var(--text);
 }
 
@@ -6698,6 +6745,7 @@ body.is-hr-dragging {
   border-radius: 999px;
   background: var(--surface);
   border: 1px solid var(--border);
+  white-space: nowrap;
 }
 
 .lv-card-sub {
@@ -6708,14 +6756,31 @@ body.is-hr-dragging {
   text-overflow: ellipsis;
 }
 
-.lv-side-row {
+.lv-side-box {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 7px 10px;
+  border-radius: 8px;
+  background: var(--fu-well, var(--surface));
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--border-strong);
+  min-width: 0;
+}
+
+.lv-side-box.is-attacker {
+  border-left-color: var(--health, #ef4444);
+}
+
+.lv-side-box.is-defender {
+  border-left-color: var(--safe, #22c55e);
+}
+
+.lv-side-primary {
   display: flex;
   align-items: center;
-  flex-wrap: wrap;
-  gap: 6px;
-  margin-top: 2px;
-  font-size: 12px;
-  line-height: 1.3;
+  gap: 7px;
+  min-width: 0;
 }
 
 .lv-role-pill {
@@ -6728,13 +6793,14 @@ body.is-hr-dragging {
   font-weight: 700;
   letter-spacing: 0.02em;
   white-space: nowrap;
+  flex-shrink: 0;
   border: 1px solid var(--border);
 }
 
 .lv-role-pill.is-attacker {
-  background: rgba(239, 68, 68, 0.14);
-  border-color: rgba(239, 68, 68, 0.38);
-  color: var(--danger, #f87171);
+  background: var(--health-dim, rgba(239, 68, 68, 0.14));
+  border-color: var(--health-border, rgba(239, 68, 68, 0.38));
+  color: var(--health-text, #f87171);
 }
 
 .lv-role-pill.is-defender {
@@ -6744,35 +6810,33 @@ body.is-hr-dragging {
 }
 
 .lv-side-target {
-  font-size: 12.5px;
+  font-size: 13px;
   font-weight: 700;
   color: var(--text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .lv-side-meta {
   font-size: 11.5px;
   color: var(--text-muted);
-}
-
-.lv-fight-link {
-  max-width: 190px;
+  white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 .lv-extra-tiers {
   display: flex;
   flex-wrap: wrap;
   gap: 4px;
-  margin-top: 3px;
 }
 
 .lv-mini-tier {
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  padding: 1px 7px;
+  padding: 2px 7px;
   border-radius: 999px;
   font-size: 11px;
   color: var(--text-muted);
@@ -6781,16 +6845,28 @@ body.is-hr-dragging {
 }
 
 .lv-mini-tier.is-claimable {
-  border-color: rgba(34, 197, 94, 0.45);
+  border-color: var(--safe-border);
   color: var(--text);
 }
 
-.lv-card-actions {
+.lv-card-footer {
+  margin-top: auto;
+  padding-top: 2px;
+}
+
+.lv-fight-link {
   display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  gap: 5px;
-  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  max-width: none;
+  padding: 6px 12px;
+  font-size: 12px;
+  font-weight: 600;
+  text-decoration: none;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 /* ============================================================================
@@ -8383,6 +8459,10 @@ body.fu-body[data-fu-mode='dark'] .wrr-cap-diamond {
   box-shadow: 0 3px 0 var(--fu-key-lip), inset 0 1px 0 var(--fu-key-top);
 }
 
+.fu-page .lv-gear-card.is-claimable-card {
+  border-color: var(--safe-border);
+}
+
 .fu-page #connect-panel {
   background: var(--fu-well);
   border: 1px solid var(--fu-well-border);
@@ -9960,7 +10040,7 @@ body.fu-body[data-fu-mode='dark'] .fu-player-pill {
         </div>
 
         <p class="footer-note fu-footer-note mono">
-          <span>Toolagen <span id="footer-version">v1.0.72-dev</span> · WarEra tools by Bornagen</span>
+          <span>Toolagen <span id="footer-version">v1.0.73-dev</span> · WarEra tools by Bornagen</span>
           <span class="footer-sep" id="branch-switch-sep" aria-hidden="true" hidden>·</span>
           <a href="../" class="footer-link" id="branch-switch-link" hidden>Stable (main)</a>
         </p>
@@ -16061,15 +16141,19 @@ __exports.default = {
               : '';
           const checkMark = p && p.claimableNow ? '<span class="lv-check" title="Reachable right now">✓</span>' : '';
 
-          const headlineHtml = p
-            ? `<div class="lv-headline">
-                <strong class="lv-item-name is-rar-${p.rarity}">${escapeHtml(p.sampleItemLabel)}</strong>
-                <span class="lv-for-text">for</span>
+          const itemRowHtml = p
+            ? `<div class="lv-item-row">
+                <strong class="lv-item-name is-rar-${p.rarity}" title="${escapeHtml(p.sampleItemLabel)}">${escapeHtml(p.sampleItemLabel)}</strong>
+                <span class="lv-item-status">${hitsPill}${checkMark}</span>
+              </div>
+              <div class="lv-dmg-row">
                 <strong class="mono lv-dmg-num">${fmtCompactDmg(p.minDmgNeeded)} dmg</strong>
-                ${hitsPill}
-                ${checkMark}
+                ${bountyBadge}
               </div>`
-            : `<div class="lv-headline"><strong class="lv-item-name">Open loot slot</strong></div>`;
+            : `<div class="lv-item-row">
+                <strong class="lv-item-name">Open loot slot</strong>
+              </div>
+              ${bountyBadge ? `<div class="lv-dmg-row">${bountyBadge}</div>` : ''}`;
 
           // Show only OTHER tiers that survived the strict filter (never repeat the primary tier)
           const extraTiers = p
@@ -16097,18 +16181,21 @@ __exports.default = {
 
           return `
             <div class="lv-gear-card${p && p.claimableNow ? ' is-claimable-card' : ''}">
-              <div class="lv-icon-badge is-${iconRarity}" aria-hidden="true">${iconSvg}</div>
-              <div class="lv-card-body">
-                ${headlineHtml}
-                <div class="lv-side-row">
-                  <span class="lv-role-pill ${roleClass}">${roleIcon} ${roleLabel}</span>
-                  <strong class="lv-side-target">${escapeHtml(r.sideName)}</strong>
-                  <span class="lv-side-meta">${escapeHtml(battleMeta)}</span>
+              <div class="lv-card-top">
+                <div class="lv-icon-badge is-${iconRarity}" aria-hidden="true">${iconSvg}</div>
+                <div class="lv-card-head">
+                  ${itemRowHtml}
                 </div>
-                ${extraHtml}
               </div>
-              <div class="lv-card-actions">
-                ${bountyBadge}
+              <div class="lv-side-box ${roleClass}">
+                <div class="lv-side-primary">
+                  <span class="lv-role-pill ${roleClass}">${roleIcon} ${roleLabel}</span>
+                  <strong class="lv-side-target" title="${escapeHtml(r.sideName)}">${escapeHtml(r.sideName)}</strong>
+                </div>
+                ${battleMeta ? `<div class="lv-side-meta" title="${escapeHtml(battleMeta)}">${escapeHtml(battleMeta)}</div>` : ''}
+              </div>
+              ${extraHtml}
+              <div class="lv-card-footer">
                 <a href="${escapeHtml(r.url)}" target="_blank" rel="noopener noreferrer" class="btn btn-ghost lv-fight-link" title="Open battle — ${roleLabel} ${escapeHtml(r.sideName)} vs ${escapeHtml(r.oppName)}">Fight for ${escapeHtml(r.sideName)} ↗</a>
               </div>
             </div>
@@ -29988,7 +30075,7 @@ const { isAndroidApp, getAndroidPermissionStatus, requestAndroidNotificationPerm
 const { loadPlayerProfile, refreshPlayerStats, verifyApiKey, resolveApiKeyOwnerId, getRateState, extractFoodConfigs, searchPlayerSuggestions, rankPlayerSuggestions, extractUserIdFromInput } = __require("js/warera-api.js");
 const { REGISTERED_TOOLS } = __require("js/tools-registry.js");
 const { initFieldUnit } = __require("js/field-unit.js");
-const APP_VERSION = 'v1.0.72-dev';
+const APP_VERSION = 'v1.0.73-dev';
 
 const STORAGE_KEYS = {
   token: 'warera_tools_api_key_v1',
