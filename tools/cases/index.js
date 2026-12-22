@@ -7,14 +7,14 @@
  * - 1 sleek unified card per case type (EV + Dual Verdicts + Rarity Bars + Best Pulls)
  * - Showcase Luck Card modal with live box-type toggles at the bottom
  */
-import { loadCaseMarketOnly, loadCaseLuckData } from './api.js?v=1.0.51-dev';
+import { loadCaseMarketOnly, loadCaseLuckData } from './api.js?v=1.0.52-dev';
 import {
   CASE_PROFILES,
   RARITY_ORDER,
   RARITY_LABELS,
   formatDropName,
   computeCaseLuckStats,
-} from './engine.js?v=1.0.51-dev';
+} from './engine.js?v=1.0.52-dev';
 
 const STORAGE_KEY = 'toolagen_case_luck_prefs_v2';
 const GAUGE_CIRC = 2 * Math.PI * 52; // r = 52
@@ -293,13 +293,13 @@ export default {
       els.modalVerdictBadge.className = `cl-modal-verdict mkt-stab-pill ${ov.overallCls}`;
       els.mOpened.textContent = ov.totalOpened.toLocaleString();
       els.mMult.textContent = ov.totalOpened > 0 ? `${ov.overallRatio.toFixed(2)}×` : '—';
-      els.mNetCC.textContent =
-        ov.tradableOpened > 0
-          ? fmtSigned(ov.netLuckCC, 1, ' cc')
-          : ov.totalOpened > 0
-            ? fmtSigned(ov.netLuckScraps, 0, ' pts')
-            : '—';
-      els.mNetCC.className = `mono ${ov.overallZ >= 0 ? 'text-safe' : 'text-warn'}`;
+      const shownNetVal = ov.hasCCNet ? ov.netLuckCC : ov.netLuckScraps;
+      els.mNetCC.textContent = ov.hasCCNet
+        ? fmtSigned(ov.netLuckCC, 1, ' cc')
+        : ov.totalOpened > 0
+          ? fmtSigned(ov.netLuckScraps, 0, ' pts')
+          : '—';
+      els.mNetCC.className = `mono ${shownNetVal >= 0 ? 'text-safe' : 'text-warn'}`;
       els.mZ.textContent = ov.totalOpened > 0 ? fmtSigned(ov.overallZ, 2) : '—';
 
       if (ov.bestPull) {
@@ -332,6 +332,8 @@ export default {
         orderbooks: st.data.orderbooks || {},
         officialPrices: st.data.officialPrices || {},
         itemMarketByRarity: st.data.itemMarketByRarity || {},
+        itemMarketByCode: st.data.itemMarketByCode || {},
+        weaponChancePct: st.data.weaponChancePct ?? 30,
         pricingMode: st.pricingMode,
         toolboxProdSum: st.data.toolboxProdSum ?? null,
         woodenCCSum: st.data.woodenCCSum ?? null,
@@ -366,8 +368,13 @@ export default {
             ? `${ov.overallRatio.toFixed(2)}× expected · z=${fmtSigned(ov.overallZ, 2)} · exact multinomial`
             : 'Add your Player API key in top-right if Public API hid history';
         els.heroOpened.textContent = ov.totalOpened.toLocaleString();
-        els.heroNetCC.textContent = ov.tradableOpened > 0 ? fmtSigned(ov.netLuckCC, 1, ' cc') : '—';
-        els.heroNetCC.className = `mono ${ov.netLuckCC >= 0 ? 'text-safe' : 'text-warn'}`;
+        els.heroNetCC.textContent = ov.hasCCNet
+          ? fmtSigned(ov.netLuckCC, 1, ' cc')
+          : ov.totalOpened > 0
+            ? fmtSigned(ov.netLuckScraps, 0, ' pts')
+            : '—';
+        const heroVal = ov.hasCCNet ? ov.netLuckCC : ov.netLuckScraps;
+        els.heroNetCC.className = `mono ${heroVal >= 0 ? 'text-safe' : 'text-warn'}`;
         els.heroBest.textContent = ov.bestPull ? formatDropName(ov.bestPull.dropCode) : '—';
         updateModalContent(stats);
       } else {
@@ -391,15 +398,17 @@ export default {
           const hasOpenings = hasPlayer && c.count > 0;
           const genSign = c.evDiffPct >= 0 ? '+' : '';
 
+          const openIsBetter = c.sellCasePrice > 0 && c.optimalOpenEV_CC > c.sellCasePrice;
+          const sellIsBetter = c.sellCasePrice > 0 && c.optimalOpenEV_CC < c.sellCasePrice;
           const evHeaderHtml = c.tradable
             ? `<div class="cl-u-ev-row">
-                <div class="cl-u-ev-stat">
+                <div class="cl-u-ev-stat${sellIsBetter ? ' is-highlight' : ''}">
                   <span>Sell Case</span>
-                  <strong class="mono">${fmtNum(c.sellCasePrice, 2)} cc</strong>
+                  <strong class="mono${sellIsBetter ? ' text-safe' : ''}">${fmtNum(c.sellCasePrice, 2)} cc</strong>
                 </div>
-                <div class="cl-u-ev-stat is-highlight">
+                <div class="cl-u-ev-stat${openIsBetter ? ' is-highlight' : ''}">
                   <span>Open (Optimal)</span>
-                  <strong class="mono ${c.evDiffPct >= 0 ? 'text-safe' : ''}">${fmtNum(c.optimalOpenEV_CC, 2)} cc <small class="mono ${c.evDiffPct >= 0 ? 'text-safe' : 'text-warn'}">${genSign}${fmtNum(c.evDiffPct, 1)}%</small></strong>
+                  <strong class="mono ${openIsBetter ? 'text-safe' : ''}">${fmtNum(c.optimalOpenEV_CC, 2)} cc <small class="mono ${c.evDiffPct >= 0 ? 'text-safe' : 'text-warn'}">${genSign}${fmtNum(c.evDiffPct, 1)}%</small></strong>
                 </div>
               </div>
               <div class="cl-u-meta-line">
@@ -512,7 +521,7 @@ export default {
         els.marketBtn.textContent = 'Refreshing…';
       }
       try {
-        const market = await loadCaseMarketOnly(host.api.getActiveApiKey());
+        const market = await loadCaseMarketOnly(host.api.getActiveApiKey(), { force: true });
         st.data = {
           ...(st.data || { user: null, countsByCase: null, notablePulls: null, reachedHistoryEnd: true }),
           ...market,
@@ -651,6 +660,15 @@ export default {
           fallbackUserId:
             opts.forcedIdentifier !== undefined && host.state.mode === 'live' ? host.state.player.userId : '',
         });
+      },
+      onApiKeyVerified({ isInitialRestore, isActiveTool }) {
+        if (!isInitialRestore && isActiveTool && !st.loading) {
+          if (host.state.mode === 'live' && host.state.player.userId) {
+            loadPlayerHistory({ identifier: host.state.player.userId, apiKey: host.api.getActiveApiKey() });
+          } else {
+            checkMarketEV();
+          }
+        }
       },
       isBusy() {
         return st.loading;

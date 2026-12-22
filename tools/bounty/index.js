@@ -2,7 +2,7 @@
  * Toolagen — Bounty Hunter Tool Module
  */
 
-import { scanBountyHunterData } from './api.js?v=1.0.51-dev';
+import { scanBountyHunterData } from './api.js?v=1.0.52-dev';
 
 const STORAGE_KEY_PREFS = 'toolagen_bounty_prefs_v1';
 const STORAGE_KEY_CLEARED = 'toolagen_bounty_cleared_v1';

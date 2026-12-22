@@ -63,15 +63,25 @@ export const TOOL_PRODUCTION_MEAN = {
   mythic: 55.5,
 };
 
-// Empirically calibrated fresh-gear (state >= 90%) market-to-scrap ratio from 500 live
-// WarEra itemMarket sales; used only when live itemMarket samples have n < 3.
+// Recalibrated slot-weighted fresh-gear (state >= 90%) market-to-scrap ratio from
+// live WarEra itemMarket sales; used only when live itemMarket samples are unavailable.
 export const FALLBACK_MARKET_MULT = {
   common: 1.0,
   uncommon: 1.0,
-  rare: 1.05,
-  epic: 1.4,
-  legendary: 1.28,
-  mythic: 1.24,
+  rare: 1.1,
+  epic: 1.27,
+  legendary: 1.31,
+  mythic: 1.11,
+};
+
+// Official weapon + 5 armor slots per rarity for true 30% / 70% slot-weighted EV
+export const GEAR_SLOTS_BY_RARITY = {
+  common: { weapon: 'knife', armor: ['helmet1', 'chest1', 'pants1', 'boots1', 'gloves1'] },
+  uncommon: { weapon: 'gun', armor: ['helmet2', 'chest2', 'pants2', 'boots2', 'gloves2'] },
+  rare: { weapon: 'rifle', armor: ['helmet3', 'chest3', 'pants3', 'boots3', 'gloves3'] },
+  epic: { weapon: 'sniper', armor: ['helmet4', 'chest4', 'pants4', 'boots4', 'gloves4'] },
+  legendary: { weapon: 'tank', armor: ['helmet5', 'chest5', 'pants5', 'boots5', 'gloves5'] },
+  mythic: { weapon: 'jet', armor: ['helmet6', 'chest6', 'pants6', 'boots6', 'gloves6'] },
 };
 
 export const CASE_PROFILES = {
@@ -454,7 +464,14 @@ function normalizeInputToAggregates(input) {
  */
 export function computeCaseEV(
   caseCode,
-  { orderbooks = {}, officialPrices = {}, itemMarketByRarity = {}, pricingMode = 'instant' } = {}
+  {
+    orderbooks = {},
+    officialPrices = {},
+    itemMarketByRarity = {},
+    itemMarketByCode = {},
+    weaponChancePct = 30,
+    pricingMode = 'instant',
+  } = {}
 ) {
   const profile = CASE_PROFILES[caseCode];
   if (!profile) return null;
@@ -496,14 +513,38 @@ export function computeCaseEV(
     const scraps = SCRAPS_AT_100[r] || 0;
     const scrapCC = scraps * scrapUnitPrice;
     const liveEntry = itemMarketByRarity?.[r];
-    const hasLive = Boolean(profile.tradable && liveEntry && liveEntry.n >= 3 && liveEntry.price > 0);
+    const slots = GEAR_SLOTS_BY_RARITY[r];
+    const hasCodeData = Boolean(
+      profile.tradable &&
+        slots &&
+        [slots.weapon, ...slots.armor].some((c) => itemMarketByCode?.[c]?.price > 0)
+    );
+    const hasLiveRar = Boolean(profile.tradable && liveEntry && liveEntry.n >= 3 && liveEntry.price > 0);
+    const hasLive = hasCodeData || hasLiveRar;
     if (hasLive) usingLiveMarket = true;
-    const marketCC = hasLive
+
+    const rarFallbackCC = hasLiveRar
       ? Number(liveEntry.price)
       : scrapCC * (FALLBACK_MARKET_MULT[r] || 1);
-    const shouldSell = profile.tradable && scrapUnitPrice > 0 && marketCC > scrapCC * 1.02;
-    const optimalCC = profile.tradable ? Math.max(scrapCC, marketCC) : TOOL_PRODUCTION_MEAN[r];
-    const premiumPct = scrapCC > 0 ? ((marketCC - scrapCC) / scrapCC) * 100 : 0;
+
+    let marketCC = rarFallbackCC;
+    if (hasCodeData && slots) {
+      const wFrac = clamp((Number(weaponChancePct) || 30) / 100, 0, 1);
+      const aFrac = (1 - wFrac) / slots.armor.length;
+      const wPrice = itemMarketByCode?.[slots.weapon]?.price || rarFallbackCC;
+      const wBest = Math.max(scrapCC, Number(wPrice) || 0);
+      let aSumBest = 0;
+      for (const ac of slots.armor) {
+        const ap = itemMarketByCode?.[ac]?.price || rarFallbackCC;
+        aSumBest += Math.max(scrapCC, Number(ap) || 0);
+      }
+      marketCC = wFrac * wBest + aFrac * aSumBest;
+    }
+
+    // Strict consistency: if strategy badge says Scrap, EV strictly uses scrapCC!
+    const shouldSell = profile.tradable && scrapUnitPrice > 0 && marketCC > scrapCC * 1.005;
+    const optimalCC = profile.tradable ? (shouldSell ? marketCC : scrapCC) : TOOL_PRODUCTION_MEAN[r];
+    const premiumPct = scrapCC > 0 ? ((optimalCC - scrapCC) / scrapCC) * 100 : 0;
 
     perRarityStrategy[r] = {
       scraps,
@@ -549,14 +590,14 @@ export function computeCaseEV(
     if (sellCasePrice <= 0 || scrapUnitPrice <= 0) {
       generalVerdict = 'No live price';
       generalCls = 'is-neutral';
-    } else if (evDiffPct >= 2) {
+    } else if (evDiffPct >= 0.5) {
       generalVerdict = 'Open (Optimal)';
       generalCls = 'is-stable';
-    } else if (evDiffPct <= -2) {
+    } else if (evDiffPct <= -0.5) {
       generalVerdict = 'Sell Case';
       generalCls = 'is-spike';
     } else {
-      generalVerdict = 'Break-Even';
+      generalVerdict = evDiffCC >= 0 ? 'Break-Even (Lean Open)' : 'Break-Even (Lean Sell)';
       generalCls = 'is-warn';
     }
   }
@@ -630,6 +671,8 @@ export function computeCaseLuckStats(
     orderbooks = {},
     officialPrices = {},
     itemMarketByRarity = {},
+    itemMarketByCode = {},
+    weaponChancePct = 30,
     pricingMode = 'instant',
     mcTrials = 2000,
     toolboxProdSum: explicitTbProdSum = null,
@@ -658,6 +701,8 @@ export function computeCaseLuckStats(
   let totalExpectedScraps = 0;
   let totalActualOptimalCC = 0;
   let totalExpectedOptimalCC = 0;
+  let totalWoodenActualCC = 0;
+  let totalWoodenExpectedCC = 0;
   let tradableOpened = 0;
   let woodenOpened = 0;
   let toolboxOpened = 0;
@@ -671,7 +716,14 @@ export function computeCaseLuckStats(
     const profile = CASE_PROFILES[code];
     const isResource = profile.kind === 'resource';
     const isTool = profile.kind === 'tool';
-    const ev = computeCaseEV(code, { orderbooks, officialPrices, itemMarketByRarity, pricingMode });
+    const ev = computeCaseEV(code, {
+      orderbooks,
+      officialPrices,
+      itemMarketByRarity,
+      itemMarketByCode,
+      weaponChancePct,
+      pricingMode,
+    });
     const rawCounts = countsByCase?.[code] || {};
 
     const actualByRarity = {};
@@ -800,6 +852,10 @@ export function computeCaseLuckStats(
         : percentile > 50
           ? Math.max(tiltAdjDiffPct, personalAdjustedDiffPct)
           : personalAdjustedDiffPct;
+    const effectiveLuckEV_CC =
+      profile.tradable && ev.sellCasePrice > 0
+        ? ev.sellCasePrice * (1 + effectiveLuckDiffPct / 100)
+        : personalAdjustedEV_CC;
 
     let luckVerdict = 'Open (Untradable)';
     let luckVerdictCls = 'is-steady';
@@ -830,18 +886,17 @@ export function computeCaseLuckStats(
       luckVerdictCls = luckMeta.cls;
       luckVerdictNote = 'Live prices unavailable';
     } else {
-      if (effectiveLuckDiffPct >= 1.0) {
+      if (effectiveLuckDiffPct >= 0.5) {
         luckVerdict = 'Open (Your Luck)';
         luckVerdictCls = 'is-stable';
-      } else if (effectiveLuckDiffPct <= -1.0) {
+      } else if (effectiveLuckDiffPct <= -0.5) {
         luckVerdict = 'Sell Case (Your Luck)';
         luckVerdictCls = 'is-spike';
       } else {
         luckVerdict = 'Break-Even (Your Luck)';
         luckVerdictCls = 'is-warn';
       }
-      const sign = effectiveLuckDiffPct >= 0 ? '+' : '';
-      luckVerdictNote = `${profile.shortName} luck: ${percentile.toFixed(0)}th pct · ${sign}${effectiveLuckDiffPct.toFixed(1)}% adj${n < 15 ? ' · small n' : ''}`;
+      luckVerdictNote = `${profile.shortName} luck: ${percentile.toFixed(0)}th pct · ${effectiveLuckEV_CC.toFixed(2)} vs ${ev.sellCasePrice.toFixed(2)} cc${n < 15 ? ' · small n' : ''}`;
     }
 
     byCase[code] = {
@@ -867,6 +922,7 @@ export function computeCaseLuckStats(
       personalAdjustedEV_CC,
       personalAdjustedDiffCC,
       personalAdjustedDiffPct,
+      effectiveLuckEV_CC,
       effectiveLuckDiffPct,
       luckVerdict,
       luckVerdictCls,
@@ -889,6 +945,8 @@ export function computeCaseLuckStats(
         }
       } else if (isResource) {
         woodenOpened += n;
+        totalWoodenActualCC += actualWoodenCC;
+        totalWoodenExpectedCC += expectedWoodenCC;
       } else if (isTool) {
         toolboxOpened += n;
       }
@@ -942,7 +1000,8 @@ export function computeCaseLuckStats(
 
   const overallMeta = luckLabelFromPct(overallPercentile);
   const netLuckScraps = totalActualScraps - totalExpectedScraps;
-  const netLuckCC = totalActualOptimalCC - totalExpectedOptimalCC;
+  const hasCCNet = tradableOpened > 0 || (woodenOpened > 0 && activeCodes.includes('woodenCase'));
+  const netLuckCC = (totalActualOptimalCC - totalExpectedOptimalCC) + (totalWoodenActualCC - totalWoodenExpectedCC);
 
   return {
     overview: {
@@ -950,6 +1009,7 @@ export function computeCaseLuckStats(
       tradableOpened,
       woodenOpened,
       toolboxOpened,
+      hasCCNet,
       totalActualScraps,
       totalExpectedScraps,
       netLuckScraps,

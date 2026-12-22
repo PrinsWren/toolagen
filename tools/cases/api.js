@@ -12,7 +12,7 @@ import {
   normalizePlayer,
   extractUserIdFromInput,
   searchPlayerSuggestions,
-} from '../../js/warera-api.js?v=1.0.51-dev';
+} from '../../js/warera-api.js?v=1.0.52-dev';
 
 const ITEM_MARKET_CACHE_TTL_MS = 5 * 60_000;
 const CASE_HIST_CACHE_KEY = 'toolagen_case_hist_v4';
@@ -136,23 +136,26 @@ function trimmedMean(values) {
   return slice.reduce((a, b) => a + b, 0) / Math.max(1, slice.length);
 }
 
-async function fetchLiveItemMarketByRarity(cleanKey, itemsCfg = {}) {
+async function fetchLiveItemMarketByRarity(cleanKey, itemsCfg = {}, { force = false } = {}) {
   const now = Date.now();
   if (
+    !force &&
     sessionCache.caseItemMarket &&
     now - (Number(sessionCache.caseItemMarketFetchedAt) || 0) < ITEM_MARKET_CACHE_TTL_MS
   ) {
     return sessionCache.caseItemMarket;
   }
   if (!cleanKey) {
-    return { byRarity: {}, isLive: false, sampleCount: 0 };
+    return { byRarity: {}, byCode: {}, isLive: false, sampleCount: 0 };
   }
 
   const byRarVals = {};
+  const byCodeVals = {};
+  const avgByCode = {};
   let cursor = undefined;
   let sampleCount = 0;
 
-  for (let page = 0; page < 3; page++) {
+  for (let page = 0; page < 4; page++) {
     const inp = { transactionType: 'itemMarket', limit: 100 };
     if (cursor) inp.cursor = cursor;
     const res = await trpcGet('transaction.getPaginatedTransactions', inp, cleanKey).catch(() => null);
@@ -163,11 +166,17 @@ async function fetchLiveItemMarketByRarity(cleanKey, itemsCfg = {}) {
       const code = String(it.code || t?.itemCode || '');
       const money = Number(t?.money) || 0;
       const state = it.state !== undefined && it.state !== null ? Number(it.state) : 100;
-      if (money <= 0 || state < 90) continue; // Fresh case-like drops only
+      if (money <= 0 || state < 90 || !code) continue; // Fresh case-like drops only
       const rar = String(itemsCfg?.[code]?.rarity || '').toLowerCase();
       if (!rar) continue;
       if (!byRarVals[rar]) byRarVals[rar] = [];
       byRarVals[rar].push(money);
+      if (!byCodeVals[code]) byCodeVals[code] = [];
+      byCodeVals[code].push(money);
+      const mAvg = Number(t?.marketAvgPrice);
+      if (Number.isFinite(mAvg) && mAvg > 0 && !avgByCode[code]) {
+        avgByCode[code] = mAvg;
+      }
       sampleCount += 1;
     }
     cursor = res?.nextCursor || undefined;
@@ -180,8 +189,19 @@ async function fetchLiveItemMarketByRarity(cleanKey, itemsCfg = {}) {
       byRarity[rar] = { price: trimmedMean(vals), n: vals.length };
     }
   }
+  const byCode = {};
+  for (const [code, vals] of Object.entries(byCodeVals)) {
+    if (vals.length > 0) {
+      byCode[code] = { price: trimmedMean(vals), n: vals.length };
+    }
+  }
+  for (const [code, mAvg] of Object.entries(avgByCode)) {
+    if (!byCode[code]) {
+      byCode[code] = { price: mAvg, n: 1, fromAvg: true };
+    }
+  }
 
-  const payload = { byRarity, isLive: sampleCount >= 10, sampleCount };
+  const payload = { byRarity, byCode, isLive: sampleCount >= 10, sampleCount };
   if (payload.isLive) {
     sessionCache.caseItemMarket = payload;
     sessionCache.caseItemMarketFetchedAt = now;
@@ -189,7 +209,7 @@ async function fetchLiveItemMarketByRarity(cleanKey, itemsCfg = {}) {
   return payload;
 }
 
-export async function loadCaseMarketOnly(apiKey = '') {
+export async function loadCaseMarketOnly(apiKey = '', { force = false } = {}) {
   const clean = (apiKey || '').trim();
   const cfgPromise = sessionCache.gameConfig
     ? Promise.resolve(sessionCache.gameConfig)
@@ -208,7 +228,7 @@ export async function loadCaseMarketOnly(apiKey = '') {
     trpcGet('tradingOrder.getTopOrders', { itemCode: 'scraps', limit: 10 }, clean).catch(() => null),
   ]);
 
-  const itemMarket = await fetchLiveItemMarketByRarity(clean, gameConfig?.items || {});
+  const itemMarket = await fetchLiveItemMarketByRarity(clean, gameConfig?.items || {}, { force });
 
   return {
     officialPrices: pricesRes || {},
@@ -218,6 +238,8 @@ export async function loadCaseMarketOnly(apiKey = '') {
       scraps: summarizeOrderbook(obScraps),
     },
     itemMarketByRarity: itemMarket.byRarity,
+    itemMarketByCode: itemMarket.byCode,
+    weaponChancePct: Number(gameConfig?.loot?.weaponChancePercent) || 30,
     isLiveItemMarket: itemMarket.isLive,
     itemMarketSampleCount: itemMarket.sampleCount,
     fetchedAt: Date.now(),
