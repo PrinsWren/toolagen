@@ -20,7 +20,7 @@ import {
   openNativeExternalUrl,
   onAndroidResume,
   registerNativeBackHandler,
-} from './native-bridge.js?v=1.0.48-dev';
+} from './native-bridge.js?v=1.0.49-dev';
 import {
   loadPlayerProfile,
   refreshPlayerStats,
@@ -31,8 +31,8 @@ import {
   searchPlayerSuggestions,
   rankPlayerSuggestions,
   extractUserIdFromInput,
-} from './warera-api.js?v=1.0.48-dev';
-import { REGISTERED_TOOLS } from './tools-registry.js?v=1.0.48-dev';
+} from './warera-api.js?v=1.0.49-dev';
+import { REGISTERED_TOOLS } from './tools-registry.js?v=1.0.49-dev';
 
 const STORAGE_KEYS = {
   token: 'warera_tools_api_key_v1',
@@ -43,7 +43,7 @@ const STORAGE_KEYS = {
   activeTab: 'warera_tools_active_tab_v1',
   customTheme: 'toolagen_custom_theme_v1',
   visibleTabs: 'toolagen_visible_tabs_v1',
-  topbarOrder: 'toolagen_topbar_order_v1',
+  topbarOrder: 'toolagen_topbar_order_v2',
   devTasks: 'toolagen_dev_private_tasks_v1',
   unreadNotifs: 'toolagen_unread_notifs_v1',
 };
@@ -392,10 +392,30 @@ function pinIconSvg(size = 13) {
 }
 
 // === Dynamic Tool Mounting ===
+function getDefaultToolOrder(tools = REGISTERED_TOOLS) {
+  const catRank = (cat) => {
+    const idx = CATEGORY_ORDER.indexOf(cat || 'utility');
+    return idx >= 0 ? idx : CATEGORY_ORDER.length;
+  };
+  return tools
+    .filter((t) => t && t.id)
+    .slice()
+    .sort((a, b) => {
+      const ca = catRank(a.category);
+      const cb = catRank(b.category);
+      if (ca !== cb) return ca - cb;
+      return String(a.name || a.id).localeCompare(String(b.name || b.id), 'en', { sensitivity: 'base' });
+    })
+    .map((t) => t.id);
+}
+
 function mountRegisteredTools() {
   const pinnedDefaults = {};
+  const orderedIds = getDefaultToolOrder();
+  const byId = new Map(REGISTERED_TOOLS.filter((t) => t && t.id).map((t) => [t.id, t]));
+  const orderedTools = orderedIds.map((id) => byId.get(id)).filter(Boolean);
 
-  for (const tool of REGISTERED_TOOLS) {
+  for (const tool of orderedTools) {
     if (!tool || !tool.id) continue;
     toolsById.set(tool.id, tool);
     VALID_TABS.add(tool.id);
@@ -413,7 +433,7 @@ function mountRegisteredTools() {
     tabBtn.dataset.toolKey = tool.id;
     tabBtn.dataset.toolCat = cat;
     tabBtn.title = tool.name;
-    tabBtn.innerHTML = `${catMeta.iconSvg(13)}<span>${escapeHtml(tool.shortName || tool.name)}</span>`;
+    tabBtn.innerHTML = `${catMeta.iconSvg(13)}<span>${escapeHtml(tool.name)}</span>`;
     tabBtn.addEventListener('click', () => setActiveToolTab(tool.id));
     els.toolTabsNav.appendChild(tabBtn);
     tabElsById.set(tool.id, tabBtn);
@@ -1413,8 +1433,8 @@ const pinnedTabsState = {
 };
 
 function normalizeTopbarOrder(rawOrder) {
-  const validIds = Array.from(tabElsById.keys());
-  const validSet = new Set(validIds);
+  const defaultIds = getDefaultToolOrder();
+  const validSet = new Set(Array.from(tabElsById.keys()));
   const out = [];
   if (Array.isArray(rawOrder)) {
     for (const id of rawOrder) {
@@ -1422,7 +1442,10 @@ function normalizeTopbarOrder(rawOrder) {
       if (validSet.has(k) && !out.includes(k)) out.push(k);
     }
   }
-  for (const id of validIds) {
+  for (const id of defaultIds) {
+    if (validSet.has(id) && !out.includes(id)) out.push(id);
+  }
+  for (const id of validSet) {
     if (!out.includes(id)) out.push(id);
   }
   return out;
@@ -1522,7 +1545,7 @@ function renderHomeReorderList() {
         return `
           <button type="button" class="hr-unpinned-pill" data-reorder-pin="${escapeHtml(id)}" title="Pin ${escapeHtml(tool.name)} to top bar">
             ${catMeta.iconSvg(12)}
-            <span>${escapeHtml(tool.shortName || tool.name)}</span>
+            <span>${escapeHtml(tool.name)}</span>
             <strong class="hr-plus">+</strong>
           </button>
         `;
@@ -1582,7 +1605,7 @@ function wireHomeReorderEvents() {
   });
   if (els.homeReorderResetBtn) {
     els.homeReorderResetBtn.addEventListener('click', () => {
-      pinnedTabsState.order = REGISTERED_TOOLS.filter((t) => t && t.id).map((t) => t.id);
+      pinnedTabsState.order = getDefaultToolOrder();
       for (const id of pinnedTabsState.order) pinnedTabsState.pinned[id] = true;
       savePinnedTabsPrefs();
       saveTopbarOrderPrefs();

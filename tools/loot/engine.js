@@ -1,5 +1,5 @@
 /**
- * Toolagen — Loot Vulture Pure Calculation Engine
+ * Toolagen — Loot Sniper Pure Calculation Engine
  *
  * Shows a dead-simple answer: "For X damage, you can currently get: Y gear"
  * built directly from live WarEra `battleRanking.getRanking` `lootItem` slots.
@@ -191,6 +191,64 @@ export function computePlayerCombatCapability(
 }
 
 /**
+ * Builds friendly (cannot fight AGAINST) and hostile (cannot fight FOR) country
+ * sets from live WarEra country diplomacy fields: own country, allies, defensive
+ * pacts, shared coalition (`allianceId`), active non-aggression pacts, `warsWith`
+ * (checked symmetrically), and `enemy`.
+ */
+export function buildDiplomacySets(playerCountryId, countriesById = {}, nowMs = Date.now()) {
+  const cid = String(playerCountryId || '');
+  const mc = cid ? countriesById?.[cid] : null;
+  if (!cid || !mc) {
+    return {
+      hasDiplomacy: false,
+      friendly: new Set(),
+      hostile: new Set(),
+      countryName: '',
+    };
+  }
+
+  const friendly = new Set([cid]);
+  for (const x of Array.isArray(mc.allies) ? mc.allies : []) {
+    if (x) friendly.add(String(x));
+  }
+  for (const x of Array.isArray(mc.defensivePacts) ? mc.defensivePacts : []) {
+    if (x) friendly.add(String(x));
+  }
+  const myAlliance = mc.allianceId ? String(mc.allianceId) : '';
+  const hostile = new Set();
+  for (const x of Array.isArray(mc.warsWith) ? mc.warsWith : []) {
+    if (x) hostile.add(String(x));
+  }
+  if (mc.enemy) hostile.add(String(mc.enemy));
+
+  for (const [otherId, iso] of Object.entries(mc.nonAggressionUntil || {})) {
+    const expMs = typeof iso === 'string' ? Date.parse(iso) : Number(iso);
+    if (otherId && Number.isFinite(expMs) && expMs > nowMs) {
+      friendly.add(String(otherId));
+    }
+  }
+
+  for (const c of Object.values(countriesById)) {
+    const otherId = c?._id ? String(c._id) : '';
+    if (!otherId || otherId === cid) continue;
+    if (myAlliance && c.allianceId && String(c.allianceId) === myAlliance) {
+      friendly.add(otherId);
+    }
+    if (Array.isArray(c.warsWith) && c.warsWith.some((w) => String(w) === cid)) {
+      hostile.add(otherId);
+    }
+  }
+
+  return {
+    hasDiplomacy: true,
+    friendly,
+    hostile,
+    countryName: String(mc.name || ''),
+  };
+}
+
+/**
  * Builds clean, human-readable gear-for-damage ladders from live WarEra battle rankings.
  */
 export function scoreBattleOpportunities(
@@ -203,6 +261,9 @@ export function scoreBattleOpportunities(
     limitToCapability = false,
     minRarity = 'all',
     sortBy = 'best_loot',
+    playerCountryId = '',
+    honorDiplomacy = true,
+    nowMs = Date.now(),
   } = {}
 ) {
   const countryName = (cid) => countriesById?.[cid]?.name || (cid ? `Country ${String(cid).slice(-4)}` : 'Unknown');
@@ -212,9 +273,13 @@ export function scoreBattleOpportunities(
   const burstDmg = cap ? cap.maxBurstDamage : 0;
   const avgDmg = cap && cap.avgDmgPerHit > 0 ? cap.avgDmgPerHit : 0;
   const minRarityRank = RARITY_RANK[minRarity] || 0;
+  const dip = honorDiplomacy
+    ? buildDiplomacySets(playerCountryId, countriesById, nowMs)
+    : { hasDiplomacy: false, friendly: new Set(), hostile: new Set(), countryName: '' };
 
   const rows = [];
   let hiddenUnreachableCount = 0;
+  let hiddenDiplomacyCount = 0;
 
   for (const b of Array.isArray(battles) ? battles : []) {
     const bid = String(b?._id || '');
@@ -222,12 +287,14 @@ export function scoreBattleOpportunities(
 
     const curRound = b.currentRound || {};
     const isTournament = b.type === 'tournament';
+    const attCountryId = isTournament ? '' : String(b.attacker?.country || '');
+    const defCountryId = isTournament ? '' : String(b.defender?.country || '');
     const attName = isTournament && !b.attacker?.country
       ? 'Team A (Tournament)'
-      : countryName(String(b.attacker?.country || ''));
+      : countryName(attCountryId);
     const defName = isTournament && !b.defender?.country
       ? 'Team B (Tournament)'
-      : countryName(String(b.defender?.country || ''));
+      : countryName(defCountryId);
     const regName = isTournament
       ? `Tournament${b.tournamentRoundNumber ? ` · Bracket R${b.tournamentRoundNumber}` : ''}`
       : regionName(b.defender?.region);
@@ -238,6 +305,8 @@ export function scoreBattleOpportunities(
     const sides = [
       {
         side: 'attacker',
+        sideCountryId: attCountryId,
+        oppCountryId: defCountryId,
         sideName: attName,
         oppName: defName,
         sideDmg: attRoundDmg,
@@ -248,6 +317,8 @@ export function scoreBattleOpportunities(
       },
       {
         side: 'defender',
+        sideCountryId: defCountryId,
+        oppCountryId: attCountryId,
         sideName: defName,
         oppName: attName,
         sideDmg: defRoundDmg,
@@ -259,6 +330,15 @@ export function scoreBattleOpportunities(
     ];
 
     for (const s of sides) {
+      if (honorDiplomacy && dip.hasDiplomacy && !isTournament) {
+        const fightingAgainstFriendly = s.oppCountryId && dip.friendly.has(s.oppCountryId);
+        const fightingForHostile = s.sideCountryId && dip.hostile.has(s.sideCountryId);
+        if (fightingAgainstFriendly || fightingForHostile) {
+          hiddenDiplomacyCount += 1;
+          continue;
+        }
+      }
+
       const withLoot = s.ranking.filter((it) => it && it.lootItem && it.lootItem.code);
 
       // Build loot ladder grouped by rarity: lowest damage currently holding each tier
@@ -374,7 +454,7 @@ export function scoreBattleOpportunities(
 
   const filteredRows = rows;
   const hiddenCount = hiddenUnreachableCount;
-  const totalCount = filteredRows.length + hiddenCount;
+  const totalCount = filteredRows.length + hiddenCount + hiddenDiplomacyCount;
 
   filteredRows.sort((a, b) => {
     if (sortBy === 'lowest_dmg') {
@@ -397,5 +477,6 @@ export function scoreBattleOpportunities(
     rows: filteredRows,
     totalCount,
     hiddenCount,
+    hiddenDiplomacyCount,
   };
 }

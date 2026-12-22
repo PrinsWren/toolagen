@@ -402,8 +402,8 @@ select {
   border: 0;
   border-bottom: 2px solid transparent;
   color: var(--text-muted);
-  padding: 6px 10px;
-  font-size: 13px;
+  padding: 6px 9px;
+  font-size: 12.5px;
   font-weight: 550;
   cursor: pointer;
   transition: color 140ms ease, border-color 140ms ease;
@@ -5750,6 +5750,18 @@ body.has-modal-open {
 
 .cl-modal-toggles {
   justify-content: center;
+}
+
+.cl-modal-method-note {
+  font-size: 10.5px;
+  color: var(--text-dim);
+  text-align: center;
+  margin-top: 2px;
+}
+
+.bh-clear-listing-btn {
+  padding: 5px 10px;
+  font-size: 12px;
 }
 
 /* ============================================================================

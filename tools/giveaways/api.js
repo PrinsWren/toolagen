@@ -1,7 +1,7 @@
 /**
  * Toolagen — Giveaway Finder API Scanner
  */
-import { trpcGet, userLiteCache } from '../../js/warera-api.js?v=1.0.48-dev';
+import { trpcGet, userLiteCache } from '../../js/warera-api.js?v=1.0.49-dev';
 
 function extractGiveawayIds(html) {
   if (!html || typeof html !== 'string') return [];

@@ -1,5 +1,5 @@
 /**
- * Toolagen — Loot Vulture API Loader
+ * Toolagen — Loot Sniper API Loader
  *
  * Fetches active WarEra battles, real per-side round rankings (`lootItem` drops),
  * cached regions/countries/gameConfig, and fresh player combat stats so the tool
@@ -11,7 +11,7 @@ import {
   normalizePlayer,
   extractUserIdFromInput,
   searchPlayerSuggestions,
-} from '../../js/warera-api.js?v=1.0.48-dev';
+} from '../../js/warera-api.js?v=1.0.49-dev';
 
 function extractCombatStats(rawUser, equip) {
   if (!rawUser || !rawUser.skills) return null;
@@ -38,6 +38,7 @@ function extractCombatStats(rawUser, equip) {
   return {
     userId: String(rawUser._id || rawUser.id || ''),
     username: String(rawUser.username || 'Player'),
+    countryId: String(rawUser.country || ''),
     level: num(rawUser.leveling?.level, 0),
     hpCur,
     hpMax,
@@ -56,7 +57,7 @@ function extractCombatStats(rawUser, equip) {
   };
 }
 
-export async function loadLootVultureData(
+export async function loadLootSniperData(
   player,
   apiKey = '',
   { playerIdentifier = '', onProgress = null } = {}
@@ -193,6 +194,9 @@ export async function loadLootVultureData(
     lootConfig,
     combatStats,
     normalizedPlayer,
+    playerCountryId: String(rawUser?.country || player?.countryId || ''),
     fetchedAt: Date.now(),
   };
 }
+
+export const loadLootVultureData = loadLootSniperData;

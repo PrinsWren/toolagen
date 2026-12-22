@@ -1,19 +1,20 @@
 /**
- * Toolagen — Case Luck Tool Module
+ * Toolagen — Case Analyser Tool Module
  *
  * - Scans FULL lifetime `openCase` history (with incremental localStorage cache)
+ * - Official in-game rates + true Toolbox Production skill scoring
  * - Exact Multinomial Monte Carlo luck percentiles
  * - 1 sleek unified card per case type (EV + Dual Verdicts + Rarity Bars + Best Pulls)
  * - Showcase Luck Card modal with live box-type toggles at the bottom
  */
-import { loadCaseMarketOnly, loadCaseLuckData } from './api.js?v=1.0.48-dev';
+import { loadCaseMarketOnly, loadCaseLuckData } from './api.js?v=1.0.49-dev';
 import {
   CASE_PROFILES,
   RARITY_ORDER,
   RARITY_LABELS,
   formatDropName,
   computeCaseLuckStats,
-} from './engine.js?v=1.0.48-dev';
+} from './engine.js?v=1.0.49-dev';
 
 const STORAGE_KEY = 'toolagen_case_luck_prefs_v1';
 const GAUGE_CIRC = 2 * Math.PI * 52; // r = 52
@@ -55,7 +56,7 @@ function buildGaugeSvg(size, pct, color, label, sub) {
 }
 
 const templateHtml = `
-      <section class="panel emp-settings-panel" aria-label="Case Luck controls">
+      <section class="panel emp-settings-panel" aria-label="Case Analyser controls">
         <div class="cl-top-controls">
           <div class="cl-case-toggles" id="cl-case-toggles" role="group" aria-label="Filter case types">
             ${renderCaseTogglesHtml('cl-chk')}
@@ -159,6 +160,7 @@ const templateHtml = `
             <div class="cl-case-toggles cl-modal-toggles" id="cl-modal-toggles" role="group" aria-label="Boxes counted in luck score">
               ${renderCaseTogglesHtml('cl-mchk')}
             </div>
+            <span class="cl-modal-method-note">Full lifetime history · Official rates · Exact Monte Carlo · Optimal Sell/Scrap</span>
           </div>
         </div>
       </div>
@@ -166,9 +168,9 @@ const templateHtml = `
 
 export default {
   id: 'cases',
-  name: 'Case Luck',
-  shortName: 'Cases',
-  pageTitle: 'Toolagen — Case Luck',
+  name: 'Case Analyser',
+  shortName: 'Case Analyser',
+  pageTitle: 'Toolagen — Case Analyser',
   category: 'eco',
   homeTag: 'Luck & Case EV',
   description:
@@ -316,7 +318,11 @@ export default {
       if (els.emptyPrompt) els.emptyPrompt.hidden = true;
 
       const input = st.data.countsByCase
-        ? { countsByCase: st.data.countsByCase, notablePulls: st.data.notablePulls || {} }
+        ? {
+            countsByCase: st.data.countsByCase,
+            notablePulls: st.data.notablePulls || {},
+            toolboxProdSum: st.data.toolboxProdSum ?? null,
+          }
         : st.data.openings || [];
 
       const stats = computeCaseLuckStats(input, {
@@ -325,6 +331,7 @@ export default {
         officialPrices: st.data.officialPrices || {},
         itemMarketByRarity: st.data.itemMarketByRarity || {},
         pricingMode: st.pricingMode,
+        toolboxProdSum: st.data.toolboxProdSum ?? null,
       });
 
       const ov = stats.overview;
@@ -398,7 +405,7 @@ export default {
               </div>`
             : `<div class="cl-u-meta-line">
                 <span>Untradable container · keep best tools, salvage spares</span>
-                <span class="mono">Avg ${fmtNum(c.expectedScrapsPerCase, 1)} tier pts</span>
+                <span class="mono">${hasOpenings ? `${fmtNum(c.actualProd / c.count, 1)} vs ${fmtNum(c.expectedProdPerBox, 1)} avg prod` : `Avg ${fmtNum(c.expectedProdPerBox, 1)} prod/box`}</span>
               </div>`;
 
           const verdictStripHtml = `<div class="cl-u-verdicts">
@@ -557,7 +564,7 @@ export default {
           );
         }
       } catch (err) {
-        host.ui.showBanner(err?.message || 'Failed to load Case Luck data.', 'error');
+        host.ui.showBanner(err?.message || 'Failed to load Case Analyser data.', 'error');
       } finally {
         st.loading = false;
         if (els.resyncBtn) els.resyncBtn.disabled = false;

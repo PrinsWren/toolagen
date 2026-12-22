@@ -2,10 +2,10 @@
  * Toolagen — Bounty Hunter Tool Module
  */
 
-import { scanBountyHunterData } from './api.js?v=1.0.48-dev';
+import { scanBountyHunterData } from './api.js?v=1.0.49-dev';
 
 const STORAGE_KEY_PREFS = 'toolagen_bounty_prefs_v1';
-const STORAGE_KEY_DISMISSED = 'toolagen_dismissed_contracts_v1';
+const STORAGE_KEY_CLEARED = 'toolagen_bounty_cleared_v1';
 const MIN_ATTACK_HP = 10;
 
 const playerMetaHtml = `
@@ -53,9 +53,9 @@ const templateHtml = `
                 <span>Include upcoming bounties</span>
               </label>
               <div class="bh-threshold-row">
-                <label class="bh-threshold-field" for="bh-min-perk-input">
-                  <span>Min cc / 1k</span>
-                  <input id="bh-min-perk-input" type="number" min="0" step="0.05" value="0" placeholder="0" />
+                <label class="bh-threshold-field" for="bh-min-perm-input">
+                  <span>Min cc / 1M</span>
+                  <input id="bh-min-perm-input" type="number" min="0" step="1" value="0" placeholder="0" />
                 </label>
                 <label class="bh-threshold-field" for="bh-min-pool-input">
                   <span>Min pool (cc)</span>
@@ -93,7 +93,7 @@ const templateHtml = `
           <span class="mono" id="bh-watch-status">Idle · Click Scan Now or turn Watch On</span>
           <div class="bh-footer-btns">
             <button type="button" class="btn btn-ghost edge-notify-mini-btn" id="btn-bh-test-alert">Test alert</button>
-            <button type="button" class="btn btn-ghost edge-notify-mini-btn" id="btn-bh-reset-seen" hidden>Reset seen</button>
+            <button type="button" class="btn btn-ghost edge-notify-mini-btn" id="btn-bh-reset-seen" hidden>Restore cleared</button>
           </div>
         </div>
       </section>
@@ -160,7 +160,7 @@ export default {
       chkContracts: document.getElementById('bh-chk-contracts'),
       chkOrders: document.getElementById('bh-chk-orders'),
       chkUpcoming: document.getElementById('bh-chk-upcoming'),
-      minPerKInput: document.getElementById('bh-min-perk-input'),
+      minPerMInput: document.getElementById('bh-min-perm-input'),
       minPoolInput: document.getElementById('bh-min-pool-input'),
       chkBuffOnly: document.getElementById('bh-chk-buff-only'),
       chkReadyOnly: document.getElementById('bh-chk-ready-only'),
@@ -189,13 +189,13 @@ export default {
       watchTimer: null,
       nextScanAtMs: 0,
       notifiedKeys: new Set(),
-      dismissedContracts: {},
+      clearedListings: {},
       otherCollapsed: true,
       prefs: {
         contracts: true,
         orders: true,
         upcoming: true,
-        minPerK: 0,
+        minPerM: 0,
         minPool: 0,
         buffOnly: false,
         readyOnly: true,
@@ -204,30 +204,51 @@ export default {
       },
     };
 
+    function fmtPerM(perK) {
+      const perM = (Number(perK) || 0) * 1000;
+      return `${host.ui.fmtNum(perM, perM < 10 ? 2 : 1)} cc / 1M`;
+    }
+
+    function saveClearedListings() {
+      try {
+        localStorage.setItem(STORAGE_KEY_CLEARED, JSON.stringify(bhState.clearedListings));
+      } catch (_) {}
+    }
+
     function loadBountyPrefs() {
       try {
         const raw = JSON.parse(localStorage.getItem(STORAGE_KEY_PREFS) || 'null');
         if (raw && typeof raw === 'object') {
           bhState.prefs = { ...bhState.prefs, ...raw };
+          // Auto-migrate legacy minPerK -> minPerM
+          if (raw.minPerM == null && Number(raw.minPerK) > 0) {
+            bhState.prefs.minPerM = Math.round(Number(raw.minPerK) * 1000 * 100) / 100;
+          }
         }
       } catch (_) {}
       try {
-        const rawDismissed = JSON.parse(localStorage.getItem(STORAGE_KEY_DISMISSED) || 'null');
-        const nowMs = Date.now();
+        const rawCleared = JSON.parse(localStorage.getItem(STORAGE_KEY_CLEARED) || 'null');
         const cleaned = {};
-        if (rawDismissed && typeof rawDismissed === 'object') {
-          for (const [k, ts] of Object.entries(rawDismissed)) {
-            if (nowMs - (Number(ts) || 0) <= 48 * 3600_000) cleaned[k] = Number(ts) || nowMs;
+        if (rawCleared && typeof rawCleared === 'object') {
+          for (const [k, snap] of Object.entries(rawCleared)) {
+            if (snap && typeof snap === 'object') {
+              cleaned[k] = {
+                pool: Number(snap.pool) || 0,
+                perK: Number(snap.perK) || 0,
+                roundNumber: Number(snap.roundNumber) || 0,
+                clearedAt: Number(snap.clearedAt) || Date.now(),
+              };
+            }
           }
         }
-        bhState.dismissedContracts = cleaned;
+        bhState.clearedListings = cleaned;
       } catch (_) {
-        bhState.dismissedContracts = {};
+        bhState.clearedListings = {};
       }
       if (els.chkContracts) els.chkContracts.checked = bhState.prefs.contracts;
       if (els.chkOrders) els.chkOrders.checked = bhState.prefs.orders;
       if (els.chkUpcoming) els.chkUpcoming.checked = bhState.prefs.upcoming;
-      if (els.minPerKInput) els.minPerKInput.value = String(Number(bhState.prefs.minPerK) || 0);
+      if (els.minPerMInput) els.minPerMInput.value = String(Number(bhState.prefs.minPerM) || 0);
       if (els.minPoolInput) els.minPoolInput.value = String(Number(bhState.prefs.minPool) || 0);
       if (els.chkBuffOnly) els.chkBuffOnly.checked = bhState.prefs.buffOnly;
       if (els.chkReadyOnly) els.chkReadyOnly.checked = bhState.prefs.readyOnly;
@@ -244,13 +265,56 @@ export default {
       } catch (_) {}
     }
 
-    function dismissBountyContract(contractId) {
-      if (!contractId) return;
-      bhState.dismissedContracts[String(contractId)] = Date.now();
-      try {
-        localStorage.setItem(STORAGE_KEY_DISMISSED, JSON.stringify(bhState.dismissedContracts));
-      } catch (_) {}
+    function getAllScannedItems(data) {
+      if (!data) return [];
+      return [
+        ...(Array.isArray(data.muContracts) ? data.muContracts : []),
+        ...(Array.isArray(data.orderedBounties) ? data.orderedBounties : []),
+        ...(Array.isArray(data.otherBounties) ? data.otherBounties : []),
+      ];
+    }
+
+    function clearBountyListing(key) {
+      if (!key) return;
+      const item = getAllScannedItems(bhState.data).find((it) => it && it.key === key);
+      bhState.clearedListings[String(key)] = {
+        pool: Number(item?.moneyPool ?? item?.payout ?? 0) || 0,
+        perK: Number(item?.perK) || 0,
+        roundNumber: Number(item?.roundNumber) || 0,
+        clearedAt: Date.now(),
+      };
+      bhState.notifiedKeys.add(String(key));
+      saveClearedListings();
       renderBountyHunter();
+    }
+
+    // Automatically prune cleared keys if a listing disappeared, refilled, changed rate, or changed round
+    // so that if an identical bounty is re-added later it will show up again!
+    function reconcileClearedListings(data) {
+      const liveByKey = new Map();
+      for (const it of getAllScannedItems(data)) {
+        if (it && it.key) liveByKey.set(it.key, it);
+      }
+      let dirty = false;
+      for (const [key, snap] of Object.entries(bhState.clearedListings)) {
+        const cur = liveByKey.get(key);
+        if (!cur) {
+          delete bhState.clearedListings[key];
+          bhState.notifiedKeys.delete(key);
+          dirty = true;
+          continue;
+        }
+        const curPool = Number(cur.moneyPool ?? cur.payout ?? 0) || 0;
+        const poolRefilled = curPool > (Number(snap.pool) || 0) + 0.5;
+        const rateChanged = Math.abs((Number(cur.perK) || 0) - (Number(snap.perK) || 0)) > 1e-6;
+        const roundChanged = (Number(cur.roundNumber) || 0) !== (Number(snap.roundNumber) || 0);
+        if (poolRefilled || rateChanged || roundChanged) {
+          delete bhState.clearedListings[key];
+          bhState.notifiedKeys.delete(key);
+          dirty = true;
+        }
+      }
+      if (dirty) saveClearedListings();
     }
 
     function isPlayerAttackReady(p) {
@@ -263,9 +327,9 @@ export default {
     }
 
     function passesBountyThresholds(b) {
-      const minPerK = Math.max(0, Number(bhState.prefs.minPerK) || 0);
+      const minPerM = Math.max(0, Number(bhState.prefs.minPerM) || 0);
       const minPool = Math.max(0, Number(bhState.prefs.minPool) || 0);
-      if (minPerK > 0 && (Number(b?.perK) || 0) < minPerK) return false;
+      if (minPerM > 0 && (Number(b?.perK) || 0) * 1000 < minPerM) return false;
       if (minPool > 0 && (Number(b?.moneyPool) || 0) < minPool) return false;
       return true;
     }
@@ -277,12 +341,13 @@ export default {
       const list = [];
       if (bhState.prefs.contracts) {
         for (const c of data.muContracts) {
-          if (c.contractId && bhState.dismissedContracts[c.contractId]) continue;
+          if (c.key && bhState.clearedListings[c.key]) continue;
           list.push(c);
         }
       }
       if (bhState.prefs.orders) {
         for (const b of data.orderedBounties) {
+          if (b.key && bhState.clearedListings[b.key]) continue;
           if (!bhState.prefs.upcoming && !isBountyLive(b, nowMs)) continue;
           if (!passesBountyThresholds(b)) continue;
           list.push(b);
@@ -322,6 +387,8 @@ export default {
       const regionPart = item.regionName ? ` · ${escapeHtml(item.regionName)}` : '';
       const roundPart = ` · Round ${item.roundNumber}`;
 
+      const clearBtnHtml = `<button type="button" class="btn btn-ghost btn-sm bh-clear-listing-btn" data-clear-key="${escapeHtml(item.key)}" title="Clear this listing (shows again if removed/refilled later)">✓ Seen</button>`;
+
       if (item.kind === 'contract') {
         const dmgScopeLabel = item.carriedOver ? 'MU battle dmg' : 'MU round dmg';
         const progressPart =
@@ -341,10 +408,6 @@ export default {
             : item.carriedOver
               ? 'Active mercenary contract for your MU (carried over across rounds)'
               : 'Active mercenary contract for your MU';
-        const dismissBtnHtml =
-          item.verifiedActive === false && item.contractId
-            ? `<button type="button" class="btn btn-ghost btn-sm bh-dismiss-contract-btn" data-contract-id="${escapeHtml(item.contractId)}" title="Hide this unverified contract if already completed">Dismiss</button>`
-            : '';
         return `
           <div class="emp-rec-card">
             <div class="emp-rec-top">
@@ -354,14 +417,14 @@ export default {
               </div>
               <div class="ga-badges">
                 ${badgeHtml}
-                <span class="ga-badge mono">${fmtNum(item.perK, 3)} cc / 1k</span>
+                <span class="ga-badge mono">${fmtPerM(item.perK)}</span>
                 <span class="ga-badge mono">${item.verifiedActive ? 'Pool' : 'Payout'} ${fmtNum(item.payout, 1)} cc</span>
               </div>
             </div>
             <div class="bh-card-actions">
               <span class="emp-rec-sub">${footerNote}</span>
               <div style="display:flex; align-items:center; gap:8px;">
-                ${dismissBtnHtml}
+                ${clearBtnHtml}
                 <a class="btn btn-primary ga-open-link" href="${escapeHtml(item.url)}" target="_blank" rel="noopener noreferrer">Open Battle ↗</a>
               </div>
             </div>
@@ -388,12 +451,15 @@ export default {
             <div class="ga-badges">
               ${statusBadge}
               ${orderBadges}
-              <span class="ga-badge mono">${fmtNum(item.perK, 3)} cc / 1k</span>
+              <span class="ga-badge mono">${fmtPerM(item.perK)}</span>
             </div>
           </div>
           <div class="bh-card-actions">
             <span class="emp-rec-sub">${isLive ? 'Bounty active now' : `Goes live at ${fmtHHMM(item.effectiveAtMs)}`}</span>
-            <a class="btn btn-primary ga-open-link" href="${escapeHtml(item.url)}" target="_blank" rel="noopener noreferrer">Open Battle ↗</a>
+            <div style="display:flex; align-items:center; gap:8px;">
+              ${clearBtnHtml}
+              <a class="btn btn-primary ga-open-link" href="${escapeHtml(item.url)}" target="_blank" rel="noopener noreferrer">Open Battle ↗</a>
+            </div>
           </div>
         </div>
       `;
@@ -402,8 +468,10 @@ export default {
     function renderBountyHunter() {
       renderBountySummaryChips();
       const data = bhState.data;
+      const clearedCount = Object.keys(bhState.clearedListings).length;
       if (els.resetSeenBtn) {
-        els.resetSeenBtn.hidden = bhState.notifiedKeys.size === 0;
+        els.resetSeenBtn.hidden = clearedCount === 0 && bhState.notifiedKeys.size === 0;
+        els.resetSeenBtn.textContent = clearedCount > 0 ? `Restore cleared (${clearedCount})` : 'Reset alerts';
       }
 
       if (!data) {
@@ -428,7 +496,10 @@ export default {
       }
 
       const others = data.otherBounties.filter(
-        (b) => (bhState.prefs.upcoming || isBountyLive(b)) && passesBountyThresholds(b)
+        (b) =>
+          (!b.key || !bhState.clearedListings[b.key]) &&
+          (bhState.prefs.upcoming || isBountyLive(b)) &&
+          passesBountyThresholds(b)
       );
       if (els.otherPanel) els.otherPanel.hidden = false;
       if (els.otherCount) {
@@ -485,6 +556,7 @@ export default {
         }
         bhState.data = data;
         bhState.loadedUserId = host.state.player.userId;
+        reconcileClearedListings(data);
         host.ui.updateApiCounter();
 
         // Check notification gates & alert on any newly live MU contract or ordered bounty
@@ -501,7 +573,7 @@ export default {
             const title =
               first.kind === 'contract'
                 ? `MU Contract Live — ${first.attackerName} vs ${first.defenderName}`
-                : `Bounty Live (${fmtNum(first.perK, 3)} cc/1k) — ${first.attackerName} vs ${first.defenderName}`;
+                : `Bounty Live (${fmtPerM(first.perK)}) — ${first.attackerName} vs ${first.defenderName}`;
             const body =
               freshLive.length > 1
                 ? `${freshLive.length} live contracts/bounties match your orders! Click to open Toolagen.`
@@ -571,13 +643,13 @@ export default {
     if (els.scanBtn) {
       els.scanBtn.addEventListener('click', () => runBountyScan({ refreshPlayer: true, isManual: true }));
     }
-    if (els.matchesList) {
-      els.matchesList.addEventListener('click', (e) => {
-        const btn = e.target.closest?.('.bh-dismiss-contract-btn');
-        if (!btn) return;
-        dismissBountyContract(btn.getAttribute('data-contract-id') || '');
-      });
-    }
+    const onClearClick = (e) => {
+      const btn = e.target.closest?.('.bh-clear-listing-btn');
+      if (!btn) return;
+      clearBountyListing(btn.getAttribute('data-clear-key') || '');
+    };
+    if (els.matchesList) els.matchesList.addEventListener('click', onClearClick);
+    if (els.otherList) els.otherList.addEventListener('click', onClearClick);
     if (els.watchBtn) {
       els.watchBtn.addEventListener('click', async () => {
         if (!bhState.watching) {
@@ -619,7 +691,7 @@ export default {
     });
 
     [
-      [els.minPerKInput, 'minPerK'],
+      [els.minPerMInput, 'minPerM'],
       [els.minPoolInput, 'minPool'],
     ].forEach(([inp, key]) => {
       if (!inp) return;
@@ -647,7 +719,9 @@ export default {
 
     if (els.resetSeenBtn) {
       els.resetSeenBtn.addEventListener('click', () => {
+        bhState.clearedListings = {};
         bhState.notifiedKeys.clear();
+        saveClearedListings();
         host.native.clearNativeFiredKey('bounty');
         renderBountyHunter();
         host.ui.renderAll();

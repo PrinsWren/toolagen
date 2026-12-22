@@ -1,5 +1,5 @@
 /**
- * Toolagen — Case Luck API Loader
+ * Toolagen — Case Analyser API Loader
  *
  * Fetches live market orderbooks & prices for Case 1, Case 2, and Scraps,
  * live `itemMarket` fresh-gear sale prices per rarity (for true optimal
@@ -12,13 +12,21 @@ import {
   normalizePlayer,
   extractUserIdFromInput,
   searchPlayerSuggestions,
-} from '../../js/warera-api.js?v=1.0.48-dev';
+} from '../../js/warera-api.js?v=1.0.49-dev';
 
 const ITEM_MARKET_CACHE_TTL_MS = 5 * 60_000;
-const CASE_HIST_CACHE_KEY = 'toolagen_case_hist_v2';
+const CASE_HIST_CACHE_KEY = 'toolagen_case_hist_v3';
 const MAX_CACHED_USERS = 5;
 const TRACKED_CASES = new Set(['case1', 'case2', 'toolbox']);
 const RARITY_LIST = ['common', 'uncommon', 'rare', 'epic', 'legendary', 'mythic'];
+const TOOL_PROD_MEAN = {
+  common: 4.5,
+  uncommon: 9.5,
+  rare: 16.5,
+  epic: 25.5,
+  legendary: 38.0,
+  mythic: 55.5,
+};
 const RARITY_RANK_MAP = {
   common: 0,
   uncommon: 1,
@@ -262,6 +270,7 @@ export async function loadCaseLuckData(
       normalizedPlayer: null,
       countsByCase: makeEmptyCounts(),
       notablePulls: makeEmptyNotables(),
+      toolboxProdSum: 0,
       totalOpenings: 0,
       skippedLegacyCount: 0,
       reachedHistoryEnd: true,
@@ -280,6 +289,7 @@ export async function loadCaseLuckData(
 
   const countsByCase = useIncremental ? cloneCounts(cached.countsByCase) : makeEmptyCounts();
   const notablePulls = useIncremental ? cloneNotables(cached.notablePulls) : makeEmptyNotables();
+  let toolboxProdSum = useIncremental ? Number(cached.toolboxProdSum) || 0 : 0;
   let skippedLegacyCount = useIncremental ? Number(cached.skippedLegacyCount) || 0 : 0;
 
   let cursor = undefined;
@@ -339,6 +349,11 @@ export async function loadCaseLuckData(
       countsByCase[caseCode][dropRarity] += 1;
       newSyncedCount += 1;
 
+      if (caseCode === 'toolbox') {
+        const prodRoll = Number(dropItem?.skills?.production);
+        toolboxProdSum += Number.isFinite(prodRoll) && prodRoll > 0 ? prodRoll : TOOL_PROD_MEAN[dropRarity] || 4.5;
+      }
+
       if ((RARITY_RANK_MAP[dropRarity] ?? 0) >= 2) {
         mergePullIntoNotables(notablePulls[caseCode], {
           id: txId || `${caseCode}_${t.createdAt || newSyncedCount}`,
@@ -372,6 +387,7 @@ export async function loadCaseLuckData(
       skippedLegacyCount,
       countsByCase,
       notablePulls,
+      toolboxProdSum,
       updatedAt: Date.now(),
     });
   }
@@ -383,6 +399,7 @@ export async function loadCaseLuckData(
     normalizedPlayer,
     countsByCase,
     notablePulls,
+    toolboxProdSum,
     totalOpenings,
     skippedLegacyCount,
     reachedHistoryEnd,

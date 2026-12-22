@@ -1,17 +1,18 @@
 /**
- * Toolagen — Loot Vulture Tool Module
+ * Toolagen — Loot Sniper Tool Module
  *
  * Clean, zero-clutter gear-for-damage finder:
- * Pick a rarity filter → see the exact gear icon, item name, and damage needed.
+ * Pick a rarity filter → see the exact gear icon, item name, and damage needed,
+ * honoring your country's alliances, defensive pacts, NAPs, and wars by default.
  */
-import { loadLootVultureData } from './api.js?v=1.0.48-dev';
+import { loadLootSniperData } from './api.js?v=1.0.49-dev';
 import {
   FOOD_OPTIONS,
   AMMO_OPTIONS,
   getGearIconSvg,
   computePlayerCombatCapability,
   scoreBattleOpportunities,
-} from './engine.js?v=1.0.48-dev';
+} from './engine.js?v=1.0.49-dev';
 
 const STORAGE_KEY = 'toolagen_loot_vulture_prefs_v1';
 
@@ -35,7 +36,7 @@ const playerMetaHtml = `
 `;
 
 const templateHtml = `
-      <section class="panel emp-settings-panel lv-controls-panel" aria-label="Loot Vulture controls">
+      <section class="panel emp-settings-panel lv-controls-panel" aria-label="Loot Sniper controls">
         <div class="lv-primary-bar">
           <div class="lv-rarity-pills" id="lv-rarity-pills" role="group" aria-label="Minimum gear rarity">
             ${RARITY_FILTERS.map(
@@ -47,6 +48,11 @@ const templateHtml = `
           <label class="checkbox-label lv-cap-toggle">
             <input type="checkbox" id="lv-chk-limit-cap" checked />
             <span>Only gear I can reach now</span>
+          </label>
+
+          <label class="checkbox-label lv-cap-toggle" title="Hide fighting against allies, defensive pacts, coalition, or active NAPs, and hide fighting for countries at war with yours">
+            <input type="checkbox" id="lv-chk-diplomacy" checked />
+            <span>Honor Allies, Pacts &amp; Wars</span>
           </label>
 
           <button type="button" class="btn btn-primary lv-scan-btn" id="btn-lv-scan">Scan Battles</button>
@@ -76,7 +82,7 @@ const templateHtml = `
                 <option value="best_loot" selected>Best Gear for Least Damage</option>
                 <option value="lowest_dmg">Lowest Damage Needed</option>
                 <option value="highest_rarity">Highest Rarity Available</option>
-                <option value="bounty">Highest Bounty / 1k</option>
+                <option value="bounty">Highest Bounty / 1M</option>
               </select>
             </div>
             <div class="field lv-setup-checkbox-field">
@@ -110,9 +116,9 @@ const templateHtml = `
 
 export default {
   id: 'loot',
-  name: 'Loot Vulture',
-  shortName: 'Loot',
-  pageTitle: 'Toolagen — Loot Vulture',
+  name: 'Loot Sniper',
+  shortName: 'Loot Sniper',
+  pageTitle: 'Toolagen — Loot Sniper',
   category: 'war',
   homeTag: 'Easy Gear & Loot',
   description:
@@ -135,6 +141,7 @@ export default {
       ammoSelect: document.getElementById('lv-ammo-select'),
       sortSelect: document.getElementById('lv-sort-select'),
       chkLimitCap: document.getElementById('lv-chk-limit-cap'),
+      chkDiplomacy: document.getElementById('lv-chk-diplomacy'),
       chkUseFood: document.getElementById('lv-chk-use-food'),
       setupSummaryMeta: document.getElementById('lv-setup-summary-meta'),
       scanBtn: document.getElementById('btn-lv-scan'),
@@ -157,6 +164,7 @@ export default {
       minRarity: 'all',
       sortBy: 'best_loot',
       limitToCapability: true,
+      honorDiplomacy: true,
       useFood: true,
     };
 
@@ -170,6 +178,7 @@ export default {
       if (els.ammoSelect) els.ammoSelect.value = st.ammoId;
       if (els.sortSelect) els.sortSelect.value = st.sortBy;
       if (els.chkLimitCap) els.chkLimitCap.checked = st.limitToCapability;
+      if (els.chkDiplomacy) els.chkDiplomacy.checked = st.honorDiplomacy;
       if (els.chkUseFood) els.chkUseFood.checked = st.useFood;
 
       if (els.setupSummaryMeta) {
@@ -189,6 +198,7 @@ export default {
           if (['all', 'uncommon', 'rare', 'epic'].includes(raw.minRarity)) st.minRarity = raw.minRarity;
           if (['best_loot', 'lowest_dmg', 'highest_rarity', 'bounty'].includes(raw.sortBy)) st.sortBy = raw.sortBy;
           if (typeof raw.limitToCapability === 'boolean') st.limitToCapability = raw.limitToCapability;
+          if (typeof raw.honorDiplomacy === 'boolean') st.honorDiplomacy = raw.honorDiplomacy;
           if (typeof raw.useFood === 'boolean') st.useFood = raw.useFood;
         }
       } catch (_) {}
@@ -205,6 +215,7 @@ export default {
             minRarity: st.minRarity,
             sortBy: st.sortBy,
             limitToCapability: st.limitToCapability,
+            honorDiplomacy: st.honorDiplomacy,
             useFood: st.useFood,
           })
         );
@@ -244,6 +255,11 @@ export default {
         if (els.capStrip) els.capStrip.hidden = true;
       }
 
+      const playerCountryId =
+        st.data.playerCountryId ||
+        st.data.combatStats?.countryId ||
+        (host.state.mode === 'live' ? host.state.player?.countryId : '') ||
+        '';
       const scored = scoreBattleOpportunities(st.data.battles, {
         regions: st.data.regions,
         countriesById: st.data.countriesById,
@@ -252,6 +268,8 @@ export default {
         limitToCapability: st.limitToCapability,
         minRarity: st.minRarity,
         sortBy: st.sortBy,
+        playerCountryId,
+        honorDiplomacy: st.honorDiplomacy,
       });
 
       els.resultsPanel.hidden = false;
@@ -262,10 +280,17 @@ export default {
           : `${scored.rows.length} ${scored.rows.length === 1 ? 'front' : 'fronts'}`;
 
       if (els.filterNote) {
+        const hiddenParts = [];
+        if (scored.hiddenDiplomacyCount > 0) {
+          hiddenParts.push(`${scored.hiddenDiplomacyCount} diplomatic conflicts (Allies/Pacts/Wars)`);
+        }
+        if (scored.hiddenCount > 0) {
+          hiddenParts.push(`${scored.hiddenCount} unreachable above ${fmtCompactDmg(capability.maxBurstDamage)} dmg`);
+        }
         if (!capability.hasStats && st.limitToCapability) {
           els.filterNote.className = 'emp-inv-note is-warn';
           els.filterNote.textContent =
-            'Load a player above to filter by your current burst damage — showing all matching drops for now.';
+            'Load a player above to filter by your current burst damage & country diplomacy — showing all matching drops for now.';
           els.filterNote.hidden = false;
         } else if (capability.hasStats && st.limitToCapability && capability.maxHitsNow === 0) {
           els.filterNote.className = 'emp-inv-note is-warn';
@@ -273,9 +298,14 @@ export default {
             ? 'Public API mode hides your current HP & Food bars. Add your Player API key (top-right) or uncheck "Only gear I can reach now".'
             : 'No HP or Food available for a hit right now. Enable Food heals or uncheck "Only gear I can reach now".';
           els.filterNote.hidden = false;
-        } else if (capability.hasStats && st.limitToCapability && scored.hiddenCount > 0) {
+        } else if (st.honorDiplomacy && !playerCountryId) {
+          els.filterNote.className = 'emp-inv-note is-warn';
+          els.filterNote.textContent =
+            'Load a player above to apply your country\'s alliances, pacts & wars filter.';
+          els.filterNote.hidden = false;
+        } else if (hiddenParts.length > 0) {
           els.filterNote.className = 'emp-inv-note';
-          els.filterNote.textContent = `Hid ${scored.hiddenCount} unreachable fronts above your ${fmtCompactDmg(capability.maxBurstDamage)} burst damage.`;
+          els.filterNote.textContent = `Hid ${hiddenParts.join(' · ')}.`;
           els.filterNote.hidden = false;
         } else {
           els.filterNote.hidden = true;
@@ -294,9 +324,10 @@ export default {
           const p = r.primaryTier;
           const iconRarity = p ? p.rarity : 'common';
           const iconSvg = p ? getGearIconSvg(p.sampleItemCode, 20) : getGearIconSvg('shield', 20);
+          const perM = r.bountyPerK * 1000;
           const bountyBadge =
             r.bountyPerK > 0 && r.bountyPool > 0
-              ? `<span class="ga-badge is-embedded">${fmtNum(r.bountyPerK, 3)} cc/1k</span>`
+              ? `<span class="ga-badge is-embedded">${fmtNum(perM, perM < 10 ? 2 : 1)} cc/1M</span>`
               : '';
 
           const hitsPill =
@@ -364,7 +395,7 @@ export default {
       try {
         const apiKey = apiKeyOverride !== null ? apiKeyOverride : host.api.getActiveApiKey();
         const player = overridePlayer || (host.state.mode === 'live' ? host.state.player : null);
-        const data = await loadLootVultureData(player, apiKey, {
+        const data = await loadLootSniperData(player, apiKey, {
           playerIdentifier,
           onProgress: (msg) => {
             if (els.scanHint) els.scanHint.textContent = msg;
@@ -429,6 +460,13 @@ export default {
     if (els.chkLimitCap) {
       els.chkLimitCap.addEventListener('change', () => {
         st.limitToCapability = els.chkLimitCap.checked;
+        savePrefs();
+        renderResults();
+      });
+    }
+    if (els.chkDiplomacy) {
+      els.chkDiplomacy.addEventListener('change', () => {
+        st.honorDiplomacy = els.chkDiplomacy.checked;
         savePrefs();
         renderResults();
       });
