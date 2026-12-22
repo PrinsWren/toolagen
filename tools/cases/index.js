@@ -7,14 +7,14 @@
  * - 1 sleek unified card per case type (EV + Dual Verdicts + Rarity Bars + Best Pulls)
  * - Showcase Luck Card modal with live box-type toggles at the bottom
  */
-import { loadCaseMarketOnly, loadCaseLuckData } from './api.js?v=1.0.71-dev';
+import { loadCaseMarketOnly, loadCaseLuckData } from './api.js?v=1.0.72-dev';
 import {
   CASE_PROFILES,
   RARITY_ORDER,
   RARITY_LABELS,
   formatDropName,
   computeCaseLuckStats,
-} from './engine.js?v=1.0.71-dev';
+} from './engine.js?v=1.0.72-dev';
 
 const STORAGE_KEY = 'toolagen_case_luck_prefs_v2';
 

@@ -18,7 +18,7 @@ import {
   extractUserIdFromInput,
   searchPlayerSuggestions,
   normalizePlayer,
-} from '../../js/warera-api.js?v=1.0.71-dev';
+} from '../../js/warera-api.js?v=1.0.72-dev';
 
 const SHARED_HISTORY_URL =
   'https://raw.githubusercontent.com/PrinsWren/toolagen/market-data/market-history.json';
@@ -189,6 +189,7 @@ function normalizeEmployeeObject(raw, gameItems = {}) {
     wage: Number(raw.wage ?? 0) || 0,
     wageExpectation: Number(raw.wageExpectation ?? 1) || 1,
     createdAtMs: raw.createdAt ? Date.parse(raw.createdAt) : null,
+    lastMovedAtMs: raw.lastMovedAt ? Date.parse(raw.lastMovedAt) : null,
     contractLockedUntilMs,
     isContractLocked,
   };

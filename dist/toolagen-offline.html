@@ -9960,7 +9960,7 @@ body.fu-body[data-fu-mode='dark'] .fu-player-pill {
         </div>
 
         <p class="footer-note fu-footer-note mono">
-          <span>Toolagen <span id="footer-version">v1.0.71-dev</span> · WarEra tools by Bornagen</span>
+          <span>Toolagen <span id="footer-version">v1.0.72-dev</span> · WarEra tools by Bornagen</span>
           <span class="footer-sep" id="branch-switch-sep" aria-hidden="true" hidden>·</span>
           <a href="../" class="footer-link" id="branch-switch-link" hidden>Stable (main)</a>
         </p>
@@ -18428,6 +18428,7 @@ function normalizeEmployeeObject(raw, gameItems = {}) {
     wage: Number(raw.wage ?? 0) || 0,
     wageExpectation: Number(raw.wageExpectation ?? 1) || 1,
     createdAtMs: raw.createdAt ? Date.parse(raw.createdAt) : null,
+    lastMovedAtMs: raw.lastMovedAt ? Date.parse(raw.lastMovedAt) : null,
     contractLockedUntilMs,
     isContractLocked,
   };
@@ -18882,7 +18883,107 @@ const F2_ANCHOR = 1 << 4;
 const F2_HANDY = 1 << 5;
 const F2_IMPROVISER = 1 << 6;
 
-function buildEmpFastMeta(emp, homeFx) {
+function hasDiamondProdTrait(emp) {
+  if (!Array.isArray(emp?.traits)) return false;
+  for (let i = 0; i < emp.traits.length; i++) {
+    const t = emp.traits[i];
+    const code = typeof t === 'string' ? t : t?.code;
+    if (code === 'diamondInTheRough') {
+      const arg = typeof t === 'object' ? t?.arg : null;
+      if (!arg || String(arg) === 'production') return true;
+    }
+  }
+  return false;
+}
+
+function resolveEmployeeTenureInfo(emp, nowMs = Date.now()) {
+  let hasVet = false;
+  let hasBurn = false;
+  let hasHabit = false;
+  const hasDiaProd = hasDiamondProdTrait(emp);
+  if (Array.isArray(emp?.traits)) {
+    for (let i = 0; i < emp.traits.length; i++) {
+      const t = emp.traits[i];
+      const code = typeof t === 'string' ? t : t?.code;
+      if (code === 'veteran') hasVet = true;
+      else if (code === 'burnout') hasBurn = true;
+      else if (code === 'creatureOfHabit') hasHabit = true;
+    }
+  }
+  const hasTenureCurve = hasVet || hasDiaProd || hasBurn || hasHabit;
+
+  const veteranWas = Number(emp?.pct?.veteran) || 0;
+  const habitWas = Number(emp?.pct?.creatureOfHabit) || 0;
+  const diamondProdWas = Number(emp?.flat?.diamondInTheRough) || 0;
+  const burnoutWas = Number(emp?.flat?.burnout) || 0;
+
+  let currentTenureDays = 0;
+  if (hasTenureCurve) {
+    const movedMs = Number(emp?.lastMovedAtMs);
+    const createdMs = Number(emp?.createdAtMs);
+    const rawTs = Number.isFinite(movedMs) && movedMs > 0
+      ? movedMs
+      : Number.isFinite(createdMs) && createdMs > 0
+        ? createdMs
+        : NaN;
+    if (Number.isFinite(rawTs)) {
+      currentTenureDays = Math.max(0, (nowMs - rawTs) / 86_400_000);
+    } else if (habitWas < 0) {
+      currentTenureDays = 0;
+    } else if (veteranWas > 0) {
+      currentTenureDays = 30;
+    } else if (diamondProdWas > 0) {
+      currentTenureDays = Math.min(4, Math.round(diamondProdWas)) * 10;
+    } else if (burnoutWas < 0) {
+      currentTenureDays = Math.min(3, Math.round(Math.abs(burnoutWas))) * 20;
+    } else {
+      currentTenureDays = HABIT_PENALTY_DAYS;
+    }
+
+    // Clamp to match observed Day-1 live contributions so staying Day-1 delta === 0
+    if (hasVet) {
+      if (veteranWas > 0) {
+        if (currentTenureDays < 30) currentTenureDays = 30;
+      } else if (currentTenureDays >= 30) {
+        currentTenureDays = 29.99;
+      }
+    }
+    if (hasHabit) {
+      if (habitWas < 0) {
+        if (currentTenureDays > HABIT_PENALTY_DAYS - 0.01) currentTenureDays = HABIT_PENALTY_DAYS - 0.01;
+      } else if (currentTenureDays < HABIT_PENALTY_DAYS) {
+        currentTenureDays = HABIT_PENALTY_DAYS;
+      }
+    }
+    if (hasDiaProd) {
+      const tier = clamp(Math.round(diamondProdWas), 0, 4);
+      const lo = tier * 10;
+      const hi = tier < 4 ? (tier + 1) * 10 - 0.01 : Infinity;
+      currentTenureDays = clamp(currentTenureDays, lo, hi);
+    }
+    if (hasBurn) {
+      const tier = clamp(Math.round(Math.abs(burnoutWas)), 0, 3);
+      const lo = tier * 20;
+      const hi = tier < 3 ? (tier + 1) * 20 - 0.01 : Infinity;
+      currentTenureDays = clamp(currentTenureDays, lo, hi);
+    }
+  }
+
+  return {
+    hasVet,
+    hasDiaProd,
+    hasBurn,
+    hasHabit,
+    hasTenureCurve,
+    veteranWas,
+    habitWas,
+    diamondProdWas,
+    burnoutWas,
+    currentTenureDays,
+  };
+}
+
+function buildEmpFastMeta(emp, homeFx, nowMs = Date.now()) {
   let f1 = 0;
   let f2 = 0;
   let specialistItem = null;
@@ -18925,7 +19026,7 @@ function buildEmpFastMeta(emp, homeFx) {
         case 'manHater': f1 |= F1_MAN_HATER; break;
         case 'misogynist': f1 |= F1_MISOGYNIST; break;
         case 'veteran': f2 |= F2_VETERAN; break;
-        case 'diamondInTheRough': f2 |= F2_DIAMOND; break;
+        case 'diamondInTheRough': break;
         case 'burnout': f2 |= F2_BURNOUT; break;
         case 'creatureOfHabit': f2 |= F2_HABIT; break;
         case 'anchor': f2 |= F2_ANCHOR; break;
@@ -18951,11 +19052,11 @@ function buildEmpFastMeta(emp, homeFx) {
     : isImproviser
       ? IMPROVISER_BARE_PCT
       : 0;
-  const veteranWas = Number(emp.pct?.veteran) || 0;
-  const tenureFlatWas = (Number(emp.flat?.diamondInTheRough) || 0) + (Number(emp.flat?.burnout) || 0);
+  const ti = resolveEmployeeTenureInfo(emp, nowMs);
+  if (ti.hasDiaProd) f2 |= F2_DIAMOND;
   const homeSpecPct = clamp(Number(homeFx?.effects?.Specialization?.pct) || 0, 0, MAX_SPEC_PCT);
   const specSpeed = f1 & F1_QUICK_STUDY ? 2 : 1;
-  const hasMoveTenureCurve = Boolean(f2 & (F2_VETERAN | F2_DIAMOND | F2_BURNOUT | F2_HABIT));
+  const hasMoveTenureCurve = ti.hasTenureCurve;
   const hasSocialTrait = Boolean(
     f1 & (
       F1_LONER | F1_SOCIABLE | F1_COMIC | F1_FOREMAN | F1_BULLY | F1_MENTOR |
@@ -18979,13 +19080,19 @@ function buildEmpFastMeta(emp, homeFx) {
     scale,
     curToolPct,
     curToolTraitContribution,
-    veteranWas,
-    tenureFlatWas,
+    tenureInfo: ti,
+    currentTenureDays: ti.currentTenureDays,
+    veteranWas: ti.veteranWas,
+    habitWas: ti.habitWas,
+    diamondProdWas: ti.diamondProdWas,
+    burnoutWas: ti.burnoutWas,
+    tenureFlatWas: ti.diamondProdWas + ti.burnoutWas,
     homeFlat: homeFx.flat,
     homePct: homeFx.pct,
     homeHappy: homeFx.happy,
     homeSpecPct,
     specSpeed,
+    hasTenureCurve: ti.hasTenureCurve,
     hasMoveTenureCurve,
     hasSocialTrait,
     profileKey: [
@@ -19480,7 +19587,7 @@ function computeEmployeePlacementOutput(
   coworkers,
   comp,
   homeEffects,
-  { dayIndex = 1, toolOverride = undefined, ignoreSpecialization = false } = {}
+  { dayIndex = 1, toolOverride = undefined, ignoreSpecialization = false, nowMs = Date.now(), tenureInfo = null } = {}
 ) {
   const moved = comp.id !== emp.companyId;
   const specSpeed = hasTrait(emp, 'quickStudy') ? 2 : 1;
@@ -19493,16 +19600,14 @@ function computeEmployeePlacementOutput(
   let flatDelta = next.flat - homeEffects.flat;
   let pctDelta = next.pct - homeEffects.pct;
 
-  // Company tenure resets ONLY when transferring to a different company (not when the same company changes items)
-  if (moved) {
-    const veteranWas = Number(emp.pct?.veteran) || 0;
-    const tenureFlatWas = (Number(emp.flat?.diamondInTheRough) || 0) + (Number(emp.flat?.burnout) || 0);
-    pctDelta -= veteranWas;
-    flatDelta -= tenureFlatWas;
-
-    if (hasTrait(emp, 'veteran') && dayIndex > 30) pctDelta += 20;
-    if (hasTrait(emp, 'diamondInTheRough') && dayIndex > 10) flatDelta += Math.min(4, Math.floor((dayIndex - 1) / 10));
-    if (hasTrait(emp, 'burnout') && dayIndex > 20) flatDelta -= Math.min(3, Math.floor((dayIndex - 1) / 20));
+  // Symmetric tenure curves: staying advances from `currentTenureDays`, moving resets to day 0
+  const ti = tenureInfo || resolveEmployeeTenureInfo(emp, nowMs);
+  if (ti.hasTenureCurve) {
+    const tenureDay = moved ? dayIndex - 1 : ti.currentTenureDays + (dayIndex - 1);
+    if (ti.hasVet) pctDelta += (tenureDay >= 30 ? 20 : 0) - ti.veteranWas;
+    if (ti.hasHabit) pctDelta += (tenureDay < HABIT_PENALTY_DAYS ? -HABIT_PENALTY_PCT : 0) - ti.habitWas;
+    if (ti.hasDiaProd) flatDelta += Math.min(4, Math.floor(tenureDay / 10)) - ti.diamondProdWas;
+    if (ti.hasBurn) flatDelta += -Math.min(3, Math.floor(tenureDay / 20)) - ti.burnoutWas;
   }
 
   if (toolOverride !== undefined) {
@@ -19536,11 +19641,7 @@ function computeEmployeePlacementOutput(
 
   const baseModel = (emp.P / PROD_DIVISOR) * (1 + emp.B / 100);
   const scale = emp.ptsH > 0 && baseModel > 0 ? emp.ptsH / baseModel : 1;
-  let ptsH = Math.max(0, (P / PROD_DIVISOR) * (1 + B / 100) * scale);
-
-  if (moved && dayIndex <= HABIT_PENALTY_DAYS && hasTrait(emp, 'creatureOfHabit')) {
-    ptsH *= 1 - HABIT_PENALTY_PCT / 100;
-  }
+  const ptsH = Math.max(0, (P / PROD_DIVISOR) * (1 + B / 100) * scale);
 
   return {
     ptsH,
@@ -20195,6 +20296,7 @@ function* optimizeFullPortfolioRunner({
   const membersOf = (cid, map) => validEmps.filter((e) => map[e.id] === cid);
 
   // Baseline home placement effects (anchored to actual initial companies) + precomputed bitmask metadata
+  const evalNowMs = Date.now();
   const homeEffectsById = new Map();
   const empMetaById = new Map();
   for (const e of validEmps) {
@@ -20202,7 +20304,7 @@ function* optimizeFullPortfolioRunner({
     const others = membersOf(e.companyId, initialAssign).filter((o) => o.id !== e.id);
     const homeFx = evaluatePlacementEffects(e, others, comp);
     homeEffectsById.set(e.id, homeFx);
-    empMetaById.set(e.id, buildEmpFastMeta(e, homeFx));
+    empMetaById.set(e.id, buildEmpFastMeta(e, homeFx, evalNowMs));
   }
 
   // Memoized virtual company views per (companyId, itemCode)
@@ -20260,9 +20362,10 @@ function* optimizeFullPortfolioRunner({
       let baseFlatDelta = scratchTotals.flat - meta.homeFlat;
       let basePctDelta = scratchTotals.pct - meta.homePct;
 
-      if (moved) {
-        baseFlatDelta -= meta.tenureFlatWas;
-        basePctDelta -= meta.veteranWas;
+      const t0 = moved ? 0 : meta.currentTenureDays;
+      if (meta.hasTenureCurve) {
+        baseFlatDelta -= meta.diamondProdWas + meta.burnoutWas;
+        basePctDelta -= meta.veteranWas + meta.habitWas;
       }
 
       if (toolMap) {
@@ -20290,11 +20393,23 @@ function* optimizeFullPortfolioRunner({
         const rampEnd = 1 + Math.ceil((MAX_SPEC_PCT - baseSpec) / specSpeed);
         if (rampEnd > empMaxDay) empMaxDay = rampEnd;
       }
-      if (moved && meta.hasMoveTenureCurve) {
-        if ((meta.f2 & F2_HABIT) && HABIT_PENALTY_DAYS + 1 > empMaxDay) empMaxDay = HABIT_PENALTY_DAYS + 1;
-        if ((meta.f2 & F2_VETERAN) && 31 > empMaxDay) empMaxDay = 31;
-        if ((meta.f2 & F2_DIAMOND) && 41 > empMaxDay) empMaxDay = 41;
-        if ((meta.f2 & F2_BURNOUT) && 61 > empMaxDay) empMaxDay = 61;
+      if (meta.hasTenureCurve) {
+        if ((meta.f2 & F2_HABIT) && t0 < HABIT_PENALTY_DAYS) {
+          const end = 1 + Math.ceil(HABIT_PENALTY_DAYS - t0);
+          if (end > empMaxDay) empMaxDay = end;
+        }
+        if ((meta.f2 & F2_VETERAN) && t0 < 30) {
+          const end = 1 + Math.ceil(30 - t0);
+          if (end > empMaxDay) empMaxDay = end;
+        }
+        if ((meta.f2 & F2_DIAMOND) && t0 < 40) {
+          const end = 1 + Math.ceil(40 - t0);
+          if (end > empMaxDay) empMaxDay = end;
+        }
+        if ((meta.f2 & F2_BURNOUT) && t0 < 60) {
+          const end = 1 + Math.ceil(60 - t0);
+          if (end > empMaxDay) empMaxDay = end;
+        }
       }
       if (empMaxDay > days) empMaxDay = days;
 
@@ -20302,10 +20417,11 @@ function* optimizeFullPortfolioRunner({
       const scale = meta.scale;
       const empP = emp.P;
       const empB = emp.B;
-      const hasHabit = moved && Boolean(meta.f2 & F2_HABIT);
-      const hasVet = moved && Boolean(meta.f2 & F2_VETERAN);
-      const hasDia = moved && Boolean(meta.f2 & F2_DIAMOND);
-      const hasBurn = moved && Boolean(meta.f2 & F2_BURNOUT);
+      const hasTenure = meta.hasTenureCurve;
+      const hasHabit = Boolean(meta.f2 & F2_HABIT);
+      const hasVet = Boolean(meta.f2 & F2_VETERAN);
+      const hasDia = Boolean(meta.f2 & F2_DIAMOND);
+      const hasBurn = Boolean(meta.f2 & F2_BURNOUT);
 
       let empDay1PP = 0;
       let empSteadyPP = 0;
@@ -20317,15 +20433,18 @@ function* optimizeFullPortfolioRunner({
           : clamp(baseSpec + (d - 1) * specSpeed, 0, MAX_SPEC_PCT);
         let fd = baseFlatDelta;
         let pd = basePctDelta + daySpec;
-        if (hasVet && d > 30) pd += 20;
-        if (hasDia && d > 10) fd += Math.min(4, ((d - 1) / 10) | 0);
-        if (hasBurn && d > 20) fd -= Math.min(3, ((d - 1) / 20) | 0);
+        if (hasTenure) {
+          const td = t0 + (d - 1);
+          if (hasVet && td >= 30) pd += 20;
+          if (hasHabit && td < HABIT_PENALTY_DAYS) pd -= HABIT_PENALTY_PCT;
+          if (hasDia && td >= 10) fd += Math.min(4, Math.floor(td / 10));
+          if (hasBurn && td >= 20) fd -= Math.min(3, Math.floor(td / 20));
+        }
 
         const P = empP + fd;
         const B = empB + pd;
         let ptsH = ((P > 1 ? P : 1) / PROD_DIVISOR) * (1 + B / 100) * scale;
         if (ptsH < 0) ptsH = 0;
-        if (hasHabit && d <= HABIT_PENALTY_DAYS) ptsH *= 1 - HABIT_PENALTY_PCT / 100;
         const dayEmpPP = (ptsH + extraPP) * 24;
         if (d === 1) empDay1PP = dayEmpPP;
         empSteadyPP = dayEmpPP;
@@ -20363,12 +20482,15 @@ function* optimizeFullPortfolioRunner({
     const moved = comp.id !== emp.companyId;
     let fd = scratchTotals.flat - meta.homeFlat;
     let pdNoTool = scratchTotals.pct - meta.homePct;
-    if (moved) {
-      fd -= meta.tenureFlatWas;
-      pdNoTool -= meta.veteranWas;
-      if ((meta.f2 & F2_VETERAN) && dayIndex > 30) pdNoTool += 20;
-      if ((meta.f2 & F2_DIAMOND) && dayIndex > 10) fd += Math.min(4, ((dayIndex - 1) / 10) | 0);
-      if ((meta.f2 & F2_BURNOUT) && dayIndex > 20) fd -= Math.min(3, ((dayIndex - 1) / 20) | 0);
+    if (meta.hasTenureCurve) {
+      const t0 = moved ? 0 : meta.currentTenureDays;
+      const td = t0 + (dayIndex - 1);
+      fd -= meta.diamondProdWas + meta.burnoutWas;
+      pdNoTool -= meta.veteranWas + meta.habitWas;
+      if ((meta.f2 & F2_VETERAN) && td >= 30) pdNoTool += 20;
+      if ((meta.f2 & F2_HABIT) && td < HABIT_PENALTY_DAYS) pdNoTool -= HABIT_PENALTY_PCT;
+      if ((meta.f2 & F2_DIAMOND) && td >= 10) fd += Math.min(4, Math.floor(td / 10));
+      if ((meta.f2 & F2_BURNOUT) && td >= 20) fd -= Math.min(3, Math.floor(td / 20));
     }
     const daySpec = ignoreSpecialization
       ? meta.homeSpecPct
@@ -20386,7 +20508,6 @@ function* optimizeFullPortfolioRunner({
 
     const P = emp.P + fd;
     const pFactor = ((P > 1 ? P : 1) / PROD_DIVISOR) * meta.scale;
-    const habitMult = moved && dayIndex <= HABIT_PENALTY_DAYS && (meta.f2 & F2_HABIT) ? 1 - HABIT_PENALTY_PCT / 100 : 1;
     const bBase = emp.B + pdNoTool;
     const evalPtsH = (tool) => {
       const holds = Boolean(tool && isWorkingTool(tool));
@@ -20395,7 +20516,7 @@ function* optimizeFullPortfolioRunner({
         : meta.isImproviser
           ? IMPROVISER_BARE_PCT
           : 0;
-      const v = pFactor * (1 + (bBase + contrib) / 100) * habitMult;
+      const v = pFactor * (1 + (bBase + contrib) / 100);
       return v > 0 ? v : 0;
     };
     return { evalPtsH, extraPP: scratchTotals.extraEngineHourlyPP };
@@ -20433,11 +20554,24 @@ function* optimizeFullPortfolioRunner({
           if (rampEnd > steadyDay) steadyDay = rampEnd;
         }
       }
-      if (moved && meta.hasMoveTenureCurve) {
-        if ((meta.f2 & F2_HABIT) && HABIT_PENALTY_DAYS + 1 > steadyDay) steadyDay = HABIT_PENALTY_DAYS + 1;
-        if ((meta.f2 & F2_VETERAN) && 31 > steadyDay) steadyDay = 31;
-        if ((meta.f2 & F2_DIAMOND) && 41 > steadyDay) steadyDay = 41;
-        if ((meta.f2 & F2_BURNOUT) && 61 > steadyDay) steadyDay = 61;
+      if (meta.hasTenureCurve) {
+        const t0 = moved ? 0 : meta.currentTenureDays;
+        if ((meta.f2 & F2_HABIT) && t0 < HABIT_PENALTY_DAYS) {
+          const end = 1 + Math.ceil(HABIT_PENALTY_DAYS - t0);
+          if (end > steadyDay) steadyDay = end;
+        }
+        if ((meta.f2 & F2_VETERAN) && t0 < 30) {
+          const end = 1 + Math.ceil(30 - t0);
+          if (end > steadyDay) steadyDay = end;
+        }
+        if ((meta.f2 & F2_DIAMOND) && t0 < 40) {
+          const end = 1 + Math.ceil(40 - t0);
+          if (end > steadyDay) steadyDay = end;
+        }
+        if ((meta.f2 & F2_BURNOUT) && t0 < 60) {
+          const end = 1 + Math.ceil(60 - t0);
+          if (end > steadyDay) steadyDay = end;
+        }
       }
     }
     const maxEvalDay = Math.min(days, steadyDay);
@@ -20447,10 +20581,13 @@ function* optimizeFullPortfolioRunner({
       for (const e of staff) {
         const others = staff.filter((o) => o.id !== e.id);
         const toolOverride = toolMap ? toolMap[e.id] || null : undefined;
+        const meta = empMetaById.get(e.id);
         const out = computeEmployeePlacementOutput(e, others, comp, homeEffectsById.get(e.id), {
           dayIndex: d,
           toolOverride,
           ignoreSpecialization,
+          nowMs: evalNowMs,
+          tenureInfo: meta.tenureInfo,
         });
         dayPP += out.totalHourlyPP * 24;
       }
@@ -22126,6 +22263,129 @@ function* optimizeFullPortfolioRunner({
       }
     }
 
+    // Bounded 2-swap employee pruning (eliminates zero-value swaps on full companies)
+    if (effectiveOptimizeMoves && unlockedEmps.length >= 2) {
+      let swapPruned = true;
+      for (let sPass = 0; sPass < unlockedEmps.length && swapPruned; sPass++) {
+        swapPruned = false;
+        const baseGoal = goalTargets.length > 0 ? readGoalPenalty() : 0;
+        const baseRaw = enforceFullSelfSufficiency ? readRawPenalty() : 0;
+        for (let i = 0; i < unlockedEmps.length && !swapPruned; i++) {
+          const eA = unlockedEmps[i];
+          const cidA = curEmp[eA.id];
+          const homeA = initialAssign[eA.id];
+          if (cidA === homeA) continue;
+          const stA = staffByCid.get(cidA);
+          const idxA = stA.indexOf(eA);
+          for (let j = i + 1; j < unlockedEmps.length && !swapPruned; j++) {
+            const eB = unlockedEmps[j];
+            const cidB = curEmp[eB.id];
+            const homeB = initialAssign[eB.id];
+            if (cidB === homeB || cidB === cidA) continue;
+            if (cidA !== homeB && cidB !== homeA) continue;
+            const stB = staffByCid.get(cidB);
+            const idxB = stB.indexOf(eB);
+            stA[idxA] = eB;
+            stB[idxB] = eA;
+            const sA = evaluateCompanySummaryFast(cidA, curItems[cidA], stA, curTools);
+            const sB = evaluateCompanySummaryFast(cidB, curItems[cidB], stB, curTools);
+            const d = evalDelta2(cidA, sA, cidB, sB, 0);
+            const blockGoal = goalTargets.length > 0 && d.goalPen > baseGoal + 0.5;
+            const blockRaw = enforceFullSelfSufficiency && d.rawPen > baseRaw + 0.5;
+            if (!blockGoal && !blockRaw && d.netHorizonRealCC >= -0.05 && d.netHorizonEffCC >= -0.05) {
+              curEmp[eA.id] = cidB;
+              curEmp[eB.id] = cidA;
+              commitCompanySummary(cidA, sA);
+              commitCompanySummary(cidB, sB);
+              swapPruned = true;
+            } else {
+              stA[idxA] = eA;
+              stB[idxB] = eB;
+            }
+          }
+        }
+      }
+
+      // Bounded full-cycle employee pruning (reverts zero-value k-way displacement cycles)
+      const blockedCycleEmpIds = new Set();
+      for (let cPass = 0; cPass < unlockedEmps.length; cPass++) {
+        const adj = new Map();
+        for (let i = 0; i < unlockedEmps.length; i++) {
+          const e = unlockedEmps[i];
+          if (blockedCycleEmpIds.has(e.id)) continue;
+          const fromCid = curEmp[e.id];
+          const toCid = initialAssign[e.id];
+          if (fromCid === toCid) continue;
+          if (!adj.has(fromCid)) adj.set(fromCid, []);
+          adj.get(fromCid).push({ emp: e, fromCid, toCid });
+        }
+        const cycle = findShortestCycle(adj);
+        if (!cycle || cycle.length < 2) break;
+
+        const baseGoal = goalTargets.length > 0 ? readGoalPenalty() : 0;
+        const baseRaw = enforceFullSelfSufficiency ? readRawPenalty() : 0;
+        const touchedCids = Array.from(new Set(cycle.map((ed) => ed.fromCid)));
+        const savedStaff = new Map();
+        for (const cid of touchedCids) savedStaff.set(cid, staffByCid.get(cid).slice());
+
+        for (const ed of cycle) {
+          removeEmpFromArr(staffByCid.get(ed.fromCid), ed.emp);
+          staffByCid.get(ed.toCid).push(ed.emp);
+        }
+
+        const oldSums = new Map();
+        const newSums = new Map();
+        let dReal = 0;
+        let dEff = 0;
+        for (const cid of touchedCids) {
+          const oldS = summaryCache.get(cid);
+          const newS = evaluateCompanySummaryFast(cid, curItems[cid], staffByCid.get(cid), curTools);
+          oldSums.set(cid, oldS);
+          newSums.set(cid, newS);
+          dReal += newS.horizonRealCC - oldS.horizonRealCC;
+          dEff += newS.horizonEffCC - oldS.horizonEffCC;
+        }
+        let nextRaw = 0;
+        let nextGoal = 0;
+        if (enforceFullSelfSufficiency) {
+          for (const cid of touchedCids) {
+            applySummaryRaw(oldSums.get(cid), -1);
+            applySummaryRaw(newSums.get(cid), 1);
+          }
+          nextRaw = readRawPenalty();
+          for (const cid of touchedCids) {
+            applySummaryRaw(newSums.get(cid), -1);
+            applySummaryRaw(oldSums.get(cid), 1);
+          }
+        }
+        if (goalTargets.length > 0) {
+          for (const cid of touchedCids) {
+            const os = oldSums.get(cid);
+            const ns = newSums.get(cid);
+            ppByItem.set(os.itemCode, (ppByItem.get(os.itemCode) || 0) - os.steadyPP);
+            ppByItem.set(ns.itemCode, (ppByItem.get(ns.itemCode) || 0) + ns.steadyPP);
+          }
+          nextGoal = readGoalPenalty();
+          for (const cid of touchedCids) {
+            const os = oldSums.get(cid);
+            const ns = newSums.get(cid);
+            ppByItem.set(ns.itemCode, (ppByItem.get(ns.itemCode) || 0) - ns.steadyPP);
+            ppByItem.set(os.itemCode, (ppByItem.get(os.itemCode) || 0) + os.steadyPP);
+          }
+        }
+
+        const blockGoal = goalTargets.length > 0 && nextGoal > baseGoal + 0.5;
+        const blockRaw = enforceFullSelfSufficiency && nextRaw > baseRaw + 0.5;
+        if (!blockGoal && !blockRaw && dReal >= -0.05 && dEff >= -0.05) {
+          for (const ed of cycle) curEmp[ed.emp.id] = ed.toCid;
+          for (const cid of touchedCids) commitCompanySummary(cid, newSums.get(cid));
+        } else {
+          for (const cid of touchedCids) staffByCid.set(cid, savedStaff.get(cid));
+          for (const ed of cycle) blockedCycleEmpIds.add(ed.emp.id);
+        }
+      }
+    }
+
     curTools = effectiveOptimizeTools ? solveToolsForState(curItems, curEmp, staffByCid) : { ...initialTools };
     const totalStats = evaluateStateDelta(
       initialItems,
@@ -22569,6 +22829,10 @@ function* optimizeFullPortfolioRunner({
               for (const e of unlockedSwap.nextB) empSwap[e.id] = cB.id;
               const t2 = effectiveOptimizeTools ? solveToolsForState(unswappedItems, empSwap) : bestSolution.curTools;
               candidates.push(evalSolutionCandidate(unswappedItems, empSwap, t2));
+              if (unlockedEmps.length > 0) {
+                const polSwap = polishEmployeesForFixedItems(unswappedItems, empSwap);
+                candidates.push(evalSolutionCandidate(unswappedItems, polSwap.empMap, polSwap.toolsMap));
+              }
             }
           }
 
@@ -22576,6 +22840,10 @@ function* optimizeFullPortfolioRunner({
           if (effectiveOptimizeMoves && unlockedEmps.length > 0) {
             const pol = polishEmployeesForFixedItems(unswappedItems, bestSolution.curEmp);
             candidates.push(evalSolutionCandidate(unswappedItems, pol.empMap, pol.toolsMap));
+            if (isReciprocal) {
+              const polInit = polishEmployeesForFixedItems(unswappedItems, initialAssign);
+              candidates.push(evalSolutionCandidate(unswappedItems, polInit.empMap, polInit.toolsMap));
+            }
           }
 
           let bestCand = null;
@@ -29720,7 +29988,7 @@ const { isAndroidApp, getAndroidPermissionStatus, requestAndroidNotificationPerm
 const { loadPlayerProfile, refreshPlayerStats, verifyApiKey, resolveApiKeyOwnerId, getRateState, extractFoodConfigs, searchPlayerSuggestions, rankPlayerSuggestions, extractUserIdFromInput } = __require("js/warera-api.js");
 const { REGISTERED_TOOLS } = __require("js/tools-registry.js");
 const { initFieldUnit } = __require("js/field-unit.js");
-const APP_VERSION = 'v1.0.71-dev';
+const APP_VERSION = 'v1.0.72-dev';
 
 const STORAGE_KEYS = {
   token: 'warera_tools_api_key_v1',
