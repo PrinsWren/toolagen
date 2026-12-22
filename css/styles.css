@@ -4574,6 +4574,50 @@ select {
   }
 }
 
+/* Company Optimizer — Compact company dividers in Hammer Assignments */
+.opt-tool-comp-divider {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+  padding: 2px 2px 0;
+}
+
+.opt-tool-comp-divider:first-child {
+  margin-top: 0;
+}
+
+.opt-tool-comp-name {
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--text);
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+}
+
+.opt-tool-comp-item {
+  font-size: 10.5px;
+  padding: 1px 6px;
+  border-radius: 5px;
+  background: var(--fu-well, var(--surface-2, rgba(0, 0, 0, 0.08)));
+  border: 1px solid var(--fu-well-border, var(--border));
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+.opt-tool-comp-line {
+  flex: 1 1 auto;
+  height: 1px;
+  background: var(--border);
+  min-width: 16px;
+}
+
+.opt-tool-comp-cnt {
+  font-size: 10.5px;
+  color: var(--text-dim);
+  white-space: nowrap;
+}
+
 /* Watchlist star & daily sim in Market View */
 .mkt-pin-btn {
   background: none;

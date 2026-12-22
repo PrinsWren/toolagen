@@ -6,7 +6,7 @@
  * swaps / 3-way rotations, and universal Hammer assignments in one unified plan.
  */
 
-import { loadCompanyOptimizerData } from './api.js?v=1.0.65-dev';
+import { loadCompanyOptimizerData } from './api.js?v=1.0.66-dev';
 import {
   HAMMER_TIERS,
   ITEM_LABELS,
@@ -14,7 +14,7 @@ import {
   formatItemLabel,
   formatTraitLabel,
   optimizeFullPortfolioAsync,
-} from './engine.js?v=1.0.65-dev';
+} from './engine.js?v=1.0.66-dev';
 
 const STORAGE_KEYS = {
   inventoryHammers: 'toolagen_inventory_hammers_v1', // Shared with Employee Manager!
@@ -1438,9 +1438,48 @@ export default {
           .join('');
       }
 
-      // 3. Hammer Assignments
+      // 3. Hammer Assignments (grouped & ordered by company with compact dividers)
       els.toolsPanel.hidden = !showTools;
       els.toolsCount.textContent = `${plan.totalToolsScanned} ${plan.totalToolsScanned === 1 ? 'hammer' : 'hammers'} · ${plan.toolChanges.length} ${plan.toolChanges.length === 1 ? 'change' : 'changes'}`;
+
+      const compOrderMap = new Map(
+        Array.isArray(plan.blueprint) ? plan.blueprint.map((bp, idx) => [bp.company.id, idx]) : []
+      );
+      const groupToolRowsByCompany = (rows, sortWithinFn) => {
+        const groups = new Map();
+        for (const row of rows) {
+          const cid = row.finalCompany?.id || row.finalCompany?.name || 'unknown';
+          let grp = groups.get(cid);
+          if (!grp) {
+            grp = {
+              compId: cid,
+              companyName: row.finalCompany?.name || 'Company',
+              itemLabel: row.finalItemLabel || '',
+              orderIdx: compOrderMap.has(cid) ? compOrderMap.get(cid) : 9999,
+              rows: [],
+            };
+            groups.set(cid, grp);
+          }
+          grp.rows.push(row);
+        }
+        const sortedGroups = Array.from(groups.values()).sort((a, b) => {
+          if (a.orderIdx !== b.orderIdx) return a.orderIdx - b.orderIdx;
+          return a.companyName.localeCompare(b.companyName);
+        });
+        for (const grp of sortedGroups) {
+          if (sortWithinFn) grp.rows.sort(sortWithinFn);
+        }
+        return sortedGroups;
+      };
+
+      const renderToolCompDivider = (grp, countLabel) => `
+        <div class="opt-tool-comp-divider">
+          <span class="opt-tool-comp-name">${escapeHtml(grp.companyName)}</span>
+          <span class="opt-tool-comp-item mono">${escapeHtml(grp.itemLabel)}</span>
+          <span class="opt-tool-comp-line" aria-hidden="true"></span>
+          <span class="opt-tool-comp-cnt mono">${escapeHtml(countLabel)}</span>
+        </div>
+      `;
 
       if (plan.toolChanges.length === 0) {
         els.toolsList.innerHTML =
@@ -1448,50 +1487,66 @@ export default {
             ? '<div class="ga-empty-state"><p>No hammers detected yet. Add your Private API key or enter spare hammers above.</p></div>'
             : '<div class="ga-empty-state"><p>All hammers are already optimally assigned for the final company plan.</p></div>';
       } else {
-        els.toolsList.innerHTML = plan.toolChanges
-          .map((row) => {
-            const curLabel = row.currentTool ? fmtToolLabel(row.currentTool) : 'None';
-            const recLabel = row.recommendedTool ? fmtToolLabel(row.recommendedTool) : 'None';
-            let badge = '';
-            let detail = '';
-            if (row.action === 'equip_inventory') {
-              badge = `<span class="ga-badge is-embedded">Equip ${escapeHtml(recLabel)} (Inventory)</span>`;
-              detail = `${escapeHtml(row.finalCompany.name)} (${escapeHtml(row.finalItemLabel)}) · Current: ${escapeHtml(curLabel)} → ${fmtSigned(row.deltaFromCurrentCC, 2, ' cc/d')}`;
-            } else if (row.action === 'move_from_employee') {
-              const fromWho = row.recommendedTool?.currentOwnerName || 'coworker';
-              badge = `<span class="ga-badge is-embedded">Give ${escapeHtml(recLabel)} (from ${escapeHtml(fromWho)})</span>`;
-              detail = `${escapeHtml(row.finalCompany.name)} (${escapeHtml(row.finalItemLabel)}) · Current: ${escapeHtml(curLabel)} → ${fmtSigned(row.deltaFromCurrentCC, 2, ' cc/d')}`;
-            } else if (row.action === 'unequip_loss') {
-              badge = '<span class="ga-badge is-danger">Unequip hammer (net loss!)</span>';
-              detail = `${escapeHtml(curLabel)} suppresses Improviser (+25% bare) — unequipping gains ${fmtSigned(row.deltaFromCurrentCC, 2, ' cc/d')}`;
-            } else {
-              const toWho = row.movedToEmployeeName ? `Move hammer to ${escapeHtml(row.movedToEmployeeName)}` : 'Move hammer';
-              badge = `<span class="ga-badge is-keyword">${toWho}</span>`;
-              detail = `Current: ${escapeHtml(curLabel)} → Higher value on ${escapeHtml(row.movedToEmployeeName || 'another employee')}`;
-            }
-            const doneKey = `tool:${row.employee.id}:${row.action}`;
-            const isDone = optState.doneKeys.has(doneKey);
-            return `
-              <div class="emp-rec-card${row.action === 'unequip_loss' ? ' is-loss' : ''}${isDone ? ' is-step-done' : ''}" data-step-card="${escapeHtml(doneKey)}">
-                <div class="emp-rec-top">
-                  <div>
-                    <div class="emp-rec-title">${escapeHtml(row.employee.name)} <span style="font-weight:400; color:var(--text-muted);">· Prod ${fmtNum(row.employee.P, 0)}</span></div>
-                    <div class="emp-rec-sub">${detail}</div>
+        const changeGroups = groupToolRowsByCompany(
+          plan.toolChanges,
+          (a, b) => b.deltaFromCurrentCC - a.deltaFromCurrentCC
+        );
+        els.toolsList.innerHTML = changeGroups
+          .map((grp) => {
+            const divider = renderToolCompDivider(
+              grp,
+              `${grp.rows.length} ${grp.rows.length === 1 ? 'change' : 'changes'}`
+            );
+            const cards = grp.rows
+              .map((row) => {
+                const curLabel = row.currentTool ? fmtToolLabel(row.currentTool) : 'None';
+                const recLabel = row.recommendedTool ? fmtToolLabel(row.recommendedTool) : 'None';
+                let badge = '';
+                let detail = '';
+                if (row.action === 'equip_inventory') {
+                  badge = `<span class="ga-badge is-embedded">Equip ${escapeHtml(recLabel)} (Inventory)</span>`;
+                  detail = `Current: ${escapeHtml(curLabel)} → ${fmtSigned(row.deltaFromCurrentCC, 2, ' cc/d')}`;
+                } else if (row.action === 'move_from_employee') {
+                  const fromWho = row.recommendedTool?.currentOwnerName || 'coworker';
+                  badge = `<span class="ga-badge is-embedded">Give ${escapeHtml(recLabel)} (from ${escapeHtml(fromWho)})</span>`;
+                  detail = `Current: ${escapeHtml(curLabel)} → ${fmtSigned(row.deltaFromCurrentCC, 2, ' cc/d')}`;
+                } else if (row.action === 'unequip_loss') {
+                  badge = '<span class="ga-badge is-danger">Unequip hammer (net loss!)</span>';
+                  detail = `${escapeHtml(curLabel)} suppresses Improviser (+25% bare) — unequipping gains ${fmtSigned(row.deltaFromCurrentCC, 2, ' cc/d')}`;
+                } else {
+                  const toWho = row.movedToEmployeeName ? `Move hammer to ${escapeHtml(row.movedToEmployeeName)}` : 'Move hammer';
+                  const toDest = row.movedToEmployeeName
+                    ? `${escapeHtml(row.movedToEmployeeName)}${row.movedToCompanyName ? ` (${escapeHtml(row.movedToCompanyName)})` : ''}`
+                    : 'another employee';
+                  badge = `<span class="ga-badge is-keyword">${toWho}</span>`;
+                  detail = `Current: ${escapeHtml(curLabel)} → Higher value on ${toDest}`;
+                }
+                const doneKey = `tool:${row.employee.id}:${row.action}`;
+                const isDone = optState.doneKeys.has(doneKey);
+                return `
+                  <div class="emp-rec-card${row.action === 'unequip_loss' ? ' is-loss' : ''}${isDone ? ' is-step-done' : ''}" data-step-card="${escapeHtml(doneKey)}">
+                    <div class="emp-rec-top">
+                      <div>
+                        <div class="emp-rec-title">${escapeHtml(row.employee.name)} <span style="font-weight:400; color:var(--text-muted);">· Prod ${fmtNum(row.employee.P, 0)}</span></div>
+                        <div class="emp-rec-sub">${detail}</div>
+                      </div>
+                      <div class="ga-badges">
+                        ${row.isHandy ? '<span class="ga-badge is-embedded">Handy (+40%)</span>' : ''}
+                        ${row.isImproviser ? '<span class="ga-badge is-keyword">Improviser (+25% bare)</span>' : ''}
+                        ${badge}
+                        <button type="button" class="step-done-btn${isDone ? ' is-done' : ''}" data-opt-done="${escapeHtml(doneKey)}" aria-pressed="${String(isDone)}">${isDone ? '✓ Done' : 'Done'}</button>
+                      </div>
+                    </div>
                   </div>
-                  <div class="ga-badges">
-                    ${row.isHandy ? '<span class="ga-badge is-embedded">Handy (+40%)</span>' : ''}
-                    ${row.isImproviser ? '<span class="ga-badge is-keyword">Improviser (+25% bare)</span>' : ''}
-                    ${badge}
-                    <button type="button" class="step-done-btn${isDone ? ' is-done' : ''}" data-opt-done="${escapeHtml(doneKey)}" aria-pressed="${String(isDone)}">${isDone ? '✓ Done' : 'Done'}</button>
-                  </div>
-                </div>
-              </div>
-            `;
+                `;
+              })
+              .join('');
+            return divider + cards;
           })
           .join('');
       }
 
-      // Optional full employee hammer overview inside Hammer Assigner mode
+      // Optional full employee hammer overview inside Hammer Assigner mode (grouped by company)
       if (els.allHammersDetails && els.allHammersList) {
         const allRows = Array.isArray(plan.toolRows) ? plan.toolRows : [];
         if (mode === 'hammers_only' && allRows.length > 0) {
@@ -1499,31 +1554,42 @@ export default {
           if (els.allHammersSummary) {
             els.allHammersSummary.textContent = `All employee hammer assignments (${allRows.length} employees)`;
           }
-          els.allHammersList.innerHTML = allRows
-            .map((r) => {
-              const curL = r.currentTool ? fmtToolLabel(r.currentTool) : 'None';
-              const recL = r.recommendedTool ? fmtToolLabel(r.recommendedTool) : 'None';
-              const statusTxt =
-                r.action === 'keep'
-                  ? '<span class="ga-badge is-embedded">Keep ✓</span>'
-                  : r.action === 'none'
-                    ? '<span class="ga-badge">No hammer</span>'
-                    : `<span class="ga-badge is-keyword">${escapeHtml(recL)}</span>`;
-              return `
-                <div class="emp-rec-card">
-                  <div class="emp-rec-top">
-                    <div>
-                      <div class="emp-rec-title">${escapeHtml(r.employee.name)} <span style="font-weight:400; color:var(--text-muted);">· ${escapeHtml(r.finalCompany.name)} (${escapeHtml(r.finalItemLabel)}) · Prod ${fmtNum(r.employee.P, 0)}</span></div>
-                      <div class="emp-rec-sub">Current: ${escapeHtml(curL)} → Recommended: ${escapeHtml(recL)}</div>
+          const allGroups = groupToolRowsByCompany(allRows, (a, b) => {
+            const pctDiff = (Number(b.recommendedTool?.bonusPct) || 0) - (Number(a.recommendedTool?.bonusPct) || 0);
+            if (Math.abs(pctDiff) > 0.05) return pctDiff;
+            return (Number(b.employee?.P) || 0) - (Number(a.employee?.P) || 0);
+          });
+          els.allHammersList.innerHTML = allGroups
+            .map((grp) => {
+              const divider = renderToolCompDivider(grp, `${grp.rows.length} staff`);
+              const cards = grp.rows
+                .map((r) => {
+                  const curL = r.currentTool ? fmtToolLabel(r.currentTool) : 'None';
+                  const recL = r.recommendedTool ? fmtToolLabel(r.recommendedTool) : 'None';
+                  const statusTxt =
+                    r.action === 'keep'
+                      ? '<span class="ga-badge is-embedded">Keep ✓</span>'
+                      : r.action === 'none'
+                        ? '<span class="ga-badge">No hammer</span>'
+                        : `<span class="ga-badge is-keyword">${escapeHtml(recL)}</span>`;
+                  return `
+                    <div class="emp-rec-card">
+                      <div class="emp-rec-top">
+                        <div>
+                          <div class="emp-rec-title">${escapeHtml(r.employee.name)} <span style="font-weight:400; color:var(--text-muted);">· Prod ${fmtNum(r.employee.P, 0)}</span></div>
+                          <div class="emp-rec-sub">Current: ${escapeHtml(curL)} → Recommended: ${escapeHtml(recL)}</div>
+                        </div>
+                        <div class="ga-badges">
+                          ${r.isHandy ? '<span class="ga-badge is-embedded">Handy (+40%)</span>' : ''}
+                          ${r.isImproviser ? '<span class="ga-badge is-keyword">Improviser (+25% bare)</span>' : ''}
+                          ${statusTxt}
+                        </div>
+                      </div>
                     </div>
-                    <div class="ga-badges">
-                      ${r.isHandy ? '<span class="ga-badge is-embedded">Handy (+40%)</span>' : ''}
-                      ${r.isImproviser ? '<span class="ga-badge is-keyword">Improviser (+25% bare)</span>' : ''}
-                      ${statusTxt}
-                    </div>
-                  </div>
-                </div>
-              `;
+                  `;
+                })
+                .join('');
+              return divider + cards;
             })
             .join('');
         } else {
