@@ -1,12 +1,14 @@
 /**
  * Toolagen — Case Analyser & Optimal Sell-or-Scrap EV Engine
  *
- * - Official published in-game drop rates for Case 1, Case 2, and Toolbox.
+ * - Official published in-game drop rates for Case 1, Case 2, Wooden Case, and Toolbox.
  * - True Optimal Sell-or-Scrap EV: compares `sell fresh item on Item Market` vs
  *   `dismantle to scraps` per rarity, always taking `max(market, scrap)`.
  * - True Toolbox Production skill roll scoring (discrete uniform roll per rarity).
- * - Exact Seeded Multinomial Monte Carlo Percentiles (M = 2000 trials) combined
- *   via sample-weighted Stouffer's Z when Toolbox is enabled alongside gear cases.
+ * - Independent per-case luck scores (used directly for each case's own Sell/Open
+ *   verdict, unaffected by toggles or other box types).
+ * - Overall luck score combines only the boxes checked in `enabledCases` via exact
+ *   Multinomial Monte Carlo + sample-weighted Stouffer's Z.
  */
 
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
@@ -30,6 +32,16 @@ export const SCRAPS_AT_100 = {
   epic: 162,
   legendary: 486,
   mythic: 1458,
+};
+
+// Empirical scrap-equivalent value per rarity for Wooden Case resource drops (n=1,366)
+export const WOODEN_TIER_SCRAP_EQ = {
+  common: 18.92,
+  uncommon: 39.8,
+  rare: 42.82,
+  epic: 78.93,
+  legendary: 0,
+  mythic: 0,
 };
 
 // Official in-game Production skill roll bounds [min, max] per rarity for Toolbox drops
@@ -69,6 +81,7 @@ export const CASE_PROFILES = {
     shortName: 'Case 1',
     accentRarity: 'legendary',
     tradable: true,
+    kind: 'gear',
     rateNote: 'Official in-game drop rates',
     rates: {
       common: 0.62,
@@ -85,6 +98,7 @@ export const CASE_PROFILES = {
     shortName: 'Case 2',
     accentRarity: 'mythic',
     tradable: true,
+    kind: 'gear',
     rateNote: 'Official in-game drop rates',
     rates: {
       common: 0.0,
@@ -95,12 +109,30 @@ export const CASE_PROFILES = {
       mythic: 0.005,
     },
   },
+  woodenCase: {
+    code: 'woodenCase',
+    name: 'Wooden Case',
+    shortName: 'Wooden Case',
+    accentRarity: 'uncommon',
+    tradable: false,
+    kind: 'resource',
+    rateNote: 'Official in-game drop rates',
+    rates: {
+      common: 0.65,
+      uncommon: 0.2,
+      rare: 0.13,
+      epic: 0.02,
+      legendary: 0.0,
+      mythic: 0.0,
+    },
+  },
   toolbox: {
     code: 'toolbox',
     name: 'Toolbox',
     shortName: 'Toolbox',
     accentRarity: 'rare',
     tradable: false,
+    kind: 'tool',
     rateNote: 'Official in-game drop rates',
     rates: {
       common: 0.35,
@@ -114,10 +146,15 @@ export const CASE_PROFILES = {
 };
 
 export function formatDropName(code) {
-  return String(code || 'Item')
+  const c = String(code || '').trim();
+  if (!c) return 'Item';
+  const low = c.toLowerCase();
+  if (low === 'coca') return 'Plant';
+  if (low === 'cocain' || low === 'cocaine') return 'Pill';
+  return c
     .replace(/([a-z])([A-Z])/g, '$1 $2')
     .replace(/([a-zA-Z])(\d)/g, '$1 $2')
-    .replace(/^./, (c) => c.toUpperCase());
+    .replace(/^./, (ch) => ch.toUpperCase());
 }
 
 // Error-function approximation for standard Normal CDF (max error < 1.5e-7)
@@ -356,16 +393,20 @@ function buildStrategySummary(perRarityStrategy, activeRarities) {
 function normalizeInputToAggregates(input) {
   if (input && !Array.isArray(input) && input.countsByCase) {
     const rawTbSum = Number(input.toolboxProdSum);
+    const rawWdSum = Number(input.woodenCCSum);
     return {
       countsByCase: input.countsByCase,
       notableByCase: input.notablePulls || {},
       toolboxProdSum: Number.isFinite(rawTbSum) && rawTbSum > 0 ? rawTbSum : null,
+      woodenCCSum: Number.isFinite(rawWdSum) && rawWdSum > 0 ? rawWdSum : null,
     };
   }
   const countsByCase = {};
   const notableByCase = {};
   let toolboxProdSum = 0;
   let hasTbRoll = false;
+  let woodenCCSum = 0;
+  let hasWdCC = false;
   for (const code of Object.keys(CASE_PROFILES)) {
     countsByCase[code] = { common: 0, uncommon: 0, rare: 0, epic: 0, legendary: 0, mythic: 0 };
     notableByCase[code] = [];
@@ -384,6 +425,10 @@ function normalizeInputToAggregates(input) {
         toolboxProdSum += TOOL_PRODUCTION_MEAN[rar] || 4.5;
       }
     }
+    if (o.caseCode === 'woodenCase' && Number(o.ccValue) > 0) {
+      woodenCCSum += Number(o.ccValue);
+      hasWdCC = true;
+    }
     if (RARITY_ORDER.indexOf(rar) >= 2) {
       notableByCase[o.caseCode].push(o);
     }
@@ -396,7 +441,12 @@ function normalizeInputToAggregates(input) {
     );
     notableByCase[code] = notableByCase[code].slice(0, 8);
   }
-  return { countsByCase, notableByCase, toolboxProdSum: hasTbRoll || countsByCase.toolbox ? toolboxProdSum : null };
+  return {
+    countsByCase,
+    notableByCase,
+    toolboxProdSum: hasTbRoll ? toolboxProdSum : null,
+    woodenCCSum: hasWdCC ? woodenCCSum : null,
+  };
 }
 
 /**
@@ -409,6 +459,8 @@ export function computeCaseEV(
   const profile = CASE_PROFILES[caseCode];
   if (!profile) return null;
 
+  const isResource = profile.kind === 'resource';
+  const isTool = profile.kind === 'tool';
   const sellCasePrice = profile.tradable ? pickPrice(caseCode, { orderbooks, officialPrices, pricingMode }) : 0;
   const scrapUnitPrice = pickPrice('scraps', { orderbooks, officialPrices, pricingMode });
 
@@ -422,6 +474,25 @@ export function computeCaseEV(
   const activeRarities = RARITY_ORDER.filter((r) => (profile.rates[r] || 0) > 0);
 
   for (const r of RARITY_ORDER) {
+    const p = profile.rates[r] || 0;
+    if (isResource) {
+      const eq = WOODEN_TIER_SCRAP_EQ[r] || 0;
+      const eqCC = eq * scrapUnitPrice;
+      perRarityStrategy[r] = {
+        scraps: eq,
+        scrapCC: eqCC,
+        marketCC: eqCC,
+        optimalCC: eqCC,
+        action: 'keep',
+        premiumPct: 0,
+        isLivePrice: false,
+      };
+      expectedScrapsPerCase += p * eq;
+      scrapAllEV_CC += p * eqCC;
+      optimalOpenEV_CC += p * eqCC;
+      continue;
+    }
+
     const scraps = SCRAPS_AT_100[r] || 0;
     const scrapCC = scraps * scrapUnitPrice;
     const liveEntry = itemMarketByRarity?.[r];
@@ -444,7 +515,6 @@ export function computeCaseEV(
       isLivePrice: hasLive,
     };
 
-    const p = profile.rates[r] || 0;
     expectedScrapsPerCase += p * scraps;
     scrapAllEV_CC += p * scrapCC;
     optimalOpenEV_CC += p * optimalCC;
@@ -453,15 +523,21 @@ export function computeCaseEV(
   let optimalVarianceCC = 0;
   for (const r of RARITY_ORDER) {
     const p = profile.rates[r] || 0;
-    const sDiff = (SCRAPS_AT_100[r] || 0) - expectedScrapsPerCase;
+    const unitVal = isResource ? WOODEN_TIER_SCRAP_EQ[r] || 0 : SCRAPS_AT_100[r] || 0;
+    const sDiff = unitVal - expectedScrapsPerCase;
     scrapVariance += p * sDiff * sDiff;
     const vDiff = (perRarityStrategy[r]?.optimalCC || 0) - optimalOpenEV_CC;
     optimalVarianceCC += p * vDiff * vDiff;
   }
 
-  const tbMoments = !profile.tradable ? getToolboxMoments() : null;
+  const tbMoments = isTool ? getToolboxMoments() : null;
   const expectedProdPerBox = tbMoments ? tbMoments.mean : 0;
   const prodVariance = tbMoments ? tbMoments.variance : 0;
+  const expectedResourceEV_CC = isResource
+    ? scrapUnitPrice > 0
+      ? expectedScrapsPerCase * scrapUnitPrice
+      : Number(officialPrices?.woodenCase) || 0
+    : 0;
 
   const evDiffCC = profile.tradable ? optimalOpenEV_CC - sellCasePrice : 0;
   const evDiffPct = profile.tradable && sellCasePrice > 0 ? (evDiffCC / sellCasePrice) * 100 : 0;
@@ -487,7 +563,9 @@ export function computeCaseEV(
 
   const strategySummary = profile.tradable
     ? buildStrategySummary(perRarityStrategy, activeRarities)
-    : 'Keep best tools · salvage spares';
+    : isResource
+      ? 'Resource crate · keep or sell drops on market'
+      : 'Keep best tools · salvage spares';
 
   return {
     caseCode,
@@ -495,12 +573,14 @@ export function computeCaseEV(
     shortName: profile.shortName,
     accentRarity: profile.accentRarity,
     tradable: profile.tradable,
+    kind: profile.kind,
     rateNote: profile.rateNote,
     expectedScrapsPerCase,
     scrapStdDev: Math.sqrt(scrapVariance),
     scrapVariance,
     expectedProdPerBox,
     prodVariance,
+    expectedResourceEV_CC,
     sellCasePrice,
     scrapUnitPrice,
     scrapAllEV_CC,
@@ -520,6 +600,7 @@ export function computeCaseEV(
 
 function buildCaseSimSpec(code, n, ev, useCC) {
   const profile = CASE_PROFILES[code];
+  const isResource = profile.kind === 'resource';
   const probs = [];
   const weights = [];
   let probSum = 0;
@@ -527,16 +608,20 @@ function buildCaseSimSpec(code, n, ev, useCC) {
     const p = profile.rates[r] || 0;
     if (p <= 0) continue;
     probs.push(p);
-    weights.push(useCC ? ev.perRarityStrategy[r]?.optimalCC || 0 : SCRAPS_AT_100[r] || 0);
+    if (isResource) {
+      weights.push(WOODEN_TIER_SCRAP_EQ[r] || 0);
+    } else {
+      weights.push(useCC ? ev.perRarityStrategy[r]?.optimalCC || 0 : SCRAPS_AT_100[r] || 0);
+    }
     probSum += p;
   }
   return { n, probs, weights, probSum };
 }
 
 /**
- * Computes per-case-type & combined luck statistics using official in-game rates,
- * Optimal Sell-or-Scrap EV, true Toolbox Production skill scoring, and exact
- * seeded Monte Carlo percentiles combined via sample-weighted Stouffer's Z.
+ * Computes strictly independent per-case luck statistics (each box's score & Sell/Open
+ * verdict depends ONLY on its own openings) plus a combined `overview` luck score over
+ * only the box types checked in `enabledCases`.
  */
 export function computeCaseLuckStats(
   input = [],
@@ -548,6 +633,7 @@ export function computeCaseLuckStats(
     pricingMode = 'instant',
     mcTrials = 2000,
     toolboxProdSum: explicitTbProdSum = null,
+    woodenCCSum: explicitWdCCSum = null,
   } = {}
 ) {
   const agg = normalizeInputToAggregates(input);
@@ -556,6 +642,10 @@ export function computeCaseLuckStats(
     explicitTbProdSum !== null && Number.isFinite(Number(explicitTbProdSum)) && Number(explicitTbProdSum) > 0
       ? Number(explicitTbProdSum)
       : agg.toolboxProdSum;
+  const resolvedWdCCSum =
+    explicitWdCCSum !== null && Number.isFinite(Number(explicitWdCCSum)) && Number(explicitWdCCSum) > 0
+      ? Number(explicitWdCCSum)
+      : agg.woodenCCSum;
 
   const activeCodes = Object.keys(CASE_PROFILES).filter(
     (code) => !enabledCases || enabledCases.has(code)
@@ -569,15 +659,18 @@ export function computeCaseLuckStats(
   let totalActualOptimalCC = 0;
   let totalExpectedOptimalCC = 0;
   let tradableOpened = 0;
+  let woodenOpened = 0;
   let toolboxOpened = 0;
   let bestPull = null;
 
   const overallTradableSpecs = [];
   const overallScrapSpecs = [];
-  const seedParts = [];
+  const gearSeedParts = [];
 
   for (const code of Object.keys(CASE_PROFILES)) {
     const profile = CASE_PROFILES[code];
+    const isResource = profile.kind === 'resource';
+    const isTool = profile.kind === 'tool';
     const ev = computeCaseEV(code, { orderbooks, officialPrices, itemMarketByRarity, pricingMode });
     const rawCounts = countsByCase?.[code] || {};
 
@@ -592,7 +685,7 @@ export function computeCaseLuckStats(
       const cnt = Math.max(0, Number(rawCounts[r]) || 0);
       actualByRarity[r] = cnt;
       n += cnt;
-      actualScrapsValue += cnt * (SCRAPS_AT_100[r] || 0);
+      actualScrapsValue += cnt * (isResource ? WOODEN_TIER_SCRAP_EQ[r] || 0 : SCRAPS_AT_100[r] || 0);
       tierMeanProdSum += cnt * (TOOL_PRODUCTION_MEAN[r] || 0);
       if (profile.tradable) {
         actualOptimalCC += cnt * (ev.perRarityStrategy[r]?.optimalCC || 0);
@@ -623,8 +716,18 @@ export function computeCaseLuckStats(
 
     const expectedScrapsValue = n * ev.expectedScrapsPerCase;
     const expectedOptimalCC = n * (profile.tradable ? ev.optimalOpenEV_CC : 0);
-    const actualProd = !profile.tradable ? (resolvedTbProdSum !== null && resolvedTbProdSum > 0 ? resolvedTbProdSum : tierMeanProdSum) : 0;
-    const expectedProd = !profile.tradable ? n * ev.expectedProdPerBox : 0;
+    const actualProd = isTool
+      ? resolvedTbProdSum !== null && resolvedTbProdSum > 0
+        ? resolvedTbProdSum
+        : tierMeanProdSum
+      : 0;
+    const expectedProd = isTool ? n * ev.expectedProdPerBox : 0;
+    const actualWoodenCC = isResource
+      ? resolvedWdCCSum !== null && resolvedWdCCSum > 0
+        ? resolvedWdCCSum
+        : actualScrapsValue * scrapUnitPrice
+      : 0;
+    const expectedWoodenCC = isResource ? n * ev.expectedResourceEV_CC : 0;
 
     let luckRatio = 1;
     let zScore = 0;
@@ -632,13 +735,28 @@ export function computeCaseLuckStats(
     let metricUnitExp = 1;
     let metricAct = 0;
 
-    if (!profile.tradable) {
+    if (isTool) {
       luckRatio = expectedProd > 0 ? actualProd / expectedProd : 1;
       const tbSeed = hashSeed(`tb:${Object.values(actualByRarity).join(',')}:${Math.round(actualProd)}`);
       percentile = n > 0 ? simulateToolboxPercentile(n, actualProd, tbSeed, mcTrials) : 50;
       zScore = n > 0 ? normalInv(percentile / 100) : 0;
       metricAct = actualProd;
       metricUnitExp = ev.expectedProdPerBox;
+    } else if (isResource) {
+      luckRatio = expectedScrapsValue > 0 ? actualScrapsValue / expectedScrapsValue : 1;
+      const wdSeed = hashSeed(`wd:${Object.values(actualByRarity).join(',')}`);
+      percentile =
+        n > 0
+          ? simulateMultinomialPercentile(
+              [buildCaseSimSpec(code, n, ev, false)],
+              actualScrapsValue,
+              wdSeed,
+              mcTrials
+            )
+          : 50;
+      zScore = n > 0 ? normalInv(percentile / 100) : 0;
+      metricAct = actualScrapsValue;
+      metricUnitExp = ev.expectedScrapsPerCase;
     } else {
       const useCCMetric = ev.optimalVarianceCC > 0 && ev.scrapUnitPrice > 0;
       metricAct = useCCMetric ? actualOptimalCC : actualScrapsValue;
@@ -660,7 +778,7 @@ export function computeCaseLuckStats(
 
     const luckMeta = luckLabelFromPct(percentile);
 
-    // Shrinkage-damped luck ratio for small samples
+    // Shrinkage-damped luck ratio for small samples (computed strictly from this box's own stats)
     const priorN = 10;
     const dampedRatio =
       n > 0 && metricUnitExp > 0
@@ -672,8 +790,7 @@ export function computeCaseLuckStats(
     const personalAdjustedDiffPct =
       profile.tradable && ev.sellCasePrice > 0 ? (personalAdjustedDiffCC / ev.sellCasePrice) * 100 : 0;
 
-    // Combine realized EV ratio adjustment with luck-score percentile tilt so bad/good
-    // luck scores genuinely move the personalized verdict away from General EV.
+    // Combine this case's own realized EV ratio with its own luck-score percentile tilt
     const conf = Math.min(1, n / 20);
     const luckTiltPct = ((percentile - 50) / 50) * 10 * conf;
     const tiltAdjDiffPct = ev.evDiffPct + luckTiltPct;
@@ -688,13 +805,22 @@ export function computeCaseLuckStats(
     let luckVerdictCls = 'is-steady';
     let luckVerdictNote = '';
 
-    if (!profile.tradable) {
-      luckVerdict = n > 0 ? `${luckMeta.label} (${percentile.toFixed(0)}th)` : 'Open (Untradable)';
-      luckVerdictCls = n > 0 ? luckMeta.cls : 'is-steady';
+    if (isTool) {
+      luckVerdict = n > 0 ? `${luckMeta.label} (${percentile.toFixed(0)}th)` : 'No openings yet';
+      luckVerdictCls = n > 0 ? luckMeta.cls : 'is-neutral';
       luckVerdictNote =
         n > 0
           ? `${(actualProd / n).toFixed(1)} vs ${ev.expectedProdPerBox.toFixed(1)} avg prod`
-          : 'Cannot sell on market';
+          : 'Untradable tool crate';
+    } else if (isResource) {
+      luckVerdict = n > 0 ? `${luckMeta.label} (${percentile.toFixed(0)}th)` : 'No openings yet';
+      luckVerdictCls = n > 0 ? luckMeta.cls : 'is-neutral';
+      luckVerdictNote =
+        n > 0
+          ? actualWoodenCC > 0 && ev.expectedResourceEV_CC > 0
+            ? `${(actualWoodenCC / n).toFixed(2)} vs ${ev.expectedResourceEV_CC.toFixed(2)} cc/box`
+            : `${luckRatio * 100 - 100 >= 0 ? '+' : ''}${(luckRatio * 100 - 100).toFixed(1)}% vs expected`
+          : 'Untradable resource crate';
     } else if (n === 0) {
       luckVerdict = 'No openings yet';
       luckVerdictCls = 'is-neutral';
@@ -715,7 +841,7 @@ export function computeCaseLuckStats(
         luckVerdictCls = 'is-warn';
       }
       const sign = effectiveLuckDiffPct >= 0 ? '+' : '';
-      luckVerdictNote = `${percentile.toFixed(0)}th pct · ${sign}${effectiveLuckDiffPct.toFixed(1)}% luck-adj${n < 15 ? ' · small n' : ''}`;
+      luckVerdictNote = `${profile.shortName} luck: ${percentile.toFixed(0)}th pct · ${sign}${effectiveLuckDiffPct.toFixed(1)}% adj${n < 15 ? ' · small n' : ''}`;
     }
 
     byCase[code] = {
@@ -729,6 +855,8 @@ export function computeCaseLuckStats(
       expectedOptimalCC,
       actualProd,
       expectedProd,
+      actualWoodenCC,
+      expectedWoodenCC,
       luckRatio,
       dampedRatio,
       zScore,
@@ -750,63 +878,34 @@ export function computeCaseLuckStats(
       totalOpened += n;
       totalActualScraps += actualScrapsValue;
       totalExpectedScraps += expectedScrapsValue;
-      seedParts.push(`${code}:${Object.values(actualByRarity).join(',')}`);
       if (profile.tradable) {
         tradableOpened += n;
         totalActualOptimalCC += actualOptimalCC;
         totalExpectedOptimalCC += expectedOptimalCC;
+        gearSeedParts.push(`${code}:${Object.values(actualByRarity).join(',')}`);
         if (n > 0) {
           overallTradableSpecs.push(buildCaseSimSpec(code, n, ev, true));
           overallScrapSpecs.push(buildCaseSimSpec(code, n, ev, false));
         }
-      } else {
+      } else if (isResource) {
+        woodenOpened += n;
+      } else if (isTool) {
         toolboxOpened += n;
       }
     }
   }
 
-  // Combined overall percentile: exact MC for pure gear cases, exact Toolbox MC for pure toolbox,
-  // and sample-weighted Stouffer's Z when both are enabled together.
-  const hasTradable = tradableOpened > 0;
-  const hasToolbox = toolboxOpened > 0 && activeCodes.includes('toolbox');
-  const useCC = scrapUnitPrice > 0;
-
-  let overallPercentile = 50;
-  let overallZ = 0;
-  let overallRatio = 1;
-
-  if (hasTradable && !hasToolbox) {
-    overallPercentile = simulateMultinomialPercentile(
-      useCC ? overallTradableSpecs : overallScrapSpecs,
-      useCC ? totalActualOptimalCC : totalActualScraps,
-      hashSeed(`trad:${seedParts.join('|')}`),
-      mcTrials
-    );
-    overallZ = normalInv(overallPercentile / 100);
-    overallRatio = useCC
-      ? totalExpectedOptimalCC > 0
-        ? totalActualOptimalCC / totalExpectedOptimalCC
-        : 1
-      : totalExpectedScraps > 0
-        ? totalActualScraps / totalExpectedScraps
-        : 1;
-  } else if (!hasTradable && hasToolbox) {
-    overallPercentile = byCase.toolbox.percentile;
-    overallZ = byCase.toolbox.zScore;
-    overallRatio = byCase.toolbox.luckRatio;
-  } else if (hasTradable && hasToolbox) {
+  // Combined overall luck score across ONLY the enabled groups using exact MC per group
+  // and sample-weighted Stouffer's Z when multiple groups are enabled together.
+  const groups = [];
+  if (tradableOpened > 0) {
+    const useCC = scrapUnitPrice > 0;
     const tradPct = simulateMultinomialPercentile(
       useCC ? overallTradableSpecs : overallScrapSpecs,
       useCC ? totalActualOptimalCC : totalActualScraps,
-      hashSeed(`trad:${seedParts.join('|')}`),
+      hashSeed(`trad:${gearSeedParts.join('|')}`),
       mcTrials
     );
-    const zTrad = normalInv(tradPct / 100);
-    const zTb = byCase.toolbox.zScore;
-    const denom = Math.sqrt(tradableOpened + toolboxOpened);
-    overallZ = denom > 0 ? (zTrad * Math.sqrt(tradableOpened) + zTb * Math.sqrt(toolboxOpened)) / denom : 0;
-    overallPercentile = clamp(normalCdf(overallZ) * 100, 0.1, 99.9);
-
     const tradRatio = useCC
       ? totalExpectedOptimalCC > 0
         ? totalActualOptimalCC / totalExpectedOptimalCC
@@ -814,7 +913,31 @@ export function computeCaseLuckStats(
       : totalExpectedScraps > 0
         ? totalActualScraps / totalExpectedScraps
         : 1;
-    overallRatio = (tradRatio * tradableOpened + byCase.toolbox.luckRatio * toolboxOpened) / (tradableOpened + toolboxOpened);
+    groups.push({ n: tradableOpened, pct: tradPct, z: normalInv(tradPct / 100), ratio: tradRatio });
+  }
+  if (woodenOpened > 0 && activeCodes.includes('woodenCase')) {
+    const w = byCase.woodenCase;
+    groups.push({ n: woodenOpened, pct: w.percentile, z: w.zScore, ratio: w.luckRatio });
+  }
+  if (toolboxOpened > 0 && activeCodes.includes('toolbox')) {
+    const tb = byCase.toolbox;
+    groups.push({ n: toolboxOpened, pct: tb.percentile, z: tb.zScore, ratio: tb.luckRatio });
+  }
+
+  let overallPercentile = 50;
+  let overallZ = 0;
+  let overallRatio = 1;
+
+  if (groups.length === 1) {
+    overallPercentile = groups[0].pct;
+    overallZ = groups[0].z;
+    overallRatio = groups[0].ratio;
+  } else if (groups.length > 1) {
+    const totalN = groups.reduce((s, g) => s + g.n, 0);
+    const denom = Math.sqrt(totalN);
+    overallZ = denom > 0 ? groups.reduce((s, g) => s + g.z * Math.sqrt(g.n), 0) / denom : 0;
+    overallPercentile = clamp(normalCdf(overallZ) * 100, 0.1, 99.9);
+    overallRatio = totalN > 0 ? groups.reduce((s, g) => s + g.ratio * g.n, 0) / totalN : 1;
   }
 
   const overallMeta = luckLabelFromPct(overallPercentile);
@@ -825,6 +948,7 @@ export function computeCaseLuckStats(
     overview: {
       totalOpened,
       tradableOpened,
+      woodenOpened,
       toolboxOpened,
       totalActualScraps,
       totalExpectedScraps,

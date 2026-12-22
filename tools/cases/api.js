@@ -1,7 +1,7 @@
 /**
  * Toolagen — Case Analyser API Loader
  *
- * Fetches live market orderbooks & prices for Case 1, Case 2, and Scraps,
+ * Fetches live market orderbooks & prices for Case 1, Case 2, Wooden Case, and Scraps,
  * live `itemMarket` fresh-gear sale prices per rarity (for true optimal
  * Sell-vs-Scrap EV), and a player's FULL lifetime `openCase` history (up to
  * 150 pages = 15,000 openings) with incremental localStorage caching.
@@ -12,12 +12,12 @@ import {
   normalizePlayer,
   extractUserIdFromInput,
   searchPlayerSuggestions,
-} from '../../js/warera-api.js?v=1.0.50-dev';
+} from '../../js/warera-api.js?v=1.0.51-dev';
 
 const ITEM_MARKET_CACHE_TTL_MS = 5 * 60_000;
-const CASE_HIST_CACHE_KEY = 'toolagen_case_hist_v3';
+const CASE_HIST_CACHE_KEY = 'toolagen_case_hist_v4';
 const MAX_CACHED_USERS = 5;
-const TRACKED_CASES = new Set(['case1', 'case2', 'toolbox']);
+const TRACKED_CASES = new Set(['case1', 'case2', 'woodenCase', 'toolbox']);
 const RARITY_LIST = ['common', 'uncommon', 'rare', 'epic', 'legendary', 'mythic'];
 const TOOL_PROD_MEAN = {
   common: 4.5,
@@ -40,12 +40,13 @@ function makeEmptyCounts() {
   return {
     case1: { common: 0, uncommon: 0, rare: 0, epic: 0, legendary: 0, mythic: 0 },
     case2: { common: 0, uncommon: 0, rare: 0, epic: 0, legendary: 0, mythic: 0 },
+    woodenCase: { common: 0, uncommon: 0, rare: 0, epic: 0, legendary: 0, mythic: 0 },
     toolbox: { common: 0, uncommon: 0, rare: 0, epic: 0, legendary: 0, mythic: 0 },
   };
 }
 
 function makeEmptyNotables() {
-  return { case1: [], case2: [], toolbox: [] };
+  return { case1: [], case2: [], woodenCase: [], toolbox: [] };
 }
 
 function readHistoryCacheMap() {
@@ -271,6 +272,7 @@ export async function loadCaseLuckData(
       countsByCase: makeEmptyCounts(),
       notablePulls: makeEmptyNotables(),
       toolboxProdSum: 0,
+      woodenCCSum: 0,
       totalOpenings: 0,
       skippedLegacyCount: 0,
       reachedHistoryEnd: true,
@@ -290,6 +292,7 @@ export async function loadCaseLuckData(
   const countsByCase = useIncremental ? cloneCounts(cached.countsByCase) : makeEmptyCounts();
   const notablePulls = useIncremental ? cloneNotables(cached.notablePulls) : makeEmptyNotables();
   let toolboxProdSum = useIncremental ? Number(cached.toolboxProdSum) || 0 : 0;
+  let woodenCCSum = useIncremental ? Number(cached.woodenCCSum) || 0 : 0;
   let skippedLegacyCount = useIncremental ? Number(cached.skippedLegacyCount) || 0 : 0;
 
   let cursor = undefined;
@@ -333,18 +336,25 @@ export async function loadCaseLuckData(
         break;
       }
 
-      const caseCode = String(t?.itemCode || '');
-      if (!TRACKED_CASES.has(caseCode)) {
+      const rawCode = String(t?.itemCode || '');
+      const dropItem = t?.item || {};
+      const itemType = String(itemsCfg[rawCode]?.type || '').toLowerCase();
+      const isWoodenDrop =
+        rawCode === 'woodenCase' ||
+        (!dropItem.code && rawCode && !TRACKED_CASES.has(rawCode) && (itemType === 'raw' || itemType === 'product'));
+
+      if (!isWoodenDrop && !TRACKED_CASES.has(rawCode)) {
         skippedLegacyCount += 1;
         newSyncedCount += 1;
         continue;
       }
 
-      const dropItem = t?.item || {};
-      const dropCode = String(dropItem.code || '');
+      const caseCode = isWoodenDrop ? 'woodenCase' : rawCode;
+      const dropCode = isWoodenDrop ? String(dropItem.code || rawCode) : String(dropItem.code || '');
       const cfg = itemsCfg[dropCode] || {};
       const rawRar = String(cfg.rarity || 'common').toLowerCase();
       const dropRarity = RARITY_LIST.includes(rawRar) ? rawRar : 'common';
+      const qty = Math.max(1, Number(t?.quantity) || 1);
 
       countsByCase[caseCode][dropRarity] += 1;
       newSyncedCount += 1;
@@ -352,6 +362,9 @@ export async function loadCaseLuckData(
       if (caseCode === 'toolbox') {
         const prodRoll = Number(dropItem?.skills?.production);
         toolboxProdSum += Number.isFinite(prodRoll) && prodRoll > 0 ? prodRoll : TOOL_PROD_MEAN[dropRarity] || 4.5;
+      } else if (caseCode === 'woodenCase') {
+        const unitPrice = Number(market?.officialPrices?.[dropCode]) || 0;
+        woodenCCSum += qty * unitPrice;
       }
 
       if ((RARITY_RANK_MAP[dropRarity] ?? 0) >= 2) {
@@ -360,6 +373,7 @@ export async function loadCaseLuckData(
           caseCode,
           dropCode,
           dropRarity,
+          quantity: qty,
           createdAtMs: t.createdAt ? Date.parse(t.createdAt) || 0 : 0,
         });
       }
@@ -388,6 +402,7 @@ export async function loadCaseLuckData(
       countsByCase,
       notablePulls,
       toolboxProdSum,
+      woodenCCSum,
       updatedAt: Date.now(),
     });
   }
@@ -400,6 +415,7 @@ export async function loadCaseLuckData(
     countsByCase,
     notablePulls,
     toolboxProdSum,
+    woodenCCSum,
     totalOpenings,
     skippedLegacyCount,
     reachedHistoryEnd,

@@ -6178,9 +6178,19 @@ body.is-hr-dragging {
 /* ============================================================================
    Case Luck v2 — Unified Single Card Per Case Type
    ========================================================================== */
+.cl-toggles-caption {
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--text-dim);
+  align-self: center;
+  margin-right: 2px;
+}
+
 .cl-unified-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(340px, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 14px;
 }
 
@@ -6193,6 +6203,7 @@ body.is-hr-dragging {
 
 .cl-unified-card.is-accent-legendary { border-top-color: #eab308; }
 .cl-unified-card.is-accent-mythic { border-top-color: #ef4444; }
+.cl-unified-card.is-accent-uncommon { border-top-color: #22c55e; }
 .cl-unified-card.is-accent-rare { border-top-color: #3b82f6; }
 
 .cl-u-head {
@@ -6286,9 +6297,14 @@ body.is-hr-dragging {
   grid-template-columns: 92px 1fr 50px 102px !important;
 }
 
-@media (max-width: 680px) {
-  .lv-cards-list,
+@media (max-width: 780px) {
   .cl-unified-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 680px) {
+  .lv-cards-list {
     grid-template-columns: 1fr;
   }
   .lv-scan-btn {

@@ -7,16 +7,16 @@
  * - 1 sleek unified card per case type (EV + Dual Verdicts + Rarity Bars + Best Pulls)
  * - Showcase Luck Card modal with live box-type toggles at the bottom
  */
-import { loadCaseMarketOnly, loadCaseLuckData } from './api.js?v=1.0.50-dev';
+import { loadCaseMarketOnly, loadCaseLuckData } from './api.js?v=1.0.51-dev';
 import {
   CASE_PROFILES,
   RARITY_ORDER,
   RARITY_LABELS,
   formatDropName,
   computeCaseLuckStats,
-} from './engine.js?v=1.0.50-dev';
+} from './engine.js?v=1.0.51-dev';
 
-const STORAGE_KEY = 'toolagen_case_luck_prefs_v1';
+const STORAGE_KEY = 'toolagen_case_luck_prefs_v2';
 const GAUGE_CIRC = 2 * Math.PI * 52; // r = 52
 
 const playerMetaHtml = `
@@ -58,7 +58,8 @@ function buildGaugeSvg(size, pct, color, label, sub) {
 const templateHtml = `
       <section class="panel emp-settings-panel" aria-label="Case Analyser controls">
         <div class="cl-top-controls">
-          <div class="cl-case-toggles" id="cl-case-toggles" role="group" aria-label="Filter case types">
+          <div class="cl-case-toggles" id="cl-case-toggles" role="group" aria-label="Boxes counted in overall luck score">
+            <span class="cl-toggles-caption">Overall score:</span>
             ${renderCaseTogglesHtml('cl-chk')}
           </div>
 
@@ -322,6 +323,7 @@ export default {
             countsByCase: st.data.countsByCase,
             notablePulls: st.data.notablePulls || {},
             toolboxProdSum: st.data.toolboxProdSum ?? null,
+            woodenCCSum: st.data.woodenCCSum ?? null,
           }
         : st.data.openings || [];
 
@@ -332,6 +334,7 @@ export default {
         itemMarketByRarity: st.data.itemMarketByRarity || {},
         pricingMode: st.pricingMode,
         toolboxProdSum: st.data.toolboxProdSum ?? null,
+        woodenCCSum: st.data.woodenCCSum ?? null,
       });
 
       const ov = stats.overview;
@@ -381,8 +384,8 @@ export default {
         }
       }
 
-      // 1 Sleek Unified Card Per Active Case Type
-      els.breakdowns.innerHTML = stats.activeCodes
+      // ALWAYS show all 4 individual cards — checkboxes only change the overall luck score
+      els.breakdowns.innerHTML = Object.keys(CASE_PROFILES)
         .map((code) => {
           const c = stats.byCase[code];
           const hasOpenings = hasPlayer && c.count > 0;
@@ -403,10 +406,15 @@ export default {
                 <span>${escapeHtml(c.strategySummary)}</span>
                 <span class="mono">Scrap-only: ${fmtNum(c.scrapAllEV_CC, 2)} cc</span>
               </div>`
-            : `<div class="cl-u-meta-line">
-                <span>Untradable container · keep best tools, salvage spares</span>
-                <span class="mono">${hasOpenings ? `${fmtNum(c.actualProd / c.count, 1)} vs ${fmtNum(c.expectedProdPerBox, 1)} avg prod` : `Avg ${fmtNum(c.expectedProdPerBox, 1)} prod/box`}</span>
-              </div>`;
+            : c.kind === 'resource'
+              ? `<div class="cl-u-meta-line">
+                  <span>Untradable resource crate · keep or sell drops</span>
+                  <span class="mono">${hasOpenings && c.actualWoodenCC > 0 ? `${fmtNum(c.actualWoodenCC / c.count, 2)} vs ${fmtNum(c.expectedResourceEV_CC, 2)} cc/box` : `Avg ${fmtNum(c.expectedResourceEV_CC, 2)} cc/box`}</span>
+                </div>`
+              : `<div class="cl-u-meta-line">
+                  <span>Untradable tool crate · keep best, salvage spares</span>
+                  <span class="mono">${hasOpenings ? `${fmtNum(c.actualProd / c.count, 1)} vs ${fmtNum(c.expectedProdPerBox, 1)} avg prod` : `Avg ${fmtNum(c.expectedProdPerBox, 1)} prod/box`}</span>
+                </div>`;
 
           const generalNote = c.tradable
             ? c.sellCasePrice > 0 && c.scrapUnitPrice > 0
@@ -435,7 +443,7 @@ export default {
                     .slice(0, 5)
                     .map(
                       (p) =>
-                        `<span class="ga-badge"><span class="emp-tier-dot is-${p.dropRarity}"></span>${escapeHtml(formatDropName(p.dropCode))}</span>`
+                        `<span class="ga-badge"><span class="emp-tier-dot is-${p.dropRarity}"></span>${escapeHtml(formatDropName(p.dropCode))}${p.quantity > 1 ? ` ×${p.quantity}` : ''}</span>`
                     )
                     .join('')}
                 </div>`
@@ -450,7 +458,7 @@ export default {
                 </div>
                 ${
                   hasOpenings
-                    ? `<span class="mkt-stab-pill ${c.luckCls}">${escapeHtml(c.luckLabel)} · ${c.percentile.toFixed(0)}th</span>`
+                    ? `<span class="mkt-stab-pill ${c.luckCls}">${escapeHtml(c.luckLabel)} · ${c.percentile.toFixed(0)}th pct</span>`
                     : `<span class="ga-badge">${c.tradable ? `${fmtNum(ov.scrapUnitPrice, 3)} cc/scrap` : 'Drop rates'}</span>`
                 }
               </div>
