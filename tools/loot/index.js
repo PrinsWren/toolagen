@@ -4,13 +4,13 @@
  * Simple & crystal-clear live loot tracker:
  * "For X damage, you can currently get: Y gear."
  */
-import { loadLootVultureData } from './api.js?v=1.0.46-dev';
+import { loadLootVultureData } from './api.js?v=1.0.47-dev';
 import {
   FOOD_OPTIONS,
   AMMO_OPTIONS,
   computePlayerCombatCapability,
   scoreBattleOpportunities,
-} from './engine.js?v=1.0.46-dev';
+} from './engine.js?v=1.0.47-dev';
 
 const STORAGE_KEY = 'toolagen_loot_vulture_prefs_v1';
 
@@ -302,11 +302,11 @@ export default {
           let headline = '';
           if (r.bestClaimableTier) {
             const t = r.bestClaimableTier;
-            const hitsTxt = t.hitsNeeded ? ` (~${t.hitsNeeded} hits)` : '';
+            const hitsTxt = t.hitsNeeded ? ` (~${t.hitsNeeded} ${t.hitsNeeded === 1 ? 'hit' : 'hits'})` : '';
             headline = `<span class="emp-tier-dot is-${t.rarity}"></span> You can get <strong>${escapeHtml(t.sampleItemLabel)}</strong> for <strong>${fmtCompactDmg(t.minDmgNeeded)} dmg</strong>${hitsTxt}`;
           } else if (r.cheapestTier) {
             const t = r.cheapestTier;
-            const hitsTxt = t.hitsNeeded ? ` (~${t.hitsNeeded} hits)` : '';
+            const hitsTxt = t.hitsNeeded ? ` (~${t.hitsNeeded} ${t.hitsNeeded === 1 ? 'hit' : 'hits'})` : '';
             headline = `<span class="emp-tier-dot is-${t.rarity}"></span> For <strong>${fmtCompactDmg(t.minDmgNeeded)} dmg</strong>${hitsTxt} → <strong>${escapeHtml(t.sampleItemLabel)}</strong>`;
           } else {
             headline = 'No gear drops claimed yet — first hits take top loot slot';
@@ -335,7 +335,7 @@ export default {
               <div class="emp-rec-top">
                 <div style="min-width:0; flex:1;">
                   <div class="lv-headline">${headline}</div>
-                  <div class="emp-rec-sub">Fight for <strong>${escapeHtml(r.sideName)}</strong> vs ${escapeHtml(r.oppName)} · ${escapeHtml(r.regionName)} · R${r.roundNumber} · ${r.totalLootSlots} loot slots active</div>
+                  <div class="emp-rec-sub">Fight for <strong>${escapeHtml(r.sideName)}</strong> vs ${escapeHtml(r.oppName)}${r.regionName ? ` · ${escapeHtml(r.regionName)}` : ''} · R${r.roundNumber} · ${r.totalLootSlots} loot ${r.totalLootSlots === 1 ? 'slot' : 'slots'} active</div>
                 </div>
                 <div class="ga-badges">
                   ${bountyBadge}

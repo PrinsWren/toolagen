@@ -5,14 +5,14 @@
  * instead of blindly scrapping everything!) alongside a polished Luck Card modal
  * with live case-type toggles at the bottom and visually rich per-case views.
  */
-import { loadCaseMarketOnly, loadCaseLuckData } from './api.js?v=1.0.46-dev';
+import { loadCaseMarketOnly, loadCaseLuckData } from './api.js?v=1.0.47-dev';
 import {
   CASE_PROFILES,
   RARITY_ORDER,
   RARITY_LABELS,
   formatDropName,
   computeCaseLuckStats,
-} from './engine.js?v=1.0.46-dev';
+} from './engine.js?v=1.0.47-dev';
 
 const STORAGE_KEY = 'toolagen_case_luck_prefs_v1';
 const GAUGE_CIRC = 2 * Math.PI * 52; // r = 52

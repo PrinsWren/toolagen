@@ -189,9 +189,16 @@ export function scoreBattleOpportunities(
     if (!bid) continue;
 
     const curRound = b.currentRound || {};
-    const attName = countryName(String(b.attacker?.country || ''));
-    const defName = countryName(String(b.defender?.country || ''));
-    const regName = regionName(b.defender?.region);
+    const isTournament = b.type === 'tournament';
+    const attName = isTournament && !b.attacker?.country
+      ? 'Team A (Tournament)'
+      : countryName(String(b.attacker?.country || ''));
+    const defName = isTournament && !b.defender?.country
+      ? 'Team B (Tournament)'
+      : countryName(String(b.defender?.country || ''));
+    const regName = isTournament
+      ? `Tournament${b.tournamentRoundNumber ? ` · Bracket R${b.tournamentRoundNumber}` : ''}`
+      : regionName(b.defender?.region);
     const roundNumber = Number(curRound.number ?? b.rounds?.length ?? 1) || 1;
     const attRoundDmg = Number(curRound.attacker?.damages ?? 0) || 0;
     const defRoundDmg = Number(curRound.defender?.damages ?? 0) || 0;

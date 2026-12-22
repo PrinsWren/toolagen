@@ -11,7 +11,7 @@ import {
   normalizePlayer,
   extractUserIdFromInput,
   searchPlayerSuggestions,
-} from '../../js/warera-api.js?v=1.0.46-dev';
+} from '../../js/warera-api.js?v=1.0.47-dev';
 
 const ITEM_MARKET_CACHE_TTL_MS = 5 * 60_000;
 

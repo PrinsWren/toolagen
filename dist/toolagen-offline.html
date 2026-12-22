@@ -11494,9 +11494,16 @@ function scoreBattleOpportunities(
     if (!bid) continue;
 
     const curRound = b.currentRound || {};
-    const attName = countryName(String(b.attacker?.country || ''));
-    const defName = countryName(String(b.defender?.country || ''));
-    const regName = regionName(b.defender?.region);
+    const isTournament = b.type === 'tournament';
+    const attName = isTournament && !b.attacker?.country
+      ? 'Team A (Tournament)'
+      : countryName(String(b.attacker?.country || ''));
+    const defName = isTournament && !b.defender?.country
+      ? 'Team B (Tournament)'
+      : countryName(String(b.defender?.country || ''));
+    const regName = isTournament
+      ? `Tournament${b.tournamentRoundNumber ? ` · Bracket R${b.tournamentRoundNumber}` : ''}`
+      : regionName(b.defender?.region);
     const roundNumber = Number(curRound.number ?? b.rounds?.length ?? 1) || 1;
     const attRoundDmg = Number(curRound.attacker?.damages ?? 0) || 0;
     const defRoundDmg = Number(curRound.defender?.damages ?? 0) || 0;
@@ -11962,11 +11969,11 @@ __exports.default = {
           let headline = '';
           if (r.bestClaimableTier) {
             const t = r.bestClaimableTier;
-            const hitsTxt = t.hitsNeeded ? ` (~${t.hitsNeeded} hits)` : '';
+            const hitsTxt = t.hitsNeeded ? ` (~${t.hitsNeeded} ${t.hitsNeeded === 1 ? 'hit' : 'hits'})` : '';
             headline = `<span class="emp-tier-dot is-${t.rarity}"></span> You can get <strong>${escapeHtml(t.sampleItemLabel)}</strong> for <strong>${fmtCompactDmg(t.minDmgNeeded)} dmg</strong>${hitsTxt}`;
           } else if (r.cheapestTier) {
             const t = r.cheapestTier;
-            const hitsTxt = t.hitsNeeded ? ` (~${t.hitsNeeded} hits)` : '';
+            const hitsTxt = t.hitsNeeded ? ` (~${t.hitsNeeded} ${t.hitsNeeded === 1 ? 'hit' : 'hits'})` : '';
             headline = `<span class="emp-tier-dot is-${t.rarity}"></span> For <strong>${fmtCompactDmg(t.minDmgNeeded)} dmg</strong>${hitsTxt} → <strong>${escapeHtml(t.sampleItemLabel)}</strong>`;
           } else {
             headline = 'No gear drops claimed yet — first hits take top loot slot';
@@ -11995,7 +12002,7 @@ __exports.default = {
               <div class="emp-rec-top">
                 <div style="min-width:0; flex:1;">
                   <div class="lv-headline">${headline}</div>
-                  <div class="emp-rec-sub">Fight for <strong>${escapeHtml(r.sideName)}</strong> vs ${escapeHtml(r.oppName)} · ${escapeHtml(r.regionName)} · R${r.roundNumber} · ${r.totalLootSlots} loot slots active</div>
+                  <div class="emp-rec-sub">Fight for <strong>${escapeHtml(r.sideName)}</strong> vs ${escapeHtml(r.oppName)}${r.regionName ? ` · ${escapeHtml(r.regionName)}` : ''} · R${r.roundNumber} · ${r.totalLootSlots} loot ${r.totalLootSlots === 1 ? 'slot' : 'slots'} active</div>
                 </div>
                 <div class="ga-badges">
                   ${bountyBadge}
