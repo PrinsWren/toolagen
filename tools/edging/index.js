@@ -9,8 +9,8 @@ import {
   resolveClockTargetMs,
   calculateFullEdging,
   calculateFineTill,
-} from './edging.js?v=1.0.74-dev';
-import { ReturnClock } from './clock.js?v=1.0.74-dev';
+} from './edging.js?v=1.0.75-dev';
+import { ReturnClock } from './clock.js?v=1.0.75-dev';
 
 const STORAGE_KEY_NOTIFY = 'toolagen_edging_notify_v1';
 const EDGE_AUTOSYNC_INTERVAL_MS = 5 * 60_000;
@@ -416,8 +416,19 @@ export default {
       },
     });
 
-    function clampCalloutPct(pct) {
-      return Math.min(Math.max(pct, 9), 91);
+    function positionTargetCallout(el, rawPct, extraClass = '') {
+      const p = Math.max(0, Math.min(100, Number(rawPct) || 0));
+      let edgeCls = '';
+      if (p <= 14) {
+        el.style.left = '0%';
+        edgeCls = ' is-edge-left';
+      } else if (p >= 86) {
+        el.style.left = '100%';
+        edgeCls = ' is-edge-right';
+      } else {
+        el.style.left = `${p}%`;
+      }
+      el.className = `target-callout${extraClass ? ` ${extraClass}` : ''}${edgeCls}`;
     }
 
     function getProjectedPlayer(p, nowMs = Date.now()) {
@@ -910,8 +921,7 @@ export default {
       if (h.isBelowZero) {
         els.hpTargetLine.style.left = '0%';
         els.hpTargetLine.className = 'bar-target-line';
-        els.hpTargetCallout.style.left = `${clampCalloutPct(0)}%`;
-        els.hpTargetCallout.className = 'target-callout is-overflow';
+        positionTargetCallout(els.hpTargetCallout, 0, 'is-overflow');
         els.hpTargetCallout.textContent = `Max away: ${h.maxZeroWasteTicks}h (below 0)`;
         els.hpBarRight.textContent =
           h.exactToSpend > 0 ? `Drain all (${fmtNum(h.exactToSpend, 1)} HP)` : 'Already at 0 (still caps)';
@@ -925,8 +935,7 @@ export default {
       } else if (h.isAlreadySafe) {
         els.hpTargetLine.style.left = `${h.currentPct}%`;
         els.hpTargetLine.className = 'bar-target-line is-safe';
-        els.hpTargetCallout.style.left = `${clampCalloutPct(h.currentPct)}%`;
-        els.hpTargetCallout.className = 'target-callout is-safe';
+        positionTargetCallout(els.hpTargetCallout, h.currentPct, 'is-safe');
         els.hpTargetCallout.textContent = 'No waste ✓';
         els.hpBarRight.textContent = 'No waste';
         els.hpActionBadge.className = 'action-badge is-safe';
@@ -936,8 +945,7 @@ export default {
       } else {
         els.hpTargetLine.style.left = `${h.targetPct}%`;
         els.hpTargetLine.className = 'bar-target-line';
-        els.hpTargetCallout.style.left = `${clampCalloutPct(h.targetPct)}%`;
-        els.hpTargetCallout.className = 'target-callout';
+        positionTargetCallout(els.hpTargetCallout, h.targetPct);
         els.hpTargetCallout.textContent = h.target <= 0 ? 'Drain to min (0)' : `Target ≤ ${fmtNum(h.target, 1)}`;
         els.hpBarRight.textContent = `Use up ${fmtNum(h.exactToSpend, 1)} HP`;
         els.hpActionBadge.className = 'action-badge is-spend-health';
@@ -1003,8 +1011,7 @@ export default {
       if (f.isBelowZero) {
         els.foodTargetLine.style.left = '0%';
         els.foodTargetLine.className = 'bar-target-line';
-        els.foodTargetCallout.style.left = `${clampCalloutPct(0)}%`;
-        els.foodTargetCallout.className = 'target-callout is-overflow';
+        positionTargetCallout(els.foodTargetCallout, 0, 'is-overflow');
         els.foodTargetCallout.textContent = `Max away: ${f.maxZeroWasteTicks}h (below 0)`;
         els.foodBarRight.textContent =
           fd.unitsZeroWaste > 0 ? `Eat all ${fd.unitsZeroWaste} food` : 'Already at 0 (still caps)';
@@ -1018,8 +1025,7 @@ export default {
       } else if (f.isAlreadySafe) {
         els.foodTargetLine.style.left = `${f.currentPct}%`;
         els.foodTargetLine.className = 'bar-target-line is-safe';
-        els.foodTargetCallout.style.left = `${clampCalloutPct(f.currentPct)}%`;
-        els.foodTargetCallout.className = 'target-callout is-safe';
+        positionTargetCallout(els.foodTargetCallout, f.currentPct, 'is-safe');
         els.foodTargetCallout.textContent = 'No waste ✓';
         els.foodBarRight.textContent = 'No waste';
         els.foodActionBadge.className = 'action-badge is-safe';
@@ -1029,8 +1035,7 @@ export default {
       } else {
         els.foodTargetLine.style.left = `${f.targetPct}%`;
         els.foodTargetLine.className = 'bar-target-line';
-        els.foodTargetCallout.style.left = `${clampCalloutPct(f.targetPct)}%`;
-        els.foodTargetCallout.className = 'target-callout';
+        positionTargetCallout(els.foodTargetCallout, f.targetPct);
         els.foodTargetCallout.textContent = f.target <= 0 ? 'Drain to min (0)' : `Target ≤ ${fmtNum(f.target, 1)}`;
         els.foodBarRight.textContent = `Eat ${fd.unitsZeroWaste} food`;
         if (fd.unitsZeroWaste === 0) {

@@ -6,7 +6,7 @@
  * swaps / 3-way rotations, and universal Hammer assignments in one unified plan.
  */
 
-import { loadCompanyOptimizerData } from './api.js?v=1.0.74-dev';
+import { loadCompanyOptimizerData } from './api.js?v=1.0.75-dev';
 import {
   HAMMER_TIERS,
   ITEM_LABELS,
@@ -14,7 +14,7 @@ import {
   formatItemLabel,
   formatTraitLabel,
   optimizeFullPortfolioAsync,
-} from './engine.js?v=1.0.74-dev';
+} from './engine.js?v=1.0.75-dev';
 
 const STORAGE_KEYS = {
   inventoryHammers: 'toolagen_inventory_hammers_v1', // Shared with Employee Manager!
@@ -245,7 +245,7 @@ const templateHtml = `
         <div class="mkt-kpi-card">
           <span class="mkt-kpi-label" id="opt-kpi-current-label">Current Profit</span>
           <strong class="mkt-kpi-value mono" id="opt-kpi-current">—</strong>
-          <span class="mkt-kpi-sub mono" id="opt-kpi-current-sub">Live orderbook rate</span>
+          <span class="mkt-kpi-sub mono" id="opt-kpi-current-sub">Live orderbook · before wages</span>
         </div>
         <div class="mkt-kpi-card">
           <span class="mkt-kpi-label" id="opt-kpi-optimized-label">Optimized Steady Profit</span>
@@ -336,7 +336,7 @@ export default {
   shortName: 'Optimizer',
   pageTitle: 'Toolagen — Company Optimizer',
   category: 'eco',
-  homeTag: 'Full Portfolio v2.0',
+  homeTag: 'Full Portfolio',
   description:
     'Jointly optimize what every company produces, where every employee works, and who gets each hammer — factoring in live orderbooks, price stability, and switch fees.',
   homeCta: 'Open optimizer →',
@@ -821,7 +821,7 @@ export default {
           els.runHint.className = 'opt-run-hint mono text-safe';
           els.runHint.textContent = `Plan up to date (${optState.lastComputeMs} ms)`;
         } else {
-          const btnLabel = (RUN_BUTTON_LABELS[optState.runMode] || RUN_BUTTON_LABELS.full).run;
+          const btnLabel = (RUN_MODE_BTN_LABELS[optState.runMode] || RUN_MODE_BTN_LABELS.full).run;
           els.runHint.className = 'opt-run-hint mono';
           els.runHint.textContent = `Ready (${data.companies.length} companies, ${data.employees.length} staff) — click ${btnLabel}`;
         }
@@ -1119,7 +1119,7 @@ export default {
       if (els.kpiOptimizedLabel) els.kpiOptimizedLabel.textContent = isPP ? 'Optimized Steady Output' : 'Optimized Steady Profit';
       if (els.kpiSwitchCard) els.kpiSwitchCard.hidden = mode === 'employees_only' || mode === 'hammers_only';
       els.kpiCurrent.textContent = `${fmtNum(plan.currentDailyCC, isPP ? 1 : 2)} ${unitDay}`;
-      els.kpiCurrentSub.textContent = `${data.companies.length} companies · ${data.employees.length} staff`;
+      els.kpiCurrentSub.textContent = `${data.companies.length} companies · ${data.employees.length} staff${isPP ? '' : ' · gross'}`;
       els.kpiOptimized.textContent = `${fmtNum(plan.optimizedSteadyDailyCC, isPP ? 1 : 2)} ${unitDay}`;
       const pctLift =
         plan.currentDailyCC > 0.01 ? ((plan.steadyDailyGainCC / plan.currentDailyCC) * 100).toFixed(1) : '0.0';

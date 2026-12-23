@@ -20,7 +20,7 @@ import {
   openNativeExternalUrl,
   onAndroidResume,
   registerNativeBackHandler,
-} from './native-bridge.js?v=1.0.74-dev';
+} from './native-bridge.js?v=1.0.75-dev';
 import {
   loadPlayerProfile,
   refreshPlayerStats,
@@ -31,11 +31,11 @@ import {
   searchPlayerSuggestions,
   rankPlayerSuggestions,
   extractUserIdFromInput,
-} from './warera-api.js?v=1.0.74-dev';
-import { REGISTERED_TOOLS } from './tools-registry.js?v=1.0.74-dev';
-import { initFieldUnit } from './field-unit.js?v=1.0.74-dev';
+} from './warera-api.js?v=1.0.75-dev';
+import { REGISTERED_TOOLS } from './tools-registry.js?v=1.0.75-dev';
+import { initFieldUnit } from './field-unit.js?v=1.0.75-dev';
 
-const APP_VERSION = 'v1.0.74-dev';
+const APP_VERSION = 'v1.0.75-dev';
 
 const STORAGE_KEYS = {
   token: 'warera_tools_api_key_v1',
@@ -355,7 +355,7 @@ function showBanner(message, type = 'info') {
   else els.statusBanner.textContent = message;
   els.statusBanner.className = `status-banner fu-toast is-${type}`;
   els.statusBanner.hidden = false;
-  bannerDurationMs = type === 'error' ? 7000 : 4000;
+  bannerDurationMs = type === 'error' ? 5000 : 3000;
   scheduleBannerDismiss(bannerDurationMs);
 }
 

@@ -13,6 +13,37 @@ export const FOOD_OPTIONS = [
   { id: 'cookedFish', label: 'Cooked Fish (+20% HP)', healPct: 20 },
 ];
 
+export function extractFoodOptions(itemsCfg = {}) {
+  if (!itemsCfg || typeof itemsCfg !== 'object') return FOOD_OPTIONS;
+  const fallbackById = new Map(FOOD_OPTIONS.map((f) => [f.id, f]));
+  const found = [];
+  for (const [code, cfg] of Object.entries(itemsCfg)) {
+    if (!cfg || typeof cfg !== 'object') continue;
+    const isFood = cfg.usage === 'hunger' || fallbackById.has(code);
+    if (!isFood) continue;
+    const fb = fallbackById.get(code);
+    const rawPct =
+      cfg.flatStats?.health ??
+      cfg.healPercent ??
+      cfg.healthRegen ??
+      cfg.health ??
+      fb?.healPct;
+    const healPct = Number(rawPct);
+    if (!Number.isFinite(healPct) || healPct <= 0) continue;
+    const prettyName = code
+      .replace(/([a-z])([A-Z])/g, '$1 $2')
+      .replace(/^./, (ch) => ch.toUpperCase());
+    found.push({
+      id: code,
+      label: `${prettyName} (+${healPct}% HP)`,
+      healPct,
+    });
+  }
+  if (found.length === 0) return FOOD_OPTIONS;
+  found.sort((a, b) => a.healPct - b.healPct || a.id.localeCompare(b.id));
+  return found;
+}
+
 export const AMMO_OPTIONS = [
   { id: 'none', label: 'No Ammo (+0%)', bonusPct: 0 },
   { id: 'lightAmmo', label: 'Light Ammo (+10%)', bonusPct: 10 },
@@ -407,6 +438,7 @@ export function scoreBattleOpportunities(
       }
 
       const withLoot = s.ranking.filter((it) => it && it.lootItem && it.lootItem.code);
+      if (withLoot.length === 0) continue;
       const myEntry = playerUserId
         ? s.ranking.find(
             (it) => String(it?.user?._id || it?.user?.id || it?.user || it?.userId || '') === String(playerUserId)
@@ -497,7 +529,7 @@ export function scoreBattleOpportunities(
       const claimBonus = bestClaimableTier ? bestClaimableTier.rarityRank * 18 : 0;
       const efficiencyScore =
         Math.round(
-          (refRank > 0 ? (refRank * 24) / Math.max(1, Math.log10(refDmg + 10) - 2.5) : 0) +
+          (refRank > 0 ? (refRank * 24) / Math.max(0.5, Math.log10(refDmg + 10) - 1.0) : 0) +
             claimBonus +
             bountyBonus
         );

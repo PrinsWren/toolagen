@@ -599,13 +599,17 @@ export function buildItemEconomics({
     let histRangePct = null;
     let vsHistMeanPct = null;
     if (merged.length >= 2 && merged[merged.length - 1].ts - merged[0].ts >= 2 * 3600_000) {
-      const vals = merged.map((p) => p.price);
-      const minV = Math.min(...vals);
-      const maxV = Math.max(...vals);
-      const meanV = vals.reduce((a, b) => a + b, 0) / vals.length;
-      if (meanV > 0) {
-        histRangePct = ((maxV - minV) / meanV) * 100;
-        vsHistMeanPct = ((midPrice - meanV) / meanV) * 100;
+      const sortedVals = merged.map((p) => p.price).sort((a, b) => a - b);
+      const midIdx = Math.floor(sortedVals.length / 2);
+      const minV = sortedVals[0];
+      const maxV = sortedVals[sortedVals.length - 1];
+      const medianV =
+        sortedVals.length % 2 === 1
+          ? sortedVals[midIdx]
+          : (sortedVals[midIdx - 1] + sortedVals[midIdx]) / 2;
+      if (medianV > 0) {
+        histRangePct = ((maxV - minV) / medianV) * 100;
+        vsHistMeanPct = ((midPrice - medianV) / medianV) * 100;
       }
     }
 

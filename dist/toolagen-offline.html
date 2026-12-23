@@ -3278,6 +3278,25 @@ select {
   border-top: 4px solid var(--callout-bg);
 }
 
+.target-callout.is-edge-left {
+  transform: translateX(0);
+}
+
+.target-callout.is-edge-left::after {
+  left: 10px;
+  transform: none;
+}
+
+.target-callout.is-edge-right {
+  transform: translateX(-100%);
+}
+
+.target-callout.is-edge-right::after {
+  left: auto;
+  right: 10px;
+  transform: none;
+}
+
 .target-callout.is-safe {
   background: #22c55e;
   color: #052e16;
@@ -6652,6 +6671,7 @@ body.is-hr-dragging {
 .lv-gear-card {
   display: flex;
   flex-direction: column;
+  height: 100%;
   gap: 10px;
   padding: 12px 14px;
   border-radius: var(--radius-md);
@@ -6673,6 +6693,7 @@ body.is-hr-dragging {
   align-items: center;
   gap: 10px;
   min-width: 0;
+  flex-shrink: 0;
 }
 
 .lv-icon-badge {
@@ -6787,6 +6808,7 @@ body.is-hr-dragging {
   border: 1px solid var(--border);
   border-left: 3px solid var(--border-strong);
   min-width: 0;
+  flex-shrink: 0;
 }
 
 .lv-side-box.is-attacker {
@@ -6851,6 +6873,7 @@ body.is-hr-dragging {
   display: flex;
   flex-wrap: wrap;
   gap: 4px;
+  flex-shrink: 0;
 }
 
 .lv-mini-tier {
@@ -6873,6 +6896,7 @@ body.is-hr-dragging {
 .lv-card-footer {
   margin-top: auto;
   padding-top: 2px;
+  flex-shrink: 0;
 }
 
 .lv-fight-link {
@@ -7475,11 +7499,11 @@ body.fu-body[data-fu-mode='dark'] .fu-api-btn {
 .fu-channel-well {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
   background: var(--fu-well);
   border: 1px solid var(--fu-well-border);
   border-radius: 12px;
-  padding: 6px 8px;
+  padding: 6px 7px;
   box-shadow: inset 0 2px 5px var(--fu-well-inset);
   overflow-x: auto;
   scrollbar-width: thin;
@@ -7497,13 +7521,13 @@ body.fu-body[data-fu-mode='dark'] .fu-api-btn {
 .fu-tool-tabs .tool-tab {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  padding: 6px 11px;
+  gap: 5px;
+  padding: 6px 9px;
   border-radius: 8px;
   background: var(--fu-key);
   border: 1px solid var(--fu-key-border);
   color: var(--text);
-  font-size: 12px;
+  font-size: 11.5px;
   font-weight: 650;
   white-space: nowrap;
   cursor: pointer;
@@ -7542,7 +7566,7 @@ body.fu-body[data-fu-mode='dark'] .fu-api-btn {
 .fu-tool-tabs {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 5px;
   flex: 1;
   min-width: 0;
   background: transparent;
@@ -8618,7 +8642,15 @@ body.fu-body[data-fu-mode='dark'] .wrr-cap-diamond {
   color: var(--safe-text);
 }
 
-.fu-page .btn-ghost:hover {
+.fu-page .opt-mode-btn.is-active:hover,
+.fu-page .mkt-pin-filter-btn.is-active:hover,
+.fu-page .pr-view-btn.is-active:hover {
+  background: var(--fu-orange);
+  color: var(--on-accent, #fff);
+  filter: brightness(1.06);
+}
+
+.fu-page .btn-ghost:not(.is-active):not(.is-joined):hover {
   background: var(--fu-key-hover);
   border-color: var(--border-strong);
 }
@@ -9310,8 +9342,8 @@ body.fu-body[data-fu-mode='dark'] .fu-player-pill {
 /* Floating Bottom-Right Auto-Dismissing Toast */
 #api-status-banner.fu-toast {
   position: fixed;
-  right: 18px;
-  bottom: 18px;
+  right: 12px;
+  bottom: 12px;
   z-index: 95;
   margin: 0;
   max-width: min(380px, calc(100vw - 28px));
@@ -9726,6 +9758,12 @@ body.fu-body[data-fu-mode='dark'] .fu-player-pill {
   }
   .cl-pricing-inline .ga-select {
     width: 100%;
+  }
+  .pr-title-input {
+    font-size: 15px;
+    min-width: 0;
+    width: 100%;
+    padding: 5px 4px;
   }
 }
 
@@ -10144,7 +10182,7 @@ body.fu-body[data-fu-mode='dark'] .fu-player-pill {
         </div>
 
         <p class="footer-note fu-footer-note mono">
-          <span>Toolagen <span id="footer-version">v1.0.74-dev</span> · WarEra tools by Bornagen</span>
+          <span>Toolagen <span id="footer-version">v1.0.75-dev</span> · WarEra tools by Bornagen</span>
           <span class="footer-sep" id="branch-switch-sep" aria-hidden="true" hidden>·</span>
           <a href="../" class="footer-link" id="branch-switch-link" hidden>Stable (main)</a>
         </p>
@@ -12177,8 +12215,19 @@ __exports.default = {
       },
     });
 
-    function clampCalloutPct(pct) {
-      return Math.min(Math.max(pct, 9), 91);
+    function positionTargetCallout(el, rawPct, extraClass = '') {
+      const p = Math.max(0, Math.min(100, Number(rawPct) || 0));
+      let edgeCls = '';
+      if (p <= 14) {
+        el.style.left = '0%';
+        edgeCls = ' is-edge-left';
+      } else if (p >= 86) {
+        el.style.left = '100%';
+        edgeCls = ' is-edge-right';
+      } else {
+        el.style.left = `${p}%`;
+      }
+      el.className = `target-callout${extraClass ? ` ${extraClass}` : ''}${edgeCls}`;
     }
 
     function getProjectedPlayer(p, nowMs = Date.now()) {
@@ -12671,8 +12720,7 @@ __exports.default = {
       if (h.isBelowZero) {
         els.hpTargetLine.style.left = '0%';
         els.hpTargetLine.className = 'bar-target-line';
-        els.hpTargetCallout.style.left = `${clampCalloutPct(0)}%`;
-        els.hpTargetCallout.className = 'target-callout is-overflow';
+        positionTargetCallout(els.hpTargetCallout, 0, 'is-overflow');
         els.hpTargetCallout.textContent = `Max away: ${h.maxZeroWasteTicks}h (below 0)`;
         els.hpBarRight.textContent =
           h.exactToSpend > 0 ? `Drain all (${fmtNum(h.exactToSpend, 1)} HP)` : 'Already at 0 (still caps)';
@@ -12686,8 +12734,7 @@ __exports.default = {
       } else if (h.isAlreadySafe) {
         els.hpTargetLine.style.left = `${h.currentPct}%`;
         els.hpTargetLine.className = 'bar-target-line is-safe';
-        els.hpTargetCallout.style.left = `${clampCalloutPct(h.currentPct)}%`;
-        els.hpTargetCallout.className = 'target-callout is-safe';
+        positionTargetCallout(els.hpTargetCallout, h.currentPct, 'is-safe');
         els.hpTargetCallout.textContent = 'No waste ✓';
         els.hpBarRight.textContent = 'No waste';
         els.hpActionBadge.className = 'action-badge is-safe';
@@ -12697,8 +12744,7 @@ __exports.default = {
       } else {
         els.hpTargetLine.style.left = `${h.targetPct}%`;
         els.hpTargetLine.className = 'bar-target-line';
-        els.hpTargetCallout.style.left = `${clampCalloutPct(h.targetPct)}%`;
-        els.hpTargetCallout.className = 'target-callout';
+        positionTargetCallout(els.hpTargetCallout, h.targetPct);
         els.hpTargetCallout.textContent = h.target <= 0 ? 'Drain to min (0)' : `Target ≤ ${fmtNum(h.target, 1)}`;
         els.hpBarRight.textContent = `Use up ${fmtNum(h.exactToSpend, 1)} HP`;
         els.hpActionBadge.className = 'action-badge is-spend-health';
@@ -12764,8 +12810,7 @@ __exports.default = {
       if (f.isBelowZero) {
         els.foodTargetLine.style.left = '0%';
         els.foodTargetLine.className = 'bar-target-line';
-        els.foodTargetCallout.style.left = `${clampCalloutPct(0)}%`;
-        els.foodTargetCallout.className = 'target-callout is-overflow';
+        positionTargetCallout(els.foodTargetCallout, 0, 'is-overflow');
         els.foodTargetCallout.textContent = `Max away: ${f.maxZeroWasteTicks}h (below 0)`;
         els.foodBarRight.textContent =
           fd.unitsZeroWaste > 0 ? `Eat all ${fd.unitsZeroWaste} food` : 'Already at 0 (still caps)';
@@ -12779,8 +12824,7 @@ __exports.default = {
       } else if (f.isAlreadySafe) {
         els.foodTargetLine.style.left = `${f.currentPct}%`;
         els.foodTargetLine.className = 'bar-target-line is-safe';
-        els.foodTargetCallout.style.left = `${clampCalloutPct(f.currentPct)}%`;
-        els.foodTargetCallout.className = 'target-callout is-safe';
+        positionTargetCallout(els.foodTargetCallout, f.currentPct, 'is-safe');
         els.foodTargetCallout.textContent = 'No waste ✓';
         els.foodBarRight.textContent = 'No waste';
         els.foodActionBadge.className = 'action-badge is-safe';
@@ -12790,8 +12834,7 @@ __exports.default = {
       } else {
         els.foodTargetLine.style.left = `${f.targetPct}%`;
         els.foodTargetLine.className = 'bar-target-line';
-        els.foodTargetCallout.style.left = `${clampCalloutPct(f.targetPct)}%`;
-        els.foodTargetCallout.className = 'target-callout';
+        positionTargetCallout(els.foodTargetCallout, f.targetPct);
         els.foodTargetCallout.textContent = f.target <= 0 ? 'Drain to min (0)' : `Target ≤ ${fmtNum(f.target, 1)}`;
         els.foodBarRight.textContent = `Eat ${fd.unitsZeroWaste} food`;
         if (fd.unitsZeroWaste === 0) {
@@ -13898,7 +13941,7 @@ __exports.default = {
   shortName: 'Bounty Hunter',
   pageTitle: 'Toolagen — Bounty Hunter',
   category: 'war',
-  homeTag: 'Battle & Contract Alerts',
+  homeTag: 'Battle & Contracts',
   description: 'Watch for MU mercenary contracts and live bounties on fights with your orders, gated by buff and attack readiness.',
   homeCta: 'Open hunter →',
   usesPlayerBar: true,
@@ -14220,12 +14263,21 @@ __exports.default = {
         item.hasCountryOrder ? '<span class="ga-badge">Country Order</span>' : '',
       ].join('');
 
+      const remDmg =
+        item.perK > 0 && item.moneyPool > 0
+          ? (item.moneyPool / item.perK) * 1000
+          : 0;
+      const dmgCapPart =
+        remDmg > 0
+          ? ` · ~${remDmg >= 1e6 ? `${(remDmg / 1e6).toFixed(2)}M` : `${Math.round(remDmg / 1000)}k`} dmg cap`
+          : '';
+
       return `
         <div class="emp-rec-card">
           <div class="emp-rec-top">
             <div>
               <div class="emp-rec-title">${escapeHtml(item.attackerName)} vs ${escapeHtml(item.defenderName)} <span style="font-weight:400; color:var(--text-muted);">${regionPart}${roundPart}</span></div>
-              <div class="emp-rec-sub">Bounty on <strong>${escapeHtml(item.forCountryName)}</strong> (${sideLabel}) · Pool remaining: ${fmtNum(item.moneyPool, 1)} / ${fmtNum(item.moneyPoolTotal, 1)} cc</div>
+              <div class="emp-rec-sub">Bounty on <strong>${escapeHtml(item.forCountryName)}</strong> (${sideLabel}) · Pool remaining: ${fmtNum(item.moneyPool, 1)} / ${fmtNum(item.moneyPoolTotal, 1)} cc${dmgCapPart}</div>
             </div>
             <div class="ga-badges">
               ${statusBadge}
@@ -15239,6 +15291,37 @@ const FOOD_OPTIONS = [
   { id: 'cookedFish', label: 'Cooked Fish (+20% HP)', healPct: 20 },
 ];
 
+function extractFoodOptions(itemsCfg = {}) {
+  if (!itemsCfg || typeof itemsCfg !== 'object') return FOOD_OPTIONS;
+  const fallbackById = new Map(FOOD_OPTIONS.map((f) => [f.id, f]));
+  const found = [];
+  for (const [code, cfg] of Object.entries(itemsCfg)) {
+    if (!cfg || typeof cfg !== 'object') continue;
+    const isFood = cfg.usage === 'hunger' || fallbackById.has(code);
+    if (!isFood) continue;
+    const fb = fallbackById.get(code);
+    const rawPct =
+      cfg.flatStats?.health ??
+      cfg.healPercent ??
+      cfg.healthRegen ??
+      cfg.health ??
+      fb?.healPct;
+    const healPct = Number(rawPct);
+    if (!Number.isFinite(healPct) || healPct <= 0) continue;
+    const prettyName = code
+      .replace(/([a-z])([A-Z])/g, '$1 $2')
+      .replace(/^./, (ch) => ch.toUpperCase());
+    found.push({
+      id: code,
+      label: `${prettyName} (+${healPct}% HP)`,
+      healPct,
+    });
+  }
+  if (found.length === 0) return FOOD_OPTIONS;
+  found.sort((a, b) => a.healPct - b.healPct || a.id.localeCompare(b.id));
+  return found;
+}
+
 const AMMO_OPTIONS = [
   { id: 'none', label: 'No Ammo (+0%)', bonusPct: 0 },
   { id: 'lightAmmo', label: 'Light Ammo (+10%)', bonusPct: 10 },
@@ -15633,6 +15716,7 @@ function scoreBattleOpportunities(
       }
 
       const withLoot = s.ranking.filter((it) => it && it.lootItem && it.lootItem.code);
+      if (withLoot.length === 0) continue;
       const myEntry = playerUserId
         ? s.ranking.find(
             (it) => String(it?.user?._id || it?.user?.id || it?.user || it?.userId || '') === String(playerUserId)
@@ -15723,7 +15807,7 @@ function scoreBattleOpportunities(
       const claimBonus = bestClaimableTier ? bestClaimableTier.rarityRank * 18 : 0;
       const efficiencyScore =
         Math.round(
-          (refRank > 0 ? (refRank * 24) / Math.max(1, Math.log10(refDmg + 10) - 2.5) : 0) +
+          (refRank > 0 ? (refRank * 24) / Math.max(0.5, Math.log10(refDmg + 10) - 1.0) : 0) +
             claimBonus +
             bountyBonus
         );
@@ -15787,6 +15871,7 @@ function scoreBattleOpportunities(
 }
 
 __exports["FOOD_OPTIONS"] = FOOD_OPTIONS;
+__exports["extractFoodOptions"] = extractFoodOptions;
 __exports["AMMO_OPTIONS"] = AMMO_OPTIONS;
 __exports["RARITY_ORDER"] = RARITY_ORDER;
 __exports["RARITY_RANK"] = RARITY_RANK;
@@ -16094,7 +16179,7 @@ __exports["loadLootVultureData"] = loadLootVultureData;
  * honoring your country's alliances, defensive pacts, NAPs, and wars by default.
  */
 const { loadLootSniperData } = __require("tools/loot/api.js");
-const { FOOD_OPTIONS, AMMO_OPTIONS, getGearIconSvg, computePlayerCombatCapability, scoreBattleOpportunities } = __require("tools/loot/engine.js");
+const { FOOD_OPTIONS, AMMO_OPTIONS, extractFoodOptions, getGearIconSvg, computePlayerCombatCapability, scoreBattleOpportunities } = __require("tools/loot/engine.js");
 const STORAGE_KEY = 'toolagen_loot_vulture_prefs_v1';
 
 const RARITY_FILTERS = [
@@ -16241,6 +16326,7 @@ __exports.default = {
       data: null,
       loading: false,
       loadedUserId: '',
+      foodOptions: FOOD_OPTIONS,
       foodId: 'steak',
       ammoId: 'lightAmmo',
       minRarity: 'all',
@@ -16249,6 +16335,22 @@ __exports.default = {
       honorDiplomacy: true,
       useFood: true,
     };
+
+    function hydrateFoodSelect(itemsCfg) {
+      const opts = extractFoodOptions(itemsCfg);
+      st.foodOptions = opts;
+      if (!opts.some((f) => f.id === st.foodId)) {
+        st.foodId = opts.find((f) => f.id === 'steak')?.id || opts[0]?.id || 'steak';
+      }
+      if (els.foodSelect) {
+        els.foodSelect.innerHTML = opts
+          .map(
+            (f) =>
+              `<option value="${host.ui.escapeHtml(f.id)}"${f.id === st.foodId ? ' selected' : ''}>${host.ui.escapeHtml(f.label)}</option>`
+          )
+          .join('');
+      }
+    }
 
     function syncFilterUI() {
       if (els.rarityPills) {
@@ -16264,7 +16366,7 @@ __exports.default = {
       if (els.chkUseFood) els.chkUseFood.checked = st.useFood;
 
       if (els.setupSummaryMeta) {
-        const foodName = (FOOD_OPTIONS.find((f) => f.id === st.foodId)?.label || 'Steak').split(' (')[0];
+        const foodName = (st.foodOptions.find((f) => f.id === st.foodId)?.label || 'Steak').split(' (')[0];
         const ammoName = (AMMO_OPTIONS.find((a) => a.id === st.ammoId)?.label || 'Light Ammo').split(' (')[0];
         const sortName = SORT_LABELS[st.sortBy] || 'Best Value';
         els.setupSummaryMeta.textContent = `${st.useFood ? foodName : 'No Food'} · ${ammoName} · ${sortName}`;
@@ -16275,7 +16377,7 @@ __exports.default = {
       try {
         const raw = JSON.parse(localStorage.getItem(STORAGE_KEY) || 'null');
         if (raw && typeof raw === 'object') {
-          if (FOOD_OPTIONS.some((f) => f.id === raw.foodId)) st.foodId = raw.foodId;
+          if (st.foodOptions.some((f) => f.id === raw.foodId)) st.foodId = raw.foodId;
           if (AMMO_OPTIONS.some((a) => a.id === raw.ammoId)) st.ammoId = raw.ammoId;
           if (['all', 'uncommon', 'rare', 'epic'].includes(raw.minRarity)) st.minRarity = raw.minRarity;
           if (['best_loot', 'lowest_dmg', 'highest_rarity', 'bounty'].includes(raw.sortBy)) st.sortBy = raw.sortBy;
@@ -16316,7 +16418,7 @@ __exports.default = {
       if (!st.data) return;
       if (els.emptyPrompt) els.emptyPrompt.hidden = true;
 
-      const foodObj = FOOD_OPTIONS.find((f) => f.id === st.foodId) || FOOD_OPTIONS[1];
+      const foodObj = st.foodOptions.find((f) => f.id === st.foodId) || st.foodOptions[1] || st.foodOptions[0];
       const ammoObj = AMMO_OPTIONS.find((a) => a.id === st.ammoId) || AMMO_OPTIONS[1];
       const capability = computePlayerCombatCapability(st.data.combatStats, {
         foodHealPct: foodObj.healPct,
@@ -16512,6 +16614,8 @@ __exports.default = {
         });
         st.data = data;
         st.loadedUserId = data.playerUserId || data.normalizedPlayer?.userId || '';
+        hydrateFoodSelect(data.itemsCfg);
+        syncFilterUI();
         if (data.normalizedPlayer) {
           host.player.applyLoadedPlayerResult(
             { player: data.normalizedPlayer, fetchedAt: data.fetchedAt },
@@ -17600,7 +17704,7 @@ const templateHtml = `
             </div>
 
             <div class="field mkt-tax-field">
-              <label for="mkt-tax-input"><span>Fee / Tax %</span></label>
+              <label for="mkt-tax-input" title="Optional fee/tax buffer deducted from sale price (note: WarEra charges market tax to buyers on purchase; sellers keep 100% of listing price)"><span>Fee / Tax %</span></label>
               <div class="input-wrap">
                 <input id="mkt-tax-input" type="number" min="0" max="50" step="0.5" value="0" />
               </div>
@@ -17675,7 +17779,7 @@ __exports.default = {
   shortName: 'Market',
   pageTitle: 'Toolagen — Market View',
   category: 'eco',
-  homeTag: 'Orderbook & Profit/PP',
+  homeTag: 'Orderbook & cc/PP',
   description:
     'Live WarEra buy/sell orderbooks, price trends, and true net cc/PP profitability so you can pick the best goods for your companies.',
   homeCta: 'Open market →',
@@ -17910,7 +18014,7 @@ __exports.default = {
     }
 
     function renderExpandedDrawer(row) {
-      const { escapeHtml } = host.ui;
+      const { escapeHtml, fmtNum } = host.ui;
       const hasApiKey = Boolean(host.api.getActiveApiKey());
       const tradeEntry = mktState.tradesByCode[row.code];
 
@@ -17987,6 +18091,15 @@ __exports.default = {
           `;
         }
 
+        let depthWarnHtml = '';
+        if (mktState.dailyPP > 0 && activeP?.ppPerUnit > 0) {
+          const simUnits = mktState.dailyPP / activeP.ppPerUnit;
+          if (mktState.pricingMode === 'instant' && row.bidAtBestQty > 0 && simUnits > row.bidAtBestQty) {
+            const covPct = Math.round((row.bidAtBestQty / simUnits) * 100);
+            depthWarnHtml = `<div class="mkt-recipe-line"><span class="text-warn">Depth note: Top bid depth covers ${covPct}% of ${fmtNum(simUnits, 0)} units/day (expect slippage past ${row.bidAtBestQty.toLocaleString()} units)</span><strong class="mono text-warn">Slippage</strong></div>`;
+          }
+        }
+
         profitBlockHtml = `
           ${makeVsBuyHtml}
           <div class="mkt-drawer-section">
@@ -17996,6 +18109,7 @@ __exports.default = {
               <div class="mkt-recipe-line"><span>Sale revenue (${escapeHtml(PRICING_MODES.find((m) => m.id === mktState.pricingMode)?.shortLabel || '')}${mktState.taxPct > 0 ? `, −${mktState.taxPct}% fee` : ''})</span><strong class="mono text-safe">+${fmtPrice(activeP.afterTaxSale)} cc</strong></div>
               ${recipeRows}
               <div class="mkt-recipe-line is-total"><span>Net profit / unit (${activeP.ppPerUnit} PP)</span><strong class="mono ${activeP.netPerUnit < 0 ? 'text-danger' : 'text-safe'}">${activeP.netPerUnit >= 0 ? '+' : '−'}${fmtPrice(Math.abs(activeP.netPerUnit))} cc (${fmtCcPerPP(activeP.netCcPerPP)} cc/PP)</strong></div>
+              ${depthWarnHtml}
             </div>
           </div>
         `;
@@ -18101,7 +18215,7 @@ __exports.default = {
     }
 
     function renderMarket() {
-      const { escapeHtml } = host.ui;
+      const { escapeHtml, fmtNum } = host.ui;
       if (!mktState.data) return;
 
       const built = buildMarketRows({
@@ -19729,13 +19843,17 @@ function buildItemEconomics({
     let histRangePct = null;
     let vsHistMeanPct = null;
     if (merged.length >= 2 && merged[merged.length - 1].ts - merged[0].ts >= 2 * 3600_000) {
-      const vals = merged.map((p) => p.price);
-      const minV = Math.min(...vals);
-      const maxV = Math.max(...vals);
-      const meanV = vals.reduce((a, b) => a + b, 0) / vals.length;
-      if (meanV > 0) {
-        histRangePct = ((maxV - minV) / meanV) * 100;
-        vsHistMeanPct = ((midPrice - meanV) / meanV) * 100;
+      const sortedVals = merged.map((p) => p.price).sort((a, b) => a - b);
+      const midIdx = Math.floor(sortedVals.length / 2);
+      const minV = sortedVals[0];
+      const maxV = sortedVals[sortedVals.length - 1];
+      const medianV =
+        sortedVals.length % 2 === 1
+          ? sortedVals[midIdx]
+          : (sortedVals[midIdx - 1] + sortedVals[midIdx]) / 2;
+      if (medianV > 0) {
+        histRangePct = ((maxV - minV) / medianV) * 100;
+        vsHistMeanPct = ((midPrice - medianV) / medianV) * 100;
       }
     }
 
@@ -24153,7 +24271,7 @@ const templateHtml = `
         <div class="mkt-kpi-card">
           <span class="mkt-kpi-label" id="opt-kpi-current-label">Current Profit</span>
           <strong class="mkt-kpi-value mono" id="opt-kpi-current">—</strong>
-          <span class="mkt-kpi-sub mono" id="opt-kpi-current-sub">Live orderbook rate</span>
+          <span class="mkt-kpi-sub mono" id="opt-kpi-current-sub">Live orderbook · before wages</span>
         </div>
         <div class="mkt-kpi-card">
           <span class="mkt-kpi-label" id="opt-kpi-optimized-label">Optimized Steady Profit</span>
@@ -24244,7 +24362,7 @@ __exports.default = {
   shortName: 'Optimizer',
   pageTitle: 'Toolagen — Company Optimizer',
   category: 'eco',
-  homeTag: 'Full Portfolio v2.0',
+  homeTag: 'Full Portfolio',
   description:
     'Jointly optimize what every company produces, where every employee works, and who gets each hammer — factoring in live orderbooks, price stability, and switch fees.',
   homeCta: 'Open optimizer →',
@@ -24729,7 +24847,7 @@ __exports.default = {
           els.runHint.className = 'opt-run-hint mono text-safe';
           els.runHint.textContent = `Plan up to date (${optState.lastComputeMs} ms)`;
         } else {
-          const btnLabel = (RUN_BUTTON_LABELS[optState.runMode] || RUN_BUTTON_LABELS.full).run;
+          const btnLabel = (RUN_MODE_BTN_LABELS[optState.runMode] || RUN_MODE_BTN_LABELS.full).run;
           els.runHint.className = 'opt-run-hint mono';
           els.runHint.textContent = `Ready (${data.companies.length} companies, ${data.employees.length} staff) — click ${btnLabel}`;
         }
@@ -25027,7 +25145,7 @@ __exports.default = {
       if (els.kpiOptimizedLabel) els.kpiOptimizedLabel.textContent = isPP ? 'Optimized Steady Output' : 'Optimized Steady Profit';
       if (els.kpiSwitchCard) els.kpiSwitchCard.hidden = mode === 'employees_only' || mode === 'hammers_only';
       els.kpiCurrent.textContent = `${fmtNum(plan.currentDailyCC, isPP ? 1 : 2)} ${unitDay}`;
-      els.kpiCurrentSub.textContent = `${data.companies.length} companies · ${data.employees.length} staff`;
+      els.kpiCurrentSub.textContent = `${data.companies.length} companies · ${data.employees.length} staff${isPP ? '' : ' · gross'}`;
       els.kpiOptimized.textContent = `${fmtNum(plan.optimizedSteadyDailyCC, isPP ? 1 : 2)} ${unitDay}`;
       const pctLift =
         plan.currentDailyCC > 0.01 ? ((plan.steadyDailyGainCC / plan.currentDailyCC) * 100).toFixed(1) : '0.0';
@@ -30648,7 +30766,7 @@ const { isAndroidApp, getAndroidPermissionStatus, requestAndroidNotificationPerm
 const { loadPlayerProfile, refreshPlayerStats, verifyApiKey, resolveApiKeyOwnerId, getRateState, extractFoodConfigs, searchPlayerSuggestions, rankPlayerSuggestions, extractUserIdFromInput } = __require("js/warera-api.js");
 const { REGISTERED_TOOLS } = __require("js/tools-registry.js");
 const { initFieldUnit } = __require("js/field-unit.js");
-const APP_VERSION = 'v1.0.74-dev';
+const APP_VERSION = 'v1.0.75-dev';
 
 const STORAGE_KEYS = {
   token: 'warera_tools_api_key_v1',
@@ -30968,7 +31086,7 @@ function showBanner(message, type = 'info') {
   else els.statusBanner.textContent = message;
   els.statusBanner.className = `status-banner fu-toast is-${type}`;
   els.statusBanner.hidden = false;
-  bannerDurationMs = type === 'error' ? 7000 : 4000;
+  bannerDurationMs = type === 'error' ? 5000 : 3000;
   scheduleBannerDismiss(bannerDurationMs);
 }
 

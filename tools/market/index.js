@@ -11,8 +11,8 @@ import {
   fetchSharedMarketHistory,
   fetchItemRecentTrades,
   loadAllItemsTradeHistory,
-} from './api.js?v=1.0.74-dev';
-import { PRICING_MODES, buildMarketRows } from './engine.js?v=1.0.74-dev';
+} from './api.js?v=1.0.75-dev';
+import { PRICING_MODES, buildMarketRows } from './engine.js?v=1.0.75-dev';
 
 const STORAGE_KEYS = {
   history: 'toolagen_market_history_v1',
@@ -76,7 +76,7 @@ const templateHtml = `
             </div>
 
             <div class="field mkt-tax-field">
-              <label for="mkt-tax-input"><span>Fee / Tax %</span></label>
+              <label for="mkt-tax-input" title="Optional fee/tax buffer deducted from sale price (note: WarEra charges market tax to buyers on purchase; sellers keep 100% of listing price)"><span>Fee / Tax %</span></label>
               <div class="input-wrap">
                 <input id="mkt-tax-input" type="number" min="0" max="50" step="0.5" value="0" />
               </div>
@@ -151,7 +151,7 @@ export default {
   shortName: 'Market',
   pageTitle: 'Toolagen — Market View',
   category: 'eco',
-  homeTag: 'Orderbook & Profit/PP',
+  homeTag: 'Orderbook & cc/PP',
   description:
     'Live WarEra buy/sell orderbooks, price trends, and true net cc/PP profitability so you can pick the best goods for your companies.',
   homeCta: 'Open market →',
@@ -386,7 +386,7 @@ export default {
     }
 
     function renderExpandedDrawer(row) {
-      const { escapeHtml } = host.ui;
+      const { escapeHtml, fmtNum } = host.ui;
       const hasApiKey = Boolean(host.api.getActiveApiKey());
       const tradeEntry = mktState.tradesByCode[row.code];
 
@@ -463,6 +463,15 @@ export default {
           `;
         }
 
+        let depthWarnHtml = '';
+        if (mktState.dailyPP > 0 && activeP?.ppPerUnit > 0) {
+          const simUnits = mktState.dailyPP / activeP.ppPerUnit;
+          if (mktState.pricingMode === 'instant' && row.bidAtBestQty > 0 && simUnits > row.bidAtBestQty) {
+            const covPct = Math.round((row.bidAtBestQty / simUnits) * 100);
+            depthWarnHtml = `<div class="mkt-recipe-line"><span class="text-warn">Depth note: Top bid depth covers ${covPct}% of ${fmtNum(simUnits, 0)} units/day (expect slippage past ${row.bidAtBestQty.toLocaleString()} units)</span><strong class="mono text-warn">Slippage</strong></div>`;
+          }
+        }
+
         profitBlockHtml = `
           ${makeVsBuyHtml}
           <div class="mkt-drawer-section">
@@ -472,6 +481,7 @@ export default {
               <div class="mkt-recipe-line"><span>Sale revenue (${escapeHtml(PRICING_MODES.find((m) => m.id === mktState.pricingMode)?.shortLabel || '')}${mktState.taxPct > 0 ? `, −${mktState.taxPct}% fee` : ''})</span><strong class="mono text-safe">+${fmtPrice(activeP.afterTaxSale)} cc</strong></div>
               ${recipeRows}
               <div class="mkt-recipe-line is-total"><span>Net profit / unit (${activeP.ppPerUnit} PP)</span><strong class="mono ${activeP.netPerUnit < 0 ? 'text-danger' : 'text-safe'}">${activeP.netPerUnit >= 0 ? '+' : '−'}${fmtPrice(Math.abs(activeP.netPerUnit))} cc (${fmtCcPerPP(activeP.netCcPerPP)} cc/PP)</strong></div>
+              ${depthWarnHtml}
             </div>
           </div>
         `;
@@ -577,7 +587,7 @@ export default {
     }
 
     function renderMarket() {
-      const { escapeHtml } = host.ui;
+      const { escapeHtml, fmtNum } = host.ui;
       if (!mktState.data) return;
 
       const built = buildMarketRows({

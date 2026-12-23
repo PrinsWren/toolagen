@@ -5,14 +5,15 @@
  * Pick a rarity filter → see the exact gear icon, item name, and damage needed,
  * honoring your country's alliances, defensive pacts, NAPs, and wars by default.
  */
-import { loadLootSniperData } from './api.js?v=1.0.74-dev';
+import { loadLootSniperData } from './api.js?v=1.0.75-dev';
 import {
   FOOD_OPTIONS,
   AMMO_OPTIONS,
+  extractFoodOptions,
   getGearIconSvg,
   computePlayerCombatCapability,
   scoreBattleOpportunities,
-} from './engine.js?v=1.0.74-dev';
+} from './engine.js?v=1.0.75-dev';
 
 const STORAGE_KEY = 'toolagen_loot_vulture_prefs_v1';
 
@@ -160,6 +161,7 @@ export default {
       data: null,
       loading: false,
       loadedUserId: '',
+      foodOptions: FOOD_OPTIONS,
       foodId: 'steak',
       ammoId: 'lightAmmo',
       minRarity: 'all',
@@ -168,6 +170,22 @@ export default {
       honorDiplomacy: true,
       useFood: true,
     };
+
+    function hydrateFoodSelect(itemsCfg) {
+      const opts = extractFoodOptions(itemsCfg);
+      st.foodOptions = opts;
+      if (!opts.some((f) => f.id === st.foodId)) {
+        st.foodId = opts.find((f) => f.id === 'steak')?.id || opts[0]?.id || 'steak';
+      }
+      if (els.foodSelect) {
+        els.foodSelect.innerHTML = opts
+          .map(
+            (f) =>
+              `<option value="${host.ui.escapeHtml(f.id)}"${f.id === st.foodId ? ' selected' : ''}>${host.ui.escapeHtml(f.label)}</option>`
+          )
+          .join('');
+      }
+    }
 
     function syncFilterUI() {
       if (els.rarityPills) {
@@ -183,7 +201,7 @@ export default {
       if (els.chkUseFood) els.chkUseFood.checked = st.useFood;
 
       if (els.setupSummaryMeta) {
-        const foodName = (FOOD_OPTIONS.find((f) => f.id === st.foodId)?.label || 'Steak').split(' (')[0];
+        const foodName = (st.foodOptions.find((f) => f.id === st.foodId)?.label || 'Steak').split(' (')[0];
         const ammoName = (AMMO_OPTIONS.find((a) => a.id === st.ammoId)?.label || 'Light Ammo').split(' (')[0];
         const sortName = SORT_LABELS[st.sortBy] || 'Best Value';
         els.setupSummaryMeta.textContent = `${st.useFood ? foodName : 'No Food'} · ${ammoName} · ${sortName}`;
@@ -194,7 +212,7 @@ export default {
       try {
         const raw = JSON.parse(localStorage.getItem(STORAGE_KEY) || 'null');
         if (raw && typeof raw === 'object') {
-          if (FOOD_OPTIONS.some((f) => f.id === raw.foodId)) st.foodId = raw.foodId;
+          if (st.foodOptions.some((f) => f.id === raw.foodId)) st.foodId = raw.foodId;
           if (AMMO_OPTIONS.some((a) => a.id === raw.ammoId)) st.ammoId = raw.ammoId;
           if (['all', 'uncommon', 'rare', 'epic'].includes(raw.minRarity)) st.minRarity = raw.minRarity;
           if (['best_loot', 'lowest_dmg', 'highest_rarity', 'bounty'].includes(raw.sortBy)) st.sortBy = raw.sortBy;
@@ -235,7 +253,7 @@ export default {
       if (!st.data) return;
       if (els.emptyPrompt) els.emptyPrompt.hidden = true;
 
-      const foodObj = FOOD_OPTIONS.find((f) => f.id === st.foodId) || FOOD_OPTIONS[1];
+      const foodObj = st.foodOptions.find((f) => f.id === st.foodId) || st.foodOptions[1] || st.foodOptions[0];
       const ammoObj = AMMO_OPTIONS.find((a) => a.id === st.ammoId) || AMMO_OPTIONS[1];
       const capability = computePlayerCombatCapability(st.data.combatStats, {
         foodHealPct: foodObj.healPct,
@@ -431,6 +449,8 @@ export default {
         });
         st.data = data;
         st.loadedUserId = data.playerUserId || data.normalizedPlayer?.userId || '';
+        hydrateFoodSelect(data.itemsCfg);
+        syncFilterUI();
         if (data.normalizedPlayer) {
           host.player.applyLoadedPlayerResult(
             { player: data.normalizedPlayer, fetchedAt: data.fetchedAt },

@@ -2,7 +2,7 @@
  * Toolagen — Bounty Hunter Tool Module
  */
 
-import { scanBountyHunterData } from './api.js?v=1.0.74-dev';
+import { scanBountyHunterData } from './api.js?v=1.0.75-dev';
 
 const STORAGE_KEY_PREFS = 'toolagen_bounty_prefs_v1';
 const STORAGE_KEY_CLEARED = 'toolagen_bounty_cleared_v1';
@@ -136,7 +136,7 @@ export default {
   shortName: 'Bounty Hunter',
   pageTitle: 'Toolagen — Bounty Hunter',
   category: 'war',
-  homeTag: 'Battle & Contract Alerts',
+  homeTag: 'Battle & Contracts',
   description: 'Watch for MU mercenary contracts and live bounties on fights with your orders, gated by buff and attack readiness.',
   homeCta: 'Open hunter →',
   usesPlayerBar: true,
@@ -458,12 +458,21 @@ export default {
         item.hasCountryOrder ? '<span class="ga-badge">Country Order</span>' : '',
       ].join('');
 
+      const remDmg =
+        item.perK > 0 && item.moneyPool > 0
+          ? (item.moneyPool / item.perK) * 1000
+          : 0;
+      const dmgCapPart =
+        remDmg > 0
+          ? ` · ~${remDmg >= 1e6 ? `${(remDmg / 1e6).toFixed(2)}M` : `${Math.round(remDmg / 1000)}k`} dmg cap`
+          : '';
+
       return `
         <div class="emp-rec-card">
           <div class="emp-rec-top">
             <div>
               <div class="emp-rec-title">${escapeHtml(item.attackerName)} vs ${escapeHtml(item.defenderName)} <span style="font-weight:400; color:var(--text-muted);">${regionPart}${roundPart}</span></div>
-              <div class="emp-rec-sub">Bounty on <strong>${escapeHtml(item.forCountryName)}</strong> (${sideLabel}) · Pool remaining: ${fmtNum(item.moneyPool, 1)} / ${fmtNum(item.moneyPoolTotal, 1)} cc</div>
+              <div class="emp-rec-sub">Bounty on <strong>${escapeHtml(item.forCountryName)}</strong> (${sideLabel}) · Pool remaining: ${fmtNum(item.moneyPool, 1)} / ${fmtNum(item.moneyPoolTotal, 1)} cc${dmgCapPart}</div>
             </div>
             <div class="ga-badges">
               ${statusBadge}
