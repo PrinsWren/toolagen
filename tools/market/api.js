@@ -8,7 +8,7 @@
  * when a Private API key is configured.
  */
 
-import { trpcGet, fetchGameConfig } from '../../js/warera-api.js?v=1.0.73-dev';
+import { trpcGet, trpcBatchGet, fetchGameConfig } from '../../js/warera-api.js?v=1.0.74-dev';
 
 const SHARED_HISTORY_URL =
   'https://raw.githubusercontent.com/PrinsWren/toolagen/market-data/market-history.json';
@@ -75,44 +75,32 @@ export async function loadMarketData(apiKey = '', { orderLimit = 12, onProgress 
   const itemCodes = Object.keys(officialPrices).sort();
 
   const orderbooksByCode = {};
-  const batchSize = 6;
+  const batchSize = 10;
   let completed = 0;
 
   for (let i = 0; i < itemCodes.length; i += batchSize) {
     const batch = itemCodes.slice(i, i + batchSize);
-    const results = await Promise.all(
-      batch.map(async (itemCode) => {
-        try {
-          const raw = await trpcGet(
-            'tradingOrder.getTopOrders',
-            { itemCode, limit: orderLimit },
-            clean
-          );
-          const buyLevels = aggregateOrderLevels(raw?.buyOrders, 'buy');
-          const sellLevels = aggregateOrderLevels(raw?.sellOrders, 'sell');
-          return {
-            itemCode,
-            ok: true,
-            buyLevels,
-            sellLevels,
-            rawBuyCount: Array.isArray(raw?.buyOrders) ? raw.buyOrders.length : 0,
-            rawSellCount: Array.isArray(raw?.sellOrders) ? raw.sellOrders.length : 0,
-          };
-        } catch (_) {
-          return {
-            itemCode,
-            ok: false,
-            buyLevels: [],
-            sellLevels: [],
-            rawBuyCount: 0,
-            rawSellCount: 0,
-          };
-        }
-      })
-    );
+    const batchRes = await trpcBatchGet(
+      batch.map((itemCode) => ({
+        procedure: 'tradingOrder.getTopOrders',
+        input: { itemCode, limit: orderLimit },
+      })),
+      clean
+    ).catch(() => []);
 
-    for (const entry of results) {
-      orderbooksByCode[entry.itemCode] = entry;
+    for (let k = 0; k < batch.length; k++) {
+      const itemCode = batch[k];
+      const raw = batchRes[k] || null;
+      const buyLevels = aggregateOrderLevels(raw?.buyOrders, 'buy');
+      const sellLevels = aggregateOrderLevels(raw?.sellOrders, 'sell');
+      orderbooksByCode[itemCode] = {
+        itemCode,
+        ok: Boolean(raw),
+        buyLevels,
+        sellLevels,
+        rawBuyCount: Array.isArray(raw?.buyOrders) ? raw.buyOrders.length : 0,
+        rawSellCount: Array.isArray(raw?.sellOrders) ? raw.sellOrders.length : 0,
+      };
       completed += 1;
     }
     if (typeof onProgress === 'function') {

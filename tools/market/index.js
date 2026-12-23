@@ -11,8 +11,8 @@ import {
   fetchSharedMarketHistory,
   fetchItemRecentTrades,
   loadAllItemsTradeHistory,
-} from './api.js?v=1.0.73-dev';
-import { PRICING_MODES, buildMarketRows } from './engine.js?v=1.0.73-dev';
+} from './api.js?v=1.0.74-dev';
+import { PRICING_MODES, buildMarketRows } from './engine.js?v=1.0.74-dev';
 
 const STORAGE_KEYS = {
   history: 'toolagen_market_history_v1',
@@ -525,7 +525,7 @@ export default {
               ${buildSparklineSvg(st.historyPoints, 150, 30)}
               <span class="mono">
                 ${escapeHtml(st.longTermSpanLabel)} (${st.historySource === 'trades' ? `${st.historyPointCount} trades` : `${st.historyPointCount} pts`}):
-                Low <strong>${fmtPrice(st.historyMin)}</strong> · Avg <strong>${fmtPrice(st.historyMean)}</strong> · High <strong>${fmtPrice(st.historyMax)}</strong>
+                Low <strong>${fmtPrice(st.historyMin)}</strong> · Median <strong>${fmtPrice(st.historyMean)}</strong> · High <strong>${fmtPrice(st.historyMax)}</strong>
                 (<strong class="${st.vsHistMeanPct >= 2 ? 'text-warn' : st.vsHistMeanPct <= -2 ? 'text-danger' : 'text-safe'}">${fmtSignedPct(st.vsHistMeanPct, 1)} vs avg</strong>)
               </span>
             </div>
@@ -591,6 +591,7 @@ export default {
         pricingMode: mktState.pricingMode,
         taxPct: mktState.taxPct,
       });
+      mktState.lastRows = built.rows;
 
       // Update KPI cards
       if (els.kpiGrid) els.kpiGrid.hidden = false;
@@ -625,7 +626,7 @@ export default {
         second: '2-digit',
       });
       els.kpiSnapshot.textContent = `${built.rows.length} items live`;
-      els.kpiSnapshotSub.textContent = `Updated ${tStr} · Click any row for orderbook`;
+      els.kpiSnapshotSub.textContent = `Updated ${tStr}`;
 
       // Update Pinned-only toggle pill
       if (els.pinnedOnlyBtn) {
@@ -842,25 +843,16 @@ export default {
           fetchSharedMarketHistory(),
         ]);
         mktState.data = data;
+        mktState.tradesByCode = {};
         if (sharedHist && sharedHist.items) {
           mktState.sharedHistoryByCode = sharedHist.items;
         }
 
-        // Record local price snapshot for trend sparklines
-        const tempBuilt = buildMarketRows({
-          itemCodes: data.itemCodes,
-          officialPrices: data.officialPrices,
-          orderbooksByCode: data.orderbooksByCode,
-          gameItems: data.gameItems,
-          historyByCode: mktState.historyByCode,
-          sharedHistoryByCode: mktState.sharedHistoryByCode,
-          tradesByCode: mktState.tradesByCode,
-          pricingMode: mktState.pricingMode,
-          taxPct: mktState.taxPct,
-        });
-        recordHistorySnapshot(tempBuilt.rows, data.fetchedAt);
-
+        // Record local price snapshot using the single renderMarket() pass (no duplicate buildMarketRows)
         renderMarket();
+        if (mktState.lastRows) {
+          recordHistorySnapshot(mktState.lastRows, data.fetchedAt);
+        }
         setBanner('', 'ok');
       } catch (err) {
         setBanner(err?.message || 'Failed to load WarEra market data.', 'error');
@@ -1059,6 +1051,7 @@ export default {
       });
       els.tableWrap.addEventListener('keydown', (e) => {
         if (e.key !== 'Enter' && e.key !== ' ') return;
+        if (e.target.closest('.mkt-pin-btn')) return;
         const sortTh = e.target.closest('[data-mkt-sort]');
         if (sortTh) {
           e.preventDefault();
@@ -1069,8 +1062,12 @@ export default {
         if (!row) return;
         e.preventDefault();
         const code = row.dataset.mktExpand;
-        mktState.expandedCode = mktState.expandedCode === code ? null : code;
+        const opening = mktState.expandedCode !== code;
+        mktState.expandedCode = opening ? code : null;
         renderMarket();
+        if (opening && host.api.getActiveApiKey() && !mktState.tradesByCode[code]) {
+          loadTradesForItem(code);
+        }
       });
     }
 

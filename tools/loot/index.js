@@ -5,14 +5,14 @@
  * Pick a rarity filter → see the exact gear icon, item name, and damage needed,
  * honoring your country's alliances, defensive pacts, NAPs, and wars by default.
  */
-import { loadLootSniperData } from './api.js?v=1.0.73-dev';
+import { loadLootSniperData } from './api.js?v=1.0.74-dev';
 import {
   FOOD_OPTIONS,
   AMMO_OPTIONS,
   getGearIconSvg,
   computePlayerCombatCapability,
   scoreBattleOpportunities,
-} from './engine.js?v=1.0.73-dev';
+} from './engine.js?v=1.0.74-dev';
 
 const STORAGE_KEY = 'toolagen_loot_vulture_prefs_v1';
 
@@ -159,6 +159,7 @@ export default {
     const st = {
       data: null,
       loading: false,
+      loadedUserId: '',
       foodId: 'steak',
       ammoId: 'lightAmmo',
       minRarity: 'all',
@@ -429,6 +430,7 @@ export default {
           },
         });
         st.data = data;
+        st.loadedUserId = data.playerUserId || data.normalizedPlayer?.userId || '';
         if (data.normalizedPlayer) {
           host.player.applyLoadedPlayerResult(
             { player: data.normalizedPlayer, fetchedAt: data.fetchedAt },
@@ -513,7 +515,8 @@ export default {
       },
       onActivate({ skipAutoCarry } = {}) {
         loadPrefs();
-        if (!skipAutoCarry && !st.data && !st.loading && host.state.mode === 'live' && host.state.player.userId) {
+        const curUid = host.state.mode === 'live' ? host.state.player.userId : '';
+        if (!skipAutoCarry && !st.loading && curUid && (!st.data || st.loadedUserId !== curUid)) {
           runScan({ overridePlayer: host.state.player });
         }
       },

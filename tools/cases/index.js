@@ -7,14 +7,14 @@
  * - 1 sleek unified card per case type (EV + Dual Verdicts + Rarity Bars + Best Pulls)
  * - Showcase Luck Card modal with live box-type toggles at the bottom
  */
-import { loadCaseMarketOnly, loadCaseLuckData } from './api.js?v=1.0.73-dev';
+import { loadCaseMarketOnly, loadCaseLuckData } from './api.js?v=1.0.74-dev';
 import {
   CASE_PROFILES,
   RARITY_ORDER,
   RARITY_LABELS,
   formatDropName,
   computeCaseLuckStats,
-} from './engine.js?v=1.0.73-dev';
+} from './engine.js?v=1.0.74-dev';
 
 const STORAGE_KEY = 'toolagen_case_luck_prefs_v2';
 
@@ -60,13 +60,14 @@ function buildAnalogDialSvg(pct, color, label, sub, { large = false, active = tr
   const w = large ? 276 : 232;
   const h = Math.round((w * 138) / 240);
 
+  // Zones aligned strictly with luckLabelFromPct cutoffs: Cursed [0-15], Unlucky [15-35], Average [35-65], Lucky [65-85], Blessed [85-100]
   const zones = [
-    [0, 25, '#dc2626'],
-    [25, 42, '#d97706'],
-    [42, 58, '#8b959e'],
-    [58, 85, '#1f8a4c'],
-    [85, 100, '#9333ea'],
-  ].map(([a, b, c]) => `<path d="${dialArcPath(cx, cy, rZone, a, b)}" fill="none" stroke="${c}" stroke-width="3.4" opacity="0.34" />`).join('');
+    [0, 15, '#dc2626'],
+    [15, 35, '#d97706'],
+    [35, 65, '#64748b'],
+    [65, 85, '#16a34a'],
+    [85, 100, '#15803d'],
+  ].map(([a, b, c]) => `<path d="${dialArcPath(cx, cy, rZone, a, b)}" fill="none" stroke="${c}" stroke-width="3.4" opacity="0.38" />`).join('');
 
   let ticks = '';
   for (let i = 0; i <= 20; i++) {
@@ -310,7 +311,8 @@ export default {
         if (raw && typeof raw === 'object') {
           if (['instant', 'limit', 'official'].includes(raw.pricingMode)) st.pricingMode = raw.pricingMode;
           if (Array.isArray(raw.enabledCases) && raw.enabledCases.length > 0) {
-            st.enabledCases = new Set(raw.enabledCases.filter((c) => CASE_PROFILES[c]));
+            const valid = raw.enabledCases.filter((c) => CASE_PROFILES[c]);
+            st.enabledCases = new Set(valid.length > 0 ? valid : Object.keys(CASE_PROFILES));
           }
         }
       } catch (_) {}
@@ -360,7 +362,7 @@ export default {
       els.mNetCC.textContent = ov.hasCCNet
         ? fmtSigned(ov.netLuckCC, 1, ' cc')
         : ov.totalOpened > 0
-          ? fmtSigned(ov.netLuckScraps, 0, ' pts')
+          ? fmtSigned(ov.netLuckScraps, ov.netLuckUnit === ' Prod' ? 1 : 0, ov.netLuckUnit || ' pts')
           : '—';
       els.mNetCC.className = `mono ${shownNetVal >= 0 ? 'text-safe' : 'text-warn'}`;
       els.mZ.textContent = ov.totalOpened > 0 ? fmtSigned(ov.overallZ, 2) : '—';
@@ -433,7 +435,7 @@ export default {
         els.heroNetCC.textContent = ov.hasCCNet
           ? fmtSigned(ov.netLuckCC, 1, ' cc')
           : ov.totalOpened > 0
-            ? fmtSigned(ov.netLuckScraps, 0, ' pts')
+            ? fmtSigned(ov.netLuckScraps, ov.netLuckUnit === ' Prod' ? 1 : 0, ov.netLuckUnit || ' pts')
             : '—';
         const heroVal = ov.hasCCNet ? ov.netLuckCC : ov.netLuckScraps;
         els.heroNetCC.className = `mono ${heroVal >= 0 ? 'text-safe' : 'text-warn'}`;
@@ -581,7 +583,13 @@ export default {
                   const exp = hasOpenings ? c.expectedByRarity[r] || 0 : 0;
                   if (ratePct <= 0 && act === 0) return '';
                   const diff = act - exp;
-                  const diffCls = diff > 0.25 ? 'text-safe' : diff < -0.25 ? 'text-warn' : '';
+                  const isBadMore = r === 'common';
+                  const diffCls =
+                    diff > 0.25
+                      ? isBadMore ? 'text-warn' : 'text-safe'
+                      : diff < -0.25
+                        ? isBadMore ? 'text-safe' : 'text-warn'
+                        : '';
                   const actPct = hasOpenings ? (act / Math.max(1, c.count)) * 100 : ratePct;
                   const barW = Math.min(100, actPct * 1.35);
                   const markerLeft = Math.min(99, ratePct * 1.35);
@@ -614,12 +622,21 @@ export default {
       }
       try {
         const market = await loadCaseMarketOnly(host.api.getActiveApiKey(), { force: true });
-        st.data = {
-          ...(st.data || { user: null, countsByCase: null, notablePulls: null, reachedHistoryEnd: true }),
-          ...market,
-        };
-        renderAll();
-        if (els.statusHint) els.statusHint.textContent = `Optimal EV updated (${host.ui.fmtHHMM(market.fetchedAt)})`;
+        if (market.hasMarketData) {
+          st.data = {
+            ...(st.data || { user: null, countsByCase: null, notablePulls: null, reachedHistoryEnd: true }),
+            ...market,
+          };
+          renderAll();
+          if (els.statusHint) els.statusHint.textContent = `Optimal EV updated (${host.ui.fmtHHMM(market.fetchedAt)})`;
+        } else {
+          if (!st.data) {
+            st.data = { user: null, countsByCase: null, notablePulls: null, reachedHistoryEnd: true, ...market };
+            renderAll();
+          }
+          if (els.statusHint) els.statusHint.textContent = 'Market API unavailable (rate-limited) — retry in a moment';
+          host.ui.showBanner('Market prices unavailable right now (possibly rate-limited). Keeping previous prices.', 'info');
+        }
       } catch (err) {
         host.ui.showBanner(err?.message || 'Failed to load case market prices.', 'error');
       } finally {
@@ -641,9 +658,14 @@ export default {
           : 'Loading full lifetime case history…';
       }
       try {
+        const fallbackUsername =
+          host.state.mode === 'live' && host.state.player.username && (!fallbackUserId || fallbackUserId === host.state.player.userId)
+            ? host.state.player.username
+            : '';
         const data = await loadCaseLuckData(apiKey, {
           playerIdentifier: identifier,
           fallbackUserId,
+          fallbackUsername,
           forceFullResync,
           onProgress: (msg) => {
             if (els.statusHint) els.statusHint.textContent = msg;

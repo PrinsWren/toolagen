@@ -6,7 +6,7 @@
  * swaps / 3-way rotations, and universal Hammer assignments in one unified plan.
  */
 
-import { loadCompanyOptimizerData } from './api.js?v=1.0.73-dev';
+import { loadCompanyOptimizerData } from './api.js?v=1.0.74-dev';
 import {
   HAMMER_TIERS,
   ITEM_LABELS,
@@ -14,7 +14,7 @@ import {
   formatItemLabel,
   formatTraitLabel,
   optimizeFullPortfolioAsync,
-} from './engine.js?v=1.0.73-dev';
+} from './engine.js?v=1.0.74-dev';
 
 const STORAGE_KEYS = {
   inventoryHammers: 'toolagen_inventory_hammers_v1', // Shared with Employee Manager!
@@ -475,9 +475,9 @@ export default {
     };
 
     function inferHammerTierKey(pct) {
-      if (pct >= 51) return 'mythic';
-      if (pct >= 36) return 'legendary';
-      if (pct >= 23) return 'epic';
+      if (pct >= 46) return 'mythic';
+      if (pct >= 31) return 'legendary';
+      if (pct >= 21) return 'epic';
       if (pct >= 13) return 'rare';
       if (pct >= 7) return 'uncommon';
       return 'common';
@@ -821,8 +821,9 @@ export default {
           els.runHint.className = 'opt-run-hint mono text-safe';
           els.runHint.textContent = `Plan up to date (${optState.lastComputeMs} ms)`;
         } else {
+          const btnLabel = (RUN_BUTTON_LABELS[optState.runMode] || RUN_BUTTON_LABELS.full).run;
           els.runHint.className = 'opt-run-hint mono';
-          els.runHint.textContent = `Ready (${data.companies.length} companies, ${data.employees.length} staff) — click Run Optimizer`;
+          els.runHint.textContent = `Ready (${data.companies.length} companies, ${data.employees.length} staff) — click ${btnLabel}`;
         }
       }
     }
@@ -1094,6 +1095,8 @@ export default {
         optState.doneKeys.clear();
         optState.dirty = false;
         renderPlanResults(plan);
+      } catch (err) {
+        host.ui.showBanner(err?.message || 'Optimizer calculation failed — try again.', 'error');
       } finally {
         optState.computing = false;
         updateHeaderAndRunBar();
@@ -1308,17 +1311,18 @@ export default {
       }
 
       // 1. Company Item Switches
+      const effectiveItemsEnabled = mode !== 'full' || optState.allowItemChanges;
       els.itemsPanel.hidden = !showItems;
       els.itemsCount.textContent =
         plan.itemChanges.length > 0
           ? `${plan.itemChanges.length} ${plan.itemChanges.length === 1 ? 'switch' : 'switches'} · −${fmtNum(plan.switchCostCC, 0)} cc fee`
-          : optState.allowItemChanges
+          : effectiveItemsEnabled
             ? 'No item switches needed'
             : 'Item switching off';
 
       if (plan.itemChanges.length === 0) {
         els.itemsList.innerHTML = `<div class="ga-empty-state"><p>${
-          optState.allowItemChanges
+          effectiveItemsEnabled
             ? 'Your companies are already set to their best stable items for this horizon.'
             : 'Company item optimization is disabled above.'
         }</p></div>`;
@@ -1503,7 +1507,7 @@ export default {
                 <div class="emp-rec-metrics">
                   <div class="emp-metric-pill">
                     <span>Day 1 impact</span>
-                    <strong class="mono ${rec.day1DeltaCC < 0 ? 'text-warn' : 'text-safe'}">${fmtSigned(rec.day1DeltaCC, 2, ' cc/d')}</strong>
+                    <strong class="mono ${rec.day1DeltaCC < 0 ? 'text-warn' : 'text-safe'}">${fmtSigned(rec.day1DeltaCC, isPP ? 1 : 2, ` ${unitDay}`)}</strong>
                   </div>
                   <div class="emp-metric-pill">
                     <span>Break-even</span>
@@ -1511,7 +1515,7 @@ export default {
                   </div>
                   <div class="emp-metric-pill">
                     <span>Net over ${plan.horizonDays}d</span>
-                    <strong class="mono text-safe">${fmtSigned(rec.netHorizonCC, 1, ' cc')}</strong>
+                    <strong class="mono text-safe">${fmtSigned(rec.netHorizonCC, 1, ` ${unitTot}`)}</strong>
                   </div>
                 </div>
               </div>
@@ -1587,14 +1591,14 @@ export default {
                 let detail = '';
                 if (row.action === 'equip_inventory') {
                   badge = `<span class="ga-badge is-embedded">Equip ${escapeHtml(recLabel)} (Inventory)</span>`;
-                  detail = `Current: ${escapeHtml(curLabel)} → ${fmtSigned(row.deltaFromCurrentCC, 2, ' cc/d')}`;
+                  detail = `Current: ${escapeHtml(curLabel)} → ${fmtSigned(row.deltaFromCurrentCC, isPP ? 1 : 2, ` ${unitDay}`)}`;
                 } else if (row.action === 'move_from_employee') {
                   const fromWho = row.recommendedTool?.currentOwnerName || 'coworker';
                   badge = `<span class="ga-badge is-embedded">Give ${escapeHtml(recLabel)} (from ${escapeHtml(fromWho)})</span>`;
-                  detail = `Current: ${escapeHtml(curLabel)} → ${fmtSigned(row.deltaFromCurrentCC, 2, ' cc/d')}`;
+                  detail = `Current: ${escapeHtml(curLabel)} → ${fmtSigned(row.deltaFromCurrentCC, isPP ? 1 : 2, ` ${unitDay}`)}`;
                 } else if (row.action === 'unequip_loss') {
                   badge = '<span class="ga-badge is-danger">Unequip hammer (net loss!)</span>';
-                  detail = `${escapeHtml(curLabel)} suppresses Improviser (+25% bare) — unequipping gains ${fmtSigned(row.deltaFromCurrentCC, 2, ' cc/d')}`;
+                  detail = `${escapeHtml(curLabel)} suppresses Improviser (+25% bare) — unequipping gains ${fmtSigned(row.deltaFromCurrentCC, isPP ? 1 : 2, ` ${unitDay}`)}`;
                 } else {
                   const toWho = row.movedToEmployeeName ? `Move hammer to ${escapeHtml(row.movedToEmployeeName)}` : 'Move hammer';
                   const toDest = row.movedToEmployeeName
@@ -1728,8 +1732,8 @@ export default {
                 </div>
               </div>
               <div class="opt-bp-sub mono">
-                <span>${fmtNum(bp.beforeDailyCC, 2)} → <strong>${fmtNum(bp.afterSteadyDailyCC, 2)} cc/d</strong> (${fmtSigned(deltaDay, 2)})</span>
-                <span>${fmtNum(bp.toCcPerPP, 4)} cc/PP</span>
+                <span>${fmtNum(bp.beforeDailyCC, isPP ? 1 : 2)} → <strong>${fmtNum(bp.afterSteadyDailyCC, isPP ? 1 : 2)} ${unitDay}</strong> (${fmtSigned(deltaDay, isPP ? 1 : 2)})</span>
+                ${isPP ? '<span>Raw output mode</span>' : `<span>${fmtNum(bp.toCcPerPP, 4)} cc/PP</span>`}
               </div>
               ${staffRows}
             </div>
@@ -2051,6 +2055,7 @@ export default {
         }
       },
       async customLoadPlayer({ identifier, apiKey, opts = {} }) {
+        if (optState.loading) return;
         optState.loading = true;
         updateHeaderAndRunBar();
         host.ui.showBanner('Loading companies, employees, and live market orderbooks…', 'info');

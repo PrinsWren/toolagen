@@ -1,7 +1,7 @@
 /**
  * Toolagen — Giveaway Finder API Scanner
  */
-import { trpcGet, userLiteCache } from '../../js/warera-api.js?v=1.0.73-dev';
+import { trpcGet, userLiteCache } from '../../js/warera-api.js?v=1.0.74-dev';
 
 function extractGiveawayIds(html) {
   if (!html || typeof html !== 'string') return [];
@@ -25,7 +25,14 @@ function stripHtmlToText(html) {
     .replace(/<style[\s\S]*?<\/style>/gi, ' ')
     .replace(/<script[\s\S]*?<\/script>/gi, ' ')
     .replace(/<[^>]+>/g, ' ')
+    .replace(/&#(\d+);/g, (_, n) => String.fromCharCode(Number(n)))
+    .replace(/&#x([a-f0-9]+);/gi, (_, h) => String.fromCharCode(parseInt(h, 16)))
     .replace(/&nbsp;/gi, ' ')
+    .replace(/&rsquo;|&lsquo;/gi, "'")
+    .replace(/&rdquo;|&ldquo;/gi, '"')
+    .replace(/&mdash;/gi, '—')
+    .replace(/&ndash;/gi, '–')
+    .replace(/&hellip;/gi, '…')
     .replace(/&amp;/gi, '&')
     .replace(/&lt;/gi, '<')
     .replace(/&gt;/gi, '>')
@@ -72,22 +79,31 @@ export async function scanArticlesForGiveaways(
     const pageItems = Array.isArray(res?.items) ? res.items : [];
     if (pageItems.length === 0) break;
 
+    let oldCountOnPage = 0;
+    let datedCountOnPage = 0;
     for (const art of pageItems) {
       if (!art || !art._id || seenArticleIds.has(art._id)) continue;
       seenArticleIds.add(art._id);
 
       const tsStr = art.publishedAt || art.createdAt;
       const publishedMs = tsStr ? Date.parse(tsStr) : 0;
-      if (publishedMs && publishedMs < cutoffMs) {
-        reachedCutoff = true;
-        continue;
+      if (publishedMs) {
+        datedCountOnPage += 1;
+        if (publishedMs < cutoffMs) {
+          oldCountOnPage += 1;
+          continue;
+        }
       }
 
       scannedCount += 1;
       const giveawayIds = extractGiveawayIds(art.content);
       const plainText = stripHtmlToText(art.content);
       const title = String(art.title || 'Untitled article').trim();
-      const hasKeyword = /\b(giveaway|give\s*away|raffle|lotter(?:y|ie)|gewinnspiel|sorteo|concours|loteria|airdrop)\b/i.test(`${title} ${plainText}`);
+      const haystack = `${title} ${plainText}`;
+      const hasKeyword =
+        /(?:^|[^\p{L}\p{N}])(give\s*aways?|raffles?|lotter(?:y|ies|ie[sn]?)|gewinnspiele?|sorteos?|sorteios?|concours|loteria|airdrops?|konkurs(?:y|ów)?|çekiliş|розыгрыш|конкурс)(?=$|[^\p{L}\p{N}])/iu.test(
+          haystack
+        );
 
       if (giveawayIds.length > 0 || hasKeyword) {
         const authorId = typeof art.author === 'string' ? art.author : art.author?._id || '';
@@ -116,6 +132,10 @@ export async function scanArticlesForGiveaways(
 
     if (typeof onProgress === 'function') {
       onProgress({ page: pagesFetched, scanned: scannedCount, found: matches.length });
+    }
+
+    if (datedCountOnPage > 0 && oldCountOnPage >= Math.max(3, Math.ceil(datedCountOnPage * 0.6))) {
+      reachedCutoff = true;
     }
 
     cursor = res?.nextCursor || undefined;
@@ -156,11 +176,13 @@ export async function scanArticlesForGiveaways(
 
   matches.sort((a, b) => b.publishedAtMs - a.publishedAtMs);
 
+  const hitPageCap = !reachedCutoff && Boolean(cursor);
   return {
     items: matches,
     scannedCount,
     pagesFetched,
     reachedCutoff,
+    hitPageCap,
     fetchedAt: Date.now(),
   };
 }

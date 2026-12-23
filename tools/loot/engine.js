@@ -10,7 +10,7 @@ const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 export const FOOD_OPTIONS = [
   { id: 'bread', label: 'Bread (+10% HP)', healPct: 10 },
   { id: 'steak', label: 'Steak (+15% HP)', healPct: 15 },
-  { id: 'cookedFish', label: 'Cooked Fish (+25% HP)', healPct: 25 },
+  { id: 'cookedFish', label: 'Cooked Fish (+20% HP)', healPct: 20 },
 ];
 
 export const AMMO_OPTIONS = [
@@ -151,18 +151,19 @@ export function computePlayerCombatCapability(
   const hpCostPerHit = Math.max(1, 10 * (1 - armorPct / 100));
   const avgHpPerClick = Math.max(0.5, hpCostPerHit * (1 - dodgePct / 100));
 
-  const baseHpAvail = Math.max(0, hpCur - 9);
   const foodUnitsUsable = useFood ? Math.floor(foodCur + 1e-6) : 0;
   const foodHealHp = foodUnitsUsable * (hpMax * (Math.max(0, Number(foodHealPct) || 0) / 100));
-  const availableHpNow = hpCur >= 10 || foodHealHp >= 10 ? baseHpAvail + foodHealHp : 0;
-
-  const maxHitsNow = availableHpNow > 0 ? Math.floor(availableHpNow / avgHpPerClick) : 0;
-  const fullBarHits = Math.floor(Math.max(0, hpMax - 9) / avgHpPerClick);
+  const totalHp = hpCur + foodHealHp;
+  const maxHitsNow = totalHp < 10 ? 0 : 1 + Math.floor((totalHp - 10) / avgHpPerClick);
+  const fullBarHits = hpMax < 10 ? 0 : 1 + Math.floor((hpMax - 10) / avgHpPerClick);
+  const availableHpNow = maxHitsNow * avgHpPerClick;
 
   const baseAtk = attackTotal * (1 + Math.max(0, Number(ammoBonusPct) || 0) / 100);
-  const hitFactor = precisionPct / 100 + (1 - precisionPct / 100) * 0.5;
-  const critMult = 1 + (critChance / 100) * (critDmg / 100);
-  const avgDmgPerHit = baseAtk * hitFactor * critMult;
+  const p = precisionPct / 100;
+  const c = critChance / 100;
+  const d = critDmg / 100;
+  // WarEra combat: misses deal flat 0.5x baseAtk and cannot crit
+  const avgDmgPerHit = baseAtk * ((1 - p) * 0.5 + p * (1 + c * d));
 
   const maxBurstDamage = maxHitsNow * avgDmgPerHit;
   const fullBarDamage = fullBarHits * avgDmgPerHit;
@@ -235,9 +236,21 @@ export function buildDiplomacySets(playerCountryId, countriesById = {}, nowMs = 
     if (myAlliance && c.allianceId && String(c.allianceId) === myAlliance) {
       friendly.add(otherId);
     }
+    if (Array.isArray(c.allies) && c.allies.some((a) => String(a) === cid)) {
+      friendly.add(otherId);
+    }
+    if (Array.isArray(c.defensivePacts) && c.defensivePacts.some((p) => String(p) === cid)) {
+      friendly.add(otherId);
+    }
+    const revNap = c.nonAggressionUntil?.[cid];
+    if (revNap) {
+      const expMs = typeof revNap === 'string' ? Date.parse(revNap) : Number(revNap);
+      if (Number.isFinite(expMs) && expMs > nowMs) friendly.add(otherId);
+    }
     if (Array.isArray(c.warsWith) && c.warsWith.some((w) => String(w) === cid)) {
       hostile.add(otherId);
     }
+    if (c.enemy && String(c.enemy) === cid) hostile.add(otherId);
   }
 
   return {
@@ -382,15 +395,24 @@ export function scoreBattleOpportunities(
           s.sideName = `Your Team (#${s.team.number})`;
         }
       } else if (honorDiplomacy && dip.hasDiplomacy) {
-        const fightingAgainstFriendly = s.oppCountryId && dip.friendly.has(s.oppCountryId);
-        const fightingForHostile = s.sideCountryId && dip.hostile.has(s.sideCountryId);
-        if (fightingAgainstFriendly || fightingForHostile) {
-          hiddenDiplomacyCount += 1;
-          continue;
+        const isCivilWar = Boolean(s.sideCountryId && s.oppCountryId && s.sideCountryId === s.oppCountryId);
+        if (!isCivilWar) {
+          const fightingAgainstFriendly = s.oppCountryId && dip.friendly.has(s.oppCountryId);
+          const fightingForHostile = s.sideCountryId && dip.hostile.has(s.sideCountryId);
+          if (fightingAgainstFriendly || fightingForHostile) {
+            hiddenDiplomacyCount += 1;
+            continue;
+          }
         }
       }
 
       const withLoot = s.ranking.filter((it) => it && it.lootItem && it.lootItem.code);
+      const myEntry = playerUserId
+        ? s.ranking.find(
+            (it) => String(it?.user?._id || it?.user?.id || it?.user || it?.userId || '') === String(playerUserId)
+          )
+        : null;
+      const myRoundDmg = myEntry ? Math.max(0, Number(myEntry.value) || 0) : 0;
 
       // Build loot ladder grouped by rarity: lowest damage currently holding each tier
       const tierMap = new Map();
@@ -399,7 +421,10 @@ export function scoreBattleOpportunities(
         const rarity = inferGearRarity(code, itemsCfg);
         const rankScore = RARITY_RANK[rarity] || 1;
         const dmgVal = Math.max(0, Number(entry.value) || 0);
-        const minDmgNeeded = dmgVal + 1;
+        const isMySlot =
+          Boolean(playerUserId) &&
+          String(entry.user?._id || entry.user?.id || entry.user || entry.userId || '') === String(playerUserId);
+        const minDmgNeeded = isMySlot ? 0 : Math.max(0, dmgVal + 1 - myRoundDmg);
         const existing = tierMap.get(rarity);
         if (!existing) {
           tierMap.set(rarity, {
@@ -519,7 +544,9 @@ export function scoreBattleOpportunities(
       return rb - ra || (a.highestTier?.minDmgNeeded ?? 1e12) - (b.highestTier?.minDmgNeeded ?? 1e12);
     }
     if (sortBy === 'bounty') {
-      return b.bountyPerK - a.bountyPerK || b.bountyPool - a.bountyPool || b.efficiencyScore - a.efficiencyScore;
+      const aEff = a.bountyPool > 0 ? a.bountyPerK : 0;
+      const bEff = b.bountyPool > 0 ? b.bountyPerK : 0;
+      return bEff - aEff || b.bountyPool - a.bountyPool || b.efficiencyScore - a.efficiencyScore;
     }
     return b.efficiencyScore - a.efficiencyScore || (a.primaryTier?.minDmgNeeded ?? 1e12) - (b.primaryTier?.minDmgNeeded ?? 1e12);
   });

@@ -2,7 +2,7 @@
  * Toolagen — Giveaway Finder Tool Module
  */
 
-import { scanArticlesForGiveaways } from './api.js?v=1.0.73-dev';
+import { scanArticlesForGiveaways } from './api.js?v=1.0.74-dev';
 
 const STORAGE_KEY_JOINED = 'warera_tools_joined_giveaways_v1';
 
@@ -145,7 +145,9 @@ export default {
     };
 
     function giveawayItemKey(item) {
-      return item.giveawayIds && item.giveawayIds[0] ? `ga:${item.giveawayIds[0]}` : `art:${item.articleId}`;
+      return item.giveawayIds && item.giveawayIds.length > 0
+        ? `ga:${item.giveawayIds.join(',')}`
+        : `art:${item.articleId}`;
     }
 
     function loadJoinedGiveaways() {
@@ -161,7 +163,9 @@ export default {
 
     function saveJoinedGiveaways() {
       try {
-        localStorage.setItem(STORAGE_KEY_JOINED, JSON.stringify(Array.from(giveawayState.joinedKeys)));
+        const capped = Array.from(giveawayState.joinedKeys).slice(-300);
+        giveawayState.joinedKeys = new Set(capped);
+        localStorage.setItem(STORAGE_KEY_JOINED, JSON.stringify(capped));
       } catch (_) {}
     }
 
@@ -297,7 +301,7 @@ export default {
 
         const embeddedCount = res.items.filter((i) => i.hasEmbeddedGiveaway).length;
         const keywordOnlyCount = res.items.length - embeddedCount;
-        const cutoffNote = res.reachedCutoff ? '' : ' (hit page cap)';
+        const cutoffNote = res.hitPageCap ? ' (hit page cap)' : '';
         showGaStatus(
           `Scanned ${res.scannedCount} articles across ${res.pagesFetched} ${res.pagesFetched === 1 ? 'page' : 'pages'}${cutoffNote} — found ${embeddedCount} embedded ${embeddedCount === 1 ? 'giveaway' : 'giveaways'}${keywordOnlyCount > 0 ? ` + ${keywordOnlyCount} text mentions` : ''}.`,
           'ok'

@@ -321,6 +321,13 @@ export function simulateMultinomialPercentile(casesSpec, actualTotal, seed = 133
  */
 export function simulateToolboxPercentile(n, actualProd, seed = 4242, trials = 2000) {
   if (n <= 0) return 50;
+  // For large n, use exact analytical CLT normal approximation (O(1) instead of O(trials * n))
+  if (n >= 100) {
+    const { mean, variance } = getToolboxMoments();
+    const sd = Math.sqrt(n * variance);
+    if (sd <= 1e-9) return 50;
+    return clamp(normalCdf((actualProd - n * mean) / sd) * 100, 0.1, 99.9);
+  }
   const rates = CASE_PROFILES.toolbox.rates;
   const cdf = [];
   let cum = 0;
@@ -379,15 +386,16 @@ function pickPrice(code, { orderbooks = {}, officialPrices = {}, pricingMode = '
 }
 
 function luckLabelFromPct(pct) {
-  if (pct >= 85) return { label: 'Blessed', cls: 'is-stable', color: '#22c55e' };
-  if (pct >= 65) return { label: 'Lucky', cls: 'is-steady', color: '#4ade80' };
-  if (pct >= 35) return { label: 'Average', cls: 'is-neutral', color: '#38bdf8' };
-  if (pct >= 15) return { label: 'Unlucky', cls: 'is-warn', color: '#f59e0b' };
-  return { label: 'Cursed', cls: 'is-spike', color: '#ef4444' };
+  if (pct >= 85) return { label: 'Blessed', cls: 'is-stable', color: 'var(--safe-text, #16a34a)' };
+  if (pct >= 65) return { label: 'Lucky', cls: 'is-steady', color: '#16a34a' };
+  if (pct >= 35) return { label: 'Average', cls: 'is-neutral', color: 'var(--text-muted, #64748b)' };
+  if (pct >= 15) return { label: 'Unlucky', cls: 'is-warn', color: 'var(--warn-text, #b45309)' };
+  return { label: 'Cursed', cls: 'is-spike', color: 'var(--health-text, #be1e2d)' };
 }
 
 function buildStrategySummary(perRarityStrategy, activeRarities) {
   const scrapRars = activeRarities.filter((r) => perRarityStrategy[r]?.action === 'scrap');
+  const mixedRars = activeRarities.filter((r) => perRarityStrategy[r]?.action === 'mixed');
   const sellRars = activeRarities.filter((r) => perRarityStrategy[r]?.action === 'sell');
   const fmtSpan = (list) => {
     if (list.length === 0) return '';
@@ -396,6 +404,7 @@ function buildStrategySummary(perRarityStrategy, activeRarities) {
   };
   const parts = [];
   if (scrapRars.length > 0) parts.push(`Scrap ${fmtSpan(scrapRars)}`);
+  if (mixedRars.length > 0) parts.push(`Mixed ${fmtSpan(mixedRars)}`);
   if (sellRars.length > 0) parts.push(`Sell ${fmtSpan(sellRars)}`);
   return parts.join(' · ') || 'Scrap all';
 }
@@ -477,7 +486,10 @@ export function computeGearStrategy({
     const liveEntry = itemMarketByRarity?.[r];
     const slots = GEAR_SLOTS_BY_RARITY[r];
     const hasCodeData = Boolean(
-      slots && [slots.weapon, ...slots.armor].some((c) => Number(itemMarketByCode?.[c]?.price) > 0)
+      slots && [slots.weapon, ...slots.armor].some((c) => {
+        const entry = itemMarketByCode?.[c];
+        return entry && Number(entry.price) > 0 && (Number(entry.n) >= 3 || entry.fromAvg);
+      })
     );
     const hasLiveRar = Boolean(liveEntry && liveEntry.n >= 3 && Number(liveEntry.price) > 0);
     const hasLive = hasCodeData || hasLiveRar;
@@ -788,6 +800,8 @@ export function computeCaseLuckStats(
   let totalOpened = 0;
   let totalActualScraps = 0;
   let totalExpectedScraps = 0;
+  let tradableActualScraps = 0;
+  let tradableExpectedScraps = 0;
   let totalActualOptimalCC = 0;
   let totalExpectedOptimalCC = 0;
   let totalWoodenActualCC = 0;
@@ -1003,6 +1017,8 @@ export function computeCaseLuckStats(
       totalExpectedScraps += expectedScrapsValue;
       if (profile.tradable) {
         tradableOpened += n;
+        tradableActualScraps += actualScrapsValue;
+        tradableExpectedScraps += expectedScrapsValue;
         totalActualOptimalCC += actualOptimalCC;
         totalExpectedOptimalCC += expectedOptimalCC;
         gearSeedParts.push(`${code}:${Object.values(actualByRarity).join(',')}`);
@@ -1027,7 +1043,7 @@ export function computeCaseLuckStats(
     const useCC = scrapUnitPrice > 0;
     const tradPct = simulateMultinomialPercentile(
       useCC ? overallTradableSpecs : overallScrapSpecs,
-      useCC ? totalActualOptimalCC : totalActualScraps,
+      useCC ? totalActualOptimalCC : tradableActualScraps,
       hashSeed(`trad:${gearSeedParts.join('|')}`),
       mcTrials
     );
@@ -1035,8 +1051,8 @@ export function computeCaseLuckStats(
       ? totalExpectedOptimalCC > 0
         ? totalActualOptimalCC / totalExpectedOptimalCC
         : 1
-      : totalExpectedScraps > 0
-        ? totalActualScraps / totalExpectedScraps
+      : tradableExpectedScraps > 0
+        ? tradableActualScraps / tradableExpectedScraps
         : 1;
     groups.push({ n: tradableOpened, pct: tradPct, z: normalInv(tradPct / 100), ratio: tradRatio });
   }
@@ -1066,7 +1082,12 @@ export function computeCaseLuckStats(
   }
 
   const overallMeta = luckLabelFromPct(overallPercentile);
-  const netLuckScraps = totalActualScraps - totalExpectedScraps;
+  const onlyToolbox = toolboxOpened > 0 && tradableOpened === 0 && woodenOpened === 0;
+  const tbNetProd = onlyToolbox
+    ? (Number(byCase.toolbox?.actualProd) || 0) - (Number(byCase.toolbox?.expectedProd) || 0)
+    : 0;
+  const netLuckScraps = onlyToolbox ? tbNetProd : totalActualScraps - totalExpectedScraps;
+  const netLuckUnit = onlyToolbox ? ' Prod' : ' pts';
   const hasCCNet = tradableOpened > 0 || (woodenOpened > 0 && activeCodes.includes('woodenCase'));
   const netLuckCC = (totalActualOptimalCC - totalExpectedOptimalCC) + (totalWoodenActualCC - totalWoodenExpectedCC);
 
@@ -1080,6 +1101,7 @@ export function computeCaseLuckStats(
       totalActualScraps,
       totalExpectedScraps,
       netLuckScraps,
+      netLuckUnit,
       totalActualOptimalCC,
       totalExpectedOptimalCC,
       netLuckCC,

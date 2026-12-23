@@ -1,7 +1,7 @@
 /**
  * Toolagen — Bounty Hunter API Scanner
  */
-import { trpcGet, sessionCache, normalizePlayer } from '../../js/warera-api.js?v=1.0.73-dev';
+import { trpcGet, sessionCache, normalizePlayer } from '../../js/warera-api.js?v=1.0.74-dev';
 
 /**
  * Scans live WarEra battles, MU/Country battle orders, active/upcoming bounties,
@@ -136,7 +136,8 @@ export async function scanBountyHunterData(player, apiKey = '', { refreshPlayer 
     const defReg = regionName(battle.defender?.region);
     const minDmg = Number(c.minimumDamage ?? 0) || 0;
     const payout = Number(c.moneyPool ?? c.currentPayout ?? c.budget ?? 0) || 0;
-    const perK = Number(c.moneyPer1kDamages ?? c.currentPerK ?? c.initialPerK ?? 0) || 0;
+    const rawPerK = Number(c.moneyPer1kDamages ?? c.currentPerK ?? c.initialPerK ?? 0) || 0;
+    const perK = rawPerK > 0 ? rawPerK : (payout > 0 && minDmg > 0 ? (payout / minDmg) * 1000 : 0);
     const settledMs = settledAtMs ?? (Date.parse(c.expiresAt || c.updatedAt || c.createdAt || '') || nowMs);
 
     muContracts.push({

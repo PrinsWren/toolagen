@@ -12,13 +12,14 @@
 
 import {
   trpcGet,
+  trpcBatchGet,
   sessionCache,
   fetchGameConfig,
   extractFoodConfigs,
   extractUserIdFromInput,
   searchPlayerSuggestions,
   normalizePlayer,
-} from '../../js/warera-api.js?v=1.0.73-dev';
+} from '../../js/warera-api.js?v=1.0.74-dev';
 
 const SHARED_HISTORY_URL =
   'https://raw.githubusercontent.com/PrinsWren/toolagen/market-data/market-history.json';
@@ -31,9 +32,9 @@ function inferHammerRarity(code, bonusPct) {
     return HAMMER_RARITIES[idx];
   }
   const p = Number(bonusPct) || 0;
-  if (p >= 51) return 'mythic';
-  if (p >= 36) return 'legendary';
-  if (p >= 23) return 'epic';
+  if (p >= 46) return 'mythic';
+  if (p >= 31) return 'legendary';
+  if (p >= 21) return 'epic';
   if (p >= 13) return 'rare';
   if (p >= 7) return 'uncommon';
   return 'common';
@@ -119,7 +120,10 @@ function normalizeEmployeeObject(raw, gameItems = {}) {
     const code = String(toolCode || 'hammer');
     const rarity = raw.toolItem?.rarity || gameItems?.[code]?.rarity || inferHammerRarity(code, toolPct);
     const durability = raw.toolItem?.durability ?? null;
-    const isBroken = Boolean(toolCode && toolPct <= 0 && (durability !== null ? Number(durability) <= 0 : true));
+    const isBroken = Boolean(
+      (durability !== null && Number(durability) <= 0) ||
+      (toolCode && toolPct <= 0)
+    );
     tool = {
       id: String(raw.toolItem?._id || `eq_${id}_${code}`),
       code,
@@ -231,7 +235,7 @@ export async function loadCompanyOptimizerData(
   const resolveIdentToId = async (rawIdent) => {
     const direct = extractUserIdFromInput(rawIdent);
     if (direct) return direct;
-    const ranked = await searchPlayerSuggestions(rawIdent, clean, 5).catch(() => []);
+    const ranked = await searchPlayerSuggestions(rawIdent, clean, { limit: 5 }).catch(() => []);
     if (ranked.length > 0) return String(ranked[0].id);
     const searchRes = await trpcGet('search.searchAnything', { searchText: rawIdent }, clean);
     const ids = Array.isArray(searchRes?.userIds) ? searchRes.userIds : [];
@@ -309,7 +313,7 @@ export async function loadCompanyOptimizerData(
   // Owner Management, Production & Energy skills (for Self-Work fallback in Self-Sufficiency mode)
   const mgmtSkill = ownerUser?.skills?.management;
   const ownerMgmtLvl = Number(mgmtSkill?.level ?? 0) || 0;
-  const ownerMgmtPts = Number(mgmtSkill?.value ?? (mgmtSkill?.level != null ? ownerMgmtLvl + 1 : 0)) || 0;
+  const ownerMgmtPts = Number(mgmtSkill?.total ?? mgmtSkill?.value ?? (mgmtSkill?.level != null ? ownerMgmtLvl + 1 : 0)) || 0;
   const ownerCountryId = String(ownerUser?.country || '');
 
   const prodSkill = ownerUser?.skills?.production || {};
@@ -339,7 +343,18 @@ export async function loadCompanyOptimizerData(
     }
   }
 
-  // Hydrate companies & rosters in batches of 4
+  // Pre-index own-token employees by companyId to calibrate live management/coreRegion bonus directly
+  const ownEmpByCompId = new Map();
+  if (usingOwnToken) {
+    for (const e of ownEmpList) {
+      const ec = String((typeof e?.company === 'object' ? e.company?._id || e.company?.id : e?.company) || '');
+      if (!ec) continue;
+      if (!ownEmpByCompId.has(ec)) ownEmpByCompId.set(ec, []);
+      ownEmpByCompId.get(ec).push(e);
+    }
+  }
+
+  // Hydrate companies, managers & rosters via batched tRPC calls (prevents HTTP 429 burst!)
   const companyIds = Array.from(companyIdSet);
   const companies = [];
   const rosterEmployeesRaw = [];
@@ -347,82 +362,99 @@ export async function loadCompanyOptimizerData(
   report(`Loading ${companyIds.length} companies & managers…`);
   for (let i = 0; i < companyIds.length; i += 4) {
     const batch = companyIds.slice(i, i + 4);
-    const hydrated = await Promise.all(
-      batch.map(async (cid) => {
-        try {
-          const [c, mgr, roster] = await Promise.all([
-            trpcGet('company.getById', { companyId: cid }, clean),
-            trpcGet('manager.getByCompanyId', { companyId: cid }, clean).catch(() => null),
-            usingOwnToken
-              ? Promise.resolve(null)
-              : trpcGet('employee.getCompanyRoster', { companyId: cid }, clean).catch(() => null),
-          ]);
-          if (!c || c.disabledAt) return null;
+    const batchCalls = [];
+    for (const cid of batch) {
+      batchCalls.push({ procedure: 'company.getById', input: { companyId: cid } });
+      batchCalls.push({ procedure: 'manager.getByCompanyId', input: { companyId: cid } });
+      if (!usingOwnToken) {
+        batchCalls.push({ procedure: 'employee.getCompanyRoster', input: { companyId: cid } });
+      }
+    }
+    const stride = usingOwnToken ? 2 : 3;
+    const batchRes = await trpcBatchGet(batchCalls, clean).catch(() => []);
+    for (let bi = 0; bi < batch.length; bi++) {
+      const cid = batch[bi];
+      const baseIdx = bi * stride;
+      const c = batchRes[baseIdx];
+      const mgr = batchRes[baseIdx + 1] || null;
+      const roster = usingOwnToken ? null : (batchRes[baseIdx + 2] || null);
+      if (!c || c.disabledAt) continue;
 
-          if (!usingOwnToken && Array.isArray(roster?.employees)) {
-            rosterEmployeesRaw.push(...roster.employees);
-          }
+      if (!usingOwnToken && Array.isArray(roster?.employees)) {
+        rosterEmployeesRaw.push(...roster.employees);
+      }
 
-          const regionId = String(typeof c.region === 'object' ? c.region?._id || c.region?.id : c.region || '');
-          const reg = regionId ? regions[regionId] : null;
-          const countryId = String(reg?.country || '');
-          const coreCountryId = String(reg?.initialCountry ?? reg?.country ?? '');
-          const countryObj = countryId ? countriesById[countryId] : null;
-          const taxPct = Number(countryObj?.taxes?.income ?? 0) || 0;
-          const marketTaxPct = Number(countryObj?.taxes?.market ?? 0) || 0;
+      const regionId = String(typeof c.region === 'object' ? c.region?._id || c.region?.id : c.region || '');
+      const reg = regionId ? regions[regionId] : null;
+      const countryId = String(reg?.country || '');
+      const coreCountryId = String(reg?.initialCountry ?? reg?.country ?? '');
+      const countryObj = countryId ? countriesById[countryId] : null;
+      const taxPct = Number(countryObj?.taxes?.income ?? 0) || 0;
+      const marketTaxPct = Number(countryObj?.taxes?.market ?? 0) || 0;
 
-          const depositItemCode =
-            reg?.deposit?.type || reg?.deposit?.itemCode || (typeof reg?.deposit === 'string' ? reg.deposit : null);
+      const depositItemCode =
+        reg?.deposit?.type || reg?.deposit?.itemCode || (typeof reg?.deposit === 'string' ? reg.deposit : null);
 
-          const breakRoom = Math.max(1, Number(c.activeUpgradeLevels?.breakRoom) || 1);
-          const autoEngineLvl = Number(c.activeUpgradeLevels?.automatedEngine) || 0;
-          const storageLvl = Number(c.activeUpgradeLevels?.storage) || 0;
+      const breakRoom = Math.max(1, Number(c.activeUpgradeLevels?.breakRoom) || 1);
+      const autoEngineLvl = Number(c.activeUpgradeLevels?.automatedEngine) || 0;
+      const storageLvl = Number(c.activeUpgradeLevels?.storage) || 0;
 
-          const mgrActive = Boolean(mgr && !mgr.isInactive);
-          const mgrLvl = mgrActive ? Number(mgr.managementLevel ?? 0) || 0 : 0;
-          const mgrPts = mgrActive ? mgrLvl + 1 : 0;
-          const mgrBonusPct = Math.min(22, mgrPts * 2);
-          const combinedMgmtPct = Math.min(44, ownerMgmtPts * 2 + mgrBonusPct);
-          const isHomeCountry = Boolean(ownerCountryId && countryId === ownerCountryId);
-          const baseCompanyBonusPct = combinedMgmtPct + (isHomeCountry ? 5 : 0);
-          const hasActiveDeposit = Boolean(depositItemCode && depositItemCode === c.itemCode);
-          const companyBonusPct = baseCompanyBonusPct + (hasActiveDeposit ? depositResourceBonus : 0);
+      const mgrActive = Boolean(mgr && !mgr.isInactive);
+      const mgrLvl = mgrActive ? Number(mgr.managementLevel ?? 0) || 0 : 0;
+      const mgrPts = mgrActive ? mgrLvl + 1 : 0;
+      const mgrBonusPct = Math.min(22, mgrPts * 2);
+      const combinedMgmtPct = Math.min(44, ownerMgmtPts * 2 + mgrBonusPct);
+      const isHomeCountry = Boolean(ownerCountryId && countryId === ownerCountryId);
+      const isCoreRegion = Boolean(coreCountryId && countryId === coreCountryId);
 
-          const itemCfg = gameItems[c.itemCode] || {};
-          return {
-            id: String(c._id || cid),
-            name: String(c.name || `${c.itemCode || 'Company'} #${cid.slice(-4)}`),
-            itemCode: String(c.itemCode || ''),
-            isRaw: itemCfg.type === 'raw',
-            isFull: Boolean(c.isFull),
-            regionId,
-            regionName: String(reg?.name || ''),
-            countryId,
-            coreCountryId,
-            isHomeCountry,
-            depositItemCode: depositItemCode ? String(depositItemCode) : null,
-            depositBonusPct: depositResourceBonus,
-            taxPct,
-            marketTaxPct,
-            baseCompanyBonusPct,
-            companyBonusPct,
-            maxSlots: breakRoom,
-            breakRoomLvl: breakRoom,
-            autoEngineLvl,
-            storageLvl,
-            manager: mgr ? { level: mgrLvl, active: mgrActive, hourlyWage: Number(mgr.hourlyWage ?? 0) || 0 } : null,
-          };
-        } catch (_) {
-          return null;
+      // Calibrate directly from live employee productionBonus.contributions when available
+      let baseCompanyBonusPct = combinedMgmtPct + (isCoreRegion ? 5 : 0);
+      const sampleRawEmp = ownEmpByCompId.get(String(c._id || cid))?.[0];
+      const sampleContribs = sampleRawEmp?.productionBonus?.contributions;
+      if (Array.isArray(sampleContribs) && sampleContribs.length > 0) {
+        let obsMgmt = null;
+        let obsCore = null;
+        for (const ch of sampleContribs) {
+          if (ch?.source === 'management') obsMgmt = (obsMgmt ?? 0) + (Number(ch.percent) || 0);
+          else if (ch?.source === 'coreRegion') obsCore = (obsCore ?? 0) + (Number(ch.percent) || 0);
         }
-      })
-    );
-    for (const comp of hydrated) {
-      if (comp) companies.push(comp);
+        if (obsMgmt !== null || obsCore !== null) {
+          baseCompanyBonusPct = (obsMgmt ?? combinedMgmtPct) + (obsCore ?? (isCoreRegion ? 5 : 0));
+        }
+      }
+
+      const hasActiveDeposit = Boolean(depositItemCode && depositItemCode === c.itemCode);
+      const companyBonusPct = baseCompanyBonusPct + (hasActiveDeposit ? depositResourceBonus : 0);
+
+      const itemCfg = gameItems[c.itemCode] || {};
+      companies.push({
+        id: String(c._id || cid),
+        name: String(c.name || `${c.itemCode || 'Company'} #${cid.slice(-4)}`),
+        itemCode: String(c.itemCode || ''),
+        isRaw: itemCfg.type === 'raw',
+        isFull: Boolean(c.isFull),
+        regionId,
+        regionName: String(reg?.name || ''),
+        countryId,
+        coreCountryId,
+        isHomeCountry,
+        isCoreRegion,
+        depositItemCode: depositItemCode ? String(depositItemCode) : null,
+        depositBonusPct: depositResourceBonus,
+        taxPct,
+        marketTaxPct,
+        baseCompanyBonusPct,
+        companyBonusPct,
+        maxSlots: breakRoom,
+        breakRoomLvl: breakRoom,
+        autoEngineLvl,
+        storageLvl,
+        manager: mgr ? { level: mgrLvl, active: mgrActive, hourlyWage: Number(mgr.hourlyWage ?? 0) || 0 } : null,
+      });
     }
   }
 
-  // Fetch live orderbooks for all 20 producible items in polite batches of 6
+  // Batch-fetch live orderbooks for all 20 producible items (2 batch HTTP calls instead of 20!)
   const producibleCodes = Object.keys(officialPrices)
     .filter((code) => {
       const cfg = gameItems[code];
@@ -432,25 +464,21 @@ export async function loadCompanyOptimizerData(
 
   const orderbooksByCode = {};
   let obDone = 0;
-  for (let i = 0; i < producibleCodes.length; i += 6) {
-    const batch = producibleCodes.slice(i, i + 6);
+  for (let i = 0; i < producibleCodes.length; i += 10) {
+    const batch = producibleCodes.slice(i, i + 10);
     report(`Fetching live orderbooks (${obDone}/${producibleCodes.length} items)…`);
-    const results = await Promise.all(
-      batch.map(async (itemCode) => {
-        try {
-          const raw = await trpcGet('tradingOrder.getTopOrders', { itemCode, limit: 12 }, clean);
-          return {
-            itemCode,
-            buyLevels: aggregateOrderLevels(raw?.buyOrders, 'buy'),
-            sellLevels: aggregateOrderLevels(raw?.sellOrders, 'sell'),
-          };
-        } catch (_) {
-          return { itemCode, buyLevels: [], sellLevels: [] };
-        }
-      })
-    );
-    for (const r of results) {
-      orderbooksByCode[r.itemCode] = r;
+    const batchRes = await trpcBatchGet(
+      batch.map((itemCode) => ({ procedure: 'tradingOrder.getTopOrders', input: { itemCode, limit: 12 } })),
+      clean
+    ).catch(() => []);
+    for (let k = 0; k < batch.length; k++) {
+      const itemCode = batch[k];
+      const raw = batchRes[k] || null;
+      orderbooksByCode[itemCode] = {
+        itemCode,
+        buyLevels: aggregateOrderLevels(raw?.buyOrders, 'buy'),
+        sellLevels: aggregateOrderLevels(raw?.sellOrders, 'sell'),
+      };
       obDone += 1;
     }
   }

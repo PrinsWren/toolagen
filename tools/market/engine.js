@@ -32,8 +32,8 @@ export const ITEM_LABELS = {
   oil: 'Oil',
   paper: 'Paper',
   scraps: 'Scraps',
-  case1: 'Case 1',
-  case2: 'Case 2',
+  case1: 'Case',
+  case2: 'Elite Case',
   woodenCase: 'Wooden Case',
 };
 
@@ -265,7 +265,7 @@ export function evaluatePriceStability(snap, historyStats = null) {
   const bidDepthCC = buyLevels.reduce((s, l) => s + l.price * l.quantity, 0);
   const askDepthCC = sellLevels.reduce((s, l) => s + l.price * l.quantity, 0);
   const bidToAskRatio =
-    askDepthCC > 0 ? bidDepthCC / askDepthCC : bidDepthCC > 0 ? 10 : 1;
+    askDepthCC > 0 ? bidDepthCC / askDepthCC : bidDepthCC > 0 ? 1 : 0;
 
   const lowestVisibleBid = buyLevels.length > 0 ? buyLevels[buyLevels.length - 1].price : null;
   const bidCliffPct =
@@ -372,7 +372,12 @@ export function evaluatePriceStability(snap, historyStats = null) {
 
   const histSuffix = hasHist ? ` · ${histRangePct.toFixed(1)}% ${histSpan} range` : '';
 
-  if (isHistSpike || isOrderbookSpike) {
+  if (isThinBook) {
+    status = 'volatile';
+    label = 'Thin Book';
+    subLabel = `${spreadPct !== null ? `${spreadPct.toFixed(1)}% spread` : 'One-sided'} · ${fmtCompactCC(bidDepthCC)} cc`;
+    advice = `Shallow orderbook (${fmtCompactCC(bidDepthCC)} cc visible bids). A few trades can move the price sharply — risky for steady company output.`;
+  } else if (isHistSpike || isOrderbookSpike) {
     status = 'spike';
     label = 'Spike Risk';
     subLabel = isHistSpike
@@ -386,11 +391,6 @@ export function evaluatePriceStability(snap, historyStats = null) {
     label = 'Volatile';
     subLabel = `${histRangePct.toFixed(1)}% ${histSpan} swing`;
     advice = `Price has swung ${histRangePct.toFixed(1)}% over the last ${histSpan} (${ratioStr} current book). Unpredictable for long-term company specialization.`;
-  } else if (isThinBook) {
-    status = 'volatile';
-    label = 'Thin Book';
-    subLabel = `${spreadPct !== null ? `${spreadPct.toFixed(1)}% spread` : 'One-sided'} · ${fmtCompactCC(bidDepthCC)} cc`;
-    advice = `Shallow orderbook (${fmtCompactCC(bidDepthCC)} cc visible bids). A few trades can move the price sharply — risky for steady company output.`;
   } else if (isDip) {
     status = 'dip';
     label = 'Dipping';
@@ -605,6 +605,7 @@ export function buildMarketRows({
   const bestRawCcPerPP = bestRaw ? bestRaw.netCcPerPP : 0;
 
   // Pass 3: Compute Make vs Buy analysis for manufactured products
+  const rowsByCode = new Map(rows.map((row) => [row.code, row]));
   for (const r of rows) {
     if (r.type !== 'product' || !r.activeProfit || r.activeProfit.inputsBreakdown.length === 0) {
       r.makeVsBuy = null;
@@ -624,9 +625,15 @@ export function buildMarketRows({
     const buyInputCcPerPP = ap.netCcPerPP;
 
     // 1. Factory input sourcing: Produce raw input yourself vs Buy raw input on market
-    // Direct comparison: self-supplying beats buying inputs whenever selfSupplyCcPerPP > buyInputCcPerPP
-    // (equivalently, inputBuyCostPerRawPP > buyInputCcPerPP).
-    const inputVerdict = selfSupplyCcPerPP > buyInputCcPerPP + 1e-6 ? 'produce_input' : 'buy_input';
+    // Never recommend self-supplying if crafting is unprofitable or selling raw directly beats it.
+    const rawDirectSellCcPerPP =
+      ap.inputsBreakdown.length === 1
+        ? (rowsByCode.get(ap.inputsBreakdown[0].itemCode)?.netCcPerPP ?? bestRawCcPerPP)
+        : bestRawCcPerPP;
+    const inputVerdict =
+      selfSupplyCcPerPP > buyInputCcPerPP + 1e-6 && selfSupplyCcPerPP >= rawDirectSellCcPerPP - 1e-6
+        ? 'produce_input'
+        : 'buy_input';
     const bestRawBeatsInput =
       bestRaw &&
       !ap.inputsBreakdown.some((i) => i.itemCode === bestRaw.code) &&

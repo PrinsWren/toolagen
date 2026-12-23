@@ -10,8 +10,9 @@
  *    with the real Edging Calculator, Active Wars pinging the map, quick ↗ links)
  */
 
-import { WARERA_WORLD_SNAPSHOT } from './world-snapshot.js?v=1.0.73-dev';
-import { WARERA_WORLD_GEO } from './world-geo.js?v=1.0.73-dev';
+import { WARERA_WORLD_SNAPSHOT } from './world-snapshot.js?v=1.0.74-dev';
+import { WARERA_WORLD_GEO } from './world-geo.js?v=1.0.74-dev';
+import { trpcGet, trpcBatchGet } from './warera-api.js?v=1.0.74-dev';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 const WIDGET_STORAGE_KEY = 'wrr_field_unit_widgets_v1';
@@ -312,6 +313,11 @@ function distributeKeypadCards() {
     pressBank.appendChild(card);
   }
 
+  for (const [bankKey, el] of [['war', warBank], ['eco', ecoBank], ['press', pressBank]]) {
+    const cntEl = document.querySelector(`[data-collapse-bank="${bankKey}"] .fu-well-cnt`);
+    if (cntEl) cntEl.textContent = String(el.querySelectorAll('.home-tool-card').length);
+  }
+
   src.classList.add('is-distributed');
   return true;
 }
@@ -333,12 +339,17 @@ function wireNavigationSync() {
     homeKey.addEventListener('click', () => realHomeBtn.click());
   }
 
+  let wasOnHome = false;
   const sync = () => {
     const onHome = Boolean(viewHome && !viewHome.hidden);
     if (homeKey) {
       homeKey.classList.toggle('is-active', onHome);
       homeKey.setAttribute('aria-current', onHome ? 'page' : 'false');
     }
+    if (onHome && !wasOnHome) {
+      renderWidgets();
+    }
+    wasOnHome = onHome;
   };
 
   sync();
@@ -858,6 +869,12 @@ function wireMapEvents() {
       clampPan();
       applyTransform();
     });
+    const cancelDrag = () => {
+      if (!state.drag.active) return;
+      state.drag.active = false;
+      viewport.classList.remove('is-dragging');
+    };
+    window.addEventListener('pointercancel', cancelDrag);
     window.addEventListener('pointerup', (e) => {
       if (!state.drag.active) return;
       const moved = state.drag.moved;
@@ -911,18 +928,11 @@ function wireMapEvents() {
       syncBtn.disabled = true;
       syncBtn.textContent = 'Syncing…';
       try {
-        const trpc = async (proc, inp) => {
-          const u = `https://api2.warera.io/trpc/${encodeURIComponent(proc)}?input=${encodeURIComponent(JSON.stringify(inp))}`;
-          const res = await fetch(u, { method: 'GET', headers: { Accept: 'application/json' }, credentials: 'omit' });
-          if (!res.ok) throw new Error(`HTTP ${res.status}`);
-          const j = await res.json();
-          const d = j && j.result ? j.result.data : null;
-          return d && typeof d === 'object' && 'json' in d ? d.json : d;
-        };
+        const apiKey = document.getElementById('api-token-input')?.value?.trim() || '';
         const [regionsObj, countriesList, battlesRes] = await Promise.all([
-          trpc('region.getRegionsObject', {}),
-          trpc('country.getAllCountries', {}),
-          trpc('battle.getBattles', { isActive: true, limit: 100 }),
+          trpcGet('region.getRegionsObject', {}, apiKey),
+          trpcGet('country.getAllCountries', {}, apiKey),
+          trpcGet('battle.getBattles', { isActive: true, limit: 100 }, apiKey),
         ]);
         const countries = {};
         const allianceIds = new Set();
@@ -933,14 +943,19 @@ function wireMapEvents() {
           countries[String(c._id)] = [String(c.name || ''), String(c.code || '').toLowerCase(), String(c.scheme || 'gray').toLowerCase(), String(c.mapAccent || 'normal').toLowerCase(), aid];
         }
         const alliances = { ...(state.snap.alliances || {}) };
-        await Promise.allSettled(
-          Array.from(allianceIds).map(async (aid) => {
-            const a = await trpc('alliance.getById', { allianceId: aid });
+        const aidArr = Array.from(allianceIds);
+        for (let i = 0; i < aidArr.length; i += 10) {
+          const chunk = aidArr.slice(i, i + 10);
+          const batchRes = await trpcBatchGet(
+            chunk.map((aid) => ({ procedure: 'alliance.getById', input: { allianceId: aid } })),
+            apiKey
+          ).catch(() => []);
+          for (const a of batchRes) {
             if (a && a._id) {
               alliances[String(a._id)] = [String(a.name || ''), String(a.scheme || 'gray').toLowerCase(), String(a.mapAccent || 'normal').toLowerCase()];
             }
-          })
-        );
+          }
+        }
         const regions = [];
         for (const [rid, r] of Object.entries(regionsObj || {})) {
           if (!r || !Array.isArray(r.position) || r.position.length !== 2) continue;
@@ -951,6 +966,7 @@ function wireMapEvents() {
         state.snap = { capturedAt: new Date().toISOString(), countries, alliances, regions, battles };
         rebuildIndexes();
         renderMapState();
+        if (state.selectedCountryId) selectCountry(state.selectedCountryId);
         renderWidgets();
         syncBtn.textContent = '✓ Live';
         setTimeout(() => { syncBtn.textContent = '↻ Sync'; }, 1800);
@@ -966,15 +982,34 @@ function wireMapEvents() {
 
 /* === 5. EXPANSION BAY: 4 CUSTOMIZABLE WIDGETS SYNCED WITH REAL TOOLS === */
 function readLiveEdgingStats() {
-  const hpCur = parseFloat(document.getElementById('m-hp-cur')?.value) || 92;
-  const hpMax = Math.max(10, parseFloat(document.getElementById('m-hp-max')?.value) || 100);
-  const hpRegen = parseFloat(document.getElementById('m-hp-regen')?.value) || 10;
-  const fdCur = parseFloat(document.getElementById('m-food-cur')?.value) || 7.4;
-  const fdMax = Math.max(1, parseFloat(document.getElementById('m-food-max')?.value) || 8);
-  const fdRegen = parseFloat(document.getElementById('m-food-regen')?.value) || 0.8;
+  const numOr = (id, fallback) => {
+    const raw = document.getElementById(id)?.value;
+    if (raw === undefined || raw === null || raw === '') return fallback;
+    const v = parseFloat(raw);
+    return Number.isFinite(v) ? v : fallback;
+  };
+  const hpCur = Math.max(0, numOr('m-hp-cur', 92));
+  const hpMax = Math.max(10, numOr('m-hp-max', 100));
+  const hpRegen = Math.max(0.01, numOr('m-hp-regen', 10));
+  const fdCur = Math.max(0, numOr('m-food-cur', 7.4));
+  const fdMax = Math.max(1, numOr('m-food-max', 8));
+  const fdRegen = Math.max(0.01, numOr('m-food-regen', 0.8));
   const realSlider = document.getElementById('hours-slider');
   const hrs = realSlider ? parseFloat(realSlider.value) : state.edgingHours;
   return { hpCur, hpMax, hpRegen, fdCur, fdMax, fdRegen, hrs: Number.isFinite(hrs) ? hrs : state.edgingHours };
+}
+
+function calcWidgetEdgingTargets(s, hrs) {
+  const now = new Date();
+  const nextMin = (60 - now.getUTCMinutes()) % 60 || 60;
+  const targetMs = Date.now() + hrs * 3_600_000;
+  const firstTickMs = Date.now() + nextMin * 60_000;
+  const ticks = targetMs >= firstTickMs ? 1 + Math.floor((targetMs - firstTickMs) / 3_600_000) : 0;
+  const hpT = Math.max(0, +(s.hpMax - ticks * s.hpRegen).toFixed(1));
+  const hpS = Math.max(0, Math.min(s.hpCur, +(s.hpCur - hpT).toFixed(1)));
+  const fT = Math.max(0, +(s.fdMax - ticks * s.fdRegen).toFixed(1));
+  const fS = Math.max(0, Math.min(s.fdCur, Math.floor(s.fdCur - fT + 1e-6)));
+  return { hpT, hpS, fT, fS, ticks };
 }
 
 function widgetContent(id) {
@@ -982,18 +1017,15 @@ function widgetContent(id) {
   if (id === 'edging') {
     const s = readLiveEdgingStats();
     const t = s.hrs;
-    const hpT = Math.max(0, s.hpMax - t * s.hpRegen);
-    const hpS = Math.max(0, Math.min(s.hpCur, +(s.hpCur - hpT).toFixed(1)));
-    const fT = Math.max(0, +(s.fdMax - t * s.fdRegen).toFixed(1));
-    const fS = Math.max(0, Math.min(s.fdCur, +(s.fdCur - fT).toFixed(1)));
+    const { hpT, hpS, fT, fS } = calcWidgetEdgingTargets(s, t);
     return {
       title: 'Edging Planner', cls: 'war', toolId: 'edging',
       html: `<div class="w-edg-row">
-        <div class="w-edg-top mono"><span>HP (${s.hpCur}/${s.hpMax})</span><strong style="color:${pal.warText}" id="ww-hp">${hpS} HP</strong></div>
+        <div class="w-edg-top mono"><span id="ww-hp-lbl">HP (${Math.round(s.hpCur)}/${Math.round(s.hpMax)})</span><strong style="color:${pal.warText}" id="ww-hp">${hpS} HP</strong></div>
         <div class="w-bar hp"><i id="ww-hp-fill" style="width:${Math.min(100, s.hpCur / s.hpMax * 100).toFixed(1)}%"></i><b id="ww-hp-pin" style="left:${Math.min(100, hpT / s.hpMax * 100).toFixed(1)}%"></b></div>
       </div>
       <div class="w-edg-row">
-        <div class="w-edg-top mono"><span>Food (${s.fdCur}/${s.fdMax})</span><strong style="color:${pal.resText}" id="ww-fd">${fS.toFixed(1)} Food</strong></div>
+        <div class="w-edg-top mono"><span id="ww-fd-lbl">Food (${s.fdCur.toFixed(1)}/${s.fdMax.toFixed(1)})</span><strong style="color:${pal.resText}" id="ww-fd">${fS} Food</strong></div>
         <div class="w-bar fd"><i id="ww-fd-fill" style="width:${Math.min(100, s.fdCur / s.fdMax * 100).toFixed(1)}%"></i><b id="ww-fd-pin" style="left:${Math.min(100, fT / s.fdMax * 100).toFixed(1)}%"></b></div>
       </div>
       <div class="w-edg-foot">
@@ -1150,12 +1182,21 @@ function renderWidgets() {
   });
 
   grid.querySelectorAll('[data-open-picker]').forEach((el) => {
-    el.addEventListener('click', (e) => {
+    const toggle = (e) => {
       e.stopPropagation();
       const idx = Number(el.dataset.openPicker);
       state.openPickerSlot = state.openPickerSlot === idx ? null : idx;
       renderWidgets();
-    });
+    };
+    el.addEventListener('click', toggle);
+    if (el.getAttribute('role') === 'button') {
+      el.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          toggle(e);
+        }
+      });
+    }
   });
 
   grid.querySelectorAll('[data-clear-slot]').forEach((el) => {
@@ -1212,15 +1253,16 @@ function updateEdgingWidgetNumbers(overrideHours) {
   if (!grid) return;
   const s = readLiveEdgingStats();
   const t = typeof overrideHours === 'number' ? overrideHours : s.hrs;
-  const hpT = Math.max(0, s.hpMax - t * s.hpRegen);
-  const hpS = Math.max(0, Math.min(s.hpCur, +(s.hpCur - hpT).toFixed(1)));
-  const fT = Math.max(0, +(s.fdMax - t * s.fdRegen).toFixed(1));
-  const fS = Math.max(0, Math.min(s.fdCur, +(s.fdCur - fT).toFixed(1)));
+  const { hpT, hpS, fT, fS } = calcWidgetEdgingTargets(s, t);
+  const hpLbl = grid.querySelector('#ww-hp-lbl');
+  const fdLbl = grid.querySelector('#ww-fd-lbl');
   const hpEl = grid.querySelector('#ww-hp');
   const fdEl = grid.querySelector('#ww-fd');
   const hrsEl = grid.querySelector('#ww-hrs');
+  if (hpLbl) hpLbl.textContent = `HP (${Math.round(s.hpCur)}/${Math.round(s.hpMax)})`;
+  if (fdLbl) fdLbl.textContent = `Food (${s.fdCur.toFixed(1)}/${s.fdMax.toFixed(1)})`;
   if (hpEl) hpEl.textContent = `${hpS} HP`;
-  if (fdEl) fdEl.textContent = `${fS.toFixed(1)} Food`;
+  if (fdEl) fdEl.textContent = `${fS} Food`;
   if (hrsEl) hrsEl.textContent = `${Number.isInteger(t) ? t : t.toFixed(1)}h`;
   const hpPin = grid.querySelector('#ww-hp-pin');
   const fdPin = grid.querySelector('#ww-fd-pin');

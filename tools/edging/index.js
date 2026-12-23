@@ -9,8 +9,8 @@ import {
   resolveClockTargetMs,
   calculateFullEdging,
   calculateFineTill,
-} from './edging.js?v=1.0.73-dev';
-import { ReturnClock } from './clock.js?v=1.0.73-dev';
+} from './edging.js?v=1.0.74-dev';
+import { ReturnClock } from './clock.js?v=1.0.74-dev';
 
 const STORAGE_KEY_NOTIFY = 'toolagen_edging_notify_v1';
 const EDGE_AUTOSYNC_INTERVAL_MS = 5 * 60_000;
@@ -399,11 +399,16 @@ export default {
     }
 
     const clock = new ReturnClock(els.clockMount, {
-      onChange(hour, minute) {
-        edgeState.timeInputMode = 'clock';
-        edgeState.clockHour = hour;
-        edgeState.clockMinute = minute;
-        rearmEdgingTicksTarget();
+      onChange(hour, minute, snappedMins) {
+        if (snappedMins === 0) {
+          edgeState.timeInputMode = 'hours';
+          edgeState.hoursAway = 0;
+        } else {
+          edgeState.timeInputMode = 'clock';
+          edgeState.clockHour = hour;
+          edgeState.clockMinute = minute;
+        }
+        if (edgeNotifyState.ticks) rearmEdgingTicksTarget();
         host.ui.renderAll();
       },
       onLimitReached() {
@@ -545,7 +550,7 @@ export default {
       if (!edgeNotifyState.full && !edgeNotifyState.buff) return;
 
       const rate = host.api.getRateState();
-      if (rate.cooldownUntilMs && nowMs < rate.cooldownUntilMs) return;
+      if (rate.blockedRemainingMs > 0) return;
 
       const lastFetch = host.state.lastFetchedAt || 0;
       const ageMs = nowMs - lastFetch;
@@ -737,6 +742,7 @@ export default {
           const lastBuffTickMs = ticksBeforeBuffEnd >= 0 ? timing.nextTickMs + ticksBeforeBuffEnd * HOUR_MS : 0;
           targetMs = targetMs ? Math.min(targetMs, lastBuffTickMs) : lastBuffTickMs;
         }
+        const buffCycleKey = targetMs ? `${buffSessionKey}@${Math.floor(targetMs / 60_000)}` : buffSessionKey;
 
         const buffMarginAfterTargetMs =
           p.buffEndAtMs && targetMs ? p.buffEndAtMs - targetMs : p.buffEndAtMs ? p.buffEndAtMs - nowMs : null;
@@ -745,11 +751,11 @@ export default {
           buffMarginAfterTargetMs >= 0 &&
           buffMarginAfterTargetMs < BUFF_TIGHT_WINDOW_MS;
 
-        if (edgeNotifyState.firedKeys.buff === buffSessionKey) {
+        if (edgeNotifyState.firedKeys.buff === buffCycleKey) {
           els.notifyBuffEta.textContent = 'Sent (next buff armed)';
           els.notifyBuffEta.className = 'mono edge-notify-eta is-fired';
         } else if (!targetMs || targetMs <= nowMs) {
-          edgeNotifyState.firedKeys.buff = buffSessionKey;
+          edgeNotifyState.firedKeys.buff = buffCycleKey;
           saveEdgingNotifyPrefs();
           els.notifyBuffEta.textContent = 'Sent (next buff armed)';
           els.notifyBuffEta.className = 'mono edge-notify-eta is-fired';
@@ -761,7 +767,7 @@ export default {
               ? `${p.username}: Last fill tick landed — buff ends in ${fmtCountdown(remAfterFireMs)} (${fmtHHMM(p.buffEndAtMs)}), dump hits fast!`
               : `${p.username}: Your buff is active and your last fill tick has landed — dump hits now!`,
             playSound: edgeNotifyState.sound,
-            tag: `toolagen-edge-buff-${buffSessionKey}`,
+            tag: `toolagen-edge-buff-${buffCycleKey}`,
             channel: 'edging',
           });
         } else {
@@ -776,7 +782,7 @@ export default {
             els.notifyBuffWarn.hidden = false;
           }
           nextBuffAlarmMs = targetMs;
-          nextBuffSessionKey = buffSessionKey;
+          nextBuffSessionKey = buffCycleKey;
         }
       }
 
@@ -792,7 +798,7 @@ export default {
         if (!edgeNotifyState.ticksTargetMs) rearmEdgingTicksTarget();
         const ticksKey = `${uid}:ticks:${Math.floor((edgeNotifyState.ticksTargetMs || nowMs) / 60_000)}`;
         const remMs = (edgeNotifyState.ticksTargetMs || nowMs) - nowMs;
-        if (remMs <= 0) {
+        if (remMs <= 0 && (edgeNotifyState.ticksArmedCount || 0) > 0) {
           els.notifyTicksEta.textContent = 'Time reached!';
           els.notifyTicksEta.className = 'mono edge-notify-eta is-fired';
           if (edgeNotifyState.firedKeys.ticks !== ticksKey) {
@@ -806,6 +812,9 @@ export default {
               channel: 'edging',
             });
           }
+        } else if (remMs <= 0) {
+          els.notifyTicksEta.textContent = 'Set away time > 0 ticks';
+          els.notifyTicksEta.className = 'mono edge-notify-eta';
         } else {
           nextTicksAlarmMs = edgeNotifyState.ticksTargetMs || 0;
           nextTicksKey = ticksKey;
@@ -829,15 +838,16 @@ export default {
     function renderEdging(nowMs) {
       const { fmtNum, fmtHHMM, fmtDuration, fmtCountdown } = host.ui;
       const timing = computeCurrentTiming(nowMs);
-      const p = host.state.player;
+      const p = getProjectedPlayer(host.state.player, nowMs);
       const foods = host.state.foods;
       const foodObj = foods.find((f) => f.key === edgeState.selectedFoodKey) || foods[1] || foods[0];
+      const useFlatHeal = foodObj.healMode === 'flat' && Number(foodObj.healFlat) > 0 && !(Number(foodObj.healPercent) > 0);
 
       const calc = calculateFullEdging({
         player: p,
         ticks: timing.ticks,
         foodHealPercent: foodObj.healPercent,
-        foodHealMode: 'percent',
+        foodHealMode: useFlatHeal ? 'flat' : 'percent',
         foodHealFlat: foodObj.healFlat,
       });
 
@@ -853,7 +863,7 @@ export default {
       if (document.activeElement !== els.hoursInput) {
         els.hoursInput.value = fmtNum(roundedHours, 1);
       }
-      els.hoursSlider.value = String(Math.min(16, Math.max(0, Math.round(edgeState.hoursAway * 2) / 2)));
+      els.hoursSlider.value = String(Math.min(10, Math.max(0, Math.round(edgeState.hoursAway * 2) / 2)));
       els.exactDurationLabel.textContent = fmtDuration(timing.targetMs - nowMs);
 
       const hhmm = fmtHHMM(timing.targetMs);
@@ -1086,25 +1096,50 @@ export default {
       });
 
       const stepsHtml = [];
-      if (h.isAlreadySafe && (f.isAlreadySafe || fd.unitsZeroWaste === 0)) {
+      const hpWake = Math.min(h.max, Math.max(0, p.hpCur + calc.hpRestoredByFood - calc.combinedHpToBurn) + h.totalRegen);
+      if (h.isAlreadySafe && f.isAlreadySafe) {
         stepsHtml.push(
           `<li><strong>No spend needed until ${hhmm}.</strong> Both Health and Food stay below cap across all <strong>${timing.ticks} regen ticks</strong> (0 wasted).</li>`
         );
       } else {
         if (calc.foodToEat > 0) {
+          const weaveNote =
+            p.hpCur + calc.hpPerFood > p.hpMax
+              ? ' — fight first as needed so healing never overcaps HP'
+              : '';
           stepsHtml.push(
-            `<li>Eat <strong>${calc.foodToEat} × ${foodObj.label}</strong> (drops Food bar from <strong>${fmtNum(f.current, 1)}</strong> to <strong>${fmtNum(fd.afterZeroWaste, 1)}</strong>, restoring <strong>+${fmtNum(calc.hpRestoredByFood, 1)} HP</strong> total across fights).</li>`
+            `<li>Eat <strong>${calc.foodToEat} × ${foodObj.label}</strong> (drops Food bar from <strong>${fmtNum(f.current, 1)}</strong> to <strong>${fmtNum(fd.afterZeroWaste, 1)}</strong>, restoring <strong>+${fmtNum(calc.hpRestoredByFood, 1)} HP</strong>${weaveNote}).</li>`
           );
-          stepsHtml.push(
-            `<li>Burn a total of <strong>${fmtNum(calc.combinedHpToBurn, 1)} HP</strong> in battle (~<strong>${calc.combinedHits.expectedClicks} hits</strong> with ${fmtNum(p.armorPct, 0)}% armor &amp; ${fmtNum(p.dodgePct, 0)}% dodge) until your Health sits at <strong>≤ ${fmtNum(h.target, 1)} / ${fmtNum(h.max, 0)}</strong>.</li>`
-          );
+          if (calc.combinedHpToBurn > 0.05) {
+            const hpTargetPhrase =
+              h.target <= 0
+                ? `as low as possible (<strong>&lt; 10 HP</strong> attack floor)`
+                : `<strong>≤ ${fmtNum(h.target, 1)} / ${fmtNum(h.max, 0)}</strong>`;
+            stepsHtml.push(
+              `<li>Burn a total of <strong>${fmtNum(calc.combinedHpToBurn, 1)} HP</strong> in battle (~<strong>${calc.combinedHits.expectedClicks} hits</strong> with ${fmtNum(p.armorPct, 0)}% armor &amp; ${fmtNum(p.dodgePct, 0)}% dodge) until your Health sits at ${hpTargetPhrase}.</li>`
+            );
+          } else {
+            stepsHtml.push(
+              `<li>Health stays safely below <strong>${fmtNum(h.target, 1)} / ${fmtNum(h.max, 0)}</strong> even after eating — no extra hits needed.</li>`
+            );
+          }
         } else if (!h.isAlreadySafe) {
+          const hpTargetPhrase =
+            h.target <= 0
+              ? `as low as possible (<strong>&lt; 10 HP</strong> attack floor)`
+              : `<strong>≤ ${fmtNum(h.target, 1)} / ${fmtNum(h.max, 0)}</strong>`;
           stepsHtml.push(
-            `<li>Food bar is fine — no need to eat. Burn <strong>${fmtNum(h.exactToSpend, 1)} HP</strong> in battle (~<strong>${calc.directHits.expectedClicks} hits</strong>) down to <strong>≤ ${fmtNum(h.target, 1)} / ${fmtNum(h.max, 0)}</strong>.</li>`
+            `<li>${f.isAlreadySafe ? 'Food bar is fine — no need to eat.' : 'Wait until Food reaches 1.0 before eating.'} Burn <strong>${fmtNum(h.exactToSpend, 1)} HP</strong> in battle (~<strong>${calc.directHits.expectedClicks} hits</strong>) down to ${hpTargetPhrase}.</li>`
+          );
+        } else if (!f.isAlreadySafe && fd.unitsZeroWaste === 0) {
+          stepsHtml.push(
+            `<li>Food will overflow before <strong>${hhmm}</strong>, but your bar is below <strong>1.0</strong> so you cannot eat yet (wait until next tick to eat 1).</li>`
           );
         }
+        const projHp = calc.foodToEat > 0 ? hpWake : h.projectedIfEdged;
+        const projFood = calc.foodToEat > 0 ? fd.projectedZeroWaste : f.projectedIfUntouched;
         stepsHtml.push(
-          `<li>When you return at <strong>${hhmm}</strong> (${timing.ticks} ticks later), you will wake up at <strong>${fmtNum(h.projectedIfEdged, 1)} / ${fmtNum(h.max, 0)} HP</strong> and <strong>${fmtNum(fd.projectedZeroWaste, 1)} / ${fmtNum(f.max, 0)} Food</strong>.</li>`
+          `<li>When you return at <strong>${hhmm}</strong> (${timing.ticks} ticks later), you will wake up at <strong>${fmtNum(projHp, 1)} / ${fmtNum(h.max, 0)} HP</strong> and <strong>${fmtNum(projFood, 1)} / ${fmtNum(f.max, 0)} Food</strong>.</li>`
         );
       }
 
@@ -1112,6 +1147,7 @@ export default {
     }
 
     // Event wiring
+    let ticksRearmTimer = null;
     function setHoursAway(hrs) {
       const raw = Number(hrs);
       if (Number.isFinite(raw) && raw > 10) {
@@ -1121,7 +1157,10 @@ export default {
       }
       edgeState.timeInputMode = 'hours';
       edgeState.hoursAway = Math.min(10, Math.max(0, Number.isFinite(raw) ? raw : 0));
-      rearmEdgingTicksTarget();
+      if (edgeNotifyState.ticks) {
+        clearTimeout(ticksRearmTimer);
+        ticksRearmTimer = setTimeout(() => rearmEdgingTicksTarget(), 200);
+      }
       host.ui.renderAll();
     }
 

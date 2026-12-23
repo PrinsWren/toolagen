@@ -12,8 +12,8 @@ import {
   normalizePlayer,
   extractUserIdFromInput,
   searchPlayerSuggestions,
-} from '../../js/warera-api.js?v=1.0.73-dev';
-import { isPlayerInTournamentTeam } from './engine.js?v=1.0.73-dev';
+} from '../../js/warera-api.js?v=1.0.74-dev';
+import { isPlayerInTournamentTeam } from './engine.js?v=1.0.74-dev';
 
 function extractCombatStats(rawUser, equip) {
   if (!rawUser || !rawUser.skills) return null;
@@ -90,7 +90,10 @@ export async function loadLootSniperData(
         })
         .catch(() => ({}));
 
-  const countriesPromise = sessionCache.countriesById
+  const COUNTRIES_TTL_MS = 5 * 60_000;
+  const countriesFresh =
+    sessionCache.countriesById && Date.now() - (Number(sessionCache.countriesByIdFetchedAt) || 0) < COUNTRIES_TTL_MS;
+  const countriesPromise = countriesFresh
     ? Promise.resolve(sessionCache.countriesById)
     : trpcGet('country.getAllCountries', {}, clean)
         .then((list) => {
@@ -99,9 +102,10 @@ export async function loadLootSniperData(
             if (c?._id) map[c._id] = c;
           }
           sessionCache.countriesById = map;
+          sessionCache.countriesByIdFetchedAt = Date.now();
           return map;
         })
-        .catch(() => ({}));
+        .catch(() => sessionCache.countriesById || {});
 
   const cfgPromise = sessionCache.gameConfig
     ? Promise.resolve(sessionCache.gameConfig)
@@ -201,7 +205,20 @@ export async function loadLootSniperData(
   const sortedRegular = [...regularBattles].sort((a, b) => getRoughRoundDmg(a) - getRoughRoundDmg(b));
   const activeRegular = sortedRegular.filter((b) => getRoughRoundDmg(b) > 0);
   const regPool = activeRegular.length >= 12 ? activeRegular : sortedRegular;
-  const toRank = [...eligibleTournaments, ...regPool].slice(0, 18);
+  // Mix lowest-damage fronts (easy drops) with funded-bounty / higher-damage fronts (high-tier drops)
+  const highOrBounty = [...activeRegular]
+    .sort((a, b) => {
+      const aPool = (Number(a.attacker?.moneyPool) || 0) + (Number(a.defender?.moneyPool) || 0);
+      const bPool = (Number(b.attacker?.moneyPool) || 0) + (Number(b.defender?.moneyPool) || 0);
+      if ((aPool > 0) !== (bPool > 0)) return bPool > 0 ? 1 : -1;
+      return getRoughRoundDmg(b) - getRoughRoundDmg(a);
+    });
+  const toRankMap = new Map();
+  for (const b of [...eligibleTournaments, ...regPool.slice(0, 18), ...highOrBounty.slice(0, 18)]) {
+    if (b && b._id && !toRankMap.has(String(b._id))) toRankMap.set(String(b._id), b);
+    if (toRankMap.size >= 30) break;
+  }
+  const toRank = Array.from(toRankMap.values());
 
   const tasks = [];
   for (const b of toRank) {
@@ -212,23 +229,26 @@ export async function loadLootSniperData(
   }
 
   const rankingsByBattle = new Map();
-  for (let i = 0; i < tasks.length; i += 6) {
-    const batch = tasks.slice(i, i + 6);
+  const BATCH_SIZE = 10;
+  for (let i = 0; i < tasks.length; i += BATCH_SIZE) {
+    const batch = tasks.slice(i, i + BATCH_SIZE);
     if (onProgress) {
-      onProgress(`Checking live gear loot ladders (${Math.min(i + 6, tasks.length)}/${tasks.length})…`);
+      onProgress(`Checking live gear loot ladders (${Math.min(i + BATCH_SIZE, tasks.length)}/${tasks.length})…`);
     }
-    await Promise.all(
-      batch.map(async (t) => {
-        const res = await trpcGet(
-          'battleRanking.getRanking',
-          { roundId: t.rid, dataType: 'damage', type: 'user', side: t.side, limit: 50 },
-          clean
-        ).catch(() => null);
-        const items = Array.isArray(res?.items) ? res.items : [];
-        if (!rankingsByBattle.has(t.bid)) rankingsByBattle.set(t.bid, { attacker: [], defender: [] });
-        rankingsByBattle.get(t.bid)[t.side] = items;
-      })
-    );
+    const batchRes = await trpcBatchGet(
+      batch.map((t) => ({
+        procedure: 'battleRanking.getRanking',
+        input: { roundId: t.rid, dataType: 'damage', type: 'user', side: t.side, limit: 50 },
+      })),
+      clean
+    ).catch(() => []);
+    for (let k = 0; k < batch.length; k++) {
+      const t = batch[k];
+      const res = batchRes[k];
+      const items = Array.isArray(res?.items) ? res.items : [];
+      if (!rankingsByBattle.has(t.bid)) rankingsByBattle.set(t.bid, { attacker: [], defender: [] });
+      rankingsByBattle.get(t.bid)[t.side] = items;
+    }
   }
 
   const enrichedBattles = toRank.map((b) => ({

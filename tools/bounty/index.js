@@ -2,7 +2,7 @@
  * Toolagen — Bounty Hunter Tool Module
  */
 
-import { scanBountyHunterData } from './api.js?v=1.0.73-dev';
+import { scanBountyHunterData } from './api.js?v=1.0.74-dev';
 
 const STORAGE_KEY_PREFS = 'toolagen_bounty_prefs_v1';
 const STORAGE_KEY_CLEARED = 'toolagen_bounty_cleared_v1';
@@ -189,6 +189,7 @@ export default {
       watchTimer: null,
       nextScanAtMs: 0,
       notifiedKeys: new Set(),
+      notifiedSnaps: {},
       clearedListings: {},
       otherCollapsed: true,
       prefs: {
@@ -312,6 +313,22 @@ export default {
           delete bhState.clearedListings[key];
           bhState.notifiedKeys.delete(key);
           dirty = true;
+        }
+      }
+      for (const [key, snap] of Object.entries(bhState.notifiedSnaps)) {
+        const cur = liveByKey.get(key);
+        if (!cur) {
+          delete bhState.notifiedSnaps[key];
+          bhState.notifiedKeys.delete(key);
+          continue;
+        }
+        const curPool = Number(cur.moneyPool ?? cur.payout ?? 0) || 0;
+        const poolRefilled = curPool > (Number(snap.pool) || 0) + 0.5;
+        const rateChanged = Math.abs((Number(cur.perK) || 0) - (Number(snap.perK) || 0)) > 1e-6;
+        const roundChanged = (Number(cur.roundNumber) || 0) !== (Number(snap.roundNumber) || 0);
+        if (poolRefilled || rateChanged || roundChanged) {
+          delete bhState.notifiedSnaps[key];
+          bhState.notifiedKeys.delete(key);
         }
       }
       if (dirty) saveClearedListings();
@@ -552,7 +569,7 @@ export default {
         const apiKey = host.api.getActiveApiKey();
         const data = await scanBountyHunterData(host.state.player, apiKey, { refreshPlayer });
         if (data.player) {
-          host.player.updateLivePlayerStats(data.player, data.fetchedAt);
+          host.player.updateLivePlayerStats(data.player, data.fetchedAt, { updateSyncLabel: true });
         }
         bhState.data = data;
         bhState.loadedUserId = host.state.player.userId;
@@ -567,7 +584,14 @@ export default {
         if (bhState.prefs.notify && buffOk && readyOk && matches.length > 0) {
           const freshLive = matches.filter((m) => !bhState.notifiedKeys.has(m.key));
           if (freshLive.length > 0) {
-            freshLive.forEach((m) => bhState.notifiedKeys.add(m.key));
+            freshLive.forEach((m) => {
+              bhState.notifiedKeys.add(m.key);
+              bhState.notifiedSnaps[m.key] = {
+                pool: Number(m.moneyPool ?? m.payout ?? 0) || 0,
+                perK: Number(m.perK) || 0,
+                roundNumber: Number(m.roundNumber) || 0,
+              };
+            });
             const first = freshLive[0];
             const { fmtNum } = host.ui;
             const title =
@@ -617,6 +641,14 @@ export default {
     }
 
     function setBountyWatching(enabled) {
+      if (enabled && (host.state.mode !== 'live' || !host.state.player.userId)) {
+        host.ui.setConnectionCollapsed(false);
+        host.ui.showBanner(
+          'Select and load a player above first before enabling Bounty Watch.',
+          'error'
+        );
+        return;
+      }
       bhState.watching = Boolean(enabled);
       if (bhState.watchTimer) {
         clearInterval(bhState.watchTimer);
@@ -769,8 +801,15 @@ export default {
       onRender() {
         renderBountySummaryChips();
       },
-      onTick() {
+      onTick(nowMs) {
         if (bhState.watching) updateBountyWatchStatusText();
+        if (bhState.data) {
+          const allItems = getAllScannedItems(bhState.data);
+          const hasUpcoming = allItems.some((it) => it?.effectiveAtMs && it.effectiveAtMs > nowMs - 2000);
+          if (hasUpcoming && host.state.activeView === 'bounty') {
+            renderBountyHunter();
+          }
+        }
       },
       onPlayerLoaded({ result, switchedPlayer, isActiveTool }) {
         const nextUserId = result?.player?.userId || '';
@@ -821,6 +860,8 @@ export default {
           upcoming: Boolean(bhState.prefs.upcoming),
           buffOnly: Boolean(bhState.prefs.buffOnly),
           readyOnly: Boolean(bhState.prefs.readyOnly),
+          minPerM: Math.max(0, Number(bhState.prefs.minPerM) || 0),
+          minPool: Math.max(0, Number(bhState.prefs.minPool) || 0),
           notifiedKeys: Array.from(bhState.notifiedKeys).slice(-60),
         };
       },

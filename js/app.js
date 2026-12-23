@@ -20,7 +20,7 @@ import {
   openNativeExternalUrl,
   onAndroidResume,
   registerNativeBackHandler,
-} from './native-bridge.js?v=1.0.73-dev';
+} from './native-bridge.js?v=1.0.74-dev';
 import {
   loadPlayerProfile,
   refreshPlayerStats,
@@ -31,11 +31,11 @@ import {
   searchPlayerSuggestions,
   rankPlayerSuggestions,
   extractUserIdFromInput,
-} from './warera-api.js?v=1.0.73-dev';
-import { REGISTERED_TOOLS } from './tools-registry.js?v=1.0.73-dev';
-import { initFieldUnit } from './field-unit.js?v=1.0.73-dev';
+} from './warera-api.js?v=1.0.74-dev';
+import { REGISTERED_TOOLS } from './tools-registry.js?v=1.0.74-dev';
+import { initFieldUnit } from './field-unit.js?v=1.0.74-dev';
 
-const APP_VERSION = 'v1.0.73-dev';
+const APP_VERSION = 'v1.0.74-dev';
 
 const STORAGE_KEYS = {
   token: 'warera_tools_api_key_v1',
@@ -617,25 +617,40 @@ function renderAll() {
   const activeTool = toolsById.get(state.activeView);
   const activeInst = toolInstances.get(state.activeView);
   const customName = activeInst?.getDisplayUsername?.();
+  const isUnloadedPlaceholder = Boolean(
+    !customName &&
+    activeTool?.usesPlayerBar &&
+    !activeTool?.supportsDemoMode &&
+    state.mode !== 'live' &&
+    !activeInst?.hasLoadedData?.()
+  );
   if (customName) {
     els.displayUsername.textContent = customName;
-  } else if (activeTool?.usesPlayerBar && !activeTool?.supportsDemoMode && state.mode !== 'live' && !activeInst?.hasLoadedData?.()) {
+  } else if (isUnloadedPlaceholder) {
     els.displayUsername.textContent = 'Select a player';
   } else {
     els.displayUsername.textContent = state.player.username;
   }
   if (els.playerPillSub) {
-    const p = state.player;
-    els.playerPillSub.innerHTML = `Lvl ${p.level} · <span class="fu-stat-ico" aria-hidden="true">❤️</span> ${Math.round(p.hpCur)}/${Math.round(p.hpMax)} · <span class="fu-stat-ico" aria-hidden="true">🍖</span> ${fmtNum(p.foodCur, 1)}`;
+    if (isUnloadedPlaceholder) {
+      els.playerPillSub.textContent = 'No player loaded';
+    } else {
+      const p = state.player;
+      els.playerPillSub.innerHTML = `Lvl ${p.level} · <span class="fu-stat-ico" aria-hidden="true">❤️</span> ${Math.round(p.hpCur)}/${Math.round(p.hpMax)} · <span class="fu-stat-ico" aria-hidden="true">🍖</span> ${fmtNum(p.foodCur, 1)}`;
+    }
   }
   const buffInfo = renderPlayerBuffBadges(nowMs);
   if (els.corePlayerStats) {
-    const p = state.player;
-    els.corePlayerStats.innerHTML = `<span class="meta-chip">Lvl <strong class="mono">${p.level}</strong></span>`
-      + `<span class="meta-chip">HP <strong class="mono">${Math.round(p.hpCur)} / ${Math.round(p.hpMax)}</strong></span>`
-      + `<span class="meta-chip">Food <strong class="mono">${fmtNum(p.foodCur, 1)} / ${fmtNum(p.foodMax, 1)}</strong></span>`
-      + `<span class="meta-chip">Armor <strong class="mono">${Math.round(p.armorPct)}%</strong> · Dodge <strong class="mono">${Math.round(p.dodgePct)}%</strong></span>`
-      + buffInfo.metaHtml;
+    if (isUnloadedPlaceholder) {
+      els.corePlayerStats.innerHTML = '<span class="meta-chip">No player loaded</span>';
+    } else {
+      const p = state.player;
+      els.corePlayerStats.innerHTML = `<span class="meta-chip">Lvl <strong class="mono">${p.level}</strong></span>`
+        + `<span class="meta-chip">HP <strong class="mono">${Math.round(p.hpCur)} / ${Math.round(p.hpMax)}</strong></span>`
+        + `<span class="meta-chip">Food <strong class="mono">${fmtNum(p.foodCur, 1)} / ${fmtNum(p.foodMax, 1)}</strong></span>`
+        + `<span class="meta-chip">Armor <strong class="mono">${Math.round(p.armorPct)}%</strong> · Dodge <strong class="mono">${Math.round(p.dodgePct)}%</strong></span>`
+        + buffInfo.metaHtml;
+    }
   }
 
   for (const inst of toolInstances.values()) {
@@ -694,6 +709,7 @@ els.clearTokenBtn.addEventListener('click', () => {
     localStorage.removeItem(STORAGE_KEYS.remember);
   } catch (_) {}
   updateApiModeUI();
+  renderAll();
   showApiKeyStatus('API key cleared. Switched to Public API.', 'info');
 });
 
@@ -1211,11 +1227,20 @@ els.tokenInput.addEventListener('input', () => {
   keyDetectTimer = setTimeout(() => verifyAndApplyApiKey(val), 450);
 });
 
+let playerLoadSeq = 0;
+
 async function handleLoadPlayer(e, opts = {}) {
   e?.preventDefault();
   e?.stopPropagation?.();
 
-  if (!opts.forcedIdentifier && autofill.open && autofill.items.length > 0 && !autofill.selectedUserId) {
+  const rawInput = els.identifierInput.value.trim();
+  if (
+    !opts.forcedIdentifier &&
+    autofill.open &&
+    autofill.items.length > 0 &&
+    !autofill.selectedUserId &&
+    autofill.query === rawInput
+  ) {
     const top = autofill.items[autofill.activeIndex] || autofill.items[0];
     applyAutofillSelection(top, { autoLoad: true });
     return;
@@ -1229,7 +1254,6 @@ async function handleLoadPlayer(e, opts = {}) {
     return;
   }
 
-  const rawInput = els.identifierInput.value.trim();
   const identifier = opts.forcedIdentifier !== undefined ? opts.forcedIdentifier : autofill.selectedUserId || rawInput;
   const apiKey = getActiveApiKey();
 
@@ -1243,6 +1267,7 @@ async function handleLoadPlayer(e, opts = {}) {
   }
 
   closeAutofill();
+  const reqSeq = ++playerLoadSeq;
 
   if (els.rememberChk.checked && apiKey) {
     try {
@@ -1259,29 +1284,35 @@ async function handleLoadPlayer(e, opts = {}) {
   try {
     if (typeof activeInst?.customLoadPlayer === 'function') {
       await activeInst.customLoadPlayer({ identifier, apiKey, opts });
+      if (reqSeq !== playerLoadSeq) return;
       els.refreshBtn.disabled = !(state.mode === 'live' || activeInst.hasLoadedData?.());
     } else {
       let effectiveIdentifier = identifier;
       if (!effectiveIdentifier && apiKey) {
         effectiveIdentifier = await resolveApiKeyOwnerId(apiKey);
+        if (reqSeq !== playerLoadSeq) return;
         if (!effectiveIdentifier) {
           throw new Error('Enter your WarEra username or User ID in the Player box to load your stats.');
         }
       }
       const result = await loadPlayerProfile(effectiveIdentifier, apiKey);
+      if (reqSeq !== playerLoadSeq) return;
       applyLoadedPlayerResult(result, apiKey, 'Loaded live stats for', {
         showStatus: !activeTool?.suppressDefaultLoadBanner,
       });
     }
   } catch (err) {
+    if (reqSeq !== playerLoadSeq) return;
     if (err.code !== 'COOLDOWN' && err.code !== 'RATE_LIMITED') {
       setConnectionCollapsed(false);
     }
     showBanner(err.message || 'Failed to load player data.', 'error');
     if (state.mode === 'live' || activeInst?.hasLoadedData?.()) els.refreshBtn.disabled = false;
   } finally {
-    els.loadBtn.disabled = false;
-    els.loadBtn.textContent = 'Load';
+    if (reqSeq === playerLoadSeq) {
+      els.loadBtn.disabled = false;
+      els.loadBtn.textContent = 'Load';
+    }
   }
 }
 
@@ -1314,7 +1345,7 @@ function readManualInputs() {
   state.player.foodRegen = Math.max(0.05, Number(els.mFoodRegen.value) || foodMax * 0.1);
   state.player.armorPct = Math.min(90, Math.max(0, Number(els.mArmor.value) || 0));
   state.player.dodgePct = Math.min(90, Math.max(0, Number(els.mDodge.value) || 0));
-  if (state.mode === 'demo') {
+  if (state.mode !== 'manual') {
     state.mode = 'manual';
     els.lastSyncLabel.textContent = 'Mode: Manual stats';
   }
@@ -1454,7 +1485,10 @@ function applyFieldTheme(mode, accentHex, { persist = false, isAuto = false } = 
 
   if (persist) {
     try {
-      localStorage.setItem(STORAGE_KEYS.customTheme, JSON.stringify({ mode: cleanMode, accent: customAccent }));
+      localStorage.setItem(
+        STORAGE_KEYS.customTheme,
+        JSON.stringify({ mode: themeState.isAuto ? 'auto' : cleanMode, accent: customAccent })
+      );
     } catch (_) {}
   }
 
@@ -1704,6 +1738,8 @@ function wireHomeReorderEvents() {
   }
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape' && els.homeReorderModal && !els.homeReorderModal.hidden) {
+      document.querySelectorAll('.hr-drag-ghost').forEach((g) => g.remove());
+      document.body.classList.remove('is-hr-dragging');
       setHomeReorderPanelOpen(false);
       els.homeReorderBtn?.focus();
     }
@@ -1999,7 +2035,8 @@ function setActiveToolTab(tabKey, { skipAutoCarry = false } = {}) {
 }
 
 window.addEventListener('hashchange', () => {
-  const hashTab = (window.location.hash || '').replace(/^#/, '').toLowerCase();
+  const rawHash = (window.location.hash || '').replace(/^#/, '').toLowerCase();
+  const hashTab = rawHash === 'companies' ? 'optimizer' : rawHash;
   const nextView = VALID_TABS.has(hashTab) ? hashTab : 'home';
   if (nextView !== state.activeView) {
     setActiveToolTab(nextView);
@@ -2469,7 +2506,8 @@ async function init() {
   let savedToken = '';
   let savedTab = 'home';
   try {
-    const hashTab = (window.location.hash || '').replace(/^#/, '').toLowerCase();
+    const rawHash = (window.location.hash || '').replace(/^#/, '').toLowerCase();
+    const hashTab = rawHash === 'companies' ? 'optimizer' : rawHash;
     const storedTab = localStorage.getItem(STORAGE_KEYS.activeTab) || 'home';
     savedTab = VALID_TABS.has(hashTab) ? hashTab : VALID_TABS.has(storedTab) ? storedTab : 'home';
     const remember = localStorage.getItem(STORAGE_KEYS.remember) === '1';
@@ -2543,6 +2581,12 @@ async function init() {
     }
     if (els.playerDropdown && !els.playerDropdown.hidden) {
       setPlayerDropdownOpen(false);
+      return true;
+    }
+    if (els.homeReorderModal && !els.homeReorderModal.hidden) {
+      document.querySelectorAll('.hr-drag-ghost').forEach((g) => g.remove());
+      document.body.classList.remove('is-hr-dragging');
+      setHomeReorderPanelOpen(false);
       return true;
     }
     if (state.activeView !== 'home') {

@@ -206,13 +206,26 @@ export async function trpcBatchGet(calls = [], apiKey = '', { authMode = 'apiKey
   });
   const url = `${WARERA_API_BASE}/${procs}?batch=1&input=${encodeURIComponent(JSON.stringify(inputMap))}`;
 
-  const res = await fetch(url, {
-    method: 'GET',
-    headers,
-    mode: 'cors',
-    credentials: 'omit',
-  });
+  let res;
+  try {
+    res = await fetch(url, {
+      method: 'GET',
+      headers,
+      mode: 'cors',
+      credentials: 'omit',
+    });
+  } catch (networkErr) {
+    const err = new Error('Network error reaching api2.warera.io. Check your connection and try again.');
+    err.code = 'NETWORK_ERROR';
+    err.cause = networkErr;
+    throw err;
+  }
   rateState.requestCountThisSession += 1;
+
+  const rem = res.headers.get('ratelimit-remaining') ?? res.headers.get('x-ratelimit-remaining');
+  const lim = res.headers.get('ratelimit-limit') ?? res.headers.get('x-ratelimit-limit');
+  if (rem !== null) rateState.lastRateLimitRemaining = Number(rem);
+  if (lim !== null) rateState.lastRateLimitLimit = Number(lim);
 
   if (res.status === 429) {
     const retryAfter = Number(res.headers.get('retry-after') || res.headers.get('ratelimit-reset') || 30);
@@ -220,6 +233,11 @@ export async function trpcBatchGet(calls = [], apiKey = '', { authMode = 'apiKey
     rateState.blockedUntil = Date.now() + waitMs;
     const err = new Error(`WarEra API rate limit reached (HTTP 429). Cooling down for ${Math.ceil(waitMs / 1000)}s.`);
     err.code = 'RATE_LIMITED';
+    throw err;
+  }
+  if (res.status === 401 || res.status === 403) {
+    const err = new Error('API key rejected (HTTP ' + res.status + '). Check your key in the API menu.');
+    err.code = 'AUTH_ERROR';
     throw err;
   }
   if (!res.ok) {
@@ -331,19 +349,25 @@ export async function loadPlayerProfile(identifier, apiKey = '') {
       throw new Error(`No WarEra player found matching "${trimmed}". Check the spelling or paste your User ID / profile URL.`);
     }
 
-    // Check up to 5 candidates to find an exact case-insensitive username match
+    // Batch-fetch up to 5 candidates to find an exact case-insensitive username match
     const checkIds = ids.slice(0, 5);
     const lowerTarget = trimmed.toLowerCase();
+    const profiles = await trpcBatchGet(
+      checkIds.map((candidateId) => ({ procedure: 'user.getUserById', input: { userId: candidateId } })),
+      apiKey
+    );
     let bestUser = null;
-
-    for (const candidateId of checkIds) {
-      const profile = await trpcGet('user.getUserById', { userId: candidateId }, apiKey);
+    for (const profile of profiles) {
+      if (!profile || !profile._id) continue;
       matchedCandidates.push({ id: profile._id, username: profile.username, level: profile.leveling?.level });
       if (profile.username?.toLowerCase() === lowerTarget) {
         bestUser = profile;
         break;
       }
       if (!bestUser) bestUser = profile;
+    }
+    if (!bestUser) {
+      throw new Error(`Could not load profile details for "${trimmed}". Please try again.`);
     }
 
     const [dates, gameConfig] = await Promise.all([
@@ -388,16 +412,20 @@ export function normalizePlayer(user) {
   const armor = skills.armor || {};
   const dodge = skills.dodge || {};
 
-  const hpMax = Number(health.total ?? health.value ?? 50);
-  const hpCur = Number(health.currentBarValue ?? hpMax);
-  const hpRegen = Number(health.hourlyBarRegen ?? hpMax * 0.1);
+  const safeNum = (v, fallback) => {
+    const n = Number(v);
+    return Number.isFinite(n) ? n : fallback;
+  };
+  const hpMax = Math.max(1, safeNum(health.total ?? health.value, 50));
+  const hpCur = safeNum(health.currentBarValue, hpMax);
+  const hpRegen = Math.max(0.01, safeNum(health.hourlyBarRegen, hpMax * 0.1));
 
-  const foodMax = Number(hunger.total ?? hunger.value ?? 4);
-  const foodCur = Number(hunger.currentBarValue ?? foodMax);
-  const foodRegen = Number(hunger.hourlyBarRegen ?? foodMax * 0.1);
+  const foodMax = Math.max(1, safeNum(hunger.total ?? hunger.value, 4));
+  const foodCur = safeNum(hunger.currentBarValue, foodMax);
+  const foodRegen = Math.max(0.01, safeNum(hunger.hourlyBarRegen, foodMax * 0.1));
 
-  const armorPct = Number(armor.totalAfterSoftCap ?? armor.total ?? armor.value ?? 0);
-  const dodgePct = Number(dodge.totalAfterSoftCap ?? dodge.total ?? dodge.value ?? 0);
+  const armorPct = safeNum(armor.totalAfterSoftCap ?? armor.total ?? armor.value, 0);
+  const dodgePct = safeNum(dodge.totalAfterSoftCap ?? dodge.total ?? dodge.value, 0);
 
   const buffsObj = user?.buffs || {};
   const buffCodes = Array.isArray(buffsObj.buffCodes) ? buffsObj.buffCodes : [];

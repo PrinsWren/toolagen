@@ -23,12 +23,12 @@ const MAX_EMP_ROUNDS = 24;
 const MAX_OUTER_PASSES = 6;
 
 export const HAMMER_TIERS = [
-  { key: 'common', label: 'Common', typicalPct: 5, range: '3–6%' },
-  { key: 'uncommon', label: 'Uncommon', typicalPct: 10, range: '7–12%' },
-  { key: 'rare', label: 'Rare', typicalPct: 18, range: '13–22%' },
-  { key: 'epic', label: 'Epic', typicalPct: 29, range: '23–35%' },
-  { key: 'legendary', label: 'Legendary', typicalPct: 43, range: '36–50%' },
-  { key: 'mythic', label: 'Mythic', typicalPct: 58, range: '51–65%' },
+  { key: 'common', label: 'Common', typicalPct: 4.5, range: '3–6%' },
+  { key: 'uncommon', label: 'Uncommon', typicalPct: 9.5, range: '7–12%' },
+  { key: 'rare', label: 'Rare', typicalPct: 16.5, range: '13–20%' },
+  { key: 'epic', label: 'Epic', typicalPct: 25.5, range: '21–30%' },
+  { key: 'legendary', label: 'Legendary', typicalPct: 38, range: '31–45%' },
+  { key: 'mythic', label: 'Mythic', typicalPct: 55.5, range: '46–65%' },
 ];
 
 export const ITEM_LABELS = {
@@ -1358,9 +1358,9 @@ export function evaluateCurrentPortfolioSnapshot({
   });
 
   const rankedSelfWork = [...selfWorkOptions].sort((a, b) => {
+    if (a.isFull !== b.isFull) return a.isFull ? 1 : -1;
     const profitDiff = b.ccPerWork - a.ccPerWork;
     if (Math.abs(profitDiff) > 1e-6) return profitDiff;
-    if (a.isFull !== b.isFull) return a.isFull ? 1 : -1;
     return b.bonusPct - a.bonusPct;
   });
 
@@ -1932,7 +1932,8 @@ function* optimizeFullPortfolioRunner({
           for (let i = 0; i < staff.length; i++) {
             const e = staff[i];
             const kept = !includeEquippedReassign ? assigned[e.id] || null : null;
-            dayPP += evalBaseByEmpId.get(e.id).evalPtsH(kept) * 24;
+            const ev = evalBaseByEmpId.get(e.id);
+            dayPP += (ev.evalPtsH(kept) + ev.extraPP) * 24;
           }
           barePPByItem.set(ic, (barePPByItem.get(ic) || 0) + dayPP);
         }
@@ -1987,7 +1988,8 @@ function* optimizeFullPortfolioRunner({
         let dayPP = (Number(vc.autoEngineLvl) || 0) * 24;
         for (let i = 0; i < staff.length; i++) {
           const e = staff[i];
-          dayPP += evalBaseByEmpId.get(e.id).evalPtsH(assigned[e.id] || null) * 24;
+          const ev = evalBaseByEmpId.get(e.id);
+          dayPP += (ev.evalPtsH(assigned[e.id] || null) + ev.extraPP) * 24;
         }
         ppByItem.set(ic, (ppByItem.get(ic) || 0) + dayPP);
         bonusByItem.set(ic, Math.max(bonusByItem.get(ic) || 0, vc.companyBonusPct || 0));
@@ -2736,35 +2738,38 @@ function* optimizeFullPortfolioRunner({
 
           let bestCandidate = null;
           const considerStats = (stats, moveDesc) => {
+            let tier = 0; // 0 = profit-only, 1 = improves penalty
+            let penDrop = 0;
             if (goalTargets.length > 0) {
-              const penDrop = curGoalPen - stats.goalPen;
-              if (penDrop < -0.5) return;
-              if (penDrop > 0.5) {
-                const score = penDrop * 100 + stats.netHorizonEffCC;
-                if (!bestCandidate || score > bestCandidate.score) {
-                  bestCandidate = { moveDesc, score };
-                }
-                return;
+              const gDrop = curGoalPen - stats.goalPen;
+              if (gDrop < -0.5) return;
+              if (gDrop > 0.5) {
+                tier = 1;
+                penDrop += gDrop;
               }
             }
             if (enforceFullSelfSufficiency) {
-              const penDrop = curRawPen - stats.rawPen;
-              if (penDrop < -0.5) return;
-              if (penDrop > 0.5) {
-                const score = penDrop * 100 + stats.netHorizonEffCC;
-                if (!bestCandidate || score > bestCandidate.score) {
-                  bestCandidate = { moveDesc, score };
-                }
-                return;
+              const rDrop = curRawPen - stats.rawPen;
+              if (rDrop < -0.5) return;
+              if (rDrop > 0.5) {
+                tier = 1;
+                penDrop += rDrop;
               }
+            }
+            if (tier === 1) {
+              const score = penDrop * 100 + stats.netHorizonEffCC;
+              if (!bestCandidate || bestCandidate.tier < 1 || score > bestCandidate.score) {
+                bestCandidate = { moveDesc, tier: 1, score };
+              }
+              return;
             }
             if (
               stats.netHorizonEffCC > 0.05 &&
               stats.netHorizonRealCC > 0.05 &&
               stats.steadyDeltaRealCC > 0 &&
-              (!bestCandidate || stats.netHorizonEffCC > bestCandidate.score)
+              (!bestCandidate || (bestCandidate.tier === 0 && stats.netHorizonEffCC > bestCandidate.score))
             ) {
-              bestCandidate = { moveDesc, score: stats.netHorizonEffCC };
+              bestCandidate = { moveDesc, tier: 0, score: stats.netHorizonEffCC };
             }
           };
 
@@ -3970,7 +3975,37 @@ function* optimizeFullPortfolioRunner({
     }
 
     const getRawPenLocal = () => (enforceFullSelfSufficiency ? computeRawDeficitFromSummaries(sumMap).penalty : 0);
-    const getGoalPenLocal = () => (goalTargets.length > 0 ? computeSelfSufficiencyPenalty(fixedItems, empMap, tMap).penalty : 0);
+    const localPpByItem = new Map();
+    const localBonusByItem = new Map();
+    if (goalTargets.length > 0) {
+      for (const s of sumMap.values()) {
+        localPpByItem.set(s.itemCode, (localPpByItem.get(s.itemCode) || 0) + s.steadyPP);
+        const curB = localBonusByItem.get(s.itemCode);
+        if (curB === undefined || s.companyBonusPct > curB) localBonusByItem.set(s.itemCode, s.companyBonusPct);
+      }
+    }
+    const getGoalPenLocal = () => {
+      if (goalTargets.length === 0) return 0;
+      let sw = 0; let unmet = 0; let def = 0;
+      for (let i = 0; i < goalTargets.length; i++) {
+        const g = goalTargets[i];
+        const d = g.requiredDailyPP - (localPpByItem.get(g.itemCode) || 0);
+        if (d > 0.05) {
+          unmet++;
+          def += d;
+          const ppPerWork = ssOwnerProdTotal * (1 + (localBonusByItem.get(g.itemCode) ?? ssMaxCompanyBonus) / 100);
+          sw += Math.ceil(d / Math.max(1, ppPerWork));
+        }
+      }
+      return sw * 1e6 + unmet * 1e4 + def * 10;
+    };
+    const swapLocalSum = (cid, oldS, newS) => {
+      sumMap.set(cid, newS);
+      if (goalTargets.length > 0) {
+        localPpByItem.set(oldS.itemCode, (localPpByItem.get(oldS.itemCode) || 0) - oldS.steadyPP);
+        localPpByItem.set(newS.itemCode, (localPpByItem.get(newS.itemCode) || 0) + newS.steadyPP);
+      }
+    };
 
     for (let r = 0; r < 14; r++) {
       const baseRaw = getRawPenLocal();
@@ -3994,11 +4029,11 @@ function* optimizeFullPortfolioRunner({
             stF.splice(fIdx, 1); stT.push(emp);
             const sF = evaluateCompanySummaryFast(fromCid, fixedItems[fromCid], stF, tMap);
             const sT = evaluateCompanySummaryFast(toCid, fixedItems[toCid], stT, tMap);
-            sumMap.set(fromCid, sF); sumMap.set(toCid, sT);
+            swapLocalSum(fromCid, bF, sF); swapLocalSum(toCid, bT, sT);
             const dEff = (sF.horizonEffCC - bF.horizonEffCC) + (sT.horizonEffCC - bT.horizonEffCC);
             const rawDrop = baseRaw - getRawPenLocal();
             const goalDrop = baseGoal - getGoalPenLocal();
-            sumMap.set(fromCid, bF); sumMap.set(toCid, bT);
+            swapLocalSum(fromCid, sF, bF); swapLocalSum(toCid, sT, bT);
             stT.pop(); stF.splice(fIdx, 0, emp);
             if (rawDrop >= -0.5 && goalDrop >= -0.5) {
               const sc = Math.max(0, rawDrop) * 100 + Math.max(0, goalDrop) * 100 + dEff;
@@ -4015,11 +4050,11 @@ function* optimizeFullPortfolioRunner({
             stF[fIdx] = other; stT[oi] = emp;
             const sF = evaluateCompanySummaryFast(fromCid, fixedItems[fromCid], stF, tMap);
             const sT = evaluateCompanySummaryFast(toCid, fixedItems[toCid], stT, tMap);
-            sumMap.set(fromCid, sF); sumMap.set(toCid, sT);
+            swapLocalSum(fromCid, bF, sF); swapLocalSum(toCid, bT, sT);
             const dEff = (sF.horizonEffCC - bF.horizonEffCC) + (sT.horizonEffCC - bT.horizonEffCC);
             const rawDrop = baseRaw - getRawPenLocal();
             const goalDrop = baseGoal - getGoalPenLocal();
-            sumMap.set(fromCid, bF); sumMap.set(toCid, bT);
+            swapLocalSum(fromCid, sF, bF); swapLocalSum(toCid, sT, bT);
             stF[fIdx] = emp; stT[oi] = other;
             if (rawDrop >= -0.5 && goalDrop >= -0.5) {
               const sc = Math.max(0, rawDrop) * 100 + Math.max(0, goalDrop) * 100 + dEff;
@@ -4045,8 +4080,8 @@ function* optimizeFullPortfolioRunner({
         empMap[bestMove.emp.id] = bestMove.toCid;
         empMap[bestMove.other.id] = bestMove.fromCid;
       }
-      sumMap.set(bestMove.fromCid, bestMove.sF);
-      sumMap.set(bestMove.toCid, bestMove.sT);
+      swapLocalSum(bestMove.fromCid, sumMap.get(bestMove.fromCid), bestMove.sF);
+      swapLocalSum(bestMove.toCid, sumMap.get(bestMove.toCid), bestMove.sT);
     }
 
     const finalTools = effectiveOptimizeTools ? solveToolsForState(fixedItems, empMap, stMap) : tMap;
@@ -4561,11 +4596,12 @@ function* optimizeFullPortfolioRunner({
 
     let totalSelfWorkActions = 0;
     let totalSelfWorkEnergy = 0;
+    let remainingEnergyBudget = dailyEnergyRegen;
 
     const goalRows = goalTargets.map((g) => {
       let achievedDailyPP = 0;
       const producingCompanies = [];
-      let bestBonusForItem = maxCompanyBonus;
+      let bestBonusForItem = -Infinity;
 
       for (const c of companies) {
         if (curItems[c.id] === g.itemCode) {
@@ -4579,6 +4615,7 @@ function* optimizeFullPortfolioRunner({
           }
         }
       }
+      if (!Number.isFinite(bestBonusForItem)) bestBonusForItem = maxCompanyBonus;
 
       const achievedQty = achievedDailyPP / g.ppPerUnit;
       const shortfallQty = Math.max(0, g.targetQty - achievedQty);
@@ -4595,7 +4632,12 @@ function* optimizeFullPortfolioRunner({
 
       let status = 'met';
       if (shortfallQty > 0.01) {
-        status = producingCompanies.length > 0 && energyPerDay <= dailyEnergyRegen ? 'self_work' : 'shortfall';
+        if (producingCompanies.length > 0 && energyPerDay <= remainingEnergyBudget) {
+          status = 'self_work';
+          remainingEnergyBudget -= energyPerDay;
+        } else {
+          status = 'shortfall';
+        }
       }
 
       return {

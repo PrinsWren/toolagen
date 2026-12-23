@@ -62,7 +62,9 @@ export function resolveClockTargetMs(nowMs, targetHour, targetMinute) {
     0
   ).getTime();
 
+  // Same-minute passed targets stay at "now" (0h) instead of jumping +24h -> clamped +10h
   if (candidate <= nowMs) {
+    if (nowMs - candidate < 60_000) return nowMs;
     return new Date(
       d.getFullYear(),
       d.getMonth(),
@@ -150,7 +152,7 @@ export function calculateBarEdging({ current, max, hourlyRegen, ticks, discreteU
     currentPct: (safeCur / safeMax) * 100,
     exactToSpend,
     isAlreadySafe,
-    exceedsFullCycle: totalRegen >= safeMax - 1e-9,
+    exceedsFullCycle: totalRegen > safeMax + 1e-9,
     ticksToFullFromZero,
     maxZeroWasteTicks,
     extraTicksOverCap,

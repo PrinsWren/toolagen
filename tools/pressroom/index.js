@@ -111,20 +111,77 @@ const TEMPLATES = {
   },
 };
 
+const PR_ALLOWED_TAGS = new Set([
+  'p', 'br', 'h1', 'h2', 'h3', 'h4', 'strong', 'b', 'em', 'i', 'u', 's', 'del',
+  'mark', 'span', 'ul', 'ol', 'li', 'blockquote', 'hr', 'a', 'img', 'details',
+  'summary', 'code', 'pre',
+]);
+const PR_ALLOWED_STYLES = new Set(['color', 'background-color', 'text-align', 'max-width', 'border-radius']);
+
+function isSafeUrl(val) {
+  const cleaned = String(val || '').replace(/[\u0000-\u001F\u007F\s]+/g, '');
+  return /^(https?:|mailto:)/i.test(cleaned);
+}
+
+function sanitizeInlineStyle(rawStyle) {
+  const kept = [];
+  for (const decl of String(rawStyle || '').split(';')) {
+    const idx = decl.indexOf(':');
+    if (idx <= 0) continue;
+    const prop = decl.slice(0, idx).trim().toLowerCase();
+    const val = decl.slice(idx + 1).trim();
+    if (!PR_ALLOWED_STYLES.has(prop) || !val) continue;
+    if (/expression|url\s*\(|javascript:|behavior|@import/i.test(val)) continue;
+    kept.push(`${prop}: ${val}`);
+  }
+  return kept.join('; ');
+}
+
 function sanitizeHtml(rawHtml) {
   const doc = new DOMParser().parseFromString(String(rawHtml || ''), 'text/html');
-  doc.querySelectorAll('script, style, iframe, object, embed, form, input, button').forEach((el) => el.remove());
-  doc.querySelectorAll('*').forEach((el) => {
-    for (const attr of Array.from(el.attributes)) {
-      const name = attr.name.toLowerCase();
-      const val = String(attr.value || '');
-      if (name.startsWith('on')) {
-        el.removeAttribute(attr.name);
-      } else if ((name === 'href' || name === 'src') && /^\s*javascript:/i.test(val)) {
-        el.removeAttribute(attr.name);
+  const walk = (parent) => {
+    for (const node of Array.from(parent.childNodes)) {
+      if (node.nodeType === Node.COMMENT_NODE) {
+        node.remove();
+        continue;
       }
+      if (node.nodeType !== Node.ELEMENT_NODE) continue;
+      const tag = node.tagName.toLowerCase();
+      if (!PR_ALLOWED_TAGS.has(tag)) {
+        if (['script', 'style', 'iframe', 'object', 'embed', 'svg', 'math', 'form', 'meta', 'base', 'link', 'template'].includes(tag)) {
+          node.remove();
+        } else {
+          walk(node);
+          while (node.firstChild) parent.insertBefore(node.firstChild, node);
+          node.remove();
+        }
+        continue;
+      }
+      for (const attr of Array.from(node.attributes)) {
+        const name = attr.name.toLowerCase();
+        const val = String(attr.value || '');
+        if (name === 'style') {
+          const cleanStyle = sanitizeInlineStyle(val);
+          if (cleanStyle) node.setAttribute('style', cleanStyle);
+          else node.removeAttribute('style');
+        } else if (tag === 'a' && name === 'href') {
+          if (!isSafeUrl(val)) node.removeAttribute('href');
+        } else if (tag === 'a' && (name === 'target' || name === 'rel')) {
+          continue;
+        } else if (tag === 'img' && name === 'src') {
+          if (!isSafeUrl(val)) node.removeAttribute('src');
+        } else if (tag === 'img' && name === 'alt') {
+          continue;
+        } else if (tag === 'details' && name === 'open') {
+          continue;
+        } else {
+          node.removeAttribute(attr.name);
+        }
+      }
+      walk(node);
     }
-  });
+  };
+  walk(doc.body);
   return doc.body.innerHTML;
 }
 
@@ -339,15 +396,15 @@ export default {
       const text = (els.editor.textContent || '').trim();
       const words = text ? text.split(/\s+/).length : 0;
       const chars = text.length;
-      const mins = Math.max(1, Math.round(words / 200));
+      const mins = words === 0 ? 0 : Math.max(1, Math.round(words / 200));
       els.stats.textContent = `${words} ${words === 1 ? 'word' : 'words'} · ${chars} chars · ~${mins} min read · ${st.saveLabel}`;
     }
 
-    function renderPreview() {
+    function renderPreview(preSanitizedHtml = null) {
       const d = getActiveDraft();
       if (!els.preview || !d) return;
       const safeTitle = host.ui.escapeHtml(d.title || 'Untitled article');
-      const safeBody = sanitizeHtml(d.html || '');
+      const safeBody = preSanitizedHtml !== null ? preSanitizedHtml : sanitizeHtml(d.html || '');
       els.preview.innerHTML = `<h1 class="pr-preview-h1">${safeTitle}</h1>${safeBody || '<p style="color:var(--text-dim);">Start typing on the left to preview your WarEra article…</p>'}`;
     }
 
@@ -356,7 +413,10 @@ export default {
       const { escapeHtml } = host.ui;
       const q = st.search.trim().toLowerCase();
       const filtered = q
-        ? st.drafts.filter((d) => (d.title || '').toLowerCase().includes(q) || (d.html || '').toLowerCase().includes(q))
+        ? st.drafts.filter((d) => {
+            const plain = String(d.html || '').replace(/<[^>]+>/g, ' ').toLowerCase();
+            return (d.title || '').toLowerCase().includes(q) || plain.includes(q);
+          })
         : st.drafts;
 
       if (filtered.length === 0) {
@@ -393,6 +453,7 @@ export default {
       renderDraftList();
     }
 
+    let saveDebounceTimer = null;
     function onContentChanged(fromSource = false) {
       const d = getActiveDraft();
       if (!d) return;
@@ -401,9 +462,12 @@ export default {
       d.updatedAt = Date.now();
       if (fromSource) els.editor.innerHTML = html;
       else if (els.htmlSource) els.htmlSource.value = html;
-      renderPreview();
-      saveDrafts();
-      renderDraftList();
+      renderPreview(html);
+      clearTimeout(saveDebounceTimer);
+      saveDebounceTimer = setTimeout(() => {
+        saveDrafts();
+        renderDraftList();
+      }, 280);
     }
 
     function setViewMode(mode) {
@@ -461,21 +525,27 @@ export default {
               'text/plain': new Blob([plain], { type: 'text/plain' }),
             }),
           ]);
-          host.ui.showBanner('Copied rich text! Paste (Ctrl+V) straight into WarEra’s newspaper editor.', 'success');
+          host.ui.showBanner('Copied rich text! Paste (Ctrl+V) straight into WarEra’s newspaper editor.', 'ok');
           return;
         }
       } catch (_) {}
 
-      // Fallback selection copy
+      // Fallback selection copy (works even when editor is hidden in preview/html mode)
       try {
+        const temp = document.createElement('div');
+        temp.style.position = 'fixed';
+        temp.style.left = '-9999px';
+        temp.innerHTML = html;
+        document.body.appendChild(temp);
         const range = document.createRange();
-        range.selectNodeContents(els.editor);
+        range.selectNodeContents(temp);
         const sel = window.getSelection();
         sel.removeAllRanges();
         sel.addRange(range);
         document.execCommand('copy');
         sel.removeAllRanges();
-        host.ui.showBanner('Copied rich text! Paste (Ctrl+V) straight into WarEra.', 'success');
+        temp.remove();
+        host.ui.showBanner('Copied rich text! Paste (Ctrl+V) straight into WarEra.', 'ok');
       } catch (_) {
         host.ui.showBanner('Copy blocked by browser — try Copy HTML instead.', 'error');
       }
@@ -485,7 +555,7 @@ export default {
       const html = sanitizeHtml(getActiveDraft()?.html || '');
       try {
         await navigator.clipboard.writeText(html);
-        host.ui.showBanner('Copied clean HTML source to clipboard.', 'success');
+        host.ui.showBanner('Copied clean HTML source to clipboard.', 'ok');
       } catch (_) {
         host.ui.showBanner('Copy blocked by browser — switch to HTML view and copy manually.', 'error');
       }
@@ -540,6 +610,8 @@ export default {
         if (delBtn) {
           e.stopPropagation();
           const id = delBtn.dataset.prDel;
+          const targetDraft = st.drafts.find((d) => d.id === id);
+          if (!window.confirm(`Delete draft "${targetDraft?.title || 'Untitled Article'}"?`)) return;
           if (st.drafts.length <= 1) {
             st.drafts[0] = { id: makeDraftId(), title: 'Untitled Article', html: '<p></p>', updatedAt: Date.now() };
             st.activeId = st.drafts[0].id;
@@ -596,7 +668,18 @@ export default {
       });
     }
     if (els.toolbar) {
+      els.toolbar.addEventListener('mousedown', (e) => {
+        if (e.target.closest('button')) e.preventDefault();
+      });
       els.toolbar.addEventListener('click', (e) => {
+        if (st.viewMode === 'preview') {
+          host.ui.showBanner('Switch to Split or Write view to edit formatting.', 'info');
+          return;
+        }
+        if (st.viewMode === 'html') {
+          host.ui.showBanner('Formatting buttons apply in Split or Write view.', 'info');
+          return;
+        }
         const cmdBtn = e.target.closest('[data-pr-cmd]');
         if (cmdBtn) {
           els.editor.focus();
@@ -614,6 +697,7 @@ export default {
         const colorBtn = e.target.closest('[data-pr-color]');
         if (colorBtn) {
           els.editor.focus();
+          try { document.execCommand('styleWithCSS', false, true); } catch (_) {}
           document.execCommand('foreColor', false, colorBtn.dataset.prColor);
           onContentChanged(false);
           return;
@@ -645,7 +729,10 @@ export default {
       els.insertBar.addEventListener('submit', (e) => {
         e.preventDefault();
         const url = (els.insertUrl.value || '').trim();
-        if (!url || !/^https?:\/\//i.test(url)) return;
+        if (!url || !/^https?:\/\//i.test(url)) {
+          host.ui.showBanner('Please enter a valid URL starting with https:// or http://', 'error');
+          return;
+        }
         restoreSelection();
         if (st.insertMode === 'img') {
           insertHtmlAtCursor(`<img src="${host.ui.escapeHtml(url)}" alt="Article image" style="max-width:100%; border-radius:6px;" /><p></p>`);
@@ -662,9 +749,23 @@ export default {
       });
     }
     if (els.emojiStrip) {
+      els.emojiStrip.addEventListener('mousedown', (e) => {
+        if (e.target.closest('button')) e.preventDefault();
+      });
       els.emojiStrip.addEventListener('click', (e) => {
         const btn = e.target.closest('[data-pr-emoji]');
-        if (btn) insertHtmlAtCursor(btn.dataset.prEmoji);
+        if (btn) {
+          if (st.viewMode === 'preview') return;
+          if (st.viewMode === 'html' && els.htmlSource) {
+            const s = els.htmlSource.selectionStart ?? els.htmlSource.value.length;
+            const en = els.htmlSource.selectionEnd ?? s;
+            const v = els.htmlSource.value;
+            els.htmlSource.value = v.slice(0, s) + btn.dataset.prEmoji + v.slice(en);
+            onContentChanged(true);
+            return;
+          }
+          insertHtmlAtCursor(btn.dataset.prEmoji);
+        }
       });
     }
     if (els.copyRichBtn) els.copyRichBtn.addEventListener('click', copyForWarEra);

@@ -8,11 +8,12 @@
  */
 import {
   trpcGet,
+  trpcBatchGet,
   sessionCache,
   normalizePlayer,
   extractUserIdFromInput,
   searchPlayerSuggestions,
-} from '../../js/warera-api.js?v=1.0.73-dev';
+} from '../../js/warera-api.js?v=1.0.74-dev';
 
 const ITEM_MARKET_CACHE_TTL_MS = 5 * 60_000;
 const CASE_HIST_CACHE_KEY = 'toolagen_case_hist_v4';
@@ -220,23 +221,49 @@ export async function loadCaseMarketOnly(apiKey = '', { force = false } = {}) {
         })
         .catch(() => null);
 
-  const [gameConfig, pricesRes, ob1, ob2, obScraps] = await Promise.all([
+  const now = Date.now();
+  const useCachedPrices = !force && sessionCache.itemPrices && now - (Number(sessionCache.itemPricesFetchedAt) || 0) < 60_000;
+  const batchCalls = [
+    ...(useCachedPrices ? [] : [{ procedure: 'itemTrading.getPrices', input: {} }]),
+    { procedure: 'tradingOrder.getTopOrders', input: { itemCode: 'case1', limit: 10 } },
+    { procedure: 'tradingOrder.getTopOrders', input: { itemCode: 'case2', limit: 10 } },
+    { procedure: 'tradingOrder.getTopOrders', input: { itemCode: 'scraps', limit: 10 } },
+  ];
+  const [gameConfig, batchRes] = await Promise.all([
     cfgPromise,
-    trpcGet('itemTrading.getPrices', undefined, clean).catch(() => ({})),
-    trpcGet('tradingOrder.getTopOrders', { itemCode: 'case1', limit: 10 }, clean).catch(() => null),
-    trpcGet('tradingOrder.getTopOrders', { itemCode: 'case2', limit: 10 }, clean).catch(() => null),
-    trpcGet('tradingOrder.getTopOrders', { itemCode: 'scraps', limit: 10 }, clean).catch(() => null),
+    trpcBatchGet(batchCalls, clean).catch(() => []),
   ]);
+  const off = useCachedPrices ? 0 : 1;
+  const pricesRes = useCachedPrices
+    ? sessionCache.itemPrices
+    : (batchRes[0] && typeof batchRes[0] === 'object' ? batchRes[0] : null);
+  if (!useCachedPrices && pricesRes && Object.keys(pricesRes).length > 0) {
+    sessionCache.itemPrices = pricesRes;
+    sessionCache.itemPricesFetchedAt = now;
+  }
+  const ob1 = batchRes[off] || null;
+  const ob2 = batchRes[off + 1] || null;
+  const obScraps = batchRes[off + 2] || null;
 
   const itemMarket = await fetchLiveItemMarketByRarity(clean, gameConfig?.items || {}, { force });
+  const ob1Sum = summarizeOrderbook(ob1);
+  const ob2Sum = summarizeOrderbook(ob2);
+  const scrapsSum = summarizeOrderbook(obScraps);
+  const hasMarketData = Boolean(
+    (pricesRes && Object.keys(pricesRes).length > 0) ||
+      ob1Sum.bestBid || ob1Sum.bestAsk ||
+      ob2Sum.bestBid || ob2Sum.bestAsk ||
+      scrapsSum.bestBid || scrapsSum.bestAsk
+  );
 
   return {
     officialPrices: pricesRes || {},
     orderbooks: {
-      case1: summarizeOrderbook(ob1),
-      case2: summarizeOrderbook(ob2),
-      scraps: summarizeOrderbook(obScraps),
+      case1: ob1Sum,
+      case2: ob2Sum,
+      scraps: scrapsSum,
     },
+    hasMarketData,
     itemMarketByRarity: itemMarket.byRarity,
     itemMarketByCode: itemMarket.byCode,
     weaponChancePct: Number(gameConfig?.loot?.weaponChancePercent) || 30,
@@ -251,6 +278,7 @@ export async function loadCaseLuckData(
   {
     playerIdentifier = '',
     fallbackUserId = '',
+    fallbackUsername = '',
     maxPages = 150,
     forceFullResync = false,
     onProgress = null,
@@ -318,7 +346,7 @@ export async function loadCaseLuckData(
   let skippedLegacyCount = useIncremental ? Number(cached.skippedLegacyCount) || 0 : 0;
 
   let cursor = undefined;
-  let reachedHistoryEnd = useIncremental;
+  let reachedHistoryEnd = false;
   let newestTxId = useIncremental ? cached.latestTxId : '';
   let newSyncedCount = 0;
   let fetchedError = false;
@@ -414,8 +442,10 @@ export async function loadCaseLuckData(
 
   const totalOpenings = countAllTracked(countsByCase);
 
-  // Persist only when we successfully completed the scan (or incremental sync) with data
-  if (!fetchedError && totalOpenings > 0 && newestTxId) {
+  // If incremental sync exhausted maxPages without finding cached.latestTxId, refuse to double-count!
+  const incrementalMissedAnchor = useIncremental && !hitKnownTx && Boolean(cursor);
+  const safeToPersist = !fetchedError && !incrementalMissedAnchor && totalOpenings > 0 && newestTxId;
+  if (safeToPersist) {
     writeHistoryCacheEntry({
       userId,
       latestTxId: newestTxId,
@@ -431,8 +461,8 @@ export async function loadCaseLuckData(
 
   return {
     user: rawUser
-      ? { id: String(rawUser._id || userId), username: String(rawUser.username || 'Player') }
-      : { id: userId, username: playerIdentifier || 'Player' },
+      ? { id: String(rawUser._id || userId), username: String(rawUser.username || fallbackUsername || 'Player') }
+      : { id: userId, username: fallbackUsername || (extractUserIdFromInput(playerIdentifier) ? 'Player' : playerIdentifier) || 'Player' },
     normalizedPlayer,
     countsByCase,
     notablePulls,

@@ -231,7 +231,7 @@ export class ReturnClock {
       const rawMins = (deltaDeg / 30) * 60;
       const snappedMins = Math.min(MAX_AWAY_HOURS * 60, Math.max(0, Math.round(rawMins / 15) * 15));
       const targetDate = new Date(nowMs + snappedMins * 60_000);
-      this.onChange(targetDate.getHours(), targetDate.getMinutes());
+      this.onChange(targetDate.getHours(), targetDate.getMinutes(), snappedMins);
     };
 
     const onDown = (e) => {

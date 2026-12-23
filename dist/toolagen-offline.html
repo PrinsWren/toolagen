@@ -24,6 +24,7 @@
         if (raw) {
           var parsed = JSON.parse(raw);
           if (parsed && (parsed.mode === 'dark' || parsed.mode === 'light')) mode = parsed.mode;
+          else if (parsed && parsed.mode === 'auto') mode = null;
         } else {
           var legacy = localStorage.getItem('wrr_field_unit_mode_v1');
           if (legacy === 'dark' || legacy === 'light') mode = legacy;
@@ -489,7 +490,6 @@ select {
   }
 
   .tool-tabs {
-    order: 3;
     flex: 1 0 100%;
     padding-top: 6px;
     border-top: 1px solid var(--border);
@@ -2160,7 +2160,7 @@ select {
 .edge-notify-subwarn {
   font-size: 10.5px;
   font-weight: 650;
-  color: #f97316;
+  color: var(--warn-text);
   white-space: nowrap;
   line-height: 1.2;
 }
@@ -3396,13 +3396,29 @@ select {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 0 12px;
+  padding: 0 10px;
   font-family: var(--font-mono);
-  font-size: 12.5px;
-  font-weight: 650;
-  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.85);
+  font-size: 12px;
+  font-weight: 700;
+  color: #f9fafb;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.9), 0 0 6px rgba(0, 0, 0, 0.55);
   z-index: 3;
   pointer-events: none;
+}
+
+[data-theme='light'] .bar-overlay-text {
+  color: #1c1a17;
+  text-shadow: 0 0 4px rgba(255, 255, 255, 0.92), 0 1px 2px rgba(255, 255, 255, 0.9);
+}
+
+.bar-overlay-text > span {
+  padding: 1px 6px;
+  border-radius: 5px;
+  background: rgba(0, 0, 0, 0.36);
+}
+
+[data-theme='light'] .bar-overlay-text > span {
+  background: rgba(255, 255, 255, 0.72);
 }
 
 .bar-legend {
@@ -3602,6 +3618,7 @@ select {
 }
 
 .mkt-mode-toggle {
+  display: inline-flex;
   flex-wrap: wrap;
 }
 
@@ -3815,7 +3832,7 @@ select {
 }
 
 .text-danger {
-  color: var(--health-bright);
+  color: var(--health-text);
 }
 
 /* Expanded Orderbook & Profitability Drawer */
@@ -4136,7 +4153,9 @@ select {
 }
 
 .opt-mode-tabs {
+  display: flex;
   flex-wrap: wrap;
+  gap: 6px;
 }
 
 .opt-mode-note {
@@ -5080,11 +5099,11 @@ select {
 }
 
 .cl-bar-track {
+  position: relative;
   height: 8px;
   border-radius: 999px;
   background: var(--surface-inset);
   border: 1px solid var(--border);
-  overflow: hidden;
 }
 
 .cl-bar-fill {
@@ -5325,8 +5344,8 @@ select {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 6px;
-  padding: 7px 8px;
+  gap: 4px;
+  padding: 6px 7px;
   background: var(--surface-inset);
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
@@ -5335,8 +5354,8 @@ select {
 .pr-tb-group {
   display: inline-flex;
   align-items: center;
-  gap: 3px;
-  padding-right: 7px;
+  gap: 2px;
+  padding-right: 5px;
   border-right: 1px solid var(--border);
 }
 
@@ -5346,14 +5365,14 @@ select {
 }
 
 .pr-tb-btn {
-  min-width: 28px;
-  height: 28px;
-  padding: 0 7px;
+  min-width: 26px;
+  height: 26px;
+  padding: 0 6px;
   border: 1px solid transparent;
   border-radius: 5px;
   background: transparent;
   color: var(--text);
-  font-size: 12px;
+  font-size: 11.5px;
   cursor: pointer;
 }
 
@@ -5432,12 +5451,14 @@ select {
 }
 
 .pr-pane-label {
+  display: block;
   font-size: 11px;
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.05em;
   color: var(--text-dim);
-  margin-bottom: 5px;
+  margin: 0 0 6px;
+  line-height: 1.25;
 }
 
 .pr-editor,
@@ -7508,7 +7529,7 @@ body.fu-body[data-fu-mode='dark'] .fu-api-btn {
 .fu-home-key.is-active,
 .fu-tool-tabs .tool-tab.is-active {
   background: var(--fu-orange);
-  color: #fff;
+  color: var(--on-accent, #fff);
   border-color: color-mix(in srgb, var(--fu-orange) 80%, #000);
   box-shadow: 0 2px 0 color-mix(in srgb, var(--fu-orange) 65%, #000), inset 0 1px 0 rgba(255, 255, 255, 0.25);
 }
@@ -7526,8 +7547,15 @@ body.fu-body[data-fu-mode='dark'] .fu-api-btn {
   min-width: 0;
   background: transparent;
   border: 0;
-  padding: 0;
-  overflow: visible;
+  padding: 2px 0 4px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+}
+
+.fu-tool-tabs::-webkit-scrollbar {
+  display: none;
 }
 
 .fu-reorder-key {
@@ -7688,6 +7716,7 @@ main.page.fu-page {
   border-radius: 10px;
   overflow: hidden;
   cursor: grab;
+  touch-action: none;
   background: var(--fu-map-sea);
 }
 
@@ -8152,7 +8181,7 @@ body.fu-body[data-fu-mode='dark'] .wrr-cap-diamond {
 .cat-icon.is-utility { color: var(--cat-utility); }
 
 .fu-tool-tabs .tool-tab.is-active .cat-icon {
-  color: #fff !important;
+  color: var(--on-accent, #fff) !important;
 }
 
 /* --- BOTTOM EXPANSION BAY: 4 QUICK-VIEW WIDGET MODULES --- */
@@ -8451,13 +8480,51 @@ body.fu-body[data-fu-mode='dark'] .wrr-cap-diamond {
 .fu-page .mkt-mode-compare-card,
 .fu-page .mkt-mvb-card,
 .fu-page .pr-shell,
-.fu-page .pr-editor-wrap,
 .cl-modal-card {
   background: var(--fu-key);
   border: 1px solid var(--fu-key-border);
   border-radius: 12px;
   box-shadow: 0 3px 0 var(--fu-key-lip), inset 0 1px 0 var(--fu-key-top);
 }
+
+.fu-page .edge-notify-card {
+  padding: 10px 12px;
+}
+
+.fu-page .pr-editor-wrap,
+.fu-page .pr-preview-wrap,
+.fu-page .pr-html-wrap {
+  display: flex;
+  flex-direction: column;
+  padding: 10px;
+  background: var(--fu-key);
+  border: 1px solid var(--fu-key-border);
+  border-radius: 12px;
+  box-shadow: 0 3px 0 var(--fu-key-lip), inset 0 1px 0 var(--fu-key-top);
+}
+
+.fu-page .ga-card.is-joined {
+  border-color: var(--safe-border);
+}
+
+.fu-page .emp-rec-card.is-loss {
+  border-color: var(--health-border);
+}
+
+.fu-page .emp-hammer-tier-card.has-count {
+  border-color: var(--accent-border);
+  background: color-mix(in srgb, var(--accent-dim) 65%, var(--fu-key));
+}
+
+.fu-page .mkt-mode-compare-card.is-active {
+  border-color: var(--accent-border);
+  background: color-mix(in srgb, var(--accent-dim) 55%, var(--fu-key));
+}
+
+.fu-page .cl-unified-card.is-accent-legendary { border-top: 3px solid #eab308; }
+.fu-page .cl-unified-card.is-accent-mythic { border-top: 3px solid #ef4444; }
+.fu-page .cl-unified-card.is-accent-uncommon { border-top: 3px solid #22c55e; }
+.fu-page .cl-unified-card.is-accent-rare { border-top: 3px solid #3b82f6; }
 
 .fu-page .lv-gear-card.is-claimable-card {
   border-color: var(--safe-border);
@@ -8496,7 +8563,6 @@ body.fu-body[data-fu-mode='dark'] .wrr-cap-diamond {
 .fu-page .step-btn,
 .fu-page .food-opt-btn,
 .fu-page .emp-metric-btn,
-.fu-page .emp-tier-btn,
 .fu-page .pr-tb-btn,
 .fu-page .pr-view-btn,
 .fu-page .pr-tpl-btn,
@@ -8523,6 +8589,9 @@ body.fu-body[data-fu-mode='dark'] .wrr-cap-diamond {
 .fu-page .btn-primary,
 .fu-page .filter-pill.is-active,
 .fu-page .mkt-tab.is-active,
+.fu-page .mkt-pin-filter-btn.is-active,
+.fu-page .opt-mode-btn.is-active,
+.fu-page .emp-metric-btn.is-active,
 .fu-page .lv-pill.is-active,
 .fu-page .lv-rarity-pill.is-active,
 .fu-page .bh-pill.is-active,
@@ -8533,7 +8602,7 @@ body.fu-body[data-fu-mode='dark'] .wrr-cap-diamond {
 .contact-type-btn.is-active,
 .dt-filter-btn.is-active {
   background: var(--fu-orange);
-  color: #fff;
+  color: var(--on-accent, #fff);
   border-color: color-mix(in srgb, var(--fu-orange) 78%, #000);
   box-shadow: 0 2px 0 color-mix(in srgb, var(--fu-orange) 62%, #000), inset 0 1px 0 rgba(255, 255, 255, 0.22);
 }
@@ -8543,13 +8612,25 @@ body.fu-body[data-fu-mode='dark'] .wrr-cap-diamond {
   color: var(--text);
 }
 
+.fu-page .btn-ghost.ga-join-btn.is-joined {
+  background: var(--safe-dim);
+  border-color: var(--safe-border);
+  color: var(--safe-text);
+}
+
 .fu-page .btn-ghost:hover {
   background: var(--fu-key-hover);
   border-color: var(--border-strong);
 }
 
-/* Recessed instrument input slots across all tools */
-.fu-page input[type='text'],
+/* Loot Sniper Combat Setup checkbox alignment */
+.field label.checkbox-label {
+  justify-content: flex-start;
+  gap: 8px;
+}
+
+/* Recessed instrument input slots across all tools (exclude nested borderless inputs) */
+.fu-page input[type='text']:not(.pr-title-input),
 .fu-page input[type='number'],
 .fu-page input[type='search'],
 .fu-page input[type='password'],
@@ -8568,10 +8649,26 @@ body.fu-body[data-fu-mode='dark'] .wrr-cap-diamond {
   box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.14);
 }
 
+.fu-page .input-wrap input,
+.fu-page .hours-input-box input,
+.fu-page .pr-title-input {
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+
 .fu-page input:focus,
 .fu-page select:focus,
 .fu-page textarea:focus {
   border-color: var(--fu-orange);
+  outline: none;
+}
+
+.fu-page .input-wrap input:focus,
+.fu-page .hours-input-box input:focus,
+.fu-page .pr-title-input:focus {
+  border: 0;
   outline: none;
 }
 
@@ -8604,7 +8701,7 @@ body.fu-body[data-fu-mode='dark'] .wrr-cap-diamond {
   text-transform: uppercase;
 }
 
-.fu-page tbody tr:hover {
+.fu-page tbody tr:not(.mkt-drawer-row):hover {
   background: var(--hover-bg);
 }
 
@@ -8715,7 +8812,7 @@ body.fu-body[data-fu-mode='dark'] .wrr-cap-diamond {
     border-radius: 14px;
   }
   header.topbar.fu-lcd-bar {
-    position: static;
+    position: relative;
     padding: 9px 10px;
   }
   .fu-lcd-readouts {
@@ -9184,6 +9281,7 @@ body.fu-body[data-fu-mode='dark'] .fu-player-pill {
 
 .clock-svg .clock-center-time {
   fill: var(--text);
+  stroke: none;
   font-family: var(--font-mono);
   font-size: 20px;
   font-weight: 800;
@@ -9192,6 +9290,7 @@ body.fu-body[data-fu-mode='dark'] .fu-player-pill {
 
 .clock-svg .clock-center-dur {
   fill: var(--accent-text);
+  stroke: none;
   font-family: var(--font-mono);
   font-size: 11.5px;
   font-weight: 700;
@@ -9200,6 +9299,7 @@ body.fu-body[data-fu-mode='dark'] .fu-player-pill {
 
 .clock-svg .clock-center-sub {
   fill: var(--text-dim);
+  stroke: none;
   font-family: var(--font-mono);
   font-size: 8.5px;
   font-weight: 700;
@@ -9597,6 +9697,7 @@ body.fu-body[data-fu-mode='dark'] .fu-player-pill {
     padding: 2px 6px;
   }
   .fu-player-menu-wrap {
+    position: static;
     border-left: 0;
     padding-left: 0;
   }
@@ -9610,9 +9711,12 @@ body.fu-body[data-fu-mode='dark'] .fu-player-pill {
     display: none;
   }
   .fu-player-dropdown {
-    left: auto;
-    right: -12px;
-    width: calc(100vw - 24px);
+    left: 12px;
+    right: 12px;
+    width: auto;
+  }
+  .cl-hero-title-row .cl-hero-sub {
+    border-radius: 10px;
   }
   .cl-joined-right {
     width: 100%;
@@ -10040,7 +10144,7 @@ body.fu-body[data-fu-mode='dark'] .fu-player-pill {
         </div>
 
         <p class="footer-note fu-footer-note mono">
-          <span>Toolagen <span id="footer-version">v1.0.73-dev</span> · WarEra tools by Bornagen</span>
+          <span>Toolagen <span id="footer-version">v1.0.74-dev</span> · WarEra tools by Bornagen</span>
           <span class="footer-sep" id="branch-switch-sep" aria-hidden="true" hidden>·</span>
           <a href="../" class="footer-link" id="branch-switch-link" hidden>Stable (main)</a>
         </p>
@@ -10447,13 +10551,26 @@ async function trpcBatchGet(calls = [], apiKey = '', { authMode = 'apiKey' } = {
   });
   const url = `${WARERA_API_BASE}/${procs}?batch=1&input=${encodeURIComponent(JSON.stringify(inputMap))}`;
 
-  const res = await fetch(url, {
-    method: 'GET',
-    headers,
-    mode: 'cors',
-    credentials: 'omit',
-  });
+  let res;
+  try {
+    res = await fetch(url, {
+      method: 'GET',
+      headers,
+      mode: 'cors',
+      credentials: 'omit',
+    });
+  } catch (networkErr) {
+    const err = new Error('Network error reaching api2.warera.io. Check your connection and try again.');
+    err.code = 'NETWORK_ERROR';
+    err.cause = networkErr;
+    throw err;
+  }
   rateState.requestCountThisSession += 1;
+
+  const rem = res.headers.get('ratelimit-remaining') ?? res.headers.get('x-ratelimit-remaining');
+  const lim = res.headers.get('ratelimit-limit') ?? res.headers.get('x-ratelimit-limit');
+  if (rem !== null) rateState.lastRateLimitRemaining = Number(rem);
+  if (lim !== null) rateState.lastRateLimitLimit = Number(lim);
 
   if (res.status === 429) {
     const retryAfter = Number(res.headers.get('retry-after') || res.headers.get('ratelimit-reset') || 30);
@@ -10461,6 +10578,11 @@ async function trpcBatchGet(calls = [], apiKey = '', { authMode = 'apiKey' } = {
     rateState.blockedUntil = Date.now() + waitMs;
     const err = new Error(`WarEra API rate limit reached (HTTP 429). Cooling down for ${Math.ceil(waitMs / 1000)}s.`);
     err.code = 'RATE_LIMITED';
+    throw err;
+  }
+  if (res.status === 401 || res.status === 403) {
+    const err = new Error('API key rejected (HTTP ' + res.status + '). Check your key in the API menu.');
+    err.code = 'AUTH_ERROR';
     throw err;
   }
   if (!res.ok) {
@@ -10572,19 +10694,25 @@ async function loadPlayerProfile(identifier, apiKey = '') {
       throw new Error(`No WarEra player found matching "${trimmed}". Check the spelling or paste your User ID / profile URL.`);
     }
 
-    // Check up to 5 candidates to find an exact case-insensitive username match
+    // Batch-fetch up to 5 candidates to find an exact case-insensitive username match
     const checkIds = ids.slice(0, 5);
     const lowerTarget = trimmed.toLowerCase();
+    const profiles = await trpcBatchGet(
+      checkIds.map((candidateId) => ({ procedure: 'user.getUserById', input: { userId: candidateId } })),
+      apiKey
+    );
     let bestUser = null;
-
-    for (const candidateId of checkIds) {
-      const profile = await trpcGet('user.getUserById', { userId: candidateId }, apiKey);
+    for (const profile of profiles) {
+      if (!profile || !profile._id) continue;
       matchedCandidates.push({ id: profile._id, username: profile.username, level: profile.leveling?.level });
       if (profile.username?.toLowerCase() === lowerTarget) {
         bestUser = profile;
         break;
       }
       if (!bestUser) bestUser = profile;
+    }
+    if (!bestUser) {
+      throw new Error(`Could not load profile details for "${trimmed}". Please try again.`);
     }
 
     const [dates, gameConfig] = await Promise.all([
@@ -10629,16 +10757,20 @@ function normalizePlayer(user) {
   const armor = skills.armor || {};
   const dodge = skills.dodge || {};
 
-  const hpMax = Number(health.total ?? health.value ?? 50);
-  const hpCur = Number(health.currentBarValue ?? hpMax);
-  const hpRegen = Number(health.hourlyBarRegen ?? hpMax * 0.1);
+  const safeNum = (v, fallback) => {
+    const n = Number(v);
+    return Number.isFinite(n) ? n : fallback;
+  };
+  const hpMax = Math.max(1, safeNum(health.total ?? health.value, 50));
+  const hpCur = safeNum(health.currentBarValue, hpMax);
+  const hpRegen = Math.max(0.01, safeNum(health.hourlyBarRegen, hpMax * 0.1));
 
-  const foodMax = Number(hunger.total ?? hunger.value ?? 4);
-  const foodCur = Number(hunger.currentBarValue ?? foodMax);
-  const foodRegen = Number(hunger.hourlyBarRegen ?? foodMax * 0.1);
+  const foodMax = Math.max(1, safeNum(hunger.total ?? hunger.value, 4));
+  const foodCur = safeNum(hunger.currentBarValue, foodMax);
+  const foodRegen = Math.max(0.01, safeNum(hunger.hourlyBarRegen, foodMax * 0.1));
 
-  const armorPct = Number(armor.totalAfterSoftCap ?? armor.total ?? armor.value ?? 0);
-  const dodgePct = Number(dodge.totalAfterSoftCap ?? dodge.total ?? dodge.value ?? 0);
+  const armorPct = safeNum(armor.totalAfterSoftCap ?? armor.total ?? armor.value, 0);
+  const dodgePct = safeNum(dodge.totalAfterSoftCap ?? dodge.total ?? dodge.value, 0);
 
   const buffsObj = user?.buffs || {};
   const buffCodes = Array.isArray(buffsObj.buffCodes) ? buffsObj.buffCodes : [];
@@ -11023,7 +11155,9 @@ function resolveClockTargetMs(nowMs, targetHour, targetMinute) {
     0
   ).getTime();
 
+  // Same-minute passed targets stay at "now" (0h) instead of jumping +24h -> clamped +10h
   if (candidate <= nowMs) {
+    if (nowMs - candidate < 60_000) return nowMs;
     return new Date(
       d.getFullYear(),
       d.getMonth(),
@@ -11111,7 +11245,7 @@ function calculateBarEdging({ current, max, hourlyRegen, ticks, discreteUnit = f
     currentPct: (safeCur / safeMax) * 100,
     exactToSpend,
     isAlreadySafe,
-    exceedsFullCycle: totalRegen >= safeMax - 1e-9,
+    exceedsFullCycle: totalRegen > safeMax + 1e-9,
     ticksToFullFromZero,
     maxZeroWasteTicks,
     extraTicksOverCap,
@@ -11490,7 +11624,7 @@ class ReturnClock {
       const rawMins = (deltaDeg / 30) * 60;
       const snappedMins = Math.min(MAX_AWAY_HOURS * 60, Math.max(0, Math.round(rawMins / 15) * 15));
       const targetDate = new Date(nowMs + snappedMins * 60_000);
-      this.onChange(targetDate.getHours(), targetDate.getMinutes());
+      this.onChange(targetDate.getHours(), targetDate.getMinutes(), snappedMins);
     };
 
     const onDown = (e) => {
@@ -12026,11 +12160,16 @@ __exports.default = {
     }
 
     const clock = new ReturnClock(els.clockMount, {
-      onChange(hour, minute) {
-        edgeState.timeInputMode = 'clock';
-        edgeState.clockHour = hour;
-        edgeState.clockMinute = minute;
-        rearmEdgingTicksTarget();
+      onChange(hour, minute, snappedMins) {
+        if (snappedMins === 0) {
+          edgeState.timeInputMode = 'hours';
+          edgeState.hoursAway = 0;
+        } else {
+          edgeState.timeInputMode = 'clock';
+          edgeState.clockHour = hour;
+          edgeState.clockMinute = minute;
+        }
+        if (edgeNotifyState.ticks) rearmEdgingTicksTarget();
         host.ui.renderAll();
       },
       onLimitReached() {
@@ -12172,7 +12311,7 @@ __exports.default = {
       if (!edgeNotifyState.full && !edgeNotifyState.buff) return;
 
       const rate = host.api.getRateState();
-      if (rate.cooldownUntilMs && nowMs < rate.cooldownUntilMs) return;
+      if (rate.blockedRemainingMs > 0) return;
 
       const lastFetch = host.state.lastFetchedAt || 0;
       const ageMs = nowMs - lastFetch;
@@ -12364,6 +12503,7 @@ __exports.default = {
           const lastBuffTickMs = ticksBeforeBuffEnd >= 0 ? timing.nextTickMs + ticksBeforeBuffEnd * HOUR_MS : 0;
           targetMs = targetMs ? Math.min(targetMs, lastBuffTickMs) : lastBuffTickMs;
         }
+        const buffCycleKey = targetMs ? `${buffSessionKey}@${Math.floor(targetMs / 60_000)}` : buffSessionKey;
 
         const buffMarginAfterTargetMs =
           p.buffEndAtMs && targetMs ? p.buffEndAtMs - targetMs : p.buffEndAtMs ? p.buffEndAtMs - nowMs : null;
@@ -12372,11 +12512,11 @@ __exports.default = {
           buffMarginAfterTargetMs >= 0 &&
           buffMarginAfterTargetMs < BUFF_TIGHT_WINDOW_MS;
 
-        if (edgeNotifyState.firedKeys.buff === buffSessionKey) {
+        if (edgeNotifyState.firedKeys.buff === buffCycleKey) {
           els.notifyBuffEta.textContent = 'Sent (next buff armed)';
           els.notifyBuffEta.className = 'mono edge-notify-eta is-fired';
         } else if (!targetMs || targetMs <= nowMs) {
-          edgeNotifyState.firedKeys.buff = buffSessionKey;
+          edgeNotifyState.firedKeys.buff = buffCycleKey;
           saveEdgingNotifyPrefs();
           els.notifyBuffEta.textContent = 'Sent (next buff armed)';
           els.notifyBuffEta.className = 'mono edge-notify-eta is-fired';
@@ -12388,7 +12528,7 @@ __exports.default = {
               ? `${p.username}: Last fill tick landed — buff ends in ${fmtCountdown(remAfterFireMs)} (${fmtHHMM(p.buffEndAtMs)}), dump hits fast!`
               : `${p.username}: Your buff is active and your last fill tick has landed — dump hits now!`,
             playSound: edgeNotifyState.sound,
-            tag: `toolagen-edge-buff-${buffSessionKey}`,
+            tag: `toolagen-edge-buff-${buffCycleKey}`,
             channel: 'edging',
           });
         } else {
@@ -12403,7 +12543,7 @@ __exports.default = {
             els.notifyBuffWarn.hidden = false;
           }
           nextBuffAlarmMs = targetMs;
-          nextBuffSessionKey = buffSessionKey;
+          nextBuffSessionKey = buffCycleKey;
         }
       }
 
@@ -12419,7 +12559,7 @@ __exports.default = {
         if (!edgeNotifyState.ticksTargetMs) rearmEdgingTicksTarget();
         const ticksKey = `${uid}:ticks:${Math.floor((edgeNotifyState.ticksTargetMs || nowMs) / 60_000)}`;
         const remMs = (edgeNotifyState.ticksTargetMs || nowMs) - nowMs;
-        if (remMs <= 0) {
+        if (remMs <= 0 && (edgeNotifyState.ticksArmedCount || 0) > 0) {
           els.notifyTicksEta.textContent = 'Time reached!';
           els.notifyTicksEta.className = 'mono edge-notify-eta is-fired';
           if (edgeNotifyState.firedKeys.ticks !== ticksKey) {
@@ -12433,6 +12573,9 @@ __exports.default = {
               channel: 'edging',
             });
           }
+        } else if (remMs <= 0) {
+          els.notifyTicksEta.textContent = 'Set away time > 0 ticks';
+          els.notifyTicksEta.className = 'mono edge-notify-eta';
         } else {
           nextTicksAlarmMs = edgeNotifyState.ticksTargetMs || 0;
           nextTicksKey = ticksKey;
@@ -12456,15 +12599,16 @@ __exports.default = {
     function renderEdging(nowMs) {
       const { fmtNum, fmtHHMM, fmtDuration, fmtCountdown } = host.ui;
       const timing = computeCurrentTiming(nowMs);
-      const p = host.state.player;
+      const p = getProjectedPlayer(host.state.player, nowMs);
       const foods = host.state.foods;
       const foodObj = foods.find((f) => f.key === edgeState.selectedFoodKey) || foods[1] || foods[0];
+      const useFlatHeal = foodObj.healMode === 'flat' && Number(foodObj.healFlat) > 0 && !(Number(foodObj.healPercent) > 0);
 
       const calc = calculateFullEdging({
         player: p,
         ticks: timing.ticks,
         foodHealPercent: foodObj.healPercent,
-        foodHealMode: 'percent',
+        foodHealMode: useFlatHeal ? 'flat' : 'percent',
         foodHealFlat: foodObj.healFlat,
       });
 
@@ -12480,7 +12624,7 @@ __exports.default = {
       if (document.activeElement !== els.hoursInput) {
         els.hoursInput.value = fmtNum(roundedHours, 1);
       }
-      els.hoursSlider.value = String(Math.min(16, Math.max(0, Math.round(edgeState.hoursAway * 2) / 2)));
+      els.hoursSlider.value = String(Math.min(10, Math.max(0, Math.round(edgeState.hoursAway * 2) / 2)));
       els.exactDurationLabel.textContent = fmtDuration(timing.targetMs - nowMs);
 
       const hhmm = fmtHHMM(timing.targetMs);
@@ -12713,25 +12857,50 @@ __exports.default = {
       });
 
       const stepsHtml = [];
-      if (h.isAlreadySafe && (f.isAlreadySafe || fd.unitsZeroWaste === 0)) {
+      const hpWake = Math.min(h.max, Math.max(0, p.hpCur + calc.hpRestoredByFood - calc.combinedHpToBurn) + h.totalRegen);
+      if (h.isAlreadySafe && f.isAlreadySafe) {
         stepsHtml.push(
           `<li><strong>No spend needed until ${hhmm}.</strong> Both Health and Food stay below cap across all <strong>${timing.ticks} regen ticks</strong> (0 wasted).</li>`
         );
       } else {
         if (calc.foodToEat > 0) {
+          const weaveNote =
+            p.hpCur + calc.hpPerFood > p.hpMax
+              ? ' — fight first as needed so healing never overcaps HP'
+              : '';
           stepsHtml.push(
-            `<li>Eat <strong>${calc.foodToEat} × ${foodObj.label}</strong> (drops Food bar from <strong>${fmtNum(f.current, 1)}</strong> to <strong>${fmtNum(fd.afterZeroWaste, 1)}</strong>, restoring <strong>+${fmtNum(calc.hpRestoredByFood, 1)} HP</strong> total across fights).</li>`
+            `<li>Eat <strong>${calc.foodToEat} × ${foodObj.label}</strong> (drops Food bar from <strong>${fmtNum(f.current, 1)}</strong> to <strong>${fmtNum(fd.afterZeroWaste, 1)}</strong>, restoring <strong>+${fmtNum(calc.hpRestoredByFood, 1)} HP</strong>${weaveNote}).</li>`
           );
-          stepsHtml.push(
-            `<li>Burn a total of <strong>${fmtNum(calc.combinedHpToBurn, 1)} HP</strong> in battle (~<strong>${calc.combinedHits.expectedClicks} hits</strong> with ${fmtNum(p.armorPct, 0)}% armor &amp; ${fmtNum(p.dodgePct, 0)}% dodge) until your Health sits at <strong>≤ ${fmtNum(h.target, 1)} / ${fmtNum(h.max, 0)}</strong>.</li>`
-          );
+          if (calc.combinedHpToBurn > 0.05) {
+            const hpTargetPhrase =
+              h.target <= 0
+                ? `as low as possible (<strong>&lt; 10 HP</strong> attack floor)`
+                : `<strong>≤ ${fmtNum(h.target, 1)} / ${fmtNum(h.max, 0)}</strong>`;
+            stepsHtml.push(
+              `<li>Burn a total of <strong>${fmtNum(calc.combinedHpToBurn, 1)} HP</strong> in battle (~<strong>${calc.combinedHits.expectedClicks} hits</strong> with ${fmtNum(p.armorPct, 0)}% armor &amp; ${fmtNum(p.dodgePct, 0)}% dodge) until your Health sits at ${hpTargetPhrase}.</li>`
+            );
+          } else {
+            stepsHtml.push(
+              `<li>Health stays safely below <strong>${fmtNum(h.target, 1)} / ${fmtNum(h.max, 0)}</strong> even after eating — no extra hits needed.</li>`
+            );
+          }
         } else if (!h.isAlreadySafe) {
+          const hpTargetPhrase =
+            h.target <= 0
+              ? `as low as possible (<strong>&lt; 10 HP</strong> attack floor)`
+              : `<strong>≤ ${fmtNum(h.target, 1)} / ${fmtNum(h.max, 0)}</strong>`;
           stepsHtml.push(
-            `<li>Food bar is fine — no need to eat. Burn <strong>${fmtNum(h.exactToSpend, 1)} HP</strong> in battle (~<strong>${calc.directHits.expectedClicks} hits</strong>) down to <strong>≤ ${fmtNum(h.target, 1)} / ${fmtNum(h.max, 0)}</strong>.</li>`
+            `<li>${f.isAlreadySafe ? 'Food bar is fine — no need to eat.' : 'Wait until Food reaches 1.0 before eating.'} Burn <strong>${fmtNum(h.exactToSpend, 1)} HP</strong> in battle (~<strong>${calc.directHits.expectedClicks} hits</strong>) down to ${hpTargetPhrase}.</li>`
+          );
+        } else if (!f.isAlreadySafe && fd.unitsZeroWaste === 0) {
+          stepsHtml.push(
+            `<li>Food will overflow before <strong>${hhmm}</strong>, but your bar is below <strong>1.0</strong> so you cannot eat yet (wait until next tick to eat 1).</li>`
           );
         }
+        const projHp = calc.foodToEat > 0 ? hpWake : h.projectedIfEdged;
+        const projFood = calc.foodToEat > 0 ? fd.projectedZeroWaste : f.projectedIfUntouched;
         stepsHtml.push(
-          `<li>When you return at <strong>${hhmm}</strong> (${timing.ticks} ticks later), you will wake up at <strong>${fmtNum(h.projectedIfEdged, 1)} / ${fmtNum(h.max, 0)} HP</strong> and <strong>${fmtNum(fd.projectedZeroWaste, 1)} / ${fmtNum(f.max, 0)} Food</strong>.</li>`
+          `<li>When you return at <strong>${hhmm}</strong> (${timing.ticks} ticks later), you will wake up at <strong>${fmtNum(projHp, 1)} / ${fmtNum(h.max, 0)} HP</strong> and <strong>${fmtNum(projFood, 1)} / ${fmtNum(f.max, 0)} Food</strong>.</li>`
         );
       }
 
@@ -12739,6 +12908,7 @@ __exports.default = {
     }
 
     // Event wiring
+    let ticksRearmTimer = null;
     function setHoursAway(hrs) {
       const raw = Number(hrs);
       if (Number.isFinite(raw) && raw > 10) {
@@ -12748,7 +12918,10 @@ __exports.default = {
       }
       edgeState.timeInputMode = 'hours';
       edgeState.hoursAway = Math.min(10, Math.max(0, Number.isFinite(raw) ? raw : 0));
-      rearmEdgingTicksTarget();
+      if (edgeNotifyState.ticks) {
+        clearTimeout(ticksRearmTimer);
+        ticksRearmTimer = setTimeout(() => rearmEdgingTicksTarget(), 200);
+      }
       host.ui.renderAll();
     }
 
@@ -13161,7 +13334,8 @@ async function scanBountyHunterData(player, apiKey = '', { refreshPlayer = false
     const defReg = regionName(battle.defender?.region);
     const minDmg = Number(c.minimumDamage ?? 0) || 0;
     const payout = Number(c.moneyPool ?? c.currentPayout ?? c.budget ?? 0) || 0;
-    const perK = Number(c.moneyPer1kDamages ?? c.currentPerK ?? c.initialPerK ?? 0) || 0;
+    const rawPerK = Number(c.moneyPer1kDamages ?? c.currentPerK ?? c.initialPerK ?? 0) || 0;
+    const perK = rawPerK > 0 ? rawPerK : (payout > 0 && minDmg > 0 ? (payout / minDmg) * 1000 : 0);
     const settledMs = settledAtMs ?? (Date.parse(c.expiresAt || c.updatedAt || c.createdAt || '') || nowMs);
 
     muContracts.push({
@@ -13777,6 +13951,7 @@ __exports.default = {
       watchTimer: null,
       nextScanAtMs: 0,
       notifiedKeys: new Set(),
+      notifiedSnaps: {},
       clearedListings: {},
       otherCollapsed: true,
       prefs: {
@@ -13900,6 +14075,22 @@ __exports.default = {
           delete bhState.clearedListings[key];
           bhState.notifiedKeys.delete(key);
           dirty = true;
+        }
+      }
+      for (const [key, snap] of Object.entries(bhState.notifiedSnaps)) {
+        const cur = liveByKey.get(key);
+        if (!cur) {
+          delete bhState.notifiedSnaps[key];
+          bhState.notifiedKeys.delete(key);
+          continue;
+        }
+        const curPool = Number(cur.moneyPool ?? cur.payout ?? 0) || 0;
+        const poolRefilled = curPool > (Number(snap.pool) || 0) + 0.5;
+        const rateChanged = Math.abs((Number(cur.perK) || 0) - (Number(snap.perK) || 0)) > 1e-6;
+        const roundChanged = (Number(cur.roundNumber) || 0) !== (Number(snap.roundNumber) || 0);
+        if (poolRefilled || rateChanged || roundChanged) {
+          delete bhState.notifiedSnaps[key];
+          bhState.notifiedKeys.delete(key);
         }
       }
       if (dirty) saveClearedListings();
@@ -14140,7 +14331,7 @@ __exports.default = {
         const apiKey = host.api.getActiveApiKey();
         const data = await scanBountyHunterData(host.state.player, apiKey, { refreshPlayer });
         if (data.player) {
-          host.player.updateLivePlayerStats(data.player, data.fetchedAt);
+          host.player.updateLivePlayerStats(data.player, data.fetchedAt, { updateSyncLabel: true });
         }
         bhState.data = data;
         bhState.loadedUserId = host.state.player.userId;
@@ -14155,7 +14346,14 @@ __exports.default = {
         if (bhState.prefs.notify && buffOk && readyOk && matches.length > 0) {
           const freshLive = matches.filter((m) => !bhState.notifiedKeys.has(m.key));
           if (freshLive.length > 0) {
-            freshLive.forEach((m) => bhState.notifiedKeys.add(m.key));
+            freshLive.forEach((m) => {
+              bhState.notifiedKeys.add(m.key);
+              bhState.notifiedSnaps[m.key] = {
+                pool: Number(m.moneyPool ?? m.payout ?? 0) || 0,
+                perK: Number(m.perK) || 0,
+                roundNumber: Number(m.roundNumber) || 0,
+              };
+            });
             const first = freshLive[0];
             const { fmtNum } = host.ui;
             const title =
@@ -14205,6 +14403,14 @@ __exports.default = {
     }
 
     function setBountyWatching(enabled) {
+      if (enabled && (host.state.mode !== 'live' || !host.state.player.userId)) {
+        host.ui.setConnectionCollapsed(false);
+        host.ui.showBanner(
+          'Select and load a player above first before enabling Bounty Watch.',
+          'error'
+        );
+        return;
+      }
       bhState.watching = Boolean(enabled);
       if (bhState.watchTimer) {
         clearInterval(bhState.watchTimer);
@@ -14357,8 +14563,15 @@ __exports.default = {
       onRender() {
         renderBountySummaryChips();
       },
-      onTick() {
+      onTick(nowMs) {
         if (bhState.watching) updateBountyWatchStatusText();
+        if (bhState.data) {
+          const allItems = getAllScannedItems(bhState.data);
+          const hasUpcoming = allItems.some((it) => it?.effectiveAtMs && it.effectiveAtMs > nowMs - 2000);
+          if (hasUpcoming && host.state.activeView === 'bounty') {
+            renderBountyHunter();
+          }
+        }
       },
       onPlayerLoaded({ result, switchedPlayer, isActiveTool }) {
         const nextUserId = result?.player?.userId || '';
@@ -14409,6 +14622,8 @@ __exports.default = {
           upcoming: Boolean(bhState.prefs.upcoming),
           buffOnly: Boolean(bhState.prefs.buffOnly),
           readyOnly: Boolean(bhState.prefs.readyOnly),
+          minPerM: Math.max(0, Number(bhState.prefs.minPerM) || 0),
+          minPool: Math.max(0, Number(bhState.prefs.minPool) || 0),
           notifiedKeys: Array.from(bhState.notifiedKeys).slice(-60),
         };
       },
@@ -14486,7 +14701,14 @@ function stripHtmlToText(html) {
     .replace(/<style[\s\S]*?<\/style>/gi, ' ')
     .replace(/<script[\s\S]*?<\/script>/gi, ' ')
     .replace(/<[^>]+>/g, ' ')
+    .replace(/&#(\d+);/g, (_, n) => String.fromCharCode(Number(n)))
+    .replace(/&#x([a-f0-9]+);/gi, (_, h) => String.fromCharCode(parseInt(h, 16)))
     .replace(/&nbsp;/gi, ' ')
+    .replace(/&rsquo;|&lsquo;/gi, "'")
+    .replace(/&rdquo;|&ldquo;/gi, '"')
+    .replace(/&mdash;/gi, '—')
+    .replace(/&ndash;/gi, '–')
+    .replace(/&hellip;/gi, '…')
     .replace(/&amp;/gi, '&')
     .replace(/&lt;/gi, '<')
     .replace(/&gt;/gi, '>')
@@ -14533,22 +14755,31 @@ async function scanArticlesForGiveaways(
     const pageItems = Array.isArray(res?.items) ? res.items : [];
     if (pageItems.length === 0) break;
 
+    let oldCountOnPage = 0;
+    let datedCountOnPage = 0;
     for (const art of pageItems) {
       if (!art || !art._id || seenArticleIds.has(art._id)) continue;
       seenArticleIds.add(art._id);
 
       const tsStr = art.publishedAt || art.createdAt;
       const publishedMs = tsStr ? Date.parse(tsStr) : 0;
-      if (publishedMs && publishedMs < cutoffMs) {
-        reachedCutoff = true;
-        continue;
+      if (publishedMs) {
+        datedCountOnPage += 1;
+        if (publishedMs < cutoffMs) {
+          oldCountOnPage += 1;
+          continue;
+        }
       }
 
       scannedCount += 1;
       const giveawayIds = extractGiveawayIds(art.content);
       const plainText = stripHtmlToText(art.content);
       const title = String(art.title || 'Untitled article').trim();
-      const hasKeyword = /\b(giveaway|give\s*away|raffle|lotter(?:y|ie)|gewinnspiel|sorteo|concours|loteria|airdrop)\b/i.test(`${title} ${plainText}`);
+      const haystack = `${title} ${plainText}`;
+      const hasKeyword =
+        /(?:^|[^\p{L}\p{N}])(give\s*aways?|raffles?|lotter(?:y|ies|ie[sn]?)|gewinnspiele?|sorteos?|sorteios?|concours|loteria|airdrops?|konkurs(?:y|ów)?|çekiliş|розыгрыш|конкурс)(?=$|[^\p{L}\p{N}])/iu.test(
+          haystack
+        );
 
       if (giveawayIds.length > 0 || hasKeyword) {
         const authorId = typeof art.author === 'string' ? art.author : art.author?._id || '';
@@ -14577,6 +14808,10 @@ async function scanArticlesForGiveaways(
 
     if (typeof onProgress === 'function') {
       onProgress({ page: pagesFetched, scanned: scannedCount, found: matches.length });
+    }
+
+    if (datedCountOnPage > 0 && oldCountOnPage >= Math.max(3, Math.ceil(datedCountOnPage * 0.6))) {
+      reachedCutoff = true;
     }
 
     cursor = res?.nextCursor || undefined;
@@ -14617,11 +14852,13 @@ async function scanArticlesForGiveaways(
 
   matches.sort((a, b) => b.publishedAtMs - a.publishedAtMs);
 
+  const hitPageCap = !reachedCutoff && Boolean(cursor);
   return {
     items: matches,
     scannedCount,
     pagesFetched,
     reachedCutoff,
+    hitPageCap,
     fetchedAt: Date.now(),
   };
 }
@@ -14776,7 +15013,9 @@ __exports.default = {
     };
 
     function giveawayItemKey(item) {
-      return item.giveawayIds && item.giveawayIds[0] ? `ga:${item.giveawayIds[0]}` : `art:${item.articleId}`;
+      return item.giveawayIds && item.giveawayIds.length > 0
+        ? `ga:${item.giveawayIds.join(',')}`
+        : `art:${item.articleId}`;
     }
 
     function loadJoinedGiveaways() {
@@ -14792,7 +15031,9 @@ __exports.default = {
 
     function saveJoinedGiveaways() {
       try {
-        localStorage.setItem(STORAGE_KEY_JOINED, JSON.stringify(Array.from(giveawayState.joinedKeys)));
+        const capped = Array.from(giveawayState.joinedKeys).slice(-300);
+        giveawayState.joinedKeys = new Set(capped);
+        localStorage.setItem(STORAGE_KEY_JOINED, JSON.stringify(capped));
       } catch (_) {}
     }
 
@@ -14928,7 +15169,7 @@ __exports.default = {
 
         const embeddedCount = res.items.filter((i) => i.hasEmbeddedGiveaway).length;
         const keywordOnlyCount = res.items.length - embeddedCount;
-        const cutoffNote = res.reachedCutoff ? '' : ' (hit page cap)';
+        const cutoffNote = res.hitPageCap ? ' (hit page cap)' : '';
         showGaStatus(
           `Scanned ${res.scannedCount} articles across ${res.pagesFetched} ${res.pagesFetched === 1 ? 'page' : 'pages'}${cutoffNote} — found ${embeddedCount} embedded ${embeddedCount === 1 ? 'giveaway' : 'giveaways'}${keywordOnlyCount > 0 ? ` + ${keywordOnlyCount} text mentions` : ''}.`,
           'ok'
@@ -14995,7 +15236,7 @@ const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 const FOOD_OPTIONS = [
   { id: 'bread', label: 'Bread (+10% HP)', healPct: 10 },
   { id: 'steak', label: 'Steak (+15% HP)', healPct: 15 },
-  { id: 'cookedFish', label: 'Cooked Fish (+25% HP)', healPct: 25 },
+  { id: 'cookedFish', label: 'Cooked Fish (+20% HP)', healPct: 20 },
 ];
 
 const AMMO_OPTIONS = [
@@ -15136,18 +15377,19 @@ function computePlayerCombatCapability(
   const hpCostPerHit = Math.max(1, 10 * (1 - armorPct / 100));
   const avgHpPerClick = Math.max(0.5, hpCostPerHit * (1 - dodgePct / 100));
 
-  const baseHpAvail = Math.max(0, hpCur - 9);
   const foodUnitsUsable = useFood ? Math.floor(foodCur + 1e-6) : 0;
   const foodHealHp = foodUnitsUsable * (hpMax * (Math.max(0, Number(foodHealPct) || 0) / 100));
-  const availableHpNow = hpCur >= 10 || foodHealHp >= 10 ? baseHpAvail + foodHealHp : 0;
-
-  const maxHitsNow = availableHpNow > 0 ? Math.floor(availableHpNow / avgHpPerClick) : 0;
-  const fullBarHits = Math.floor(Math.max(0, hpMax - 9) / avgHpPerClick);
+  const totalHp = hpCur + foodHealHp;
+  const maxHitsNow = totalHp < 10 ? 0 : 1 + Math.floor((totalHp - 10) / avgHpPerClick);
+  const fullBarHits = hpMax < 10 ? 0 : 1 + Math.floor((hpMax - 10) / avgHpPerClick);
+  const availableHpNow = maxHitsNow * avgHpPerClick;
 
   const baseAtk = attackTotal * (1 + Math.max(0, Number(ammoBonusPct) || 0) / 100);
-  const hitFactor = precisionPct / 100 + (1 - precisionPct / 100) * 0.5;
-  const critMult = 1 + (critChance / 100) * (critDmg / 100);
-  const avgDmgPerHit = baseAtk * hitFactor * critMult;
+  const p = precisionPct / 100;
+  const c = critChance / 100;
+  const d = critDmg / 100;
+  // WarEra combat: misses deal flat 0.5x baseAtk and cannot crit
+  const avgDmgPerHit = baseAtk * ((1 - p) * 0.5 + p * (1 + c * d));
 
   const maxBurstDamage = maxHitsNow * avgDmgPerHit;
   const fullBarDamage = fullBarHits * avgDmgPerHit;
@@ -15220,9 +15462,21 @@ function buildDiplomacySets(playerCountryId, countriesById = {}, nowMs = Date.no
     if (myAlliance && c.allianceId && String(c.allianceId) === myAlliance) {
       friendly.add(otherId);
     }
+    if (Array.isArray(c.allies) && c.allies.some((a) => String(a) === cid)) {
+      friendly.add(otherId);
+    }
+    if (Array.isArray(c.defensivePacts) && c.defensivePacts.some((p) => String(p) === cid)) {
+      friendly.add(otherId);
+    }
+    const revNap = c.nonAggressionUntil?.[cid];
+    if (revNap) {
+      const expMs = typeof revNap === 'string' ? Date.parse(revNap) : Number(revNap);
+      if (Number.isFinite(expMs) && expMs > nowMs) friendly.add(otherId);
+    }
     if (Array.isArray(c.warsWith) && c.warsWith.some((w) => String(w) === cid)) {
       hostile.add(otherId);
     }
+    if (c.enemy && String(c.enemy) === cid) hostile.add(otherId);
   }
 
   return {
@@ -15367,15 +15621,24 @@ function scoreBattleOpportunities(
           s.sideName = `Your Team (#${s.team.number})`;
         }
       } else if (honorDiplomacy && dip.hasDiplomacy) {
-        const fightingAgainstFriendly = s.oppCountryId && dip.friendly.has(s.oppCountryId);
-        const fightingForHostile = s.sideCountryId && dip.hostile.has(s.sideCountryId);
-        if (fightingAgainstFriendly || fightingForHostile) {
-          hiddenDiplomacyCount += 1;
-          continue;
+        const isCivilWar = Boolean(s.sideCountryId && s.oppCountryId && s.sideCountryId === s.oppCountryId);
+        if (!isCivilWar) {
+          const fightingAgainstFriendly = s.oppCountryId && dip.friendly.has(s.oppCountryId);
+          const fightingForHostile = s.sideCountryId && dip.hostile.has(s.sideCountryId);
+          if (fightingAgainstFriendly || fightingForHostile) {
+            hiddenDiplomacyCount += 1;
+            continue;
+          }
         }
       }
 
       const withLoot = s.ranking.filter((it) => it && it.lootItem && it.lootItem.code);
+      const myEntry = playerUserId
+        ? s.ranking.find(
+            (it) => String(it?.user?._id || it?.user?.id || it?.user || it?.userId || '') === String(playerUserId)
+          )
+        : null;
+      const myRoundDmg = myEntry ? Math.max(0, Number(myEntry.value) || 0) : 0;
 
       // Build loot ladder grouped by rarity: lowest damage currently holding each tier
       const tierMap = new Map();
@@ -15384,7 +15647,10 @@ function scoreBattleOpportunities(
         const rarity = inferGearRarity(code, itemsCfg);
         const rankScore = RARITY_RANK[rarity] || 1;
         const dmgVal = Math.max(0, Number(entry.value) || 0);
-        const minDmgNeeded = dmgVal + 1;
+        const isMySlot =
+          Boolean(playerUserId) &&
+          String(entry.user?._id || entry.user?.id || entry.user || entry.userId || '') === String(playerUserId);
+        const minDmgNeeded = isMySlot ? 0 : Math.max(0, dmgVal + 1 - myRoundDmg);
         const existing = tierMap.get(rarity);
         if (!existing) {
           tierMap.set(rarity, {
@@ -15504,7 +15770,9 @@ function scoreBattleOpportunities(
       return rb - ra || (a.highestTier?.minDmgNeeded ?? 1e12) - (b.highestTier?.minDmgNeeded ?? 1e12);
     }
     if (sortBy === 'bounty') {
-      return b.bountyPerK - a.bountyPerK || b.bountyPool - a.bountyPool || b.efficiencyScore - a.efficiencyScore;
+      const aEff = a.bountyPool > 0 ? a.bountyPerK : 0;
+      const bEff = b.bountyPool > 0 ? b.bountyPerK : 0;
+      return bEff - aEff || b.bountyPool - a.bountyPool || b.efficiencyScore - a.efficiencyScore;
     }
     return b.efficiencyScore - a.efficiencyScore || (a.primaryTier?.minDmgNeeded ?? 1e12) - (b.primaryTier?.minDmgNeeded ?? 1e12);
   });
@@ -15618,7 +15886,10 @@ async function loadLootSniperData(
         })
         .catch(() => ({}));
 
-  const countriesPromise = sessionCache.countriesById
+  const COUNTRIES_TTL_MS = 5 * 60_000;
+  const countriesFresh =
+    sessionCache.countriesById && Date.now() - (Number(sessionCache.countriesByIdFetchedAt) || 0) < COUNTRIES_TTL_MS;
+  const countriesPromise = countriesFresh
     ? Promise.resolve(sessionCache.countriesById)
     : trpcGet('country.getAllCountries', {}, clean)
         .then((list) => {
@@ -15627,9 +15898,10 @@ async function loadLootSniperData(
             if (c?._id) map[c._id] = c;
           }
           sessionCache.countriesById = map;
+          sessionCache.countriesByIdFetchedAt = Date.now();
           return map;
         })
-        .catch(() => ({}));
+        .catch(() => sessionCache.countriesById || {});
 
   const cfgPromise = sessionCache.gameConfig
     ? Promise.resolve(sessionCache.gameConfig)
@@ -15729,7 +16001,20 @@ async function loadLootSniperData(
   const sortedRegular = [...regularBattles].sort((a, b) => getRoughRoundDmg(a) - getRoughRoundDmg(b));
   const activeRegular = sortedRegular.filter((b) => getRoughRoundDmg(b) > 0);
   const regPool = activeRegular.length >= 12 ? activeRegular : sortedRegular;
-  const toRank = [...eligibleTournaments, ...regPool].slice(0, 18);
+  // Mix lowest-damage fronts (easy drops) with funded-bounty / higher-damage fronts (high-tier drops)
+  const highOrBounty = [...activeRegular]
+    .sort((a, b) => {
+      const aPool = (Number(a.attacker?.moneyPool) || 0) + (Number(a.defender?.moneyPool) || 0);
+      const bPool = (Number(b.attacker?.moneyPool) || 0) + (Number(b.defender?.moneyPool) || 0);
+      if ((aPool > 0) !== (bPool > 0)) return bPool > 0 ? 1 : -1;
+      return getRoughRoundDmg(b) - getRoughRoundDmg(a);
+    });
+  const toRankMap = new Map();
+  for (const b of [...eligibleTournaments, ...regPool.slice(0, 18), ...highOrBounty.slice(0, 18)]) {
+    if (b && b._id && !toRankMap.has(String(b._id))) toRankMap.set(String(b._id), b);
+    if (toRankMap.size >= 30) break;
+  }
+  const toRank = Array.from(toRankMap.values());
 
   const tasks = [];
   for (const b of toRank) {
@@ -15740,23 +16025,26 @@ async function loadLootSniperData(
   }
 
   const rankingsByBattle = new Map();
-  for (let i = 0; i < tasks.length; i += 6) {
-    const batch = tasks.slice(i, i + 6);
+  const BATCH_SIZE = 10;
+  for (let i = 0; i < tasks.length; i += BATCH_SIZE) {
+    const batch = tasks.slice(i, i + BATCH_SIZE);
     if (onProgress) {
-      onProgress(`Checking live gear loot ladders (${Math.min(i + 6, tasks.length)}/${tasks.length})…`);
+      onProgress(`Checking live gear loot ladders (${Math.min(i + BATCH_SIZE, tasks.length)}/${tasks.length})…`);
     }
-    await Promise.all(
-      batch.map(async (t) => {
-        const res = await trpcGet(
-          'battleRanking.getRanking',
-          { roundId: t.rid, dataType: 'damage', type: 'user', side: t.side, limit: 50 },
-          clean
-        ).catch(() => null);
-        const items = Array.isArray(res?.items) ? res.items : [];
-        if (!rankingsByBattle.has(t.bid)) rankingsByBattle.set(t.bid, { attacker: [], defender: [] });
-        rankingsByBattle.get(t.bid)[t.side] = items;
-      })
-    );
+    const batchRes = await trpcBatchGet(
+      batch.map((t) => ({
+        procedure: 'battleRanking.getRanking',
+        input: { roundId: t.rid, dataType: 'damage', type: 'user', side: t.side, limit: 50 },
+      })),
+      clean
+    ).catch(() => []);
+    for (let k = 0; k < batch.length; k++) {
+      const t = batch[k];
+      const res = batchRes[k];
+      const items = Array.isArray(res?.items) ? res.items : [];
+      if (!rankingsByBattle.has(t.bid)) rankingsByBattle.set(t.bid, { attacker: [], defender: [] });
+      rankingsByBattle.get(t.bid)[t.side] = items;
+    }
   }
 
   const enrichedBattles = toRank.map((b) => ({
@@ -15952,6 +16240,7 @@ __exports.default = {
     const st = {
       data: null,
       loading: false,
+      loadedUserId: '',
       foodId: 'steak',
       ammoId: 'lightAmmo',
       minRarity: 'all',
@@ -16222,6 +16511,7 @@ __exports.default = {
           },
         });
         st.data = data;
+        st.loadedUserId = data.playerUserId || data.normalizedPlayer?.userId || '';
         if (data.normalizedPlayer) {
           host.player.applyLoadedPlayerResult(
             { player: data.normalizedPlayer, fetchedAt: data.fetchedAt },
@@ -16306,7 +16596,8 @@ __exports.default = {
       },
       onActivate({ skipAutoCarry } = {}) {
         loadPrefs();
-        if (!skipAutoCarry && !st.data && !st.loading && host.state.mode === 'live' && host.state.player.userId) {
+        const curUid = host.state.mode === 'live' ? host.state.player.userId : '';
+        if (!skipAutoCarry && !st.loading && curUid && (!st.data || st.loadedUserId !== curUid)) {
           runScan({ overridePlayer: host.state.player });
         }
       },
@@ -16336,7 +16627,7 @@ __exports.default = {
  * Optionally loads executed trade history (`transaction.getPaginatedTransactions`)
  * when a Private API key is configured.
  */
-const { trpcGet, fetchGameConfig } = __require("js/warera-api.js");
+const { trpcGet, trpcBatchGet, fetchGameConfig } = __require("js/warera-api.js");
 const SHARED_HISTORY_URL =
   'https://raw.githubusercontent.com/PrinsWren/toolagen/market-data/market-history.json';
 
@@ -16402,44 +16693,32 @@ async function loadMarketData(apiKey = '', { orderLimit = 12, onProgress = null 
   const itemCodes = Object.keys(officialPrices).sort();
 
   const orderbooksByCode = {};
-  const batchSize = 6;
+  const batchSize = 10;
   let completed = 0;
 
   for (let i = 0; i < itemCodes.length; i += batchSize) {
     const batch = itemCodes.slice(i, i + batchSize);
-    const results = await Promise.all(
-      batch.map(async (itemCode) => {
-        try {
-          const raw = await trpcGet(
-            'tradingOrder.getTopOrders',
-            { itemCode, limit: orderLimit },
-            clean
-          );
-          const buyLevels = aggregateOrderLevels(raw?.buyOrders, 'buy');
-          const sellLevels = aggregateOrderLevels(raw?.sellOrders, 'sell');
-          return {
-            itemCode,
-            ok: true,
-            buyLevels,
-            sellLevels,
-            rawBuyCount: Array.isArray(raw?.buyOrders) ? raw.buyOrders.length : 0,
-            rawSellCount: Array.isArray(raw?.sellOrders) ? raw.sellOrders.length : 0,
-          };
-        } catch (_) {
-          return {
-            itemCode,
-            ok: false,
-            buyLevels: [],
-            sellLevels: [],
-            rawBuyCount: 0,
-            rawSellCount: 0,
-          };
-        }
-      })
-    );
+    const batchRes = await trpcBatchGet(
+      batch.map((itemCode) => ({
+        procedure: 'tradingOrder.getTopOrders',
+        input: { itemCode, limit: orderLimit },
+      })),
+      clean
+    ).catch(() => []);
 
-    for (const entry of results) {
-      orderbooksByCode[entry.itemCode] = entry;
+    for (let k = 0; k < batch.length; k++) {
+      const itemCode = batch[k];
+      const raw = batchRes[k] || null;
+      const buyLevels = aggregateOrderLevels(raw?.buyOrders, 'buy');
+      const sellLevels = aggregateOrderLevels(raw?.sellOrders, 'sell');
+      orderbooksByCode[itemCode] = {
+        itemCode,
+        ok: Boolean(raw),
+        buyLevels,
+        sellLevels,
+        rawBuyCount: Array.isArray(raw?.buyOrders) ? raw.buyOrders.length : 0,
+        rawSellCount: Array.isArray(raw?.sellOrders) ? raw.sellOrders.length : 0,
+      };
       completed += 1;
     }
     if (typeof onProgress === 'function') {
@@ -16589,8 +16868,8 @@ const ITEM_LABELS = {
   oil: 'Oil',
   paper: 'Paper',
   scraps: 'Scraps',
-  case1: 'Case 1',
-  case2: 'Case 2',
+  case1: 'Case',
+  case2: 'Elite Case',
   woodenCase: 'Wooden Case',
 };
 
@@ -16822,7 +17101,7 @@ function evaluatePriceStability(snap, historyStats = null) {
   const bidDepthCC = buyLevels.reduce((s, l) => s + l.price * l.quantity, 0);
   const askDepthCC = sellLevels.reduce((s, l) => s + l.price * l.quantity, 0);
   const bidToAskRatio =
-    askDepthCC > 0 ? bidDepthCC / askDepthCC : bidDepthCC > 0 ? 10 : 1;
+    askDepthCC > 0 ? bidDepthCC / askDepthCC : bidDepthCC > 0 ? 1 : 0;
 
   const lowestVisibleBid = buyLevels.length > 0 ? buyLevels[buyLevels.length - 1].price : null;
   const bidCliffPct =
@@ -16929,7 +17208,12 @@ function evaluatePriceStability(snap, historyStats = null) {
 
   const histSuffix = hasHist ? ` · ${histRangePct.toFixed(1)}% ${histSpan} range` : '';
 
-  if (isHistSpike || isOrderbookSpike) {
+  if (isThinBook) {
+    status = 'volatile';
+    label = 'Thin Book';
+    subLabel = `${spreadPct !== null ? `${spreadPct.toFixed(1)}% spread` : 'One-sided'} · ${fmtCompactCC(bidDepthCC)} cc`;
+    advice = `Shallow orderbook (${fmtCompactCC(bidDepthCC)} cc visible bids). A few trades can move the price sharply — risky for steady company output.`;
+  } else if (isHistSpike || isOrderbookSpike) {
     status = 'spike';
     label = 'Spike Risk';
     subLabel = isHistSpike
@@ -16943,11 +17227,6 @@ function evaluatePriceStability(snap, historyStats = null) {
     label = 'Volatile';
     subLabel = `${histRangePct.toFixed(1)}% ${histSpan} swing`;
     advice = `Price has swung ${histRangePct.toFixed(1)}% over the last ${histSpan} (${ratioStr} current book). Unpredictable for long-term company specialization.`;
-  } else if (isThinBook) {
-    status = 'volatile';
-    label = 'Thin Book';
-    subLabel = `${spreadPct !== null ? `${spreadPct.toFixed(1)}% spread` : 'One-sided'} · ${fmtCompactCC(bidDepthCC)} cc`;
-    advice = `Shallow orderbook (${fmtCompactCC(bidDepthCC)} cc visible bids). A few trades can move the price sharply — risky for steady company output.`;
   } else if (isDip) {
     status = 'dip';
     label = 'Dipping';
@@ -17162,6 +17441,7 @@ function buildMarketRows({
   const bestRawCcPerPP = bestRaw ? bestRaw.netCcPerPP : 0;
 
   // Pass 3: Compute Make vs Buy analysis for manufactured products
+  const rowsByCode = new Map(rows.map((row) => [row.code, row]));
   for (const r of rows) {
     if (r.type !== 'product' || !r.activeProfit || r.activeProfit.inputsBreakdown.length === 0) {
       r.makeVsBuy = null;
@@ -17181,9 +17461,15 @@ function buildMarketRows({
     const buyInputCcPerPP = ap.netCcPerPP;
 
     // 1. Factory input sourcing: Produce raw input yourself vs Buy raw input on market
-    // Direct comparison: self-supplying beats buying inputs whenever selfSupplyCcPerPP > buyInputCcPerPP
-    // (equivalently, inputBuyCostPerRawPP > buyInputCcPerPP).
-    const inputVerdict = selfSupplyCcPerPP > buyInputCcPerPP + 1e-6 ? 'produce_input' : 'buy_input';
+    // Never recommend self-supplying if crafting is unprofitable or selling raw directly beats it.
+    const rawDirectSellCcPerPP =
+      ap.inputsBreakdown.length === 1
+        ? (rowsByCode.get(ap.inputsBreakdown[0].itemCode)?.netCcPerPP ?? bestRawCcPerPP)
+        : bestRawCcPerPP;
+    const inputVerdict =
+      selfSupplyCcPerPP > buyInputCcPerPP + 1e-6 && selfSupplyCcPerPP >= rawDirectSellCcPerPP - 1e-6
+        ? 'produce_input'
+        : 'buy_input';
     const bestRawBeatsInput =
       bestRaw &&
       !ap.inputsBreakdown.some((i) => i.itemCode === bestRaw.code) &&
@@ -17763,7 +18049,7 @@ __exports.default = {
               ${buildSparklineSvg(st.historyPoints, 150, 30)}
               <span class="mono">
                 ${escapeHtml(st.longTermSpanLabel)} (${st.historySource === 'trades' ? `${st.historyPointCount} trades` : `${st.historyPointCount} pts`}):
-                Low <strong>${fmtPrice(st.historyMin)}</strong> · Avg <strong>${fmtPrice(st.historyMean)}</strong> · High <strong>${fmtPrice(st.historyMax)}</strong>
+                Low <strong>${fmtPrice(st.historyMin)}</strong> · Median <strong>${fmtPrice(st.historyMean)}</strong> · High <strong>${fmtPrice(st.historyMax)}</strong>
                 (<strong class="${st.vsHistMeanPct >= 2 ? 'text-warn' : st.vsHistMeanPct <= -2 ? 'text-danger' : 'text-safe'}">${fmtSignedPct(st.vsHistMeanPct, 1)} vs avg</strong>)
               </span>
             </div>
@@ -17829,6 +18115,7 @@ __exports.default = {
         pricingMode: mktState.pricingMode,
         taxPct: mktState.taxPct,
       });
+      mktState.lastRows = built.rows;
 
       // Update KPI cards
       if (els.kpiGrid) els.kpiGrid.hidden = false;
@@ -17863,7 +18150,7 @@ __exports.default = {
         second: '2-digit',
       });
       els.kpiSnapshot.textContent = `${built.rows.length} items live`;
-      els.kpiSnapshotSub.textContent = `Updated ${tStr} · Click any row for orderbook`;
+      els.kpiSnapshotSub.textContent = `Updated ${tStr}`;
 
       // Update Pinned-only toggle pill
       if (els.pinnedOnlyBtn) {
@@ -18080,25 +18367,16 @@ __exports.default = {
           fetchSharedMarketHistory(),
         ]);
         mktState.data = data;
+        mktState.tradesByCode = {};
         if (sharedHist && sharedHist.items) {
           mktState.sharedHistoryByCode = sharedHist.items;
         }
 
-        // Record local price snapshot for trend sparklines
-        const tempBuilt = buildMarketRows({
-          itemCodes: data.itemCodes,
-          officialPrices: data.officialPrices,
-          orderbooksByCode: data.orderbooksByCode,
-          gameItems: data.gameItems,
-          historyByCode: mktState.historyByCode,
-          sharedHistoryByCode: mktState.sharedHistoryByCode,
-          tradesByCode: mktState.tradesByCode,
-          pricingMode: mktState.pricingMode,
-          taxPct: mktState.taxPct,
-        });
-        recordHistorySnapshot(tempBuilt.rows, data.fetchedAt);
-
+        // Record local price snapshot using the single renderMarket() pass (no duplicate buildMarketRows)
         renderMarket();
+        if (mktState.lastRows) {
+          recordHistorySnapshot(mktState.lastRows, data.fetchedAt);
+        }
         setBanner('', 'ok');
       } catch (err) {
         setBanner(err?.message || 'Failed to load WarEra market data.', 'error');
@@ -18297,6 +18575,7 @@ __exports.default = {
       });
       els.tableWrap.addEventListener('keydown', (e) => {
         if (e.key !== 'Enter' && e.key !== ' ') return;
+        if (e.target.closest('.mkt-pin-btn')) return;
         const sortTh = e.target.closest('[data-mkt-sort]');
         if (sortTh) {
           e.preventDefault();
@@ -18307,8 +18586,12 @@ __exports.default = {
         if (!row) return;
         e.preventDefault();
         const code = row.dataset.mktExpand;
-        mktState.expandedCode = mktState.expandedCode === code ? null : code;
+        const opening = mktState.expandedCode !== code;
+        mktState.expandedCode = opening ? code : null;
         renderMarket();
+        if (opening && host.api.getActiveApiKey() && !mktState.tradesByCode[code]) {
+          loadTradesForItem(code);
+        }
       });
     }
 
@@ -18345,7 +18628,7 @@ __exports.default = {
  *     official averages (`itemTrading.getPrices`), and shared 14-day price history
  *     (`market-data` branch) for stability-aware company optimization.
  */
-const { trpcGet, sessionCache, fetchGameConfig, extractFoodConfigs, extractUserIdFromInput, searchPlayerSuggestions, normalizePlayer } = __require("js/warera-api.js");
+const { trpcGet, trpcBatchGet, sessionCache, fetchGameConfig, extractFoodConfigs, extractUserIdFromInput, searchPlayerSuggestions, normalizePlayer } = __require("js/warera-api.js");
 const SHARED_HISTORY_URL =
   'https://raw.githubusercontent.com/PrinsWren/toolagen/market-data/market-history.json';
 const HAMMER_RARITIES = ['common', 'uncommon', 'rare', 'epic', 'legendary', 'mythic'];
@@ -18357,9 +18640,9 @@ function inferHammerRarity(code, bonusPct) {
     return HAMMER_RARITIES[idx];
   }
   const p = Number(bonusPct) || 0;
-  if (p >= 51) return 'mythic';
-  if (p >= 36) return 'legendary';
-  if (p >= 23) return 'epic';
+  if (p >= 46) return 'mythic';
+  if (p >= 31) return 'legendary';
+  if (p >= 21) return 'epic';
   if (p >= 13) return 'rare';
   if (p >= 7) return 'uncommon';
   return 'common';
@@ -18445,7 +18728,10 @@ function normalizeEmployeeObject(raw, gameItems = {}) {
     const code = String(toolCode || 'hammer');
     const rarity = raw.toolItem?.rarity || gameItems?.[code]?.rarity || inferHammerRarity(code, toolPct);
     const durability = raw.toolItem?.durability ?? null;
-    const isBroken = Boolean(toolCode && toolPct <= 0 && (durability !== null ? Number(durability) <= 0 : true));
+    const isBroken = Boolean(
+      (durability !== null && Number(durability) <= 0) ||
+      (toolCode && toolPct <= 0)
+    );
     tool = {
       id: String(raw.toolItem?._id || `eq_${id}_${code}`),
       code,
@@ -18557,7 +18843,7 @@ async function loadCompanyOptimizerData(
   const resolveIdentToId = async (rawIdent) => {
     const direct = extractUserIdFromInput(rawIdent);
     if (direct) return direct;
-    const ranked = await searchPlayerSuggestions(rawIdent, clean, 5).catch(() => []);
+    const ranked = await searchPlayerSuggestions(rawIdent, clean, { limit: 5 }).catch(() => []);
     if (ranked.length > 0) return String(ranked[0].id);
     const searchRes = await trpcGet('search.searchAnything', { searchText: rawIdent }, clean);
     const ids = Array.isArray(searchRes?.userIds) ? searchRes.userIds : [];
@@ -18635,7 +18921,7 @@ async function loadCompanyOptimizerData(
   // Owner Management, Production & Energy skills (for Self-Work fallback in Self-Sufficiency mode)
   const mgmtSkill = ownerUser?.skills?.management;
   const ownerMgmtLvl = Number(mgmtSkill?.level ?? 0) || 0;
-  const ownerMgmtPts = Number(mgmtSkill?.value ?? (mgmtSkill?.level != null ? ownerMgmtLvl + 1 : 0)) || 0;
+  const ownerMgmtPts = Number(mgmtSkill?.total ?? mgmtSkill?.value ?? (mgmtSkill?.level != null ? ownerMgmtLvl + 1 : 0)) || 0;
   const ownerCountryId = String(ownerUser?.country || '');
 
   const prodSkill = ownerUser?.skills?.production || {};
@@ -18665,7 +18951,18 @@ async function loadCompanyOptimizerData(
     }
   }
 
-  // Hydrate companies & rosters in batches of 4
+  // Pre-index own-token employees by companyId to calibrate live management/coreRegion bonus directly
+  const ownEmpByCompId = new Map();
+  if (usingOwnToken) {
+    for (const e of ownEmpList) {
+      const ec = String((typeof e?.company === 'object' ? e.company?._id || e.company?.id : e?.company) || '');
+      if (!ec) continue;
+      if (!ownEmpByCompId.has(ec)) ownEmpByCompId.set(ec, []);
+      ownEmpByCompId.get(ec).push(e);
+    }
+  }
+
+  // Hydrate companies, managers & rosters via batched tRPC calls (prevents HTTP 429 burst!)
   const companyIds = Array.from(companyIdSet);
   const companies = [];
   const rosterEmployeesRaw = [];
@@ -18673,82 +18970,99 @@ async function loadCompanyOptimizerData(
   report(`Loading ${companyIds.length} companies & managers…`);
   for (let i = 0; i < companyIds.length; i += 4) {
     const batch = companyIds.slice(i, i + 4);
-    const hydrated = await Promise.all(
-      batch.map(async (cid) => {
-        try {
-          const [c, mgr, roster] = await Promise.all([
-            trpcGet('company.getById', { companyId: cid }, clean),
-            trpcGet('manager.getByCompanyId', { companyId: cid }, clean).catch(() => null),
-            usingOwnToken
-              ? Promise.resolve(null)
-              : trpcGet('employee.getCompanyRoster', { companyId: cid }, clean).catch(() => null),
-          ]);
-          if (!c || c.disabledAt) return null;
+    const batchCalls = [];
+    for (const cid of batch) {
+      batchCalls.push({ procedure: 'company.getById', input: { companyId: cid } });
+      batchCalls.push({ procedure: 'manager.getByCompanyId', input: { companyId: cid } });
+      if (!usingOwnToken) {
+        batchCalls.push({ procedure: 'employee.getCompanyRoster', input: { companyId: cid } });
+      }
+    }
+    const stride = usingOwnToken ? 2 : 3;
+    const batchRes = await trpcBatchGet(batchCalls, clean).catch(() => []);
+    for (let bi = 0; bi < batch.length; bi++) {
+      const cid = batch[bi];
+      const baseIdx = bi * stride;
+      const c = batchRes[baseIdx];
+      const mgr = batchRes[baseIdx + 1] || null;
+      const roster = usingOwnToken ? null : (batchRes[baseIdx + 2] || null);
+      if (!c || c.disabledAt) continue;
 
-          if (!usingOwnToken && Array.isArray(roster?.employees)) {
-            rosterEmployeesRaw.push(...roster.employees);
-          }
+      if (!usingOwnToken && Array.isArray(roster?.employees)) {
+        rosterEmployeesRaw.push(...roster.employees);
+      }
 
-          const regionId = String(typeof c.region === 'object' ? c.region?._id || c.region?.id : c.region || '');
-          const reg = regionId ? regions[regionId] : null;
-          const countryId = String(reg?.country || '');
-          const coreCountryId = String(reg?.initialCountry ?? reg?.country ?? '');
-          const countryObj = countryId ? countriesById[countryId] : null;
-          const taxPct = Number(countryObj?.taxes?.income ?? 0) || 0;
-          const marketTaxPct = Number(countryObj?.taxes?.market ?? 0) || 0;
+      const regionId = String(typeof c.region === 'object' ? c.region?._id || c.region?.id : c.region || '');
+      const reg = regionId ? regions[regionId] : null;
+      const countryId = String(reg?.country || '');
+      const coreCountryId = String(reg?.initialCountry ?? reg?.country ?? '');
+      const countryObj = countryId ? countriesById[countryId] : null;
+      const taxPct = Number(countryObj?.taxes?.income ?? 0) || 0;
+      const marketTaxPct = Number(countryObj?.taxes?.market ?? 0) || 0;
 
-          const depositItemCode =
-            reg?.deposit?.type || reg?.deposit?.itemCode || (typeof reg?.deposit === 'string' ? reg.deposit : null);
+      const depositItemCode =
+        reg?.deposit?.type || reg?.deposit?.itemCode || (typeof reg?.deposit === 'string' ? reg.deposit : null);
 
-          const breakRoom = Math.max(1, Number(c.activeUpgradeLevels?.breakRoom) || 1);
-          const autoEngineLvl = Number(c.activeUpgradeLevels?.automatedEngine) || 0;
-          const storageLvl = Number(c.activeUpgradeLevels?.storage) || 0;
+      const breakRoom = Math.max(1, Number(c.activeUpgradeLevels?.breakRoom) || 1);
+      const autoEngineLvl = Number(c.activeUpgradeLevels?.automatedEngine) || 0;
+      const storageLvl = Number(c.activeUpgradeLevels?.storage) || 0;
 
-          const mgrActive = Boolean(mgr && !mgr.isInactive);
-          const mgrLvl = mgrActive ? Number(mgr.managementLevel ?? 0) || 0 : 0;
-          const mgrPts = mgrActive ? mgrLvl + 1 : 0;
-          const mgrBonusPct = Math.min(22, mgrPts * 2);
-          const combinedMgmtPct = Math.min(44, ownerMgmtPts * 2 + mgrBonusPct);
-          const isHomeCountry = Boolean(ownerCountryId && countryId === ownerCountryId);
-          const baseCompanyBonusPct = combinedMgmtPct + (isHomeCountry ? 5 : 0);
-          const hasActiveDeposit = Boolean(depositItemCode && depositItemCode === c.itemCode);
-          const companyBonusPct = baseCompanyBonusPct + (hasActiveDeposit ? depositResourceBonus : 0);
+      const mgrActive = Boolean(mgr && !mgr.isInactive);
+      const mgrLvl = mgrActive ? Number(mgr.managementLevel ?? 0) || 0 : 0;
+      const mgrPts = mgrActive ? mgrLvl + 1 : 0;
+      const mgrBonusPct = Math.min(22, mgrPts * 2);
+      const combinedMgmtPct = Math.min(44, ownerMgmtPts * 2 + mgrBonusPct);
+      const isHomeCountry = Boolean(ownerCountryId && countryId === ownerCountryId);
+      const isCoreRegion = Boolean(coreCountryId && countryId === coreCountryId);
 
-          const itemCfg = gameItems[c.itemCode] || {};
-          return {
-            id: String(c._id || cid),
-            name: String(c.name || `${c.itemCode || 'Company'} #${cid.slice(-4)}`),
-            itemCode: String(c.itemCode || ''),
-            isRaw: itemCfg.type === 'raw',
-            isFull: Boolean(c.isFull),
-            regionId,
-            regionName: String(reg?.name || ''),
-            countryId,
-            coreCountryId,
-            isHomeCountry,
-            depositItemCode: depositItemCode ? String(depositItemCode) : null,
-            depositBonusPct: depositResourceBonus,
-            taxPct,
-            marketTaxPct,
-            baseCompanyBonusPct,
-            companyBonusPct,
-            maxSlots: breakRoom,
-            breakRoomLvl: breakRoom,
-            autoEngineLvl,
-            storageLvl,
-            manager: mgr ? { level: mgrLvl, active: mgrActive, hourlyWage: Number(mgr.hourlyWage ?? 0) || 0 } : null,
-          };
-        } catch (_) {
-          return null;
+      // Calibrate directly from live employee productionBonus.contributions when available
+      let baseCompanyBonusPct = combinedMgmtPct + (isCoreRegion ? 5 : 0);
+      const sampleRawEmp = ownEmpByCompId.get(String(c._id || cid))?.[0];
+      const sampleContribs = sampleRawEmp?.productionBonus?.contributions;
+      if (Array.isArray(sampleContribs) && sampleContribs.length > 0) {
+        let obsMgmt = null;
+        let obsCore = null;
+        for (const ch of sampleContribs) {
+          if (ch?.source === 'management') obsMgmt = (obsMgmt ?? 0) + (Number(ch.percent) || 0);
+          else if (ch?.source === 'coreRegion') obsCore = (obsCore ?? 0) + (Number(ch.percent) || 0);
         }
-      })
-    );
-    for (const comp of hydrated) {
-      if (comp) companies.push(comp);
+        if (obsMgmt !== null || obsCore !== null) {
+          baseCompanyBonusPct = (obsMgmt ?? combinedMgmtPct) + (obsCore ?? (isCoreRegion ? 5 : 0));
+        }
+      }
+
+      const hasActiveDeposit = Boolean(depositItemCode && depositItemCode === c.itemCode);
+      const companyBonusPct = baseCompanyBonusPct + (hasActiveDeposit ? depositResourceBonus : 0);
+
+      const itemCfg = gameItems[c.itemCode] || {};
+      companies.push({
+        id: String(c._id || cid),
+        name: String(c.name || `${c.itemCode || 'Company'} #${cid.slice(-4)}`),
+        itemCode: String(c.itemCode || ''),
+        isRaw: itemCfg.type === 'raw',
+        isFull: Boolean(c.isFull),
+        regionId,
+        regionName: String(reg?.name || ''),
+        countryId,
+        coreCountryId,
+        isHomeCountry,
+        isCoreRegion,
+        depositItemCode: depositItemCode ? String(depositItemCode) : null,
+        depositBonusPct: depositResourceBonus,
+        taxPct,
+        marketTaxPct,
+        baseCompanyBonusPct,
+        companyBonusPct,
+        maxSlots: breakRoom,
+        breakRoomLvl: breakRoom,
+        autoEngineLvl,
+        storageLvl,
+        manager: mgr ? { level: mgrLvl, active: mgrActive, hourlyWage: Number(mgr.hourlyWage ?? 0) || 0 } : null,
+      });
     }
   }
 
-  // Fetch live orderbooks for all 20 producible items in polite batches of 6
+  // Batch-fetch live orderbooks for all 20 producible items (2 batch HTTP calls instead of 20!)
   const producibleCodes = Object.keys(officialPrices)
     .filter((code) => {
       const cfg = gameItems[code];
@@ -18758,25 +19072,21 @@ async function loadCompanyOptimizerData(
 
   const orderbooksByCode = {};
   let obDone = 0;
-  for (let i = 0; i < producibleCodes.length; i += 6) {
-    const batch = producibleCodes.slice(i, i + 6);
+  for (let i = 0; i < producibleCodes.length; i += 10) {
+    const batch = producibleCodes.slice(i, i + 10);
     report(`Fetching live orderbooks (${obDone}/${producibleCodes.length} items)…`);
-    const results = await Promise.all(
-      batch.map(async (itemCode) => {
-        try {
-          const raw = await trpcGet('tradingOrder.getTopOrders', { itemCode, limit: 12 }, clean);
-          return {
-            itemCode,
-            buyLevels: aggregateOrderLevels(raw?.buyOrders, 'buy'),
-            sellLevels: aggregateOrderLevels(raw?.sellOrders, 'sell'),
-          };
-        } catch (_) {
-          return { itemCode, buyLevels: [], sellLevels: [] };
-        }
-      })
-    );
-    for (const r of results) {
-      orderbooksByCode[r.itemCode] = r;
+    const batchRes = await trpcBatchGet(
+      batch.map((itemCode) => ({ procedure: 'tradingOrder.getTopOrders', input: { itemCode, limit: 12 } })),
+      clean
+    ).catch(() => []);
+    for (let k = 0; k < batch.length; k++) {
+      const itemCode = batch[k];
+      const raw = batchRes[k] || null;
+      orderbooksByCode[itemCode] = {
+        itemCode,
+        buyLevels: aggregateOrderLevels(raw?.buyOrders, 'buy'),
+        sellLevels: aggregateOrderLevels(raw?.sellOrders, 'sell'),
+      };
       obDone += 1;
     }
   }
@@ -18843,12 +19153,12 @@ const MAX_EMP_ROUNDS = 24;
 const MAX_OUTER_PASSES = 6;
 
 const HAMMER_TIERS = [
-  { key: 'common', label: 'Common', typicalPct: 5, range: '3–6%' },
-  { key: 'uncommon', label: 'Uncommon', typicalPct: 10, range: '7–12%' },
-  { key: 'rare', label: 'Rare', typicalPct: 18, range: '13–22%' },
-  { key: 'epic', label: 'Epic', typicalPct: 29, range: '23–35%' },
-  { key: 'legendary', label: 'Legendary', typicalPct: 43, range: '36–50%' },
-  { key: 'mythic', label: 'Mythic', typicalPct: 58, range: '51–65%' },
+  { key: 'common', label: 'Common', typicalPct: 4.5, range: '3–6%' },
+  { key: 'uncommon', label: 'Uncommon', typicalPct: 9.5, range: '7–12%' },
+  { key: 'rare', label: 'Rare', typicalPct: 16.5, range: '13–20%' },
+  { key: 'epic', label: 'Epic', typicalPct: 25.5, range: '21–30%' },
+  { key: 'legendary', label: 'Legendary', typicalPct: 38, range: '31–45%' },
+  { key: 'mythic', label: 'Mythic', typicalPct: 55.5, range: '46–65%' },
 ];
 
 const ITEM_LABELS = {
@@ -20178,9 +20488,9 @@ function evaluateCurrentPortfolioSnapshot({
   });
 
   const rankedSelfWork = [...selfWorkOptions].sort((a, b) => {
+    if (a.isFull !== b.isFull) return a.isFull ? 1 : -1;
     const profitDiff = b.ccPerWork - a.ccPerWork;
     if (Math.abs(profitDiff) > 1e-6) return profitDiff;
-    if (a.isFull !== b.isFull) return a.isFull ? 1 : -1;
     return b.bonusPct - a.bonusPct;
   });
 
@@ -20752,7 +21062,8 @@ function* optimizeFullPortfolioRunner({
           for (let i = 0; i < staff.length; i++) {
             const e = staff[i];
             const kept = !includeEquippedReassign ? assigned[e.id] || null : null;
-            dayPP += evalBaseByEmpId.get(e.id).evalPtsH(kept) * 24;
+            const ev = evalBaseByEmpId.get(e.id);
+            dayPP += (ev.evalPtsH(kept) + ev.extraPP) * 24;
           }
           barePPByItem.set(ic, (barePPByItem.get(ic) || 0) + dayPP);
         }
@@ -20807,7 +21118,8 @@ function* optimizeFullPortfolioRunner({
         let dayPP = (Number(vc.autoEngineLvl) || 0) * 24;
         for (let i = 0; i < staff.length; i++) {
           const e = staff[i];
-          dayPP += evalBaseByEmpId.get(e.id).evalPtsH(assigned[e.id] || null) * 24;
+          const ev = evalBaseByEmpId.get(e.id);
+          dayPP += (ev.evalPtsH(assigned[e.id] || null) + ev.extraPP) * 24;
         }
         ppByItem.set(ic, (ppByItem.get(ic) || 0) + dayPP);
         bonusByItem.set(ic, Math.max(bonusByItem.get(ic) || 0, vc.companyBonusPct || 0));
@@ -21556,35 +21868,38 @@ function* optimizeFullPortfolioRunner({
 
           let bestCandidate = null;
           const considerStats = (stats, moveDesc) => {
+            let tier = 0; // 0 = profit-only, 1 = improves penalty
+            let penDrop = 0;
             if (goalTargets.length > 0) {
-              const penDrop = curGoalPen - stats.goalPen;
-              if (penDrop < -0.5) return;
-              if (penDrop > 0.5) {
-                const score = penDrop * 100 + stats.netHorizonEffCC;
-                if (!bestCandidate || score > bestCandidate.score) {
-                  bestCandidate = { moveDesc, score };
-                }
-                return;
+              const gDrop = curGoalPen - stats.goalPen;
+              if (gDrop < -0.5) return;
+              if (gDrop > 0.5) {
+                tier = 1;
+                penDrop += gDrop;
               }
             }
             if (enforceFullSelfSufficiency) {
-              const penDrop = curRawPen - stats.rawPen;
-              if (penDrop < -0.5) return;
-              if (penDrop > 0.5) {
-                const score = penDrop * 100 + stats.netHorizonEffCC;
-                if (!bestCandidate || score > bestCandidate.score) {
-                  bestCandidate = { moveDesc, score };
-                }
-                return;
+              const rDrop = curRawPen - stats.rawPen;
+              if (rDrop < -0.5) return;
+              if (rDrop > 0.5) {
+                tier = 1;
+                penDrop += rDrop;
               }
+            }
+            if (tier === 1) {
+              const score = penDrop * 100 + stats.netHorizonEffCC;
+              if (!bestCandidate || bestCandidate.tier < 1 || score > bestCandidate.score) {
+                bestCandidate = { moveDesc, tier: 1, score };
+              }
+              return;
             }
             if (
               stats.netHorizonEffCC > 0.05 &&
               stats.netHorizonRealCC > 0.05 &&
               stats.steadyDeltaRealCC > 0 &&
-              (!bestCandidate || stats.netHorizonEffCC > bestCandidate.score)
+              (!bestCandidate || (bestCandidate.tier === 0 && stats.netHorizonEffCC > bestCandidate.score))
             ) {
-              bestCandidate = { moveDesc, score: stats.netHorizonEffCC };
+              bestCandidate = { moveDesc, tier: 0, score: stats.netHorizonEffCC };
             }
           };
 
@@ -22790,7 +23105,37 @@ function* optimizeFullPortfolioRunner({
     }
 
     const getRawPenLocal = () => (enforceFullSelfSufficiency ? computeRawDeficitFromSummaries(sumMap).penalty : 0);
-    const getGoalPenLocal = () => (goalTargets.length > 0 ? computeSelfSufficiencyPenalty(fixedItems, empMap, tMap).penalty : 0);
+    const localPpByItem = new Map();
+    const localBonusByItem = new Map();
+    if (goalTargets.length > 0) {
+      for (const s of sumMap.values()) {
+        localPpByItem.set(s.itemCode, (localPpByItem.get(s.itemCode) || 0) + s.steadyPP);
+        const curB = localBonusByItem.get(s.itemCode);
+        if (curB === undefined || s.companyBonusPct > curB) localBonusByItem.set(s.itemCode, s.companyBonusPct);
+      }
+    }
+    const getGoalPenLocal = () => {
+      if (goalTargets.length === 0) return 0;
+      let sw = 0; let unmet = 0; let def = 0;
+      for (let i = 0; i < goalTargets.length; i++) {
+        const g = goalTargets[i];
+        const d = g.requiredDailyPP - (localPpByItem.get(g.itemCode) || 0);
+        if (d > 0.05) {
+          unmet++;
+          def += d;
+          const ppPerWork = ssOwnerProdTotal * (1 + (localBonusByItem.get(g.itemCode) ?? ssMaxCompanyBonus) / 100);
+          sw += Math.ceil(d / Math.max(1, ppPerWork));
+        }
+      }
+      return sw * 1e6 + unmet * 1e4 + def * 10;
+    };
+    const swapLocalSum = (cid, oldS, newS) => {
+      sumMap.set(cid, newS);
+      if (goalTargets.length > 0) {
+        localPpByItem.set(oldS.itemCode, (localPpByItem.get(oldS.itemCode) || 0) - oldS.steadyPP);
+        localPpByItem.set(newS.itemCode, (localPpByItem.get(newS.itemCode) || 0) + newS.steadyPP);
+      }
+    };
 
     for (let r = 0; r < 14; r++) {
       const baseRaw = getRawPenLocal();
@@ -22814,11 +23159,11 @@ function* optimizeFullPortfolioRunner({
             stF.splice(fIdx, 1); stT.push(emp);
             const sF = evaluateCompanySummaryFast(fromCid, fixedItems[fromCid], stF, tMap);
             const sT = evaluateCompanySummaryFast(toCid, fixedItems[toCid], stT, tMap);
-            sumMap.set(fromCid, sF); sumMap.set(toCid, sT);
+            swapLocalSum(fromCid, bF, sF); swapLocalSum(toCid, bT, sT);
             const dEff = (sF.horizonEffCC - bF.horizonEffCC) + (sT.horizonEffCC - bT.horizonEffCC);
             const rawDrop = baseRaw - getRawPenLocal();
             const goalDrop = baseGoal - getGoalPenLocal();
-            sumMap.set(fromCid, bF); sumMap.set(toCid, bT);
+            swapLocalSum(fromCid, sF, bF); swapLocalSum(toCid, sT, bT);
             stT.pop(); stF.splice(fIdx, 0, emp);
             if (rawDrop >= -0.5 && goalDrop >= -0.5) {
               const sc = Math.max(0, rawDrop) * 100 + Math.max(0, goalDrop) * 100 + dEff;
@@ -22835,11 +23180,11 @@ function* optimizeFullPortfolioRunner({
             stF[fIdx] = other; stT[oi] = emp;
             const sF = evaluateCompanySummaryFast(fromCid, fixedItems[fromCid], stF, tMap);
             const sT = evaluateCompanySummaryFast(toCid, fixedItems[toCid], stT, tMap);
-            sumMap.set(fromCid, sF); sumMap.set(toCid, sT);
+            swapLocalSum(fromCid, bF, sF); swapLocalSum(toCid, bT, sT);
             const dEff = (sF.horizonEffCC - bF.horizonEffCC) + (sT.horizonEffCC - bT.horizonEffCC);
             const rawDrop = baseRaw - getRawPenLocal();
             const goalDrop = baseGoal - getGoalPenLocal();
-            sumMap.set(fromCid, bF); sumMap.set(toCid, bT);
+            swapLocalSum(fromCid, sF, bF); swapLocalSum(toCid, sT, bT);
             stF[fIdx] = emp; stT[oi] = other;
             if (rawDrop >= -0.5 && goalDrop >= -0.5) {
               const sc = Math.max(0, rawDrop) * 100 + Math.max(0, goalDrop) * 100 + dEff;
@@ -22865,8 +23210,8 @@ function* optimizeFullPortfolioRunner({
         empMap[bestMove.emp.id] = bestMove.toCid;
         empMap[bestMove.other.id] = bestMove.fromCid;
       }
-      sumMap.set(bestMove.fromCid, bestMove.sF);
-      sumMap.set(bestMove.toCid, bestMove.sT);
+      swapLocalSum(bestMove.fromCid, sumMap.get(bestMove.fromCid), bestMove.sF);
+      swapLocalSum(bestMove.toCid, sumMap.get(bestMove.toCid), bestMove.sT);
     }
 
     const finalTools = effectiveOptimizeTools ? solveToolsForState(fixedItems, empMap, stMap) : tMap;
@@ -23381,11 +23726,12 @@ function* optimizeFullPortfolioRunner({
 
     let totalSelfWorkActions = 0;
     let totalSelfWorkEnergy = 0;
+    let remainingEnergyBudget = dailyEnergyRegen;
 
     const goalRows = goalTargets.map((g) => {
       let achievedDailyPP = 0;
       const producingCompanies = [];
-      let bestBonusForItem = maxCompanyBonus;
+      let bestBonusForItem = -Infinity;
 
       for (const c of companies) {
         if (curItems[c.id] === g.itemCode) {
@@ -23399,6 +23745,7 @@ function* optimizeFullPortfolioRunner({
           }
         }
       }
+      if (!Number.isFinite(bestBonusForItem)) bestBonusForItem = maxCompanyBonus;
 
       const achievedQty = achievedDailyPP / g.ppPerUnit;
       const shortfallQty = Math.max(0, g.targetQty - achievedQty);
@@ -23415,7 +23762,12 @@ function* optimizeFullPortfolioRunner({
 
       let status = 'met';
       if (shortfallQty > 0.01) {
-        status = producingCompanies.length > 0 && energyPerDay <= dailyEnergyRegen ? 'self_work' : 'shortfall';
+        if (producingCompanies.length > 0 && energyPerDay <= remainingEnergyBudget) {
+          status = 'self_work';
+          remainingEnergyBudget -= energyPerDay;
+        } else {
+          status = 'shortfall';
+        }
       }
 
       return {
@@ -24031,9 +24383,9 @@ __exports.default = {
     };
 
     function inferHammerTierKey(pct) {
-      if (pct >= 51) return 'mythic';
-      if (pct >= 36) return 'legendary';
-      if (pct >= 23) return 'epic';
+      if (pct >= 46) return 'mythic';
+      if (pct >= 31) return 'legendary';
+      if (pct >= 21) return 'epic';
       if (pct >= 13) return 'rare';
       if (pct >= 7) return 'uncommon';
       return 'common';
@@ -24377,8 +24729,9 @@ __exports.default = {
           els.runHint.className = 'opt-run-hint mono text-safe';
           els.runHint.textContent = `Plan up to date (${optState.lastComputeMs} ms)`;
         } else {
+          const btnLabel = (RUN_BUTTON_LABELS[optState.runMode] || RUN_BUTTON_LABELS.full).run;
           els.runHint.className = 'opt-run-hint mono';
-          els.runHint.textContent = `Ready (${data.companies.length} companies, ${data.employees.length} staff) — click Run Optimizer`;
+          els.runHint.textContent = `Ready (${data.companies.length} companies, ${data.employees.length} staff) — click ${btnLabel}`;
         }
       }
     }
@@ -24650,6 +25003,8 @@ __exports.default = {
         optState.doneKeys.clear();
         optState.dirty = false;
         renderPlanResults(plan);
+      } catch (err) {
+        host.ui.showBanner(err?.message || 'Optimizer calculation failed — try again.', 'error');
       } finally {
         optState.computing = false;
         updateHeaderAndRunBar();
@@ -24864,17 +25219,18 @@ __exports.default = {
       }
 
       // 1. Company Item Switches
+      const effectiveItemsEnabled = mode !== 'full' || optState.allowItemChanges;
       els.itemsPanel.hidden = !showItems;
       els.itemsCount.textContent =
         plan.itemChanges.length > 0
           ? `${plan.itemChanges.length} ${plan.itemChanges.length === 1 ? 'switch' : 'switches'} · −${fmtNum(plan.switchCostCC, 0)} cc fee`
-          : optState.allowItemChanges
+          : effectiveItemsEnabled
             ? 'No item switches needed'
             : 'Item switching off';
 
       if (plan.itemChanges.length === 0) {
         els.itemsList.innerHTML = `<div class="ga-empty-state"><p>${
-          optState.allowItemChanges
+          effectiveItemsEnabled
             ? 'Your companies are already set to their best stable items for this horizon.'
             : 'Company item optimization is disabled above.'
         }</p></div>`;
@@ -25059,7 +25415,7 @@ __exports.default = {
                 <div class="emp-rec-metrics">
                   <div class="emp-metric-pill">
                     <span>Day 1 impact</span>
-                    <strong class="mono ${rec.day1DeltaCC < 0 ? 'text-warn' : 'text-safe'}">${fmtSigned(rec.day1DeltaCC, 2, ' cc/d')}</strong>
+                    <strong class="mono ${rec.day1DeltaCC < 0 ? 'text-warn' : 'text-safe'}">${fmtSigned(rec.day1DeltaCC, isPP ? 1 : 2, ` ${unitDay}`)}</strong>
                   </div>
                   <div class="emp-metric-pill">
                     <span>Break-even</span>
@@ -25067,7 +25423,7 @@ __exports.default = {
                   </div>
                   <div class="emp-metric-pill">
                     <span>Net over ${plan.horizonDays}d</span>
-                    <strong class="mono text-safe">${fmtSigned(rec.netHorizonCC, 1, ' cc')}</strong>
+                    <strong class="mono text-safe">${fmtSigned(rec.netHorizonCC, 1, ` ${unitTot}`)}</strong>
                   </div>
                 </div>
               </div>
@@ -25143,14 +25499,14 @@ __exports.default = {
                 let detail = '';
                 if (row.action === 'equip_inventory') {
                   badge = `<span class="ga-badge is-embedded">Equip ${escapeHtml(recLabel)} (Inventory)</span>`;
-                  detail = `Current: ${escapeHtml(curLabel)} → ${fmtSigned(row.deltaFromCurrentCC, 2, ' cc/d')}`;
+                  detail = `Current: ${escapeHtml(curLabel)} → ${fmtSigned(row.deltaFromCurrentCC, isPP ? 1 : 2, ` ${unitDay}`)}`;
                 } else if (row.action === 'move_from_employee') {
                   const fromWho = row.recommendedTool?.currentOwnerName || 'coworker';
                   badge = `<span class="ga-badge is-embedded">Give ${escapeHtml(recLabel)} (from ${escapeHtml(fromWho)})</span>`;
-                  detail = `Current: ${escapeHtml(curLabel)} → ${fmtSigned(row.deltaFromCurrentCC, 2, ' cc/d')}`;
+                  detail = `Current: ${escapeHtml(curLabel)} → ${fmtSigned(row.deltaFromCurrentCC, isPP ? 1 : 2, ` ${unitDay}`)}`;
                 } else if (row.action === 'unequip_loss') {
                   badge = '<span class="ga-badge is-danger">Unequip hammer (net loss!)</span>';
-                  detail = `${escapeHtml(curLabel)} suppresses Improviser (+25% bare) — unequipping gains ${fmtSigned(row.deltaFromCurrentCC, 2, ' cc/d')}`;
+                  detail = `${escapeHtml(curLabel)} suppresses Improviser (+25% bare) — unequipping gains ${fmtSigned(row.deltaFromCurrentCC, isPP ? 1 : 2, ` ${unitDay}`)}`;
                 } else {
                   const toWho = row.movedToEmployeeName ? `Move hammer to ${escapeHtml(row.movedToEmployeeName)}` : 'Move hammer';
                   const toDest = row.movedToEmployeeName
@@ -25284,8 +25640,8 @@ __exports.default = {
                 </div>
               </div>
               <div class="opt-bp-sub mono">
-                <span>${fmtNum(bp.beforeDailyCC, 2)} → <strong>${fmtNum(bp.afterSteadyDailyCC, 2)} cc/d</strong> (${fmtSigned(deltaDay, 2)})</span>
-                <span>${fmtNum(bp.toCcPerPP, 4)} cc/PP</span>
+                <span>${fmtNum(bp.beforeDailyCC, isPP ? 1 : 2)} → <strong>${fmtNum(bp.afterSteadyDailyCC, isPP ? 1 : 2)} ${unitDay}</strong> (${fmtSigned(deltaDay, isPP ? 1 : 2)})</span>
+                ${isPP ? '<span>Raw output mode</span>' : `<span>${fmtNum(bp.toCcPerPP, 4)} cc/PP</span>`}
               </div>
               ${staffRows}
             </div>
@@ -25607,6 +25963,7 @@ __exports.default = {
         }
       },
       async customLoadPlayer({ identifier, apiKey, opts = {} }) {
+        if (optState.loading) return;
         optState.loading = true;
         updateHeaderAndRunBar();
         host.ui.showBanner('Loading companies, employees, and live market orderbooks…', 'info');
@@ -25680,7 +26037,7 @@ __exports.default = {
  * Sell-vs-Scrap EV), and a player's FULL lifetime `openCase` history (up to
  * 150 pages = 15,000 openings) with incremental localStorage caching.
  */
-const { trpcGet, sessionCache, normalizePlayer, extractUserIdFromInput, searchPlayerSuggestions } = __require("js/warera-api.js");
+const { trpcGet, trpcBatchGet, sessionCache, normalizePlayer, extractUserIdFromInput, searchPlayerSuggestions } = __require("js/warera-api.js");
 const ITEM_MARKET_CACHE_TTL_MS = 5 * 60_000;
 const CASE_HIST_CACHE_KEY = 'toolagen_case_hist_v4';
 const MAX_CACHED_USERS = 5;
@@ -25887,23 +26244,49 @@ async function loadCaseMarketOnly(apiKey = '', { force = false } = {}) {
         })
         .catch(() => null);
 
-  const [gameConfig, pricesRes, ob1, ob2, obScraps] = await Promise.all([
+  const now = Date.now();
+  const useCachedPrices = !force && sessionCache.itemPrices && now - (Number(sessionCache.itemPricesFetchedAt) || 0) < 60_000;
+  const batchCalls = [
+    ...(useCachedPrices ? [] : [{ procedure: 'itemTrading.getPrices', input: {} }]),
+    { procedure: 'tradingOrder.getTopOrders', input: { itemCode: 'case1', limit: 10 } },
+    { procedure: 'tradingOrder.getTopOrders', input: { itemCode: 'case2', limit: 10 } },
+    { procedure: 'tradingOrder.getTopOrders', input: { itemCode: 'scraps', limit: 10 } },
+  ];
+  const [gameConfig, batchRes] = await Promise.all([
     cfgPromise,
-    trpcGet('itemTrading.getPrices', undefined, clean).catch(() => ({})),
-    trpcGet('tradingOrder.getTopOrders', { itemCode: 'case1', limit: 10 }, clean).catch(() => null),
-    trpcGet('tradingOrder.getTopOrders', { itemCode: 'case2', limit: 10 }, clean).catch(() => null),
-    trpcGet('tradingOrder.getTopOrders', { itemCode: 'scraps', limit: 10 }, clean).catch(() => null),
+    trpcBatchGet(batchCalls, clean).catch(() => []),
   ]);
+  const off = useCachedPrices ? 0 : 1;
+  const pricesRes = useCachedPrices
+    ? sessionCache.itemPrices
+    : (batchRes[0] && typeof batchRes[0] === 'object' ? batchRes[0] : null);
+  if (!useCachedPrices && pricesRes && Object.keys(pricesRes).length > 0) {
+    sessionCache.itemPrices = pricesRes;
+    sessionCache.itemPricesFetchedAt = now;
+  }
+  const ob1 = batchRes[off] || null;
+  const ob2 = batchRes[off + 1] || null;
+  const obScraps = batchRes[off + 2] || null;
 
   const itemMarket = await fetchLiveItemMarketByRarity(clean, gameConfig?.items || {}, { force });
+  const ob1Sum = summarizeOrderbook(ob1);
+  const ob2Sum = summarizeOrderbook(ob2);
+  const scrapsSum = summarizeOrderbook(obScraps);
+  const hasMarketData = Boolean(
+    (pricesRes && Object.keys(pricesRes).length > 0) ||
+      ob1Sum.bestBid || ob1Sum.bestAsk ||
+      ob2Sum.bestBid || ob2Sum.bestAsk ||
+      scrapsSum.bestBid || scrapsSum.bestAsk
+  );
 
   return {
     officialPrices: pricesRes || {},
     orderbooks: {
-      case1: summarizeOrderbook(ob1),
-      case2: summarizeOrderbook(ob2),
-      scraps: summarizeOrderbook(obScraps),
+      case1: ob1Sum,
+      case2: ob2Sum,
+      scraps: scrapsSum,
     },
+    hasMarketData,
     itemMarketByRarity: itemMarket.byRarity,
     itemMarketByCode: itemMarket.byCode,
     weaponChancePct: Number(gameConfig?.loot?.weaponChancePercent) || 30,
@@ -25918,6 +26301,7 @@ async function loadCaseLuckData(
   {
     playerIdentifier = '',
     fallbackUserId = '',
+    fallbackUsername = '',
     maxPages = 150,
     forceFullResync = false,
     onProgress = null,
@@ -25985,7 +26369,7 @@ async function loadCaseLuckData(
   let skippedLegacyCount = useIncremental ? Number(cached.skippedLegacyCount) || 0 : 0;
 
   let cursor = undefined;
-  let reachedHistoryEnd = useIncremental;
+  let reachedHistoryEnd = false;
   let newestTxId = useIncremental ? cached.latestTxId : '';
   let newSyncedCount = 0;
   let fetchedError = false;
@@ -26081,8 +26465,10 @@ async function loadCaseLuckData(
 
   const totalOpenings = countAllTracked(countsByCase);
 
-  // Persist only when we successfully completed the scan (or incremental sync) with data
-  if (!fetchedError && totalOpenings > 0 && newestTxId) {
+  // If incremental sync exhausted maxPages without finding cached.latestTxId, refuse to double-count!
+  const incrementalMissedAnchor = useIncremental && !hitKnownTx && Boolean(cursor);
+  const safeToPersist = !fetchedError && !incrementalMissedAnchor && totalOpenings > 0 && newestTxId;
+  if (safeToPersist) {
     writeHistoryCacheEntry({
       userId,
       latestTxId: newestTxId,
@@ -26098,8 +26484,8 @@ async function loadCaseLuckData(
 
   return {
     user: rawUser
-      ? { id: String(rawUser._id || userId), username: String(rawUser.username || 'Player') }
-      : { id: userId, username: playerIdentifier || 'Player' },
+      ? { id: String(rawUser._id || userId), username: String(rawUser.username || fallbackUsername || 'Player') }
+      : { id: userId, username: fallbackUsername || (extractUserIdFromInput(playerIdentifier) ? 'Player' : playerIdentifier) || 'Player' },
     normalizedPlayer,
     countsByCase,
     notablePulls,
@@ -26443,6 +26829,13 @@ function simulateMultinomialPercentile(casesSpec, actualTotal, seed = 1337, tria
  */
 function simulateToolboxPercentile(n, actualProd, seed = 4242, trials = 2000) {
   if (n <= 0) return 50;
+  // For large n, use exact analytical CLT normal approximation (O(1) instead of O(trials * n))
+  if (n >= 100) {
+    const { mean, variance } = getToolboxMoments();
+    const sd = Math.sqrt(n * variance);
+    if (sd <= 1e-9) return 50;
+    return clamp(normalCdf((actualProd - n * mean) / sd) * 100, 0.1, 99.9);
+  }
   const rates = CASE_PROFILES.toolbox.rates;
   const cdf = [];
   let cum = 0;
@@ -26501,15 +26894,16 @@ function pickPrice(code, { orderbooks = {}, officialPrices = {}, pricingMode = '
 }
 
 function luckLabelFromPct(pct) {
-  if (pct >= 85) return { label: 'Blessed', cls: 'is-stable', color: '#22c55e' };
-  if (pct >= 65) return { label: 'Lucky', cls: 'is-steady', color: '#4ade80' };
-  if (pct >= 35) return { label: 'Average', cls: 'is-neutral', color: '#38bdf8' };
-  if (pct >= 15) return { label: 'Unlucky', cls: 'is-warn', color: '#f59e0b' };
-  return { label: 'Cursed', cls: 'is-spike', color: '#ef4444' };
+  if (pct >= 85) return { label: 'Blessed', cls: 'is-stable', color: 'var(--safe-text, #16a34a)' };
+  if (pct >= 65) return { label: 'Lucky', cls: 'is-steady', color: '#16a34a' };
+  if (pct >= 35) return { label: 'Average', cls: 'is-neutral', color: 'var(--text-muted, #64748b)' };
+  if (pct >= 15) return { label: 'Unlucky', cls: 'is-warn', color: 'var(--warn-text, #b45309)' };
+  return { label: 'Cursed', cls: 'is-spike', color: 'var(--health-text, #be1e2d)' };
 }
 
 function buildStrategySummary(perRarityStrategy, activeRarities) {
   const scrapRars = activeRarities.filter((r) => perRarityStrategy[r]?.action === 'scrap');
+  const mixedRars = activeRarities.filter((r) => perRarityStrategy[r]?.action === 'mixed');
   const sellRars = activeRarities.filter((r) => perRarityStrategy[r]?.action === 'sell');
   const fmtSpan = (list) => {
     if (list.length === 0) return '';
@@ -26518,6 +26912,7 @@ function buildStrategySummary(perRarityStrategy, activeRarities) {
   };
   const parts = [];
   if (scrapRars.length > 0) parts.push(`Scrap ${fmtSpan(scrapRars)}`);
+  if (mixedRars.length > 0) parts.push(`Mixed ${fmtSpan(mixedRars)}`);
   if (sellRars.length > 0) parts.push(`Sell ${fmtSpan(sellRars)}`);
   return parts.join(' · ') || 'Scrap all';
 }
@@ -26599,7 +26994,10 @@ function computeGearStrategy({
     const liveEntry = itemMarketByRarity?.[r];
     const slots = GEAR_SLOTS_BY_RARITY[r];
     const hasCodeData = Boolean(
-      slots && [slots.weapon, ...slots.armor].some((c) => Number(itemMarketByCode?.[c]?.price) > 0)
+      slots && [slots.weapon, ...slots.armor].some((c) => {
+        const entry = itemMarketByCode?.[c];
+        return entry && Number(entry.price) > 0 && (Number(entry.n) >= 3 || entry.fromAvg);
+      })
     );
     const hasLiveRar = Boolean(liveEntry && liveEntry.n >= 3 && Number(liveEntry.price) > 0);
     const hasLive = hasCodeData || hasLiveRar;
@@ -26910,6 +27308,8 @@ function computeCaseLuckStats(
   let totalOpened = 0;
   let totalActualScraps = 0;
   let totalExpectedScraps = 0;
+  let tradableActualScraps = 0;
+  let tradableExpectedScraps = 0;
   let totalActualOptimalCC = 0;
   let totalExpectedOptimalCC = 0;
   let totalWoodenActualCC = 0;
@@ -27125,6 +27525,8 @@ function computeCaseLuckStats(
       totalExpectedScraps += expectedScrapsValue;
       if (profile.tradable) {
         tradableOpened += n;
+        tradableActualScraps += actualScrapsValue;
+        tradableExpectedScraps += expectedScrapsValue;
         totalActualOptimalCC += actualOptimalCC;
         totalExpectedOptimalCC += expectedOptimalCC;
         gearSeedParts.push(`${code}:${Object.values(actualByRarity).join(',')}`);
@@ -27149,7 +27551,7 @@ function computeCaseLuckStats(
     const useCC = scrapUnitPrice > 0;
     const tradPct = simulateMultinomialPercentile(
       useCC ? overallTradableSpecs : overallScrapSpecs,
-      useCC ? totalActualOptimalCC : totalActualScraps,
+      useCC ? totalActualOptimalCC : tradableActualScraps,
       hashSeed(`trad:${gearSeedParts.join('|')}`),
       mcTrials
     );
@@ -27157,8 +27559,8 @@ function computeCaseLuckStats(
       ? totalExpectedOptimalCC > 0
         ? totalActualOptimalCC / totalExpectedOptimalCC
         : 1
-      : totalExpectedScraps > 0
-        ? totalActualScraps / totalExpectedScraps
+      : tradableExpectedScraps > 0
+        ? tradableActualScraps / tradableExpectedScraps
         : 1;
     groups.push({ n: tradableOpened, pct: tradPct, z: normalInv(tradPct / 100), ratio: tradRatio });
   }
@@ -27188,7 +27590,12 @@ function computeCaseLuckStats(
   }
 
   const overallMeta = luckLabelFromPct(overallPercentile);
-  const netLuckScraps = totalActualScraps - totalExpectedScraps;
+  const onlyToolbox = toolboxOpened > 0 && tradableOpened === 0 && woodenOpened === 0;
+  const tbNetProd = onlyToolbox
+    ? (Number(byCase.toolbox?.actualProd) || 0) - (Number(byCase.toolbox?.expectedProd) || 0)
+    : 0;
+  const netLuckScraps = onlyToolbox ? tbNetProd : totalActualScraps - totalExpectedScraps;
+  const netLuckUnit = onlyToolbox ? ' Prod' : ' pts';
   const hasCCNet = tradableOpened > 0 || (woodenOpened > 0 && activeCodes.includes('woodenCase'));
   const netLuckCC = (totalActualOptimalCC - totalExpectedOptimalCC) + (totalWoodenActualCC - totalWoodenExpectedCC);
 
@@ -27202,6 +27609,7 @@ function computeCaseLuckStats(
       totalActualScraps,
       totalExpectedScraps,
       netLuckScraps,
+      netLuckUnit,
       totalActualOptimalCC,
       totalExpectedOptimalCC,
       netLuckCC,
@@ -27294,13 +27702,14 @@ function buildAnalogDialSvg(pct, color, label, sub, { large = false, active = tr
   const w = large ? 276 : 232;
   const h = Math.round((w * 138) / 240);
 
+  // Zones aligned strictly with luckLabelFromPct cutoffs: Cursed [0-15], Unlucky [15-35], Average [35-65], Lucky [65-85], Blessed [85-100]
   const zones = [
-    [0, 25, '#dc2626'],
-    [25, 42, '#d97706'],
-    [42, 58, '#8b959e'],
-    [58, 85, '#1f8a4c'],
-    [85, 100, '#9333ea'],
-  ].map(([a, b, c]) => `<path d="${dialArcPath(cx, cy, rZone, a, b)}" fill="none" stroke="${c}" stroke-width="3.4" opacity="0.34" />`).join('');
+    [0, 15, '#dc2626'],
+    [15, 35, '#d97706'],
+    [35, 65, '#64748b'],
+    [65, 85, '#16a34a'],
+    [85, 100, '#15803d'],
+  ].map(([a, b, c]) => `<path d="${dialArcPath(cx, cy, rZone, a, b)}" fill="none" stroke="${c}" stroke-width="3.4" opacity="0.38" />`).join('');
 
   let ticks = '';
   for (let i = 0; i <= 20; i++) {
@@ -27544,7 +27953,8 @@ __exports.default = {
         if (raw && typeof raw === 'object') {
           if (['instant', 'limit', 'official'].includes(raw.pricingMode)) st.pricingMode = raw.pricingMode;
           if (Array.isArray(raw.enabledCases) && raw.enabledCases.length > 0) {
-            st.enabledCases = new Set(raw.enabledCases.filter((c) => CASE_PROFILES[c]));
+            const valid = raw.enabledCases.filter((c) => CASE_PROFILES[c]);
+            st.enabledCases = new Set(valid.length > 0 ? valid : Object.keys(CASE_PROFILES));
           }
         }
       } catch (_) {}
@@ -27594,7 +28004,7 @@ __exports.default = {
       els.mNetCC.textContent = ov.hasCCNet
         ? fmtSigned(ov.netLuckCC, 1, ' cc')
         : ov.totalOpened > 0
-          ? fmtSigned(ov.netLuckScraps, 0, ' pts')
+          ? fmtSigned(ov.netLuckScraps, ov.netLuckUnit === ' Prod' ? 1 : 0, ov.netLuckUnit || ' pts')
           : '—';
       els.mNetCC.className = `mono ${shownNetVal >= 0 ? 'text-safe' : 'text-warn'}`;
       els.mZ.textContent = ov.totalOpened > 0 ? fmtSigned(ov.overallZ, 2) : '—';
@@ -27667,7 +28077,7 @@ __exports.default = {
         els.heroNetCC.textContent = ov.hasCCNet
           ? fmtSigned(ov.netLuckCC, 1, ' cc')
           : ov.totalOpened > 0
-            ? fmtSigned(ov.netLuckScraps, 0, ' pts')
+            ? fmtSigned(ov.netLuckScraps, ov.netLuckUnit === ' Prod' ? 1 : 0, ov.netLuckUnit || ' pts')
             : '—';
         const heroVal = ov.hasCCNet ? ov.netLuckCC : ov.netLuckScraps;
         els.heroNetCC.className = `mono ${heroVal >= 0 ? 'text-safe' : 'text-warn'}`;
@@ -27815,7 +28225,13 @@ __exports.default = {
                   const exp = hasOpenings ? c.expectedByRarity[r] || 0 : 0;
                   if (ratePct <= 0 && act === 0) return '';
                   const diff = act - exp;
-                  const diffCls = diff > 0.25 ? 'text-safe' : diff < -0.25 ? 'text-warn' : '';
+                  const isBadMore = r === 'common';
+                  const diffCls =
+                    diff > 0.25
+                      ? isBadMore ? 'text-warn' : 'text-safe'
+                      : diff < -0.25
+                        ? isBadMore ? 'text-safe' : 'text-warn'
+                        : '';
                   const actPct = hasOpenings ? (act / Math.max(1, c.count)) * 100 : ratePct;
                   const barW = Math.min(100, actPct * 1.35);
                   const markerLeft = Math.min(99, ratePct * 1.35);
@@ -27848,12 +28264,21 @@ __exports.default = {
       }
       try {
         const market = await loadCaseMarketOnly(host.api.getActiveApiKey(), { force: true });
-        st.data = {
-          ...(st.data || { user: null, countsByCase: null, notablePulls: null, reachedHistoryEnd: true }),
-          ...market,
-        };
-        renderAll();
-        if (els.statusHint) els.statusHint.textContent = `Optimal EV updated (${host.ui.fmtHHMM(market.fetchedAt)})`;
+        if (market.hasMarketData) {
+          st.data = {
+            ...(st.data || { user: null, countsByCase: null, notablePulls: null, reachedHistoryEnd: true }),
+            ...market,
+          };
+          renderAll();
+          if (els.statusHint) els.statusHint.textContent = `Optimal EV updated (${host.ui.fmtHHMM(market.fetchedAt)})`;
+        } else {
+          if (!st.data) {
+            st.data = { user: null, countsByCase: null, notablePulls: null, reachedHistoryEnd: true, ...market };
+            renderAll();
+          }
+          if (els.statusHint) els.statusHint.textContent = 'Market API unavailable (rate-limited) — retry in a moment';
+          host.ui.showBanner('Market prices unavailable right now (possibly rate-limited). Keeping previous prices.', 'info');
+        }
       } catch (err) {
         host.ui.showBanner(err?.message || 'Failed to load case market prices.', 'error');
       } finally {
@@ -27875,9 +28300,14 @@ __exports.default = {
           : 'Loading full lifetime case history…';
       }
       try {
+        const fallbackUsername =
+          host.state.mode === 'live' && host.state.player.username && (!fallbackUserId || fallbackUserId === host.state.player.userId)
+            ? host.state.player.username
+            : '';
         const data = await loadCaseLuckData(apiKey, {
           playerIdentifier: identifier,
           fallbackUserId,
+          fallbackUsername,
           forceFullResync,
           onProgress: (msg) => {
             if (els.statusHint) els.statusHint.textContent = msg;
@@ -28118,20 +28548,77 @@ const TEMPLATES = {
   },
 };
 
+const PR_ALLOWED_TAGS = new Set([
+  'p', 'br', 'h1', 'h2', 'h3', 'h4', 'strong', 'b', 'em', 'i', 'u', 's', 'del',
+  'mark', 'span', 'ul', 'ol', 'li', 'blockquote', 'hr', 'a', 'img', 'details',
+  'summary', 'code', 'pre',
+]);
+const PR_ALLOWED_STYLES = new Set(['color', 'background-color', 'text-align', 'max-width', 'border-radius']);
+
+function isSafeUrl(val) {
+  const cleaned = String(val || '').replace(/[\u0000-\u001F\u007F\s]+/g, '');
+  return /^(https?:|mailto:)/i.test(cleaned);
+}
+
+function sanitizeInlineStyle(rawStyle) {
+  const kept = [];
+  for (const decl of String(rawStyle || '').split(';')) {
+    const idx = decl.indexOf(':');
+    if (idx <= 0) continue;
+    const prop = decl.slice(0, idx).trim().toLowerCase();
+    const val = decl.slice(idx + 1).trim();
+    if (!PR_ALLOWED_STYLES.has(prop) || !val) continue;
+    if (/expression|url\s*\(|javascript:|behavior|@import/i.test(val)) continue;
+    kept.push(`${prop}: ${val}`);
+  }
+  return kept.join('; ');
+}
+
 function sanitizeHtml(rawHtml) {
   const doc = new DOMParser().parseFromString(String(rawHtml || ''), 'text/html');
-  doc.querySelectorAll('script, style, iframe, object, embed, form, input, button').forEach((el) => el.remove());
-  doc.querySelectorAll('*').forEach((el) => {
-    for (const attr of Array.from(el.attributes)) {
-      const name = attr.name.toLowerCase();
-      const val = String(attr.value || '');
-      if (name.startsWith('on')) {
-        el.removeAttribute(attr.name);
-      } else if ((name === 'href' || name === 'src') && /^\s*javascript:/i.test(val)) {
-        el.removeAttribute(attr.name);
+  const walk = (parent) => {
+    for (const node of Array.from(parent.childNodes)) {
+      if (node.nodeType === Node.COMMENT_NODE) {
+        node.remove();
+        continue;
       }
+      if (node.nodeType !== Node.ELEMENT_NODE) continue;
+      const tag = node.tagName.toLowerCase();
+      if (!PR_ALLOWED_TAGS.has(tag)) {
+        if (['script', 'style', 'iframe', 'object', 'embed', 'svg', 'math', 'form', 'meta', 'base', 'link', 'template'].includes(tag)) {
+          node.remove();
+        } else {
+          walk(node);
+          while (node.firstChild) parent.insertBefore(node.firstChild, node);
+          node.remove();
+        }
+        continue;
+      }
+      for (const attr of Array.from(node.attributes)) {
+        const name = attr.name.toLowerCase();
+        const val = String(attr.value || '');
+        if (name === 'style') {
+          const cleanStyle = sanitizeInlineStyle(val);
+          if (cleanStyle) node.setAttribute('style', cleanStyle);
+          else node.removeAttribute('style');
+        } else if (tag === 'a' && name === 'href') {
+          if (!isSafeUrl(val)) node.removeAttribute('href');
+        } else if (tag === 'a' && (name === 'target' || name === 'rel')) {
+          continue;
+        } else if (tag === 'img' && name === 'src') {
+          if (!isSafeUrl(val)) node.removeAttribute('src');
+        } else if (tag === 'img' && name === 'alt') {
+          continue;
+        } else if (tag === 'details' && name === 'open') {
+          continue;
+        } else {
+          node.removeAttribute(attr.name);
+        }
+      }
+      walk(node);
     }
-  });
+  };
+  walk(doc.body);
   return doc.body.innerHTML;
 }
 
@@ -28346,15 +28833,15 @@ __exports.default = {
       const text = (els.editor.textContent || '').trim();
       const words = text ? text.split(/\s+/).length : 0;
       const chars = text.length;
-      const mins = Math.max(1, Math.round(words / 200));
+      const mins = words === 0 ? 0 : Math.max(1, Math.round(words / 200));
       els.stats.textContent = `${words} ${words === 1 ? 'word' : 'words'} · ${chars} chars · ~${mins} min read · ${st.saveLabel}`;
     }
 
-    function renderPreview() {
+    function renderPreview(preSanitizedHtml = null) {
       const d = getActiveDraft();
       if (!els.preview || !d) return;
       const safeTitle = host.ui.escapeHtml(d.title || 'Untitled article');
-      const safeBody = sanitizeHtml(d.html || '');
+      const safeBody = preSanitizedHtml !== null ? preSanitizedHtml : sanitizeHtml(d.html || '');
       els.preview.innerHTML = `<h1 class="pr-preview-h1">${safeTitle}</h1>${safeBody || '<p style="color:var(--text-dim);">Start typing on the left to preview your WarEra article…</p>'}`;
     }
 
@@ -28363,7 +28850,10 @@ __exports.default = {
       const { escapeHtml } = host.ui;
       const q = st.search.trim().toLowerCase();
       const filtered = q
-        ? st.drafts.filter((d) => (d.title || '').toLowerCase().includes(q) || (d.html || '').toLowerCase().includes(q))
+        ? st.drafts.filter((d) => {
+            const plain = String(d.html || '').replace(/<[^>]+>/g, ' ').toLowerCase();
+            return (d.title || '').toLowerCase().includes(q) || plain.includes(q);
+          })
         : st.drafts;
 
       if (filtered.length === 0) {
@@ -28400,6 +28890,7 @@ __exports.default = {
       renderDraftList();
     }
 
+    let saveDebounceTimer = null;
     function onContentChanged(fromSource = false) {
       const d = getActiveDraft();
       if (!d) return;
@@ -28408,9 +28899,12 @@ __exports.default = {
       d.updatedAt = Date.now();
       if (fromSource) els.editor.innerHTML = html;
       else if (els.htmlSource) els.htmlSource.value = html;
-      renderPreview();
-      saveDrafts();
-      renderDraftList();
+      renderPreview(html);
+      clearTimeout(saveDebounceTimer);
+      saveDebounceTimer = setTimeout(() => {
+        saveDrafts();
+        renderDraftList();
+      }, 280);
     }
 
     function setViewMode(mode) {
@@ -28468,21 +28962,27 @@ __exports.default = {
               'text/plain': new Blob([plain], { type: 'text/plain' }),
             }),
           ]);
-          host.ui.showBanner('Copied rich text! Paste (Ctrl+V) straight into WarEra’s newspaper editor.', 'success');
+          host.ui.showBanner('Copied rich text! Paste (Ctrl+V) straight into WarEra’s newspaper editor.', 'ok');
           return;
         }
       } catch (_) {}
 
-      // Fallback selection copy
+      // Fallback selection copy (works even when editor is hidden in preview/html mode)
       try {
+        const temp = document.createElement('div');
+        temp.style.position = 'fixed';
+        temp.style.left = '-9999px';
+        temp.innerHTML = html;
+        document.body.appendChild(temp);
         const range = document.createRange();
-        range.selectNodeContents(els.editor);
+        range.selectNodeContents(temp);
         const sel = window.getSelection();
         sel.removeAllRanges();
         sel.addRange(range);
         document.execCommand('copy');
         sel.removeAllRanges();
-        host.ui.showBanner('Copied rich text! Paste (Ctrl+V) straight into WarEra.', 'success');
+        temp.remove();
+        host.ui.showBanner('Copied rich text! Paste (Ctrl+V) straight into WarEra.', 'ok');
       } catch (_) {
         host.ui.showBanner('Copy blocked by browser — try Copy HTML instead.', 'error');
       }
@@ -28492,7 +28992,7 @@ __exports.default = {
       const html = sanitizeHtml(getActiveDraft()?.html || '');
       try {
         await navigator.clipboard.writeText(html);
-        host.ui.showBanner('Copied clean HTML source to clipboard.', 'success');
+        host.ui.showBanner('Copied clean HTML source to clipboard.', 'ok');
       } catch (_) {
         host.ui.showBanner('Copy blocked by browser — switch to HTML view and copy manually.', 'error');
       }
@@ -28547,6 +29047,8 @@ __exports.default = {
         if (delBtn) {
           e.stopPropagation();
           const id = delBtn.dataset.prDel;
+          const targetDraft = st.drafts.find((d) => d.id === id);
+          if (!window.confirm(`Delete draft "${targetDraft?.title || 'Untitled Article'}"?`)) return;
           if (st.drafts.length <= 1) {
             st.drafts[0] = { id: makeDraftId(), title: 'Untitled Article', html: '<p></p>', updatedAt: Date.now() };
             st.activeId = st.drafts[0].id;
@@ -28603,7 +29105,18 @@ __exports.default = {
       });
     }
     if (els.toolbar) {
+      els.toolbar.addEventListener('mousedown', (e) => {
+        if (e.target.closest('button')) e.preventDefault();
+      });
       els.toolbar.addEventListener('click', (e) => {
+        if (st.viewMode === 'preview') {
+          host.ui.showBanner('Switch to Split or Write view to edit formatting.', 'info');
+          return;
+        }
+        if (st.viewMode === 'html') {
+          host.ui.showBanner('Formatting buttons apply in Split or Write view.', 'info');
+          return;
+        }
         const cmdBtn = e.target.closest('[data-pr-cmd]');
         if (cmdBtn) {
           els.editor.focus();
@@ -28621,6 +29134,7 @@ __exports.default = {
         const colorBtn = e.target.closest('[data-pr-color]');
         if (colorBtn) {
           els.editor.focus();
+          try { document.execCommand('styleWithCSS', false, true); } catch (_) {}
           document.execCommand('foreColor', false, colorBtn.dataset.prColor);
           onContentChanged(false);
           return;
@@ -28652,7 +29166,10 @@ __exports.default = {
       els.insertBar.addEventListener('submit', (e) => {
         e.preventDefault();
         const url = (els.insertUrl.value || '').trim();
-        if (!url || !/^https?:\/\//i.test(url)) return;
+        if (!url || !/^https?:\/\//i.test(url)) {
+          host.ui.showBanner('Please enter a valid URL starting with https:// or http://', 'error');
+          return;
+        }
         restoreSelection();
         if (st.insertMode === 'img') {
           insertHtmlAtCursor(`<img src="${host.ui.escapeHtml(url)}" alt="Article image" style="max-width:100%; border-radius:6px;" /><p></p>`);
@@ -28669,9 +29186,23 @@ __exports.default = {
       });
     }
     if (els.emojiStrip) {
+      els.emojiStrip.addEventListener('mousedown', (e) => {
+        if (e.target.closest('button')) e.preventDefault();
+      });
       els.emojiStrip.addEventListener('click', (e) => {
         const btn = e.target.closest('[data-pr-emoji]');
-        if (btn) insertHtmlAtCursor(btn.dataset.prEmoji);
+        if (btn) {
+          if (st.viewMode === 'preview') return;
+          if (st.viewMode === 'html' && els.htmlSource) {
+            const s = els.htmlSource.selectionStart ?? els.htmlSource.value.length;
+            const en = els.htmlSource.selectionEnd ?? s;
+            const v = els.htmlSource.value;
+            els.htmlSource.value = v.slice(0, s) + btn.dataset.prEmoji + v.slice(en);
+            onContentChanged(true);
+            return;
+          }
+          insertHtmlAtCursor(btn.dataset.prEmoji);
+        }
       });
     }
     if (els.copyRichBtn) els.copyRichBtn.addEventListener('click', copyForWarEra);
@@ -28760,6 +29291,7 @@ __exports["WARERA_WORLD_GEO"] = WARERA_WORLD_GEO;
  */
 const { WARERA_WORLD_SNAPSHOT } = __require("js/world-snapshot.js");
 const { WARERA_WORLD_GEO } = __require("js/world-geo.js");
+const { trpcGet, trpcBatchGet } = __require("js/warera-api.js");
 const SVG_NS = 'http://www.w3.org/2000/svg';
 const WIDGET_STORAGE_KEY = 'wrr_field_unit_widgets_v1';
 const DEFAULT_SLOTS = ['edging', 'wars', 'market', null];
@@ -29059,6 +29591,11 @@ function distributeKeypadCards() {
     pressBank.appendChild(card);
   }
 
+  for (const [bankKey, el] of [['war', warBank], ['eco', ecoBank], ['press', pressBank]]) {
+    const cntEl = document.querySelector(`[data-collapse-bank="${bankKey}"] .fu-well-cnt`);
+    if (cntEl) cntEl.textContent = String(el.querySelectorAll('.home-tool-card').length);
+  }
+
   src.classList.add('is-distributed');
   return true;
 }
@@ -29080,12 +29617,17 @@ function wireNavigationSync() {
     homeKey.addEventListener('click', () => realHomeBtn.click());
   }
 
+  let wasOnHome = false;
   const sync = () => {
     const onHome = Boolean(viewHome && !viewHome.hidden);
     if (homeKey) {
       homeKey.classList.toggle('is-active', onHome);
       homeKey.setAttribute('aria-current', onHome ? 'page' : 'false');
     }
+    if (onHome && !wasOnHome) {
+      renderWidgets();
+    }
+    wasOnHome = onHome;
   };
 
   sync();
@@ -29605,6 +30147,12 @@ function wireMapEvents() {
       clampPan();
       applyTransform();
     });
+    const cancelDrag = () => {
+      if (!state.drag.active) return;
+      state.drag.active = false;
+      viewport.classList.remove('is-dragging');
+    };
+    window.addEventListener('pointercancel', cancelDrag);
     window.addEventListener('pointerup', (e) => {
       if (!state.drag.active) return;
       const moved = state.drag.moved;
@@ -29658,18 +30206,11 @@ function wireMapEvents() {
       syncBtn.disabled = true;
       syncBtn.textContent = 'Syncing…';
       try {
-        const trpc = async (proc, inp) => {
-          const u = `https://api2.warera.io/trpc/${encodeURIComponent(proc)}?input=${encodeURIComponent(JSON.stringify(inp))}`;
-          const res = await fetch(u, { method: 'GET', headers: { Accept: 'application/json' }, credentials: 'omit' });
-          if (!res.ok) throw new Error(`HTTP ${res.status}`);
-          const j = await res.json();
-          const d = j && j.result ? j.result.data : null;
-          return d && typeof d === 'object' && 'json' in d ? d.json : d;
-        };
+        const apiKey = document.getElementById('api-token-input')?.value?.trim() || '';
         const [regionsObj, countriesList, battlesRes] = await Promise.all([
-          trpc('region.getRegionsObject', {}),
-          trpc('country.getAllCountries', {}),
-          trpc('battle.getBattles', { isActive: true, limit: 100 }),
+          trpcGet('region.getRegionsObject', {}, apiKey),
+          trpcGet('country.getAllCountries', {}, apiKey),
+          trpcGet('battle.getBattles', { isActive: true, limit: 100 }, apiKey),
         ]);
         const countries = {};
         const allianceIds = new Set();
@@ -29680,14 +30221,19 @@ function wireMapEvents() {
           countries[String(c._id)] = [String(c.name || ''), String(c.code || '').toLowerCase(), String(c.scheme || 'gray').toLowerCase(), String(c.mapAccent || 'normal').toLowerCase(), aid];
         }
         const alliances = { ...(state.snap.alliances || {}) };
-        await Promise.allSettled(
-          Array.from(allianceIds).map(async (aid) => {
-            const a = await trpc('alliance.getById', { allianceId: aid });
+        const aidArr = Array.from(allianceIds);
+        for (let i = 0; i < aidArr.length; i += 10) {
+          const chunk = aidArr.slice(i, i + 10);
+          const batchRes = await trpcBatchGet(
+            chunk.map((aid) => ({ procedure: 'alliance.getById', input: { allianceId: aid } })),
+            apiKey
+          ).catch(() => []);
+          for (const a of batchRes) {
             if (a && a._id) {
               alliances[String(a._id)] = [String(a.name || ''), String(a.scheme || 'gray').toLowerCase(), String(a.mapAccent || 'normal').toLowerCase()];
             }
-          })
-        );
+          }
+        }
         const regions = [];
         for (const [rid, r] of Object.entries(regionsObj || {})) {
           if (!r || !Array.isArray(r.position) || r.position.length !== 2) continue;
@@ -29698,6 +30244,7 @@ function wireMapEvents() {
         state.snap = { capturedAt: new Date().toISOString(), countries, alliances, regions, battles };
         rebuildIndexes();
         renderMapState();
+        if (state.selectedCountryId) selectCountry(state.selectedCountryId);
         renderWidgets();
         syncBtn.textContent = '✓ Live';
         setTimeout(() => { syncBtn.textContent = '↻ Sync'; }, 1800);
@@ -29713,15 +30260,34 @@ function wireMapEvents() {
 
 /* === 5. EXPANSION BAY: 4 CUSTOMIZABLE WIDGETS SYNCED WITH REAL TOOLS === */
 function readLiveEdgingStats() {
-  const hpCur = parseFloat(document.getElementById('m-hp-cur')?.value) || 92;
-  const hpMax = Math.max(10, parseFloat(document.getElementById('m-hp-max')?.value) || 100);
-  const hpRegen = parseFloat(document.getElementById('m-hp-regen')?.value) || 10;
-  const fdCur = parseFloat(document.getElementById('m-food-cur')?.value) || 7.4;
-  const fdMax = Math.max(1, parseFloat(document.getElementById('m-food-max')?.value) || 8);
-  const fdRegen = parseFloat(document.getElementById('m-food-regen')?.value) || 0.8;
+  const numOr = (id, fallback) => {
+    const raw = document.getElementById(id)?.value;
+    if (raw === undefined || raw === null || raw === '') return fallback;
+    const v = parseFloat(raw);
+    return Number.isFinite(v) ? v : fallback;
+  };
+  const hpCur = Math.max(0, numOr('m-hp-cur', 92));
+  const hpMax = Math.max(10, numOr('m-hp-max', 100));
+  const hpRegen = Math.max(0.01, numOr('m-hp-regen', 10));
+  const fdCur = Math.max(0, numOr('m-food-cur', 7.4));
+  const fdMax = Math.max(1, numOr('m-food-max', 8));
+  const fdRegen = Math.max(0.01, numOr('m-food-regen', 0.8));
   const realSlider = document.getElementById('hours-slider');
   const hrs = realSlider ? parseFloat(realSlider.value) : state.edgingHours;
   return { hpCur, hpMax, hpRegen, fdCur, fdMax, fdRegen, hrs: Number.isFinite(hrs) ? hrs : state.edgingHours };
+}
+
+function calcWidgetEdgingTargets(s, hrs) {
+  const now = new Date();
+  const nextMin = (60 - now.getUTCMinutes()) % 60 || 60;
+  const targetMs = Date.now() + hrs * 3_600_000;
+  const firstTickMs = Date.now() + nextMin * 60_000;
+  const ticks = targetMs >= firstTickMs ? 1 + Math.floor((targetMs - firstTickMs) / 3_600_000) : 0;
+  const hpT = Math.max(0, +(s.hpMax - ticks * s.hpRegen).toFixed(1));
+  const hpS = Math.max(0, Math.min(s.hpCur, +(s.hpCur - hpT).toFixed(1)));
+  const fT = Math.max(0, +(s.fdMax - ticks * s.fdRegen).toFixed(1));
+  const fS = Math.max(0, Math.min(s.fdCur, Math.floor(s.fdCur - fT + 1e-6)));
+  return { hpT, hpS, fT, fS, ticks };
 }
 
 function widgetContent(id) {
@@ -29729,18 +30295,15 @@ function widgetContent(id) {
   if (id === 'edging') {
     const s = readLiveEdgingStats();
     const t = s.hrs;
-    const hpT = Math.max(0, s.hpMax - t * s.hpRegen);
-    const hpS = Math.max(0, Math.min(s.hpCur, +(s.hpCur - hpT).toFixed(1)));
-    const fT = Math.max(0, +(s.fdMax - t * s.fdRegen).toFixed(1));
-    const fS = Math.max(0, Math.min(s.fdCur, +(s.fdCur - fT).toFixed(1)));
+    const { hpT, hpS, fT, fS } = calcWidgetEdgingTargets(s, t);
     return {
       title: 'Edging Planner', cls: 'war', toolId: 'edging',
       html: `<div class="w-edg-row">
-        <div class="w-edg-top mono"><span>HP (${s.hpCur}/${s.hpMax})</span><strong style="color:${pal.warText}" id="ww-hp">${hpS} HP</strong></div>
+        <div class="w-edg-top mono"><span id="ww-hp-lbl">HP (${Math.round(s.hpCur)}/${Math.round(s.hpMax)})</span><strong style="color:${pal.warText}" id="ww-hp">${hpS} HP</strong></div>
         <div class="w-bar hp"><i id="ww-hp-fill" style="width:${Math.min(100, s.hpCur / s.hpMax * 100).toFixed(1)}%"></i><b id="ww-hp-pin" style="left:${Math.min(100, hpT / s.hpMax * 100).toFixed(1)}%"></b></div>
       </div>
       <div class="w-edg-row">
-        <div class="w-edg-top mono"><span>Food (${s.fdCur}/${s.fdMax})</span><strong style="color:${pal.resText}" id="ww-fd">${fS.toFixed(1)} Food</strong></div>
+        <div class="w-edg-top mono"><span id="ww-fd-lbl">Food (${s.fdCur.toFixed(1)}/${s.fdMax.toFixed(1)})</span><strong style="color:${pal.resText}" id="ww-fd">${fS} Food</strong></div>
         <div class="w-bar fd"><i id="ww-fd-fill" style="width:${Math.min(100, s.fdCur / s.fdMax * 100).toFixed(1)}%"></i><b id="ww-fd-pin" style="left:${Math.min(100, fT / s.fdMax * 100).toFixed(1)}%"></b></div>
       </div>
       <div class="w-edg-foot">
@@ -29897,12 +30460,21 @@ function renderWidgets() {
   });
 
   grid.querySelectorAll('[data-open-picker]').forEach((el) => {
-    el.addEventListener('click', (e) => {
+    const toggle = (e) => {
       e.stopPropagation();
       const idx = Number(el.dataset.openPicker);
       state.openPickerSlot = state.openPickerSlot === idx ? null : idx;
       renderWidgets();
-    });
+    };
+    el.addEventListener('click', toggle);
+    if (el.getAttribute('role') === 'button') {
+      el.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          toggle(e);
+        }
+      });
+    }
   });
 
   grid.querySelectorAll('[data-clear-slot]').forEach((el) => {
@@ -29959,15 +30531,16 @@ function updateEdgingWidgetNumbers(overrideHours) {
   if (!grid) return;
   const s = readLiveEdgingStats();
   const t = typeof overrideHours === 'number' ? overrideHours : s.hrs;
-  const hpT = Math.max(0, s.hpMax - t * s.hpRegen);
-  const hpS = Math.max(0, Math.min(s.hpCur, +(s.hpCur - hpT).toFixed(1)));
-  const fT = Math.max(0, +(s.fdMax - t * s.fdRegen).toFixed(1));
-  const fS = Math.max(0, Math.min(s.fdCur, +(s.fdCur - fT).toFixed(1)));
+  const { hpT, hpS, fT, fS } = calcWidgetEdgingTargets(s, t);
+  const hpLbl = grid.querySelector('#ww-hp-lbl');
+  const fdLbl = grid.querySelector('#ww-fd-lbl');
   const hpEl = grid.querySelector('#ww-hp');
   const fdEl = grid.querySelector('#ww-fd');
   const hrsEl = grid.querySelector('#ww-hrs');
+  if (hpLbl) hpLbl.textContent = `HP (${Math.round(s.hpCur)}/${Math.round(s.hpMax)})`;
+  if (fdLbl) fdLbl.textContent = `Food (${s.fdCur.toFixed(1)}/${s.fdMax.toFixed(1)})`;
   if (hpEl) hpEl.textContent = `${hpS} HP`;
-  if (fdEl) fdEl.textContent = `${fS.toFixed(1)} Food`;
+  if (fdEl) fdEl.textContent = `${fS} Food`;
   if (hrsEl) hrsEl.textContent = `${Number.isInteger(t) ? t : t.toFixed(1)}h`;
   const hpPin = grid.querySelector('#ww-hp-pin');
   const fdPin = grid.querySelector('#ww-fd-pin');
@@ -30075,7 +30648,7 @@ const { isAndroidApp, getAndroidPermissionStatus, requestAndroidNotificationPerm
 const { loadPlayerProfile, refreshPlayerStats, verifyApiKey, resolveApiKeyOwnerId, getRateState, extractFoodConfigs, searchPlayerSuggestions, rankPlayerSuggestions, extractUserIdFromInput } = __require("js/warera-api.js");
 const { REGISTERED_TOOLS } = __require("js/tools-registry.js");
 const { initFieldUnit } = __require("js/field-unit.js");
-const APP_VERSION = 'v1.0.73-dev';
+const APP_VERSION = 'v1.0.74-dev';
 
 const STORAGE_KEYS = {
   token: 'warera_tools_api_key_v1',
@@ -30657,25 +31230,40 @@ function renderAll() {
   const activeTool = toolsById.get(state.activeView);
   const activeInst = toolInstances.get(state.activeView);
   const customName = activeInst?.getDisplayUsername?.();
+  const isUnloadedPlaceholder = Boolean(
+    !customName &&
+    activeTool?.usesPlayerBar &&
+    !activeTool?.supportsDemoMode &&
+    state.mode !== 'live' &&
+    !activeInst?.hasLoadedData?.()
+  );
   if (customName) {
     els.displayUsername.textContent = customName;
-  } else if (activeTool?.usesPlayerBar && !activeTool?.supportsDemoMode && state.mode !== 'live' && !activeInst?.hasLoadedData?.()) {
+  } else if (isUnloadedPlaceholder) {
     els.displayUsername.textContent = 'Select a player';
   } else {
     els.displayUsername.textContent = state.player.username;
   }
   if (els.playerPillSub) {
-    const p = state.player;
-    els.playerPillSub.innerHTML = `Lvl ${p.level} · <span class="fu-stat-ico" aria-hidden="true">❤️</span> ${Math.round(p.hpCur)}/${Math.round(p.hpMax)} · <span class="fu-stat-ico" aria-hidden="true">🍖</span> ${fmtNum(p.foodCur, 1)}`;
+    if (isUnloadedPlaceholder) {
+      els.playerPillSub.textContent = 'No player loaded';
+    } else {
+      const p = state.player;
+      els.playerPillSub.innerHTML = `Lvl ${p.level} · <span class="fu-stat-ico" aria-hidden="true">❤️</span> ${Math.round(p.hpCur)}/${Math.round(p.hpMax)} · <span class="fu-stat-ico" aria-hidden="true">🍖</span> ${fmtNum(p.foodCur, 1)}`;
+    }
   }
   const buffInfo = renderPlayerBuffBadges(nowMs);
   if (els.corePlayerStats) {
-    const p = state.player;
-    els.corePlayerStats.innerHTML = `<span class="meta-chip">Lvl <strong class="mono">${p.level}</strong></span>`
-      + `<span class="meta-chip">HP <strong class="mono">${Math.round(p.hpCur)} / ${Math.round(p.hpMax)}</strong></span>`
-      + `<span class="meta-chip">Food <strong class="mono">${fmtNum(p.foodCur, 1)} / ${fmtNum(p.foodMax, 1)}</strong></span>`
-      + `<span class="meta-chip">Armor <strong class="mono">${Math.round(p.armorPct)}%</strong> · Dodge <strong class="mono">${Math.round(p.dodgePct)}%</strong></span>`
-      + buffInfo.metaHtml;
+    if (isUnloadedPlaceholder) {
+      els.corePlayerStats.innerHTML = '<span class="meta-chip">No player loaded</span>';
+    } else {
+      const p = state.player;
+      els.corePlayerStats.innerHTML = `<span class="meta-chip">Lvl <strong class="mono">${p.level}</strong></span>`
+        + `<span class="meta-chip">HP <strong class="mono">${Math.round(p.hpCur)} / ${Math.round(p.hpMax)}</strong></span>`
+        + `<span class="meta-chip">Food <strong class="mono">${fmtNum(p.foodCur, 1)} / ${fmtNum(p.foodMax, 1)}</strong></span>`
+        + `<span class="meta-chip">Armor <strong class="mono">${Math.round(p.armorPct)}%</strong> · Dodge <strong class="mono">${Math.round(p.dodgePct)}%</strong></span>`
+        + buffInfo.metaHtml;
+    }
   }
 
   for (const inst of toolInstances.values()) {
@@ -30734,6 +31322,7 @@ els.clearTokenBtn.addEventListener('click', () => {
     localStorage.removeItem(STORAGE_KEYS.remember);
   } catch (_) {}
   updateApiModeUI();
+  renderAll();
   showApiKeyStatus('API key cleared. Switched to Public API.', 'info');
 });
 
@@ -31251,11 +31840,20 @@ els.tokenInput.addEventListener('input', () => {
   keyDetectTimer = setTimeout(() => verifyAndApplyApiKey(val), 450);
 });
 
+let playerLoadSeq = 0;
+
 async function handleLoadPlayer(e, opts = {}) {
   e?.preventDefault();
   e?.stopPropagation?.();
 
-  if (!opts.forcedIdentifier && autofill.open && autofill.items.length > 0 && !autofill.selectedUserId) {
+  const rawInput = els.identifierInput.value.trim();
+  if (
+    !opts.forcedIdentifier &&
+    autofill.open &&
+    autofill.items.length > 0 &&
+    !autofill.selectedUserId &&
+    autofill.query === rawInput
+  ) {
     const top = autofill.items[autofill.activeIndex] || autofill.items[0];
     applyAutofillSelection(top, { autoLoad: true });
     return;
@@ -31269,7 +31867,6 @@ async function handleLoadPlayer(e, opts = {}) {
     return;
   }
 
-  const rawInput = els.identifierInput.value.trim();
   const identifier = opts.forcedIdentifier !== undefined ? opts.forcedIdentifier : autofill.selectedUserId || rawInput;
   const apiKey = getActiveApiKey();
 
@@ -31283,6 +31880,7 @@ async function handleLoadPlayer(e, opts = {}) {
   }
 
   closeAutofill();
+  const reqSeq = ++playerLoadSeq;
 
   if (els.rememberChk.checked && apiKey) {
     try {
@@ -31299,29 +31897,35 @@ async function handleLoadPlayer(e, opts = {}) {
   try {
     if (typeof activeInst?.customLoadPlayer === 'function') {
       await activeInst.customLoadPlayer({ identifier, apiKey, opts });
+      if (reqSeq !== playerLoadSeq) return;
       els.refreshBtn.disabled = !(state.mode === 'live' || activeInst.hasLoadedData?.());
     } else {
       let effectiveIdentifier = identifier;
       if (!effectiveIdentifier && apiKey) {
         effectiveIdentifier = await resolveApiKeyOwnerId(apiKey);
+        if (reqSeq !== playerLoadSeq) return;
         if (!effectiveIdentifier) {
           throw new Error('Enter your WarEra username or User ID in the Player box to load your stats.');
         }
       }
       const result = await loadPlayerProfile(effectiveIdentifier, apiKey);
+      if (reqSeq !== playerLoadSeq) return;
       applyLoadedPlayerResult(result, apiKey, 'Loaded live stats for', {
         showStatus: !activeTool?.suppressDefaultLoadBanner,
       });
     }
   } catch (err) {
+    if (reqSeq !== playerLoadSeq) return;
     if (err.code !== 'COOLDOWN' && err.code !== 'RATE_LIMITED') {
       setConnectionCollapsed(false);
     }
     showBanner(err.message || 'Failed to load player data.', 'error');
     if (state.mode === 'live' || activeInst?.hasLoadedData?.()) els.refreshBtn.disabled = false;
   } finally {
-    els.loadBtn.disabled = false;
-    els.loadBtn.textContent = 'Load';
+    if (reqSeq === playerLoadSeq) {
+      els.loadBtn.disabled = false;
+      els.loadBtn.textContent = 'Load';
+    }
   }
 }
 
@@ -31354,7 +31958,7 @@ function readManualInputs() {
   state.player.foodRegen = Math.max(0.05, Number(els.mFoodRegen.value) || foodMax * 0.1);
   state.player.armorPct = Math.min(90, Math.max(0, Number(els.mArmor.value) || 0));
   state.player.dodgePct = Math.min(90, Math.max(0, Number(els.mDodge.value) || 0));
-  if (state.mode === 'demo') {
+  if (state.mode !== 'manual') {
     state.mode = 'manual';
     els.lastSyncLabel.textContent = 'Mode: Manual stats';
   }
@@ -31494,7 +32098,10 @@ function applyFieldTheme(mode, accentHex, { persist = false, isAuto = false } = 
 
   if (persist) {
     try {
-      localStorage.setItem(STORAGE_KEYS.customTheme, JSON.stringify({ mode: cleanMode, accent: customAccent }));
+      localStorage.setItem(
+        STORAGE_KEYS.customTheme,
+        JSON.stringify({ mode: themeState.isAuto ? 'auto' : cleanMode, accent: customAccent })
+      );
     } catch (_) {}
   }
 
@@ -31744,6 +32351,8 @@ function wireHomeReorderEvents() {
   }
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape' && els.homeReorderModal && !els.homeReorderModal.hidden) {
+      document.querySelectorAll('.hr-drag-ghost').forEach((g) => g.remove());
+      document.body.classList.remove('is-hr-dragging');
       setHomeReorderPanelOpen(false);
       els.homeReorderBtn?.focus();
     }
@@ -32039,7 +32648,8 @@ function setActiveToolTab(tabKey, { skipAutoCarry = false } = {}) {
 }
 
 window.addEventListener('hashchange', () => {
-  const hashTab = (window.location.hash || '').replace(/^#/, '').toLowerCase();
+  const rawHash = (window.location.hash || '').replace(/^#/, '').toLowerCase();
+  const hashTab = rawHash === 'companies' ? 'optimizer' : rawHash;
   const nextView = VALID_TABS.has(hashTab) ? hashTab : 'home';
   if (nextView !== state.activeView) {
     setActiveToolTab(nextView);
@@ -32509,7 +33119,8 @@ async function init() {
   let savedToken = '';
   let savedTab = 'home';
   try {
-    const hashTab = (window.location.hash || '').replace(/^#/, '').toLowerCase();
+    const rawHash = (window.location.hash || '').replace(/^#/, '').toLowerCase();
+    const hashTab = rawHash === 'companies' ? 'optimizer' : rawHash;
     const storedTab = localStorage.getItem(STORAGE_KEYS.activeTab) || 'home';
     savedTab = VALID_TABS.has(hashTab) ? hashTab : VALID_TABS.has(storedTab) ? storedTab : 'home';
     const remember = localStorage.getItem(STORAGE_KEYS.remember) === '1';
@@ -32583,6 +33194,12 @@ async function init() {
     }
     if (els.playerDropdown && !els.playerDropdown.hidden) {
       setPlayerDropdownOpen(false);
+      return true;
+    }
+    if (els.homeReorderModal && !els.homeReorderModal.hidden) {
+      document.querySelectorAll('.hr-drag-ghost').forEach((g) => g.remove());
+      document.body.classList.remove('is-hr-dragging');
+      setHomeReorderPanelOpen(false);
       return true;
     }
     if (state.activeView !== 'home') {
