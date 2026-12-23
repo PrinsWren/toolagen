@@ -2,7 +2,7 @@
  * Toolagen — Bounty Hunter Tool Module
  */
 
-import { scanBountyHunterData } from './api.js?v=1.0.75-dev';
+import { scanBountyHunterData } from './api.js?v=1.0.76-dev';
 
 const STORAGE_KEY_PREFS = 'toolagen_bounty_prefs_v1';
 const STORAGE_KEY_CLEARED = 'toolagen_bounty_cleared_v1';
@@ -136,7 +136,7 @@ export default {
   shortName: 'Bounty Hunter',
   pageTitle: 'Toolagen — Bounty Hunter',
   category: 'war',
-  homeTag: 'Battle & Contracts',
+  homeTag: 'Bounty Alerts',
   description: 'Watch for MU mercenary contracts and live bounties on fights with your orders, gated by buff and attack readiness.',
   homeCta: 'Open hunter →',
   usesPlayerBar: true,

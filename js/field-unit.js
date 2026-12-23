@@ -10,9 +10,9 @@
  *    with the real Edging Calculator, Active Wars pinging the map, quick ↗ links)
  */
 
-import { WARERA_WORLD_SNAPSHOT } from './world-snapshot.js?v=1.0.75-dev';
-import { WARERA_WORLD_GEO } from './world-geo.js?v=1.0.75-dev';
-import { trpcGet, trpcBatchGet } from './warera-api.js?v=1.0.75-dev';
+import { WARERA_WORLD_SNAPSHOT } from './world-snapshot.js?v=1.0.76-dev';
+import { WARERA_WORLD_GEO } from './world-geo.js?v=1.0.76-dev';
+import { trpcGet, trpcBatchGet } from './warera-api.js?v=1.0.76-dev';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 const WIDGET_STORAGE_KEY = 'wrr_field_unit_widgets_v1';

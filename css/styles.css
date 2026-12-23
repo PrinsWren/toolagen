@@ -9719,7 +9719,12 @@ body.fu-body[data-fu-mode='dark'] .fu-player-pill {
   .cl-pricing-inline .ga-select {
     width: 100%;
   }
+  .pr-title-row {
+    flex-direction: column;
+    align-items: stretch;
+  }
   .pr-title-input {
+    flex: 1 1 auto;
     font-size: 15px;
     min-width: 0;
     width: 100%;

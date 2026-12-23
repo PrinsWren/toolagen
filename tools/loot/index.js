@@ -5,7 +5,7 @@
  * Pick a rarity filter → see the exact gear icon, item name, and damage needed,
  * honoring your country's alliances, defensive pacts, NAPs, and wars by default.
  */
-import { loadLootSniperData } from './api.js?v=1.0.75-dev';
+import { loadLootSniperData } from './api.js?v=1.0.76-dev';
 import {
   FOOD_OPTIONS,
   AMMO_OPTIONS,
@@ -13,7 +13,7 @@ import {
   getGearIconSvg,
   computePlayerCombatCapability,
   scoreBattleOpportunities,
-} from './engine.js?v=1.0.75-dev';
+} from './engine.js?v=1.0.76-dev';
 
 const STORAGE_KEY = 'toolagen_loot_vulture_prefs_v1';
 

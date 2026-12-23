@@ -9759,7 +9759,12 @@ body.fu-body[data-fu-mode='dark'] .fu-player-pill {
   .cl-pricing-inline .ga-select {
     width: 100%;
   }
+  .pr-title-row {
+    flex-direction: column;
+    align-items: stretch;
+  }
   .pr-title-input {
+    flex: 1 1 auto;
     font-size: 15px;
     min-width: 0;
     width: 100%;
@@ -10182,7 +10187,7 @@ body.fu-body[data-fu-mode='dark'] .fu-player-pill {
         </div>
 
         <p class="footer-note fu-footer-note mono">
-          <span>Toolagen <span id="footer-version">v1.0.75-dev</span> · WarEra tools by Bornagen</span>
+          <span>Toolagen <span id="footer-version">v1.0.76-dev</span> · WarEra tools by Bornagen</span>
           <span class="footer-sep" id="branch-switch-sep" aria-hidden="true" hidden>·</span>
           <a href="../" class="footer-link" id="branch-switch-link" hidden>Stable (main)</a>
         </p>
@@ -13941,7 +13946,7 @@ __exports.default = {
   shortName: 'Bounty Hunter',
   pageTitle: 'Toolagen — Bounty Hunter',
   category: 'war',
-  homeTag: 'Battle & Contracts',
+  homeTag: 'Bounty Alerts',
   description: 'Watch for MU mercenary contracts and live bounties on fights with your orders, gated by buff and attack readiness.',
   homeCta: 'Open hunter →',
   usesPlayerBar: true,
@@ -30766,7 +30771,7 @@ const { isAndroidApp, getAndroidPermissionStatus, requestAndroidNotificationPerm
 const { loadPlayerProfile, refreshPlayerStats, verifyApiKey, resolveApiKeyOwnerId, getRateState, extractFoodConfigs, searchPlayerSuggestions, rankPlayerSuggestions, extractUserIdFromInput } = __require("js/warera-api.js");
 const { REGISTERED_TOOLS } = __require("js/tools-registry.js");
 const { initFieldUnit } = __require("js/field-unit.js");
-const APP_VERSION = 'v1.0.75-dev';
+const APP_VERSION = 'v1.0.76-dev';
 
 const STORAGE_KEYS = {
   token: 'warera_tools_api_key_v1',
