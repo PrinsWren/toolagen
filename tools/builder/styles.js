@@ -31,18 +31,12 @@ export const BUILDER_SCOPED_CSS = `
   color: var(--text-muted);
 }
 
-.bld-head-left {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-}
-
+.bld-head-left,
 .bld-head-right {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 6px;
+  gap: 6px 8px;
 }
 
 /* === 1. Hero Current Overview (6 KPI Cards) === */
@@ -53,15 +47,11 @@ export const BUILDER_SCOPED_CSS = `
 }
 
 @media (max-width: 1080px) {
-  .bld-kpi-grid {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
+  .bld-kpi-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
 
 @media (max-width: 560px) {
-  .bld-kpi-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
+  .bld-kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 
 .bld-kpi-card {
@@ -77,9 +67,7 @@ export const BUILDER_SCOPED_CSS = `
 
 .bld-kpi-bar {
   position: absolute;
-  top: 0;
-  left: 0;
-  right: 0;
+  top: 0; left: 0; right: 0;
   height: 3px;
 }
 
@@ -96,7 +84,7 @@ export const BUILDER_SCOPED_CSS = `
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
-  gap: 6px;
+  gap: 5px;
   margin-top: 3px;
 }
 
@@ -125,7 +113,7 @@ export const BUILDER_SCOPED_CSS = `
   font-family: var(--font-mono);
   font-size: 10.5px;
   font-weight: 700;
-  padding: 1px 5px;
+  padding: 1px 6px;
   border-radius: 4px;
   white-space: nowrap;
 }
@@ -154,13 +142,19 @@ export const BUILDER_SCOPED_CSS = `
   border: 1px solid var(--accent-border);
 }
 
+.bld-delta-pill.is-info {
+  background: rgba(59, 130, 246, 0.14);
+  color: #3b82f6;
+  border: 1px solid rgba(59, 130, 246, 0.36);
+}
+
 /* Effective combat strip + cashflow bar */
 .bld-combat-strip {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 8px 14px;
+  gap: 6px 14px;
   margin-top: 10px;
   padding-top: 9px;
   border-top: 1px solid var(--border);
@@ -172,16 +166,11 @@ export const BUILDER_SCOPED_CSS = `
 .bld-combat-stats {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px 12px;
+  gap: 5px 12px;
 }
 
-.bld-combat-stats strong {
-  color: var(--text);
-}
-
-.bld-combat-stats .is-over {
-  color: var(--safe-text, var(--safe));
-}
+.bld-combat-stats strong { color: var(--text); }
+.bld-combat-stats .is-over { color: var(--safe-text, var(--safe)); }
 
 .bld-cashbar {
   display: flex;
@@ -193,8 +182,8 @@ export const BUILDER_SCOPED_CSS = `
   margin-top: 6px;
 }
 
-.bld-cashbar-eco { background: #3b82f6; height: 100%; }
-.bld-cashbar-fight { background: var(--safe); height: 100%; }
+.bld-cashbar-eco { background: #3b82f6; height: 100%; transition: width 0.15s ease; }
+.bld-cashbar-fight { background: var(--safe); height: 100%; transition: width 0.15s ease; }
 
 /* === 2. Quick Target & Minimum Pill Bar === */
 .bld-quick-bar {
@@ -233,9 +222,8 @@ export const BUILDER_SCOPED_CSS = `
   transition: border-color 0.12s ease, background 0.12s ease, color 0.12s ease;
 }
 
-.bld-pill:hover {
-  border-color: var(--accent);
-}
+.bld-pill:hover { border-color: var(--accent); }
+.bld-pill.is-sm { font-size: 10.5px; padding: 2px 6px; }
 
 .bld-pill.is-active {
   background: var(--accent);
@@ -258,7 +246,7 @@ export const BUILDER_SCOPED_CSS = `
 }
 
 .bld-solver-btn {
-  flex: 1 1 160px;
+  flex: 1 1 155px;
   text-align: left;
   padding: 10px 12px;
   border-radius: var(--radius-md);
@@ -270,13 +258,8 @@ export const BUILDER_SCOPED_CSS = `
   transition: border-color 0.12s ease, transform 0.08s ease;
 }
 
-.bld-solver-btn:hover {
-  border-color: var(--accent);
-}
-
-.bld-solver-btn:active {
-  transform: translateY(1px);
-}
+.bld-solver-btn:hover { border-color: var(--accent); }
+.bld-solver-btn:active { transform: translateY(1px); }
 
 .bld-solver-btn.is-active {
   border-color: var(--accent);
@@ -290,10 +273,7 @@ export const BUILDER_SCOPED_CSS = `
   gap: 8px;
 }
 
-.bld-solver-title {
-  font-size: 13.5px;
-  font-weight: 700;
-}
+.bld-solver-title { font-size: 13.5px; font-weight: 700; }
 
 .bld-solver-dot {
   width: 9px;
@@ -314,6 +294,57 @@ export const BUILDER_SCOPED_CSS = `
   flex-wrap: wrap;
   align-items: center;
   gap: 6px;
+}
+
+/* Inline Save / Saved / Share Drawer */
+.bld-inline-drawer {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-strong);
+  background: var(--surface);
+  font-size: 12px;
+}
+
+.bld-inline-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.bld-text-input {
+  flex: 1 1 200px;
+  min-width: 140px;
+  padding: 5px 8px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-strong);
+  background: var(--surface-inset);
+  color: var(--text);
+  font-family: var(--font-mono);
+  font-size: 12px;
+}
+
+.bld-saved-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 8px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-strong);
+  background: var(--fu-well, var(--surface-inset));
+  font-size: 11.5px;
+}
+
+.bld-saved-chip button {
+  border: 0;
+  background: transparent;
+  padding: 0;
+  color: inherit;
+  cursor: pointer;
+  font-weight: 600;
 }
 
 /* Verdict Strip */
@@ -362,9 +393,7 @@ export const BUILDER_SCOPED_CSS = `
 }
 
 @media (max-width: 680px) {
-  .bld-verdict-chips {
-    grid-template-columns: 1fr;
-  }
+  .bld-verdict-chips { grid-template-columns: 1fr; }
 }
 
 .bld-vchip {
@@ -393,6 +422,39 @@ export const BUILDER_SCOPED_CSS = `
   margin-top: 2px;
 }
 
+/* Frontier trade-off strip */
+.bld-frontier-strip {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+}
+
+@media (max-width: 680px) {
+  .bld-frontier-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+.bld-frontier-btn {
+  text-align: left;
+  padding: 7px 9px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  background: var(--surface-inset);
+  color: var(--text);
+  cursor: pointer;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  transition: border-color 0.12s ease;
+}
+
+.bld-frontier-btn:hover { border-color: var(--accent); }
+.bld-frontier-btn.is-active {
+  border-color: var(--accent);
+  background: var(--accent-dim);
+}
+
+.bld-frontier-lbl { font-weight: 700; font-family: var(--font-sans); font-size: 11.5px; }
+.bld-frontier-vals { color: var(--text-muted); margin-top: 2px; }
+
 .bld-math-box {
   padding: 10px 12px;
   border-radius: var(--radius-sm);
@@ -407,7 +469,7 @@ export const BUILDER_SCOPED_CSS = `
   gap: 3px;
 }
 
-.bld-math-box .bld-math-title {
+.bld-math-title {
   font-family: var(--font-sans);
   font-weight: 700;
   font-size: 12px;
@@ -434,13 +496,8 @@ export const BUILDER_SCOPED_CSS = `
   user-select: none;
 }
 
-.bld-details-summary::-webkit-details-marker {
-  display: none;
-}
-
-.bld-details-summary:hover {
-  background: var(--hover-bg);
-}
+.bld-details-summary::-webkit-details-marker { display: none; }
+.bld-details-summary:hover { background: var(--hover-bg); }
 
 .bld-summary-meta {
   font-family: var(--font-mono);
@@ -459,15 +516,13 @@ export const BUILDER_SCOPED_CSS = `
 }
 
 @media (max-width: 980px) {
-  .bld-settings-grid {
-    grid-template-columns: 1fr;
-  }
+  .bld-settings-grid { grid-template-columns: 1fr; }
 }
 
 .bld-settings-col {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 9px;
 }
 
 .bld-col-title {
@@ -486,6 +541,12 @@ export const BUILDER_SCOPED_CSS = `
   gap: 8px;
 }
 
+.bld-setting-hint {
+  font-size: 11px;
+  color: var(--text-dim);
+  margin-top: -5px;
+}
+
 .bld-setting-input {
   width: 82px;
   padding: 4px 7px;
@@ -501,12 +562,33 @@ export const BUILDER_SCOPED_CSS = `
 .bld-range {
   width: 100%;
   accent-color: var(--accent);
+  cursor: pointer;
+}
+
+.bld-chk-list {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.bld-chk-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
+}
+
+.bld-chk-val {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--safe-text, var(--safe));
 }
 
 .bld-chk-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 6px;
+  gap: 8px;
 }
 
 .bld-lock-chips {
@@ -533,34 +615,31 @@ export const BUILDER_SCOPED_CSS = `
   font-weight: 700;
 }
 
-/* === 5. Main Workspace: Paperdoll + Interactive Skill Pips === */
+/* === 5. Main Workspace: Tactical Operator Paperdoll + Interactive Skill Pips === */
 .bld-workspace {
   display: grid;
-  grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+  grid-template-columns: minmax(0, 5.2fr) minmax(0, 6.8fr);
   gap: 12px;
   align-items: start;
 }
 
-@media (max-width: 980px) {
-  .bld-workspace {
-    grid-template-columns: 1fr;
-  }
+@media (max-width: 1020px) {
+  .bld-workspace { grid-template-columns: 1fr; }
 }
 
 .bld-paperdoll-grid {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 118px minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr) 156px minmax(0, 1fr);
   gap: 8px;
   align-items: center;
 }
 
-@media (max-width: 500px) {
-  .bld-paperdoll-grid {
-    grid-template-columns: 1fr 1fr;
-  }
+@media (max-width: 580px) {
+  .bld-paperdoll-grid { grid-template-columns: 1fr 1fr; }
   .bld-paperdoll-center {
     grid-column: 1 / -1;
     order: -1;
+    padding-bottom: 6px;
   }
 }
 
@@ -580,6 +659,11 @@ export const BUILDER_SCOPED_CSS = `
   flex-direction: column;
   gap: 3px;
   min-width: 0;
+  transition: border-color 0.12s ease, box-shadow 0.12s ease;
+}
+
+.bld-slot-card:hover {
+  border-color: var(--accent);
 }
 
 .bld-slot-card.is-common { border-left-color: #9ca3af; }
@@ -613,13 +697,11 @@ export const BUILDER_SCOPED_CSS = `
   cursor: pointer;
   font-size: 12px;
   line-height: 1;
-  opacity: 0.78;
+  opacity: 0.72;
 }
 
 .bld-slot-lock:hover,
-.bld-slot-lock.is-locked {
-  opacity: 1;
-}
+.bld-slot-lock.is-locked { opacity: 1; }
 
 .bld-slot-select {
   width: 100%;
@@ -641,13 +723,50 @@ export const BUILDER_SCOPED_CSS = `
   color: var(--text-dim);
 }
 
+.bld-slot-diff {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 700;
+  color: var(--accent-text, var(--accent));
+}
+
+.bld-rolled-tag {
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  padding: 0 3px;
+  border-radius: 2px;
+  background: var(--safe-dim);
+  color: var(--safe-text, var(--safe));
+}
+
+/* Tactical Operator SVG Stage */
 .bld-paperdoll-center {
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
   gap: 4px;
-  padding: 6px 2px;
+  padding: 8px 4px;
+  border-radius: var(--radius-md);
+  background: radial-gradient(circle at 50% 42%, var(--accent-dim), transparent 68%);
+  border: 1px solid var(--border);
+}
+
+.bld-doll-svg {
+  width: 100%;
+  max-width: 146px;
+  height: auto;
+  display: block;
+}
+
+.bld-doll-part {
+  cursor: pointer;
+  transition: opacity 0.14s ease, filter 0.14s ease;
+}
+
+.bld-doll-part:hover,
+.bld-doll-part.is-hovered {
+  filter: drop-shadow(0 0 6px var(--accent)) brightness(1.12);
 }
 
 .bld-wear-readout {
@@ -668,9 +787,7 @@ export const BUILDER_SCOPED_CSS = `
 }
 
 @media (max-width: 600px) {
-  .bld-skills-split {
-    grid-template-columns: 1fr;
-  }
+  .bld-skills-split { grid-template-columns: 1fr; }
 }
 
 .bld-skill-group {
@@ -759,30 +876,32 @@ export const BUILDER_SCOPED_CSS = `
   transition: transform 0.08s ease;
 }
 
-.bld-pip:hover {
-  transform: scaleY(1.25);
-}
+.bld-pip:hover { transform: scaleY(1.25); }
+.bld-pip.is-on { background: var(--accent); border-color: var(--accent); }
+.bld-pip.is-eco { background: var(--safe); border-color: var(--safe); }
 
-.bld-pip.is-on {
-  background: var(--accent);
-  border-color: var(--accent);
-}
-
-.bld-pip.is-eco {
-  background: var(--safe);
+.bld-pip.is-rec,
+.bld-pip.is-ghost-add {
+  background: var(--safe-dim);
   border-color: var(--safe);
+  box-shadow: 0 0 0 1px var(--safe);
+  animation: bldPipPulse 1.5s ease-in-out infinite;
 }
 
 .bld-pip.is-rec {
   background: var(--warn-dim);
   border-color: var(--warn);
   box-shadow: 0 0 0 1px var(--warn);
-  animation: bldPipPulse 1.5s ease-in-out infinite;
+}
+
+.bld-pip.is-ghost-rem {
+  background: var(--health-dim);
+  border-color: var(--health);
 }
 
 @keyframes bldPipPulse {
   0%, 100% { opacity: 1; }
-  50% { opacity: 0.52; }
+  50% { opacity: 0.48; }
 }
 
 .bld-skill-foot {
@@ -821,9 +940,7 @@ export const BUILDER_SCOPED_CSS = `
 }
 
 @media (max-width: 640px) {
-  .bld-ledger-grid {
-    grid-template-columns: 1fr;
-  }
+  .bld-ledger-grid { grid-template-columns: 1fr; }
 }
 
 .bld-ledger-col {
@@ -855,40 +972,5 @@ export const BUILDER_SCOPED_CSS = `
   gap: 8px;
 }
 
-.bld-ledger-row span:first-child {
-  color: var(--text-muted);
-}
-
-/* Saved Builds inline popover bar */
-.bld-saved-bar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px;
-  padding: 8px 10px;
-  border-radius: var(--radius-sm);
-  border: 1px solid var(--border);
-  background: var(--surface-inset);
-  font-size: 12px;
-}
-
-.bld-saved-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  padding: 3px 8px;
-  border-radius: var(--radius-sm);
-  border: 1px solid var(--border-strong);
-  background: var(--surface);
-  font-size: 11.5px;
-}
-
-.bld-saved-chip button {
-  border: 0;
-  background: transparent;
-  padding: 0;
-  color: inherit;
-  cursor: pointer;
-  font-weight: 600;
-}
+.bld-ledger-row span:first-child { color: var(--text-muted); }
 `;

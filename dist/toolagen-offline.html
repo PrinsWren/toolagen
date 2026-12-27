@@ -10187,7 +10187,7 @@ body.fu-body[data-fu-mode='dark'] .fu-player-pill {
         </div>
 
         <p class="footer-note fu-footer-note mono">
-          <span>Toolagen <span id="footer-version">v1.0.77-dev</span> · WarEra tools by Bornagen</span>
+          <span>Toolagen <span id="footer-version">v1.0.78-dev</span> · WarEra tools by Bornagen</span>
           <span class="footer-sep" id="branch-switch-sep" aria-hidden="true" hidden>·</span>
           <a href="../" class="footer-link" id="branch-switch-link" hidden>Stable (main)</a>
         </p>
@@ -17872,19 +17872,39 @@ __exports["computeCaseLuckStats"] = computeCaseLuckStats;
  * Toolagen — Skill & Build Optimizer Pure Simulation Engine
  *
  * Clean-room daily combat & economy EV model grounded in verified WarEra rules:
+ * - Military rank bonus % multiplies with situational battle bonus %.
  * - Precision > 100% converts to +4 flat Attack per 1% overflow.
  * - Misses deal 0.5x base Attack and cannot crit (matches tools/loot/engine.js).
  * - Armor & Dodge effectiveness: 100 * val / (val + 40), Armor capped at 90%.
  * - Weapon loses 1% durability per attack; armor wears only on non-dodged hits.
  * - Broken gear yields 6 * 3^tier scraps (matches tools/cases/engine.js).
  * - Derived efficiency metric: Cost / 1M dmg.
+ * - Realistic default bounty rate: 50 cc / 1M dmg (0.05 cc / 1k dmg).
  */
-const { SCRAPS_AT_100 } = __require("tools/cases/engine.js");
+const { SCRAPS_AT_100, FALLBACK_MARKET_MULT } = __require("tools/cases/engine.js");
 const { getGearIconSvg } = __require("tools/loot/engine.js");
+
+const SCRAPS_AT_0 = {
+  common: 2,
+  uncommon: 6,
+  rare: 18,
+  epic: 54,
+  legendary: 162,
+  mythic: 486,
+};
 
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 
 const RARITY_ORDER = ['common', 'uncommon', 'rare', 'epic', 'legendary', 'mythic'];
+
+const RARITY_COLORS = {
+  common: '#9ca3af',
+  uncommon: '#22c55e',
+  rare: '#3b82f6',
+  epic: '#a855f7',
+  legendary: '#f59e0b',
+  mythic: '#ef4444',
+};
 
 const SKILL_DEFS = [
   // Fighting (9)
@@ -17906,6 +17926,17 @@ const SKILL_DEFS = [
 
 const SKILL_BY_ID = Object.fromEntries(SKILL_DEFS.map((s) => [s.id, s]));
 
+/**
+ * Verified WarEra wiki military rank damage bonus formula:
+ * Rank 1: 0%, +0.5% per star (0..3), +2.5% per class tier (every 4 ranks).
+ */
+function militaryRankBonusPct(rank) {
+  const r = Math.max(1, Math.floor(Number(rank) || 1));
+  const tier = Math.floor((r - 1) / 4);
+  const star = (r - 1) % 4;
+  return tier * 2.5 + star * 0.5;
+}
+
 function skillSpCostForLevel(lvl) {
   const n = Math.max(0, Math.floor(Number(lvl) || 0));
   return (n * (n + 1)) / 2;
@@ -17917,85 +17948,110 @@ function skillUpgradeCost(currentLvl) {
 
 const GEAR_CATALOG = {
   weapon: [
-    { id: 'knife', code: 'knife', label: 'Knife', rarity: 'common', atk: 65, usesAmmo: false, fallbackPrice: 18 },
-    { id: 'gun', code: 'gun', label: 'Gun', rarity: 'uncommon', atk: 120, usesAmmo: true, fallbackPrice: 72 },
-    { id: 'rifle', code: 'rifle', label: 'Rifle', rarity: 'rare', atk: 185, usesAmmo: true, fallbackPrice: 310 },
-    { id: 'sniper', code: 'sniper', label: 'Sniper', rarity: 'epic', atk: 245, usesAmmo: true, fallbackPrice: 890 },
-    { id: 'tank', code: 'tank', label: 'Tank', rarity: 'legendary', atk: 280, usesAmmo: true, fallbackPrice: 2600 },
-    { id: 'jet', code: 'jet', label: 'Jet', rarity: 'mythic', atk: 300, usesAmmo: true, fallbackPrice: 7800 },
+    { id: 'knife', code: 'knife', label: 'Knife', rarity: 'common', atk: 65, usesAmmo: false, fallbackPrice: 4 },
+    { id: 'gun', code: 'gun', label: 'Gun', rarity: 'uncommon', atk: 120, usesAmmo: true, fallbackPrice: 12 },
+    { id: 'rifle', code: 'rifle', label: 'Rifle', rarity: 'rare', atk: 185, usesAmmo: true, fallbackPrice: 39 },
+    { id: 'sniper', code: 'sniper', label: 'Sniper', rarity: 'epic', atk: 245, usesAmmo: true, fallbackPrice: 134 },
+    { id: 'tank', code: 'tank', label: 'Tank', rarity: 'legendary', atk: 280, usesAmmo: true, fallbackPrice: 414 },
+    { id: 'jet', code: 'jet', label: 'Jet', rarity: 'mythic', atk: 300, usesAmmo: true, fallbackPrice: 1052 },
   ],
   ammo: [
     { id: 'none', code: 'none', label: 'No Ammo', rarity: 'common', bonusPct: 0, fallbackPrice: 0 },
-    { id: 'lightAmmo', code: 'lightAmmo', label: 'Light Ammo', rarity: 'uncommon', bonusPct: 10, fallbackPrice: 0.08 },
-    { id: 'ammo', code: 'ammo', label: 'Ammo', rarity: 'rare', bonusPct: 20, fallbackPrice: 0.16 },
-    { id: 'heavyAmmo', code: 'heavyAmmo', label: 'Heavy Ammo', rarity: 'epic', bonusPct: 40, fallbackPrice: 0.34 },
+    { id: 'lightAmmo', code: 'lightAmmo', label: 'Light Ammo', rarity: 'uncommon', bonusPct: 10, fallbackPrice: 0.04 },
+    { id: 'ammo', code: 'ammo', label: 'Ammo', rarity: 'rare', bonusPct: 20, fallbackPrice: 0.09 },
+    { id: 'heavyAmmo', code: 'heavyAmmo', label: 'Heavy Ammo', rarity: 'epic', bonusPct: 40, fallbackPrice: 0.22 },
   ],
   helmet: [
     { id: 'none', code: 'helmet1', label: 'None', rarity: 'common', critChance: 0, fallbackPrice: 0 },
-    { id: 'helmet1', code: 'helmet1', label: 'Common Helm', rarity: 'common', critChance: 4, fallbackPrice: 16 },
-    { id: 'helmet2', code: 'helmet2', label: 'Uncommon Helm', rarity: 'uncommon', critChance: 8, fallbackPrice: 55 },
-    { id: 'helmet3', code: 'helmet3', label: 'Rare Helm', rarity: 'rare', critChance: 14, fallbackPrice: 195 },
-    { id: 'helmet4', code: 'helmet4', label: 'Epic Helm', rarity: 'epic', critChance: 20, fallbackPrice: 640 },
-    { id: 'helmet5', code: 'helmet5', label: 'Leg. Helm', rarity: 'legendary', critChance: 28, fallbackPrice: 1950 },
-    { id: 'helmet6', code: 'helmet6', label: 'Mythic Helm', rarity: 'mythic', critChance: 36, fallbackPrice: 5800 },
+    { id: 'helmet1', code: 'helmet1', label: 'Common Helm', rarity: 'common', critChance: 4, fallbackPrice: 4 },
+    { id: 'helmet2', code: 'helmet2', label: 'Uncommon Helm', rarity: 'uncommon', critChance: 8, fallbackPrice: 12 },
+    { id: 'helmet3', code: 'helmet3', label: 'Rare Helm', rarity: 'rare', critChance: 14, fallbackPrice: 39 },
+    { id: 'helmet4', code: 'helmet4', label: 'Epic Helm', rarity: 'epic', critChance: 20, fallbackPrice: 134 },
+    { id: 'helmet5', code: 'helmet5', label: 'Leg. Helm', rarity: 'legendary', critChance: 28, fallbackPrice: 414 },
+    { id: 'helmet6', code: 'helmet6', label: 'Mythic Helm', rarity: 'mythic', critChance: 36, fallbackPrice: 1052 },
   ],
   chest: [
     { id: 'none', code: 'chest1', label: 'None', rarity: 'common', armor: 0, fallbackPrice: 0 },
-    { id: 'chest1', code: 'chest1', label: 'Common Chest', rarity: 'common', armor: 8, fallbackPrice: 18 },
-    { id: 'chest2', code: 'chest2', label: 'Uncommon Chest', rarity: 'uncommon', armor: 16, fallbackPrice: 64 },
-    { id: 'chest3', code: 'chest3', label: 'Rare Chest', rarity: 'rare', armor: 28, fallbackPrice: 240 },
-    { id: 'chest4', code: 'chest4', label: 'Epic Chest', rarity: 'epic', armor: 40, fallbackPrice: 740 },
-    { id: 'chest5', code: 'chest5', label: 'Leg. Chest', rarity: 'legendary', armor: 55, fallbackPrice: 2200 },
-    { id: 'chest6', code: 'chest6', label: 'Mythic Chest', rarity: 'mythic', armor: 72, fallbackPrice: 6600 },
+    { id: 'chest1', code: 'chest1', label: 'Common Chest', rarity: 'common', armor: 8, fallbackPrice: 4 },
+    { id: 'chest2', code: 'chest2', label: 'Uncommon Chest', rarity: 'uncommon', armor: 16, fallbackPrice: 12 },
+    { id: 'chest3', code: 'chest3', label: 'Rare Chest', rarity: 'rare', armor: 28, fallbackPrice: 39 },
+    { id: 'chest4', code: 'chest4', label: 'Epic Chest', rarity: 'epic', armor: 40, fallbackPrice: 134 },
+    { id: 'chest5', code: 'chest5', label: 'Leg. Chest', rarity: 'legendary', armor: 55, fallbackPrice: 414 },
+    { id: 'chest6', code: 'chest6', label: 'Mythic Chest', rarity: 'mythic', armor: 72, fallbackPrice: 1052 },
   ],
   gloves: [
     { id: 'none', code: 'gloves1', label: 'None', rarity: 'common', precision: 0, fallbackPrice: 0 },
-    { id: 'gloves1', code: 'gloves1', label: 'Common Gloves', rarity: 'common', precision: 5, fallbackPrice: 16 },
-    { id: 'gloves2', code: 'gloves2', label: 'Uncommon Gloves', rarity: 'uncommon', precision: 10, fallbackPrice: 62 },
-    { id: 'gloves3', code: 'gloves3', label: 'Rare Gloves', rarity: 'rare', precision: 16, fallbackPrice: 210 },
-    { id: 'gloves4', code: 'gloves4', label: 'Epic Gloves', rarity: 'epic', precision: 22, fallbackPrice: 670 },
-    { id: 'gloves5', code: 'gloves5', label: 'Leg. Gloves', rarity: 'legendary', precision: 30, fallbackPrice: 2050 },
-    { id: 'gloves6', code: 'gloves6', label: 'Mythic Gloves', rarity: 'mythic', precision: 38, fallbackPrice: 6000 },
+    { id: 'gloves1', code: 'gloves1', label: 'Common Gloves', rarity: 'common', precision: 5, fallbackPrice: 4 },
+    { id: 'gloves2', code: 'gloves2', label: 'Uncommon Gloves', rarity: 'uncommon', precision: 10, fallbackPrice: 12 },
+    { id: 'gloves3', code: 'gloves3', label: 'Rare Gloves', rarity: 'rare', precision: 16, fallbackPrice: 39 },
+    { id: 'gloves4', code: 'gloves4', label: 'Epic Gloves', rarity: 'epic', precision: 22, fallbackPrice: 134 },
+    { id: 'gloves5', code: 'gloves5', label: 'Leg. Gloves', rarity: 'legendary', precision: 30, fallbackPrice: 414 },
+    { id: 'gloves6', code: 'gloves6', label: 'Mythic Gloves', rarity: 'mythic', precision: 38, fallbackPrice: 1052 },
   ],
   pants: [
     { id: 'none', code: 'pants1', label: 'None', rarity: 'common', armor: 0, fallbackPrice: 0 },
-    { id: 'pants1', code: 'pants1', label: 'Common Pants', rarity: 'common', armor: 8, fallbackPrice: 16 },
-    { id: 'pants2', code: 'pants2', label: 'Uncommon Pants', rarity: 'uncommon', armor: 16, fallbackPrice: 58 },
-    { id: 'pants3', code: 'pants3', label: 'Rare Pants', rarity: 'rare', armor: 24, fallbackPrice: 205 },
-    { id: 'pants4', code: 'pants4', label: 'Epic Pants', rarity: 'epic', armor: 36, fallbackPrice: 680 },
-    { id: 'pants5', code: 'pants5', label: 'Leg. Pants', rarity: 'legendary', armor: 48, fallbackPrice: 2000 },
-    { id: 'pants6', code: 'pants6', label: 'Mythic Pants', rarity: 'mythic', armor: 64, fallbackPrice: 5900 },
+    { id: 'pants1', code: 'pants1', label: 'Common Pants', rarity: 'common', armor: 8, fallbackPrice: 4 },
+    { id: 'pants2', code: 'pants2', label: 'Uncommon Pants', rarity: 'uncommon', armor: 16, fallbackPrice: 12 },
+    { id: 'pants3', code: 'pants3', label: 'Rare Pants', rarity: 'rare', armor: 24, fallbackPrice: 39 },
+    { id: 'pants4', code: 'pants4', label: 'Epic Pants', rarity: 'epic', armor: 36, fallbackPrice: 134 },
+    { id: 'pants5', code: 'pants5', label: 'Leg. Pants', rarity: 'legendary', armor: 48, fallbackPrice: 414 },
+    { id: 'pants6', code: 'pants6', label: 'Mythic Pants', rarity: 'mythic', armor: 64, fallbackPrice: 1052 },
   ],
   boots: [
     { id: 'none', code: 'boots1', label: 'None', rarity: 'common', dodge: 0, fallbackPrice: 0 },
-    { id: 'boots1', code: 'boots1', label: 'Common Boots', rarity: 'common', dodge: 6, fallbackPrice: 19 },
-    { id: 'boots2', code: 'boots2', label: 'Uncommon Boots', rarity: 'uncommon', dodge: 12, fallbackPrice: 60 },
-    { id: 'boots3', code: 'boots3', label: 'Rare Boots', rarity: 'rare', dodge: 20, fallbackPrice: 215 },
-    { id: 'boots4', code: 'boots4', label: 'Epic Boots', rarity: 'epic', dodge: 28, fallbackPrice: 690 },
-    { id: 'boots5', code: 'boots5', label: 'Leg. Boots', rarity: 'legendary', dodge: 38, fallbackPrice: 2100 },
-    { id: 'boots6', code: 'boots6', label: 'Mythic Boots', rarity: 'mythic', dodge: 50, fallbackPrice: 6100 },
+    { id: 'boots1', code: 'boots1', label: 'Common Boots', rarity: 'common', dodge: 6, fallbackPrice: 4 },
+    { id: 'boots2', code: 'boots2', label: 'Uncommon Boots', rarity: 'uncommon', dodge: 12, fallbackPrice: 12 },
+    { id: 'boots3', code: 'boots3', label: 'Rare Boots', rarity: 'rare', dodge: 20, fallbackPrice: 39 },
+    { id: 'boots4', code: 'boots4', label: 'Epic Boots', rarity: 'epic', dodge: 28, fallbackPrice: 134 },
+    { id: 'boots5', code: 'boots5', label: 'Leg. Boots', rarity: 'legendary', dodge: 38, fallbackPrice: 414 },
+    { id: 'boots6', code: 'boots6', label: 'Mythic Boots', rarity: 'mythic', dodge: 50, fallbackPrice: 1052 },
   ],
   food: [
-    { id: 'bread', code: 'bread', label: 'Bread', rarity: 'common', healPct: 10, fallbackPrice: 2.1 },
-    { id: 'steak', code: 'steak', label: 'Steak', rarity: 'uncommon', healPct: 15, fallbackPrice: 4.2 },
-    { id: 'cookedFish', code: 'cookedFish', label: 'Cooked Fish', rarity: 'rare', healPct: 20, fallbackPrice: 7.4 },
+    { id: 'bread', code: 'bread', label: 'Bread', rarity: 'common', healPct: 10, fallbackPrice: 0.9 },
+    { id: 'steak', code: 'steak', label: 'Steak', rarity: 'uncommon', healPct: 15, fallbackPrice: 1.9 },
+    { id: 'cookedFish', code: 'cookedFish', label: 'Cooked Fish', rarity: 'rare', healPct: 20, fallbackPrice: 3.4 },
   ],
   pill: [
     { id: 'off', code: 'cocain', label: 'Off', rarity: 'common', active: false, fallbackPrice: 0 },
-    { id: 'on', code: 'cocain', label: 'Pill Cycle', rarity: 'epic', active: true, fallbackPrice: 85 },
+    { id: 'on', code: 'cocain', label: 'Pill Cycle', rarity: 'epic', active: true, fallbackPrice: 35 },
   ],
 };
 
 const ARMOR_SLOTS = ['helmet', 'chest', 'gloves', 'pants', 'boots'];
+const EQUIP_GEAR_SLOTS = ['weapon', 'helmet', 'chest', 'gloves', 'pants', 'boots'];
 const ALL_GEAR_SLOTS = ['weapon', 'ammo', 'helmet', 'chest', 'gloves', 'pants', 'boots', 'food', 'pill'];
 
+const GEAR_BY_SLOT_ID = Object.fromEntries(
+  Object.entries(GEAR_CATALOG).map(([slot, list]) => [
+    slot,
+    Object.fromEntries(list.map((it) => [it.id, it])),
+  ])
+);
+
 function getGearItem(slot, id) {
-  const list = GEAR_CATALOG[slot] || [];
-  return list.find((item) => item.id === id) || list[0];
+  return GEAR_BY_SLOT_ID[slot]?.[id] || GEAR_CATALOG[slot]?.[0] || null;
+}
+
+function getScrapPrice(snapshot) {
+  const p = snapshot?.prices;
+  const v = Number(p?.scraps ?? p?.scrap);
+  return Number.isFinite(v) && v > 0 ? v : 0.65;
 }
 
 function resolveItemPrice(slot, item, snapshot = null) {
   if (!item || item.id === 'none' || item.id === 'off') return 0;
+
+  if (EQUIP_GEAR_SLOTS.includes(slot)) {
+    const byCode = Number(snapshot?.itemMarketByCode?.[item.id]?.price ?? snapshot?.itemMarketByCode?.[item.code]?.price);
+    if (Number.isFinite(byCode) && byCode > 0) return byCode;
+    const byRarity = Number(snapshot?.itemMarketByRarity?.[item.rarity]?.price);
+    if (Number.isFinite(byRarity) && byRarity > 0) return byRarity;
+    const scrapUnit = getScrapPrice(snapshot);
+    const scraps = SCRAPS_AT_100[item.rarity] || 6;
+    const mult = FALLBACK_MARKET_MULT[item.rarity] || 1.0;
+    return scraps * scrapUnit * mult;
+  }
+
   const prices = snapshot?.prices || {};
   const live = Number(prices[item.id] ?? prices[item.code]);
   if (Number.isFinite(live) && live > 0) return live;
@@ -18014,6 +18070,30 @@ function getSkillDef(id, snapshot = null) {
     perMast: Number.isFinite(Number(ov.perMast)) ? Number(ov.perMast) : baseDef.perMast,
     maxLvl: Number.isFinite(Number(ov.maxLvl)) ? Number(ov.maxLvl) : baseDef.maxLvl,
   };
+}
+
+/**
+ * Returns the effective primary stat of a gear slot, using the player's actual
+ * rolled item stat when the slot still holds their live equipped item.
+ */
+function resolveGearStat(slot, item, snapshot = null) {
+  if (!item) return { value: 0, isRolled: false };
+  const rolled = snapshot?.equippedRolledStats?.[slot];
+  const isEquippedMatch = Boolean(
+    snapshot?.source === 'live' &&
+    snapshot?.gear?.[slot] &&
+    snapshot.gear[slot] === item.id &&
+    Number.isFinite(Number(rolled))
+  );
+  if (isEquippedMatch) {
+    return { value: Number(rolled), isRolled: true };
+  }
+  if (slot === 'weapon') return { value: item.atk || 0, isRolled: false };
+  if (slot === 'helmet') return { value: item.critChance || 0, isRolled: false };
+  if (slot === 'chest' || slot === 'pants') return { value: item.armor || 0, isRolled: false };
+  if (slot === 'gloves') return { value: item.precision || 0, isRolled: false };
+  if (slot === 'boots') return { value: item.dodge || 0, isRolled: false };
+  return { value: 0, isRolled: false };
 }
 
 function cloneState(state) {
@@ -18037,6 +18117,7 @@ function createDefaultState(snapshot = null) {
   const isLive = Boolean(snapshot?.source === 'live' && snapshot?.skills);
   const skills = {};
   const mastery = {};
+  // Realistic Lv.37 sample build: 146 / 148 SP (2 SP unspent)
   const defaultSkills = {
     attack: 6,
     precision: 6,
@@ -18066,13 +18147,13 @@ function createDefaultState(snapshot = null) {
     ? {
         weapon: snapshot.gear.weapon || 'knife',
         ammo: snapshot.gear.ammo || 'none',
-        helmet: snapshot.gear.helmet || 'helmet2',
-        chest: snapshot.gear.chest || 'chest2',
-        gloves: snapshot.gear.gloves || 'gloves2',
-        pants: snapshot.gear.pants || 'pants2',
-        boots: snapshot.gear.boots || 'boots1',
+        helmet: snapshot.gear.helmet || 'none',
+        chest: snapshot.gear.chest || 'none',
+        gloves: snapshot.gear.gloves || 'none',
+        pants: snapshot.gear.pants || 'none',
+        boots: snapshot.gear.boots || 'none',
         food: snapshot.gear.food || 'steak',
-        pill: snapshot.gear.pill || 'off',
+        pill: snapshot.gear.pill || (snapshot.hasActiveBuff ? 'on' : 'off'),
       }
     : {
         weapon: 'knife',
@@ -18091,6 +18172,15 @@ function createDefaultState(snapshot = null) {
     ? Math.max(0, Math.round(Number(snapshot.masteryPoints) || 0))
     : Math.max(0, level - 50);
 
+  const milBonus = Number.isFinite(Number(snapshot?.militaryRankBonusPct))
+    ? Number(snapshot.militaryRankBonusPct)
+    : militaryRankBonusPct(snapshot?.militaryRank || 33);
+
+  const ownedComp = Number(snapshot?.ownedCompaniesCount);
+  const compCapDefault = Number.isFinite(ownedComp) && ownedComp > 0
+    ? ownedComp
+    : Math.max(1, 2 + (skills.companies || 0));
+
   return {
     level,
     masteryPoints,
@@ -18100,18 +18190,22 @@ function createDefaultState(snapshot = null) {
     settings: {
       minNetPerDay: 0,
       minDamagePerDay: 0,
+      militaryRankBonusPct: milBonus,
       battleBonusPct: 20,
-      bountyPer1M: 150,
+      bountyPer1M: Number.isFinite(Number(snapshot?.defaultBountyPer1M))
+        ? Number(snapshot.defaultBountyPer1M)
+        : 50,
       energyWork: 70,
-      energyAuto: true,
+      energyAuto: false,
       companiesPolicy: 'auto', // 'auto' | 'keep' | 'cap'
-      companiesCap: 7,
+      companiesCap: compCapDefault,
       muHelpHp: 10, // 0 | 10 | 20
       includeScrap: true,
+      includeCases: true,
       includeMissions: true,
       includeLeagues: true,
       autoLootEv: true,
-      customLootPer1M: 240,
+      customLootPer1M: 40,
       strategicBonus: false,
       tournamentBonus: false,
     },
@@ -18184,6 +18278,13 @@ function evaluateBuild(state, snapshot = null) {
   const food = getGearItem('food', state.gear?.food);
   const pill = getGearItem('pill', state.gear?.pill);
 
+  const wStat = resolveGearStat('weapon', weapon, snapshot);
+  const hStat = resolveGearStat('helmet', helmet, snapshot);
+  const cStat = resolveGearStat('chest', chest, snapshot);
+  const gStat = resolveGearStat('gloves', gloves, snapshot);
+  const pStat = resolveGearStat('pants', pants, snapshot);
+  const bStat = resolveGearStat('boots', boots, snapshot);
+
   const weaponPrice = resolveItemPrice('weapon', weapon, snapshot);
   const ammoPrice = resolveItemPrice('ammo', ammo, snapshot);
   const helmetPrice = resolveItemPrice('helmet', helmet, snapshot);
@@ -18194,39 +18295,49 @@ function evaluateBuild(state, snapshot = null) {
   const foodPrice = resolveItemPrice('food', food, snapshot);
   const pillPrice = pill.active ? resolveItemPrice('pill', pill, snapshot) : 0;
 
-  const scrapPrice = Number(snapshot?.prices?.scrap) > 0 ? Number(snapshot.prices.scrap) : 0.65;
-  const caseEv = Number(snapshot?.caseEv) > 0 ? Number(snapshot.caseEv) : 2.15;
-  const eliteCaseEv = Number(snapshot?.eliteCaseEv) > 0 ? Number(snapshot.eliteCaseEv) : 28.0;
+  const scrapPrice = getScrapPrice(snapshot);
+  const liveCase1 = Number(snapshot?.prices?.case1);
+  const liveCase2 = Number(snapshot?.prices?.case2);
+  const caseEv = Number.isFinite(liveCase1) && liveCase1 > 0
+    ? liveCase1
+    : (Number(snapshot?.caseEv) > 0 ? Number(snapshot.caseEv) : 2.15);
+  const eliteCaseEv = Number.isFinite(liveCase2) && liveCase2 > 0
+    ? liveCase2
+    : (Number(snapshot?.eliteCaseEv) > 0 ? Number(snapshot.eliteCaseEv) : 28.0);
   const ppCoinValue = Number(snapshot?.ppCoinValue) > 0 ? Number(snapshot.ppCoinValue) : 0.48;
   const companyBaseNetPerDay = Number(snapshot?.companyBaseNetPerDay) > 0 ? Number(snapshot.companyBaseNetPerDay) : 34.0;
 
   // Derived combat stats
   const skillAtk = statOf('attack');
-  const precisionRaw = statOf('precision') + (gloves.precision || 0);
+  const precisionRaw = statOf('precision') + gStat.value;
   const overflowAtk = Math.max(0, precisionRaw - 100) * 4;
   const p = clamp(precisionRaw, 0, 100) / 100;
 
-  const critChanceRaw = statOf('criticalChance') + (helmet.critChance || 0);
+  const critChanceRaw = statOf('criticalChance') + hStat.value;
   const critChancePct = clamp(critChanceRaw, 0, 100);
   const c = critChancePct / 100;
   const critDmgPct = Math.max(0, statOf('criticalDamages'));
   const d = critDmgPct / 100;
 
   const ammoBonusPct = weapon.usesAmmo ? ammo.bonusPct : 0;
-  const baseAtk = (skillAtk + weapon.atk + overflowAtk) * (1 + ammoBonusPct / 100);
+  const baseAtk = (skillAtk + wStat.value + overflowAtk) * (1 + ammoBonusPct / 100);
 
+  // Military Rank Bonus % multiplies with situational Battle Bonus % (WarEra wiki rule)
+  const milRankBonusPct = Math.max(0, Number(s.militaryRankBonusPct) || 0);
   const battleBonusPct = Number(s.battleBonusPct) || 0;
   const extraBonusPct = (s.strategicBonus ? 8 : 0) + (s.tournamentBonus ? 12 : 0);
-  const bonusMult = Math.max(0.1, 1 + (battleBonusPct + extraBonusPct) / 100);
+  const milMult = 1 + milRankBonusPct / 100;
+  const sitMult = Math.max(0.1, 1 + (battleBonusPct + extraBonusPct) / 100);
+  const bonusMult = milMult * sitMult;
   // Pill gives +60% for 8h and -60% for 16h; players fighting timed bursts on buff realize ~1.25x daily effective output
   const pillMult = pill.active ? 1.25 : 1.0;
 
   // WarEra combat: misses deal 0.5x baseAtk and cannot crit (matches tools/loot/engine.js)
   const avgDmgPerHit = baseAtk * ((1 - p) * 0.5 + p * (1 + c * d)) * bonusMult * pillMult;
 
-  const armorRaw = Math.max(0, statOf('armor') + (chest.armor || 0) + (pants.armor || 0));
+  const armorRaw = Math.max(0, statOf('armor') + cStat.value + pStat.value);
   const armorEff = Math.min(90, (100 * armorRaw) / (armorRaw + 40));
-  const dodgeRaw = Math.max(0, statOf('dodge') + (boots.dodge || 0));
+  const dodgeRaw = Math.max(0, statOf('dodge') + bStat.value);
   const dodgeEff = Math.min(90, (100 * dodgeRaw) / (dodgeRaw + 40));
 
   const hpMax = Math.max(10, statOf('health'));
@@ -18254,18 +18365,18 @@ function evaluateBuild(state, snapshot = null) {
 
   const armorPiecesPriceSum = helmetPrice + chestPrice + glovesPrice + pantsPrice + bootsPrice;
   const weaponWear = (hitsPerDay / 100) * weaponPrice;
-  // Armor pieces only wear when a hit lands (not dodged); amortized across worn slots
-  const armorWear = (nonDodgedHits / 100) * armorPiecesPriceSum * 0.25;
+  // Each equipped armor piece loses 1% durability per non-dodged hit (verified in-game)
+  const armorWear = (nonDodgedHits / 100) * armorPiecesPriceSum;
   const fightCost = foodCost + ammoCost + pillCost + weaponWear + armorWear;
 
-  // Scrap refund (6 * 3^tier scraps per 100% durability broken)
-  const weapScrapsPerBreak = SCRAPS_AT_100[weapon.rarity] || 6;
+  // Scrap refund at 0% durability = 1/3 of fresh dismantle (2 * 3^tier scraps per broken piece)
+  const weapScrapsPerBreak = SCRAPS_AT_0[weapon.rarity] || 2;
   const armorScrapsSum = [helmet, chest, gloves, pants, boots].reduce(
-    (sum, piece) => sum + (piece.id === 'none' ? 0 : (SCRAPS_AT_100[piece.rarity] || 6)),
+    (sum, piece) => sum + (piece.id === 'none' ? 0 : (SCRAPS_AT_0[piece.rarity] || 2)),
     0
   );
   const scrapRefund = s.includeScrap !== false
-    ? ((hitsPerDay / 100) * weapScrapsPerBreak + (nonDodgedHits / 100) * armorScrapsSum * 0.25) * scrapPrice
+    ? ((hitsPerDay / 100) * weapScrapsPerBreak + (nonDodgedHits / 100) * armorScrapsSum) * scrapPrice
     : 0;
 
   // Economy skills & daily income
@@ -18285,18 +18396,19 @@ function evaluateBuild(state, snapshot = null) {
   const strategicEco = s.strategicBonus ? companiesIncome * 0.08 : 0;
   const ecoIncome = selfWorkIncome + companiesIncome + strategicEco;
 
-  // Fighting income
+  // Fighting income (bountyPer1M is realistic WarEra cc / 1M dmg, e.g. 50 cc/1M)
   const bountyPer1M = Math.max(0, Number(s.bountyPer1M) || 0);
   const bountyIncome = damageMillions * bountyPer1M;
-  const casesIncome =
-    hitsPerDay * (lootChancePct / 100) * caseEv +
-    hitsPerDay * (lootChancePct / 10_000) * eliteCaseEv;
+  const casesIncome = s.includeCases !== false
+    ? hitsPerDay * (lootChancePct / 100) * caseEv +
+      hitsPerDay * (lootChancePct / 10_000) * eliteCaseEv
+    : 0;
   const lootPer1M = s.autoLootEv !== false
-    ? (Number(snapshot?.autoLootPer1M) > 0 ? Number(snapshot.autoLootPer1M) : 240)
+    ? (Number(snapshot?.autoLootPer1M) > 0 ? Number(snapshot.autoLootPer1M) : 40)
     : Math.max(0, Number(s.customLootPer1M) || 0);
   const battleLootIncome = damageMillions * lootPer1M;
-  const missionsIncome = s.includeMissions !== false ? 42 : 0;
-  const leaguesIncome = s.includeLeagues !== false ? 64 : 0;
+  const missionsIncome = s.includeMissions !== false ? 25 : 0;
+  const leaguesIncome = s.includeLeagues !== false ? 40 : 0;
   const fightIncome = bountyIncome + casesIncome + battleLootIncome + scrapRefund + missionsIncome + leaguesIncome;
 
   const netPerDay = ecoIncome + fightIncome - fightCost;
@@ -18324,7 +18436,7 @@ function evaluateBuild(state, snapshot = null) {
     },
     combatStats: {
       skillAtk,
-      weaponAtk: weapon.atk,
+      weaponAtk: wStat.value,
       overflowAtk,
       baseAtk,
       precisionRaw,
@@ -18332,6 +18444,10 @@ function evaluateBuild(state, snapshot = null) {
       critChancePct,
       critDmgPct,
       ammoBonusPct,
+      milRankBonusPct,
+      battleBonusPct,
+      extraBonusPct,
+      bonusMult,
       armorRaw,
       armorEff,
       dodgeRaw,
@@ -18393,6 +18509,14 @@ function evaluateBuild(state, snapshot = null) {
       boots,
       food,
       pill,
+      stats: {
+        weapon: wStat,
+        helmet: hStat,
+        chest: cStat,
+        gloves: gStat,
+        pants: pStat,
+        boots: bStat,
+      },
       prices: {
         weapon: weaponPrice,
         ammo: ammoPrice,
@@ -18406,29 +18530,36 @@ function evaluateBuild(state, snapshot = null) {
       },
     },
     breakdown: {
-      formulaBaseAtk: `(${Math.round(skillAtk)} skill + ${weapon.atk} weapon + ${Math.round(overflowAtk)} prec overflow) × (1 + ${ammoBonusPct}%) = ${Math.round(baseAtk)}`,
-      formulaAvgDmg: `${Math.round(baseAtk)} × [(1 - ${(p * 100).toFixed(0)}%)×0.5 + ${(p * 100).toFixed(0)}%×(1 + ${critChancePct}%×${critDmgPct}%)] × ${bonusMult.toFixed(2)}× bonus × ${pillMult.toFixed(2)}× pill = ${Math.round(avgDmgPerHit)}`,
+      formulaBaseAtk: `(${Math.round(skillAtk)} skill + ${Math.round(wStat.value)} weap${wStat.isRolled ? ' [rolled]' : ''} + ${Math.round(overflowAtk)} prec overflow) × (1 + ${ammoBonusPct}%) = ${Math.round(baseAtk)}`,
+      formulaAvgDmg: `${Math.round(baseAtk)} × [(1 - ${(p * 100).toFixed(0)}%)×0.5 + ${(p * 100).toFixed(0)}%×(1 + ${critChancePct}%×${critDmgPct}%)] × (1+${milRankBonusPct.toFixed(1)}% rank) × (1+${battleBonusPct + extraBonusPct}% battle) × ${pillMult.toFixed(2)}× pill = ${Math.round(avgDmgPerHit)}`,
       formulaHpPerHit: `max(1, 10×(1 - ${armorEff.toFixed(1)}%)) × (1 - ${dodgeEff.toFixed(1)}%) = ${avgHpPerClick.toFixed(2)} HP/hit`,
       formulaDailyHits: `(${Math.round(dailyHpNatural)} natural + ${Math.round(dailyHpFood)} food + ${muHelpHp} MU) / ${avgHpPerClick.toFixed(2)} = ${Math.round(hitsPerDay)} hits/day`,
-      formulaCostPer1M: `${fightCost.toFixed(1)}c / ${damageMillions.toFixed(3)}M = ${Math.round(costPer1M)}c per 1M dmg`,
+      formulaCostPer1M: `${fightCost.toFixed(1)}c / ${damageMillions.toFixed(3)}M = ${Math.round(costPer1M)}c per 1M dmg (0%-break scrap = 2×3^tier)`,
       note: pill.active
         ? 'Pill cycle assumes burst fighting on the 8h +60% buff window (~1.25× effective daily multiplier).'
-        : 'All values are clean-room expected daily averages using verified WarEra formulas.',
+        : 'All values are clean-room expected daily averages using verified WarEra formulas & live prices.',
     },
   };
 }
 
+__exports["SCRAPS_AT_0"] = SCRAPS_AT_0;
 __exports["RARITY_ORDER"] = RARITY_ORDER;
+__exports["RARITY_COLORS"] = RARITY_COLORS;
 __exports["SKILL_DEFS"] = SKILL_DEFS;
 __exports["SKILL_BY_ID"] = SKILL_BY_ID;
+__exports["militaryRankBonusPct"] = militaryRankBonusPct;
 __exports["skillSpCostForLevel"] = skillSpCostForLevel;
 __exports["skillUpgradeCost"] = skillUpgradeCost;
 __exports["GEAR_CATALOG"] = GEAR_CATALOG;
 __exports["ARMOR_SLOTS"] = ARMOR_SLOTS;
+__exports["EQUIP_GEAR_SLOTS"] = EQUIP_GEAR_SLOTS;
 __exports["ALL_GEAR_SLOTS"] = ALL_GEAR_SLOTS;
+__exports["GEAR_BY_SLOT_ID"] = GEAR_BY_SLOT_ID;
 __exports["getGearItem"] = getGearItem;
+__exports["getScrapPrice"] = getScrapPrice;
 __exports["resolveItemPrice"] = resolveItemPrice;
 __exports["getSkillDef"] = getSkillDef;
+__exports["resolveGearStat"] = resolveGearStat;
 __exports["cloneState"] = cloneState;
 __exports["createDefaultState"] = createDefaultState;
 __exports["computeSpBudget"] = computeSpBudget;
@@ -18437,6 +18568,7 @@ __exports["isSkillLocked"] = isSkillLocked;
 __exports["isGearLocked"] = isGearLocked;
 __exports["evaluateBuild"] = evaluateBuild;
 __exports["SCRAPS_AT_100"] = SCRAPS_AT_100;
+__exports["FALLBACK_MARKET_MULT"] = FALLBACK_MARKET_MULT;
 __exports["getGearIconSvg"] = getGearIconSvg;
   };
 
@@ -18446,37 +18578,48 @@ __exports["getGearIconSvg"] = getGearIconSvg;
  * Toolagen — Skill & Build Optimizer API Loader
  *
  * Strictly read-only GET queries via WarEra's official public tRPC API.
- * Hydrates player level, all 13 skills & mastery levels, equipped gear,
- * live item prices, and static gameConfig into a pure BuilderSnapshot.
+ * Auto-loads:
+ * - Player level, all 13 skills & mastery levels, unspent SP
+ * - Military Rank & exact damage bonus % (WarEra wiki formula)
+ * - Active Buff / Pill status
+ * - Equipped gear & actual rolled item stats
+ * - Owned company count
+ * - Live official prices (`scraps`, `case1`, `case2`, foods, ammo, `cocain`)
+ * - Cached / live fresh `itemMarket` gear prices
  */
 const { trpcGet, sessionCache, extractUserIdFromInput, searchPlayerSuggestions } = __require("js/warera-api.js");
-const { GEAR_CATALOG, SKILL_DEFS } = __require("tools/builder/engine.js");
+const { GEAR_CATALOG, SKILL_DEFS, militaryRankBonusPct } = __require("tools/builder/engine.js");
 const DEFAULT_DEMO_SNAPSHOT = {
   source: 'demo',
   username: 'Demo Commander',
   level: 37,
+  militaryRank: 33,
+  militaryRankBonusPct: militaryRankBonusPct(33), // Sergeant (+20%)
+  hasActiveBuff: false,
+  ownedCompaniesCount: 7,
   masteryPoints: 0,
   prices: {
-    knife: 18,
-    gun: 72,
-    rifle: 310,
-    sniper: 890,
-    tank: 2600,
-    jet: 7800,
-    lightAmmo: 0.08,
-    ammo: 0.16,
-    heavyAmmo: 0.34,
-    bread: 2.1,
-    steak: 4.2,
-    cookedFish: 7.4,
-    cocain: 85,
-    scrap: 0.65,
+    scraps: 0.65,
+    case1: 2.15,
+    case2: 28.0,
+    bread: 0.9,
+    steak: 1.9,
+    cookedFish: 3.4,
+    lightAmmo: 0.04,
+    ammo: 0.09,
+    heavyAmmo: 0.22,
+    cocain: 35.0,
   },
+  itemMarketByCode: {},
+  itemMarketByRarity: {},
   caseEv: 2.15,
   eliteCaseEv: 28.0,
   ppCoinValue: 0.48,
   companyBaseNetPerDay: 34.0,
-  autoLootPer1M: 240,
+  defaultBountyPer1M: 50,
+  autoLootPer1M: 40,
+  equippedRolledStats: {},
+  liveApiTotals: null,
 };
 
 function matchGearId(slot, rawCode) {
@@ -18505,9 +18648,9 @@ function extractSkillsAndMastery(rawUser) {
   return { skills, mastery, spentSum };
 }
 
-function extractGear(equip) {
-  if (!equip || typeof equip !== 'object') return null;
-  return {
+function extractGearAndRolledStats(equip) {
+  if (!equip || typeof equip !== 'object') return { gear: null, rolled: {} };
+  const gear = {
     weapon: matchGearId('weapon', equip.weapon?.code) || 'knife',
     ammo: matchGearId('ammo', equip.ammo?.code) || 'none',
     helmet: matchGearId('helmet', equip.helmet?.code) || 'none',
@@ -18517,6 +18660,46 @@ function extractGear(equip) {
     boots: matchGearId('boots', equip.boots?.code) || 'none',
     food: 'steak',
     pill: 'off',
+  };
+
+  const numIfPos = (v) => {
+    const n = Number(v);
+    return Number.isFinite(n) && n > 0 ? n : null;
+  };
+  const rolled = {};
+  const wAtk = numIfPos(equip.weapon?.skills?.attack);
+  if (wAtk !== null) rolled.weapon = wAtk;
+  const hCrit = numIfPos(equip.helmet?.skills?.criticalChance);
+  if (hCrit !== null) rolled.helmet = hCrit;
+  const cArm = numIfPos(equip.chest?.skills?.armor);
+  if (cArm !== null) rolled.chest = cArm;
+  const gPrec = numIfPos(equip.gloves?.skills?.precision);
+  if (gPrec !== null) rolled.gloves = gPrec;
+  const pArm = numIfPos(equip.pants?.skills?.armor);
+  if (pArm !== null) rolled.pants = pArm;
+  const bDod = numIfPos(equip.boots?.skills?.dodge);
+  if (bDod !== null) rolled.boots = bDod;
+
+  return { gear, rolled };
+}
+
+function extractLiveApiTotals(rawUser) {
+  const s = rawUser?.skills;
+  if (!s) return null;
+  const n = (obj, k = 'total') => {
+    const v = Number(obj?.[k] ?? obj?.total ?? obj?.value);
+    return Number.isFinite(v) ? v : null;
+  };
+  return {
+    attack: n(s.attack),
+    precision: n(s.precision),
+    criticalChance: n(s.criticalChance),
+    criticalDamages: n(s.criticalDamages),
+    armor: n(s.armor, 'totalAfterSoftCap'),
+    dodge: n(s.dodge, 'totalAfterSoftCap'),
+    health: n(s.health),
+    hunger: n(s.hunger),
+    lootChance: n(s.lootChance),
   };
 }
 
@@ -18529,6 +18712,64 @@ function normalizePrices(rawPrices) {
     }
   }
   return merged;
+}
+
+function trimmedMean(arr) {
+  const s = [...arr].sort((a, b) => a - b);
+  if (s.length <= 2) return s.reduce((x, y) => x + y, 0) / s.length;
+  const cut = Math.floor(s.length * 0.15);
+  const mid = s.slice(cut, s.length - cut);
+  return mid.reduce((x, y) => x + y, 0) / mid.length;
+}
+
+async function loadLightItemMarket(cleanKey, itemsCfg = {}) {
+  if (sessionCache.caseItemMarket?.isLive) {
+    return sessionCache.caseItemMarket;
+  }
+  if (!cleanKey) {
+    return { byRarity: {}, byCode: {}, isLive: false };
+  }
+  const byRarVals = {};
+  const byCodeVals = {};
+  let cursor;
+  let sampleCount = 0;
+
+  for (let page = 0; page < 2; page++) {
+    const inp = { transactionType: 'itemMarket', limit: 100 };
+    if (cursor) inp.cursor = cursor;
+    const res = await trpcGet('transaction.getPaginatedTransactions', inp, cleanKey).catch(() => null);
+    const items = Array.isArray(res?.items) ? res.items : [];
+    if (!items.length) break;
+    for (const t of items) {
+      const it = t?.item || {};
+      const code = String(it.code || t?.itemCode || '');
+      const money = Number(t?.money) || 0;
+      const state = it.state != null ? Number(it.state) : 100;
+      if (money <= 0 || state < 90 || !code) continue;
+      const rar = String(itemsCfg?.[code]?.rarity || '').toLowerCase();
+      if (!rar) continue;
+      (byRarVals[rar] ||= []).push(money);
+      (byCodeVals[code] ||= []).push(money);
+      sampleCount += 1;
+    }
+    cursor = res?.nextCursor;
+    if (!cursor) break;
+  }
+
+  const byRarity = {};
+  for (const [r, vals] of Object.entries(byRarVals)) {
+    byRarity[r] = { price: trimmedMean(vals), n: vals.length };
+  }
+  const byCode = {};
+  for (const [c, vals] of Object.entries(byCodeVals)) {
+    byCode[c] = { price: trimmedMean(vals), n: vals.length };
+  }
+  const payload = { byRarity, byCode, isLive: sampleCount >= 8, sampleCount };
+  if (payload.isLive) {
+    sessionCache.caseItemMarket = payload;
+    sessionCache.caseItemMarketFetchedAt = Date.now();
+  }
+  return payload;
 }
 
 async function loadBuilderSnapshot(
@@ -18555,7 +18796,7 @@ async function loadBuilderSnapshot(
     ? Promise.resolve(sessionCache.gameConfig)
     : trpcGet('gameConfig.getGameConfig', undefined, clean)
         .then((cfg) => {
-          sessionCache.gameConfig = cfg;
+          if (cfg) sessionCache.gameConfig = cfg;
           return cfg;
         })
         .catch(() => null);
@@ -18564,8 +18805,10 @@ async function loadBuilderSnapshot(
     ? Promise.resolve(sessionCache.itemPrices)
     : trpcGet('itemTrading.getPrices', {}, clean)
         .then((p) => {
-          sessionCache.itemPrices = p;
-          sessionCache.itemPricesFetchedAt = Date.now();
+          if (p && typeof p === 'object') {
+            sessionCache.itemPrices = p;
+            sessionCache.itemPricesFetchedAt = Date.now();
+          }
           return p;
         })
         .catch(() => ({}));
@@ -18578,19 +18821,27 @@ async function loadBuilderSnapshot(
     ? trpcGet('inventory.fetchCurrentEquipment', { userId }, clean).catch(() => null)
     : Promise.resolve(null);
 
-  const [, rawPrices, rawUser, equip] = await Promise.all([
+  const compsPromise = userId
+    ? trpcGet('company.getCompanies', { userId, perPage: 50 }, clean).catch(() => null)
+    : Promise.resolve(null);
+
+  const [gameConfig, rawPrices, rawUser, equip, compsRes] = await Promise.all([
     cfgPromise,
     pricesPromise,
     userPromise,
     equipPromise,
+    compsPromise,
   ]);
 
   const prices = normalizePrices(rawPrices);
+  const itemMarket = await loadLightItemMarket(clean, gameConfig?.items || {});
 
   if (!rawUser || !rawUser.skills) {
     return {
       ...DEFAULT_DEMO_SNAPSHOT,
       prices,
+      itemMarketByCode: itemMarket.byCode,
+      itemMarketByRarity: itemMarket.byRarity,
       fetchedAt: Date.now(),
     };
   }
@@ -18605,22 +18856,54 @@ async function loadBuilderSnapshot(
   const masteryPoints = Math.max(0, Math.round(Number(rawUser.leveling?.masteryPoints ?? Math.max(0, level - 50))));
   const masterySpent = Object.values(mastery).reduce((s, v) => s + v, 0);
 
+  const rawRank = Number(
+    rawUser.militaryRank ??
+    rawUser.rankings?.militaryRank ??
+    rawUser.leveling?.militaryRank ??
+    1
+  );
+  const militaryRank = Math.max(1, Math.round(rawRank));
+  const milBonusPct = militaryRankBonusPct(militaryRank);
+
+  const buffPct = Number(rawUser.skills?.attack?.buffsPercent ?? 0) || 0;
+  const buffEndAtMs = rawUser.buffs?.buffEndAt ? Date.parse(rawUser.buffs.buffEndAt) : 0;
+  const hasActiveBuff = buffPct > 0 || (Number.isFinite(buffEndAtMs) && buffEndAtMs > Date.now());
+
+  const { gear, rolled } = extractGearAndRolledStats(equip);
+  if (gear && hasActiveBuff) gear.pill = 'on';
+
+  const compItems = Array.isArray(compsRes?.items)
+    ? compsRes.items
+    : Array.isArray(compsRes)
+      ? compsRes
+      : [];
+  const ownedCompaniesCount = compItems.length > 0 ? compItems.length : Math.max(1, 2 + (skills.companies || 0));
+
   return {
     source: 'live',
     userId: String(rawUser._id || rawUser.id || userId),
     username: String(rawUser.username || player?.username || 'Player'),
     level,
+    militaryRank,
+    militaryRankBonusPct: milBonusPct,
+    hasActiveBuff,
+    ownedCompaniesCount,
     skills,
     mastery,
-    gear: extractGear(equip),
+    gear,
+    equippedRolledStats: rolled,
+    liveApiTotals: extractLiveApiTotals(rawUser),
     playerSpBudget,
     masteryPoints,
     masteryPointsTotal: masterySpent + masteryPoints,
     prices,
-    caseEv: DEFAULT_DEMO_SNAPSHOT.caseEv,
-    eliteCaseEv: DEFAULT_DEMO_SNAPSHOT.eliteCaseEv,
+    itemMarketByCode: itemMarket.byCode,
+    itemMarketByRarity: itemMarket.byRarity,
+    caseEv: Number(prices.case1) > 0 ? Number(prices.case1) : DEFAULT_DEMO_SNAPSHOT.caseEv,
+    eliteCaseEv: Number(prices.case2) > 0 ? Number(prices.case2) : DEFAULT_DEMO_SNAPSHOT.eliteCaseEv,
     ppCoinValue: Number(sessionCache.ppMoneyValue) > 0 ? Number(sessionCache.ppMoneyValue) : DEFAULT_DEMO_SNAPSHOT.ppCoinValue,
     companyBaseNetPerDay: DEFAULT_DEMO_SNAPSHOT.companyBaseNetPerDay,
+    defaultBountyPer1M: DEFAULT_DEMO_SNAPSHOT.defaultBountyPer1M,
     autoLootPer1M: DEFAULT_DEMO_SNAPSHOT.autoLootPer1M,
     fetchedAt: Date.now(),
   };
@@ -18635,11 +18918,12 @@ __exports["loadBuilderSnapshot"] = loadBuilderSnapshot;
 /**
  * Toolagen — Skill & Build Optimizer Solver Engine
  *
- * Pure, fast (<50ms) discrete optimizers:
+ * Pure, fast (<25ms) discrete optimizers:
  * 1. adviseNextLevelUps()  — Spend Now vs. Save SP (+1..+3 levels lookahead)
  * 2. solveGearOnly()       — Fixed skills, best weapon/ammo/armor/food/pill
- * 3. solveMaxDamage()      — Lagrangian multi-start + 1-opt/2-opt swap polish
+ * 3. solveMaxDamage()      — Lagrangian multi-start + 1-opt swap polish
  * 4. solveMaxProfit()      — Joint Economy + Energy split + Loot/Gear ROI
+ * 5. computeParetoStrip()  — Quick 4-point Damage-vs-Net frontier chips
  */
 const { SKILL_DEFS, GEAR_CATALOG, ARMOR_SLOTS, cloneState, evaluateBuild, getSkillDef, isSkillLocked, isGearLocked, skillUpgradeCost } = __require("tools/builder/engine.js");
 const fmtK = (v) => (v >= 0 ? '+' : '') + (v / 1000).toFixed(1) + 'K';
@@ -18647,8 +18931,7 @@ const fmtC = (v) => (v >= 0 ? '+' : '') + v.toFixed(1) + 'c';
 
 function meetsConstraints(ev, settings) {
   const minNet = Number(settings?.minNetPerDay) || 0;
-  const minDmg = Number(settings?.minDamagePerDay) || 0; // stored in raw damage or K? Convert below:
-  const minDmgRaw = minDmg > 0 ? minDmg * 1000 : 0;
+  const minDmgRaw = Math.max(0, Number(settings?.minDamagePerDay) || 0) * 1000;
   return ev.kpis.netPerDay + 1e-6 >= minNet && ev.kpis.damagePerDay + 1e-6 >= minDmgRaw;
 }
 
@@ -18672,28 +18955,18 @@ function solveGearOnly(state, snapshot = null, { goal = 'damage' } = {}) {
     ? [state.gear.pill]
     : ['off', 'on'];
 
-  // Tier-bundled search for unlocked armor slots keeps runtime instant while checking all rarities
-  const tierIndices = [0, 1, 2, 3, 4, 5, 6];
   const anyArmorUnlocked = ARMOR_SLOTS.some((slot) => !isGearLocked(state, slot));
-  const armorBundles = anyArmorUnlocked ? tierIndices : [-1];
+  const armorBundles = anyArmorUnlocked ? [0, 1, 2, 3, 4, 5, 6] : [-1];
 
   let bestFeasible = null;
   let bestFallback = null;
 
-  const isBetterFeasible = (a, b) => {
-    if (!b) return true;
-    if (goal === 'profit') {
-      return a.ev.kpis.netPerDay > b.ev.kpis.netPerDay + 1e-6;
-    }
-    if (Math.abs(a.ev.kpis.damagePerDay - b.ev.kpis.damagePerDay) > 1) {
-      return a.ev.kpis.damagePerDay > b.ev.kpis.damagePerDay;
-    }
-    return a.ev.kpis.netPerDay > b.ev.kpis.netPerDay;
-  };
-
   for (const wId of weaponOpts) {
     const weapDef = GEAR_CATALOG.weapon.find((w) => w.id === wId);
-    const validAmmo = weapDef?.usesAmmo ? ammoOpts : [isGearLocked(state, 'ammo') ? state.gear.ammo : 'none'];
+    const validAmmo = weapDef?.usesAmmo
+      ? ammoOpts
+      : [isGearLocked(state, 'ammo') ? state.gear.ammo : 'none'];
+
     for (const aId of validAmmo) {
       for (const fId of foodOpts) {
         for (const pId of pillOpts) {
@@ -18710,12 +18983,18 @@ function solveGearOnly(state, snapshot = null, { goal = 'damage' } = {}) {
               }
             }
             const ev = evaluateBuild(workState, snapshot);
-            const cand = { gear: { ...workState.gear }, ev };
             if (meetsConstraints(ev, state.settings)) {
-              if (isBetterFeasible(cand, bestFeasible)) bestFeasible = cand;
+              const better =
+                !bestFeasible ||
+                (goal === 'profit'
+                  ? ev.kpis.netPerDay > bestFeasible.ev.kpis.netPerDay + 1e-6
+                  : Math.abs(ev.kpis.damagePerDay - bestFeasible.ev.kpis.damagePerDay) > 1
+                    ? ev.kpis.damagePerDay > bestFeasible.ev.kpis.damagePerDay
+                    : ev.kpis.netPerDay > bestFeasible.ev.kpis.netPerDay);
+              if (better) bestFeasible = { gear: { ...workState.gear }, ev };
             }
             if (!bestFallback || ev.kpis.netPerDay > bestFallback.ev.kpis.netPerDay) {
-              bestFallback = cand;
+              bestFallback = { gear: { ...workState.gear }, ev };
             }
           }
         }
@@ -18738,7 +19017,7 @@ function solveGearOnly(state, snapshot = null, { goal = 'damage' } = {}) {
     mode: 'gear_only',
     feasible,
     badge: feasible
-      ? `GEAR ONLY · ${changedSlots.length ? changedSlots.length + ' SWAPS' : 'OPTIMAL'}`
+      ? `GEAR ONLY · ${changedSlots.length ? `${changedSlots.length} SWAPS` : 'OPTIMAL'}`
       : 'GEAR ONLY · FLOOR UNMET',
     title: feasible
       ? (changedSlots.length
@@ -18746,8 +19025,8 @@ function solveGearOnly(state, snapshot = null, { goal = 'damage' } = {}) {
           : 'Current gear is already optimal for your targets & locks')
       : `No unlocked gear combo hits Net ≥ ${fmtC(minNet)} — showing highest Net loadout`,
     body: feasible
-      ? `Skills & mastery held fixed. Damage ${fmtK(proposedEval.kpis.damagePerDay - baseEval.kpis.damagePerDay)}/d · Net ${fmtC(proposedEval.kpis.netPerDay - baseEval.kpis.netPerDay)}/d.`
-      : `Try lowering Min Net/day, unlocking armor/weapon slots, or running Max Damage / Max Profit.`,
+      ? `Skills & mastery held fixed. Damage ${fmtK(proposedEval.kpis.damagePerDay - baseEval.kpis.damagePerDay)}/d · Net ${fmtC(proposedEval.kpis.netPerDay - baseEval.kpis.netPerDay)}/d · Cost/1M ${Math.round(proposedEval.kpis.costPer1M)}c.`
+      : 'Lower Min Net/day, unlock gear slots, or run Max Damage / Max Profit.',
     proposedState,
     baseEval,
     proposedEval,
@@ -18759,17 +19038,13 @@ function solveGearOnly(state, snapshot = null, { goal = 'damage' } = {}) {
   };
 }
 
-/**
- * Optimizes energy split (when energyAuto is enabled) in fast discrete steps.
- */
 function optimizeEnergySplit(state, snapshot, goal) {
   if (!state.settings?.energyAuto) return state.settings?.energyWork ?? 70;
   const probe = cloneState(state);
-  const baseEv = evaluateBuild(probe, snapshot);
-  const cap = baseEv.combatStats.energyWorkCap;
+  const cap = evaluateBuild(probe, snapshot).combatStats.energyWorkCap;
   let bestE = probe.settings.energyWork;
   let bestVal = -Infinity;
-  const steps = 14;
+  const steps = 10;
   for (let i = 0; i <= steps; i++) {
     const e = Math.round((cap * i) / steps);
     probe.settings.energyWork = e;
@@ -18785,10 +19060,7 @@ function optimizeEnergySplit(state, snapshot, goal) {
   return bestE;
 }
 
-/**
- * Constrained skill + gear optimizer using multi-start Lagrangian greedy + 1-opt swap polish.
- */
-function runSkillAndGearSearch(state, snapshot, { goal = 'damage' } = {}) {
+function runSkillAndGearSearch(state, snapshot, { goal = 'damage', includeFrontier = true } = {}) {
   const baseEval = evaluateBuild(state, snapshot);
   if (state.locks?.allSkills) {
     return solveGearOnly(state, snapshot, { goal });
@@ -18797,7 +19069,7 @@ function runSkillAndGearSearch(state, snapshot, { goal = 'damage' } = {}) {
   const spBudget = baseEval.sp.budget;
   const lambdas = goal === 'profit'
     ? [1e6]
-    : [0, 0.05, 0.25, 0.8, 2.5, 8, 25, 80, 250, 900];
+    : [0, 0.1, 0.5, 2, 8, 30, 120, 600];
 
   const minStateBase = cloneState(state);
   for (const def of SKILL_DEFS) {
@@ -18806,7 +19078,7 @@ function runSkillAndGearSearch(state, snapshot, { goal = 'damage' } = {}) {
     }
   }
 
-  // Respect companiesPolicy === 'cap' upper bound during search
+  const unlockedDefs = SKILL_DEFS.filter((d) => !isSkillLocked(state, d.id));
   const maxForSkill = (id) => {
     const def = getSkillDef(id, snapshot);
     if (id === 'companies' && state.settings?.companiesPolicy === 'cap') {
@@ -18819,27 +19091,23 @@ function runSkillAndGearSearch(state, snapshot, { goal = 'damage' } = {}) {
   let bestFeasible = null;
   let bestFallback = null;
 
-  const evalCandidate = (candState) => {
-    if (candState.settings.energyAuto) {
-      candState.settings.energyWork = optimizeEnergySplit(candState, snapshot, goal);
-    }
-    return evaluateBuild(candState, snapshot);
-  };
-
   for (const lambda of lambdas) {
     const s = cloneState(minStateBase);
-    let ev = evalCandidate(s);
+    if (s.settings.energyAuto) {
+      s.settings.energyWork = goal === 'profit' ? 140 : s.settings.energyWork;
+    }
+    let ev = evaluateBuild(s, snapshot);
 
     // Greedy fill up to SP budget
-    let guard = 140;
+    let guard = 120;
     while (guard-- > 0) {
       const left = spBudget - ev.sp.used;
       if (left <= 0) break;
       let bestPick = null;
       let bestScore = 0;
 
-      for (const def of SKILL_DEFS) {
-        if (isSkillLocked(state, def.id)) continue;
+      for (let i = 0; i < unlockedDefs.length; i++) {
+        const def = unlockedDefs[i];
         const curLvl = s.skills[def.id];
         if (curLvl >= maxForSkill(def.id)) continue;
         const cost = skillUpgradeCost(curLvl);
@@ -18851,9 +19119,7 @@ function runSkillAndGearSearch(state, snapshot, { goal = 'damage' } = {}) {
 
         const dDmg = nextEv.kpis.damagePerDay - ev.kpis.damagePerDay;
         const dNet = nextEv.kpis.netPerDay - ev.kpis.netPerDay;
-        const score = goal === 'profit'
-          ? dNet / cost
-          : (dDmg + lambda * dNet) / cost;
+        const score = goal === 'profit' ? dNet / cost : (dDmg + lambda * dNet) / cost;
 
         if (score > bestScore) {
           bestScore = score;
@@ -18865,7 +19131,7 @@ function runSkillAndGearSearch(state, snapshot, { goal = 'damage' } = {}) {
       ev = evaluateBuild(s, snapshot);
     }
 
-    // Optimize unlocked gear & consumables for this skill vector
+    // Optimize unlocked gear & consumables + energy split
     const gearOpt = solveGearOnly(s, snapshot, { goal });
     s.gear = { ...gearOpt.proposedState.gear };
     if (s.settings.energyAuto) {
@@ -18873,38 +19139,32 @@ function runSkillAndGearSearch(state, snapshot, { goal = 'damage' } = {}) {
     }
     ev = evaluateBuild(s, snapshot);
 
-    // 1-opt swap polish (lower one unlocked skill by 1, raise another within SP budget)
-    for (let pass = 0; pass < 3; pass++) {
+    // Fast 1-opt swap polish
+    for (let pass = 0; pass < 2; pass++) {
       let improved = false;
-      for (const downDef of SKILL_DEFS) {
-        if (isSkillLocked(state, downDef.id) || s.skills[downDef.id] <= 0) continue;
+      for (const downDef of unlockedDefs) {
         const origDown = s.skills[downDef.id];
+        if (origDown <= 0) continue;
         s.skills[downDef.id] = origDown - 1;
         const freed = origDown;
 
-        for (const upDef of SKILL_DEFS) {
-          if (upDef.id === downDef.id || isSkillLocked(state, upDef.id)) continue;
+        for (const upDef of unlockedDefs) {
+          if (upDef.id === downDef.id) continue;
           const origUp = s.skills[upDef.id];
           if (origUp >= maxForSkill(upDef.id)) continue;
           const costUp = skillUpgradeCost(origUp);
-          const curLeft = spBudget - (ev.sp.used - freed);
-          if (costUp > curLeft) continue;
+          if (costUp > spBudget - (ev.sp.used - freed)) continue;
 
           s.skills[upDef.id] = origUp + 1;
           const nextEv = evaluateBuild(s, snapshot);
           const curFeas = meetsConstraints(ev, state.settings);
           const nxtFeas = meetsConstraints(nextEv, state.settings);
 
-          let accept = false;
-          if (goal === 'profit') {
-            accept = nextEv.kpis.netPerDay > ev.kpis.netPerDay + 0.05;
-          } else if (nxtFeas && !curFeas) {
-            accept = true;
-          } else if (nxtFeas && curFeas) {
-            accept = nextEv.kpis.damagePerDay > ev.kpis.damagePerDay + 5;
-          } else if (!nxtFeas && !curFeas) {
-            accept = nextEv.kpis.netPerDay > ev.kpis.netPerDay + 0.5;
-          }
+          const accept = goal === 'profit'
+            ? nextEv.kpis.netPerDay > ev.kpis.netPerDay + 0.05
+            : (nxtFeas && !curFeas) ||
+              (nxtFeas && curFeas && nextEv.kpis.damagePerDay > ev.kpis.damagePerDay + 5) ||
+              (!nxtFeas && !curFeas && nextEv.kpis.netPerDay > ev.kpis.netPerDay + 0.5);
 
           if (accept) {
             ev = nextEv;
@@ -18954,7 +19214,7 @@ function runSkillAndGearSearch(state, snapshot, { goal = 'damage' } = {}) {
     title: goal === 'profit'
       ? `Net ${fmtC(chosen.ev.kpis.netPerDay)}/day (${fmtC(chosen.ev.kpis.netPerDay - baseEval.kpis.netPerDay)} vs. current)`
       : feasible
-        ? `Damage ${(chosen.ev.kpis.damageK).toFixed(1)}K/day (${fmtK(chosen.ev.kpis.damagePerDay - baseEval.kpis.damagePerDay)} vs. current)`
+        ? `Damage ${chosen.ev.kpis.damageK.toFixed(1)}K/day (${fmtK(chosen.ev.kpis.damagePerDay - baseEval.kpis.damagePerDay)} vs. current)`
         : `Floor Net ≥ ${fmtC(minNet)} unreachable with current locks — showing max Net build`,
     body: changedSkills.length || changedGear
       ? `Adjusts ${changedSkills.length} skill(s) and ${changedGear} gear slot(s) while preserving all locks. Cost / 1M: ${Math.round(chosen.ev.kpis.costPer1M)}c.`
@@ -18962,25 +19222,49 @@ function runSkillAndGearSearch(state, snapshot, { goal = 'damage' } = {}) {
     proposedState: chosen.state,
     baseEval,
     proposedEval: chosen.ev,
+    frontier: includeFrontier ? computeParetoStrip(state, snapshot) : [],
     chips: [
       { label: 'KEY SKILLS', value: changedSkills.slice(0, 4).join(' · ') || 'No skill changes', highlight: changedSkills.length > 0 },
-      { label: 'WEAPON / AMMO', value: `${chosen.ev.gearResolved.weapon.label} · ${chosen.ev.gearResolved.weapon.usesAmmo ? chosen.ev.gearResolved.ammo.label : 'No Ammo'}`, highlight: chosen.state.gear.weapon !== state.gear.weapon },
+      { label: 'WEAPON / AMMO', value: `${chosen.ev.gearResolved.weapon.label} · ${chosen.ev.gearResolved.weapon.usesAmmo ? chosen.ev.gearResolved.ammo.label : 'No Ammo'}`, highlight: chosen.state.gear.weapon !== state.gear.weapon || chosen.state.gear.ammo !== state.gear.ammo },
       { label: 'WORK SPLIT', value: `${Math.round(chosen.state.settings.energyWork)} / ${Math.round(chosen.ev.combatStats.energyWorkCap)} energy`, highlight: chosen.state.settings.energyWork !== state.settings.energyWork },
     ],
   };
 }
 
 function solveMaxDamage(state, snapshot = null) {
-  return runSkillAndGearSearch(state, snapshot, { goal: 'damage' });
+  return runSkillAndGearSearch(state, snapshot, { goal: 'damage', includeFrontier: true });
 }
 
 function solveMaxProfit(state, snapshot = null) {
-  return runSkillAndGearSearch(state, snapshot, { goal: 'profit' });
+  return runSkillAndGearSearch(state, snapshot, { goal: 'profit', includeFrontier: true });
 }
 
 /**
- * Finds the best single-step or multi-step skill upgrades within a given extra SP budget.
+ * Compact 4-point trade-off strip across profit floors for 1-click frontier browsing.
  */
+function computeParetoStrip(state, snapshot = null) {
+  const floors = [
+    { label: 'All-Out', floor: -100, goal: 'damage' },
+    { label: 'Break-Even', floor: 0, goal: 'damage' },
+    { label: 'Safe +100c', floor: 100, goal: 'damage' },
+    { label: 'Max Profit', floor: -1000, goal: 'profit' },
+  ];
+  return floors.map((f) => {
+    const probe = cloneState(state);
+    probe.settings.minNetPerDay = f.floor;
+    const res = runSkillAndGearSearch(probe, snapshot, { goal: f.goal, includeFrontier: false });
+    return {
+      label: f.label,
+      floor: f.floor,
+      goal: f.goal,
+      damageK: res.proposedEval.kpis.damageK,
+      netPerDay: res.proposedEval.kpis.netPerDay,
+      costPer1M: res.proposedEval.kpis.costPer1M,
+      feasible: res.feasible,
+    };
+  });
+}
+
 function findBestUpgradeForBudget(state, snapshot, spAvailable, objective = 'damage') {
   const baseEv = evaluateBuild(state, snapshot);
   const s = cloneState(state);
@@ -19041,7 +19325,6 @@ function adviseNextLevelUps(state, snapshot = null, { horizonLevels = 3, objecti
   const spNow = Math.max(0, baseEval.sp.left);
   const spPerLevel = state.level < 50 ? 4 : 0;
 
-  // Per-skill marginal Δ/SP heatmap
   const rawDeltas = [];
   for (const def of SKILL_DEFS) {
     const lvl = state.skills[def.id] || 0;
@@ -19073,18 +19356,11 @@ function adviseNextLevelUps(state, snapshot = null, { horizonLevels = 3, objecti
   }
 
   const immediatePlan = findBestUpgradeForBudget(state, snapshot, spNow, objective);
-
-  // Check if holding SP unlocks a single higher-efficiency breakpoint in +1..+horizonLevels
   const milestones = [];
   for (let w = 0; w <= horizonLevels; w++) {
     const budget = spNow + w * spPerLevel;
     const plan = w === 0 ? immediatePlan : findBestUpgradeForBudget(state, snapshot, budget, objective);
-    milestones.push({
-      waitLevels: w,
-      level: state.level + w,
-      budget,
-      plan,
-    });
+    milestones.push({ waitLevels: w, level: state.level + w, budget, plan });
   }
 
   const bestSingleFuture = rawDeltas
@@ -19106,6 +19382,9 @@ function adviseNextLevelUps(state, snapshot = null, { horizonLevels = 3, objecti
     (!bestNow || bestSingleFuture.eff > bestNow.eff * 1.12)
   );
 
+  const fmtGain = (item) => (objective === 'profit' ? fmtC(item.dNet) : fmtK(item.dDmg));
+  const fmtEff = (eff) => (objective === 'profit' ? `${fmtC(eff)}/SP` : `${(eff / 1000).toFixed(2)}K/SP`);
+
   if (shouldSave) {
     const prop = cloneState(state);
     prop.level = state.level + waitLevelsNeeded;
@@ -19113,6 +19392,7 @@ function adviseNextLevelUps(state, snapshot = null, { horizonLevels = 3, objecti
     const propEval = evaluateBuild(prop, snapshot);
     return {
       mode: 'next',
+      objective,
       feasible: true,
       verdict: 'SAVE_SP',
       waitLevels: waitLevelsNeeded,
@@ -19121,8 +19401,8 @@ function adviseNextLevelUps(state, snapshot = null, { horizonLevels = 3, objecti
       badge: `HOLD ${spNow} SP · WAIT ${waitLevelsNeeded} LVL`,
       title: `Save ${spNow} SP for Lv.${state.level + waitLevelsNeeded} ${bestSingleFuture.name} ${bestSingleFuture.from}→${bestSingleFuture.to}`,
       body: bestNow
-        ? `Spending now on ${bestNow.name} ${bestNow.from}→${bestNow.to} yields ${fmtK(bestNow.dDmg)}/d (${(bestNow.eff / 1000).toFixed(2)}K/SP). Waiting ${waitLevelsNeeded} level(s) for ${bestSingleFuture.name} yields ${fmtK(bestSingleFuture.dDmg)}/d (${(bestSingleFuture.eff / 1000).toFixed(2)}K/SP — ${(bestSingleFuture.eff / bestNow.eff).toFixed(2)}× better per SP).`
-        : `You currently have ${spNow} unspent SP. Holding until Lv.${state.level + waitLevelsNeeded} unlocks ${bestSingleFuture.name} ${bestSingleFuture.from}→${bestSingleFuture.to} (${fmtK(bestSingleFuture.dDmg)}/d).`,
+        ? `Spending now on ${bestNow.name} ${bestNow.from}→${bestNow.to} yields ${fmtGain(bestNow)}/d (${fmtEff(bestNow.eff)}). Waiting ${waitLevelsNeeded} level(s) for ${bestSingleFuture.name} yields ${fmtGain(bestSingleFuture)}/d (${fmtEff(bestSingleFuture.eff)} — ${(bestSingleFuture.eff / bestNow.eff).toFixed(2)}× better per SP).`
+        : `You currently have ${spNow} unspent SP. Holding until Lv.${state.level + waitLevelsNeeded} unlocks ${bestSingleFuture.name} ${bestSingleFuture.from}→${bestSingleFuture.to} (${fmtGain(bestSingleFuture)}/d).`,
       proposedState: prop,
       baseEval,
       proposedEval: propEval,
@@ -19130,9 +19410,10 @@ function adviseNextLevelUps(state, snapshot = null, { horizonLevels = 3, objecti
       skillHeatmap,
       chips: milestones.slice(0, 3).map((m) => {
         const head = m.plan.picks[0];
+        const deltaText = objective === 'profit' ? fmtC(m.plan.totalNetDelta) : fmtK(m.plan.totalDmgDelta);
         return {
           label: m.waitLevels === 0 ? `NOW (Lv.${m.level} · ${m.budget} SP)` : `LV.${m.level} (+${m.waitLevels} · ${m.budget} SP)`,
-          value: head ? `${head.name} ${head.from}→${head.to} (${fmtK(m.plan.totalDmgDelta)})` : 'Save SP',
+          value: head ? `${head.name} ${head.from}→${head.to} (${deltaText})` : 'Save SP',
           highlight: m.waitLevels === waitLevelsNeeded,
         };
       }),
@@ -19145,6 +19426,7 @@ function adviseNextLevelUps(state, snapshot = null, { horizonLevels = 3, objecti
     const summary = immediatePlan.picks.map((p) => `${p.name} ${p.from}→${p.to}`).join(' + ');
     return {
       mode: 'next',
+      objective,
       feasible: true,
       verdict: 'SPEND_NOW',
       waitLevels: 0,
@@ -19152,7 +19434,7 @@ function adviseNextLevelUps(state, snapshot = null, { horizonLevels = 3, objecti
       recommendedToLevel: bestNow.to,
       badge: `SPEND NOW · ${immediatePlan.spent} SP`,
       title: `Spend ${immediatePlan.spent} SP now on ${summary}`,
-      body: `No upcoming breakpoint in the next ${horizonLevels} levels beats the Δ/SP of upgrading ${bestNow.name} today (${(bestNow.eff / 1000).toFixed(2)}K dmg/SP).`,
+      body: `No upcoming breakpoint in the next ${horizonLevels} levels beats the Δ/SP of upgrading ${bestNow.name} today (${fmtEff(bestNow.eff)}).`,
       proposedState: prop,
       baseEval,
       proposedEval: propEval,
@@ -19160,9 +19442,10 @@ function adviseNextLevelUps(state, snapshot = null, { horizonLevels = 3, objecti
       skillHeatmap,
       chips: milestones.slice(0, 3).map((m) => {
         const head = m.plan.picks[0];
+        const deltaText = objective === 'profit' ? fmtC(m.plan.totalNetDelta) : fmtK(m.plan.totalDmgDelta);
         return {
           label: m.waitLevels === 0 ? `NOW (Lv.${m.level} · ${m.budget} SP)` : `LV.${m.level} (+${m.waitLevels} · ${m.budget} SP)`,
-          value: head ? `${head.name} ${head.from}→${head.to} (${fmtK(m.plan.totalDmgDelta)})` : 'Hold SP',
+          value: head ? `${head.name} ${head.from}→${head.to} (${deltaText})` : 'Hold SP',
           highlight: m.waitLevels === 0,
         };
       }),
@@ -19171,6 +19454,7 @@ function adviseNextLevelUps(state, snapshot = null, { horizonLevels = 3, objecti
 
   return {
     mode: 'next',
+    objective,
     feasible: true,
     verdict: 'SAVE_SP',
     waitLevels: 1,
@@ -19191,6 +19475,7 @@ function adviseNextLevelUps(state, snapshot = null, { horizonLevels = 3, objecti
 __exports["solveGearOnly"] = solveGearOnly;
 __exports["solveMaxDamage"] = solveMaxDamage;
 __exports["solveMaxProfit"] = solveMaxProfit;
+__exports["computeParetoStrip"] = computeParetoStrip;
 __exports["adviseNextLevelUps"] = adviseNextLevelUps;
   };
 
@@ -19229,18 +19514,12 @@ const BUILDER_SCOPED_CSS = `
   color: var(--text-muted);
 }
 
-.bld-head-left {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-}
-
+.bld-head-left,
 .bld-head-right {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 6px;
+  gap: 6px 8px;
 }
 
 /* === 1. Hero Current Overview (6 KPI Cards) === */
@@ -19251,15 +19530,11 @@ const BUILDER_SCOPED_CSS = `
 }
 
 @media (max-width: 1080px) {
-  .bld-kpi-grid {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
+  .bld-kpi-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
 
 @media (max-width: 560px) {
-  .bld-kpi-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
+  .bld-kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 
 .bld-kpi-card {
@@ -19275,9 +19550,7 @@ const BUILDER_SCOPED_CSS = `
 
 .bld-kpi-bar {
   position: absolute;
-  top: 0;
-  left: 0;
-  right: 0;
+  top: 0; left: 0; right: 0;
   height: 3px;
 }
 
@@ -19294,7 +19567,7 @@ const BUILDER_SCOPED_CSS = `
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
-  gap: 6px;
+  gap: 5px;
   margin-top: 3px;
 }
 
@@ -19323,7 +19596,7 @@ const BUILDER_SCOPED_CSS = `
   font-family: var(--font-mono);
   font-size: 10.5px;
   font-weight: 700;
-  padding: 1px 5px;
+  padding: 1px 6px;
   border-radius: 4px;
   white-space: nowrap;
 }
@@ -19352,13 +19625,19 @@ const BUILDER_SCOPED_CSS = `
   border: 1px solid var(--accent-border);
 }
 
+.bld-delta-pill.is-info {
+  background: rgba(59, 130, 246, 0.14);
+  color: #3b82f6;
+  border: 1px solid rgba(59, 130, 246, 0.36);
+}
+
 /* Effective combat strip + cashflow bar */
 .bld-combat-strip {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 8px 14px;
+  gap: 6px 14px;
   margin-top: 10px;
   padding-top: 9px;
   border-top: 1px solid var(--border);
@@ -19370,16 +19649,11 @@ const BUILDER_SCOPED_CSS = `
 .bld-combat-stats {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px 12px;
+  gap: 5px 12px;
 }
 
-.bld-combat-stats strong {
-  color: var(--text);
-}
-
-.bld-combat-stats .is-over {
-  color: var(--safe-text, var(--safe));
-}
+.bld-combat-stats strong { color: var(--text); }
+.bld-combat-stats .is-over { color: var(--safe-text, var(--safe)); }
 
 .bld-cashbar {
   display: flex;
@@ -19391,8 +19665,8 @@ const BUILDER_SCOPED_CSS = `
   margin-top: 6px;
 }
 
-.bld-cashbar-eco { background: #3b82f6; height: 100%; }
-.bld-cashbar-fight { background: var(--safe); height: 100%; }
+.bld-cashbar-eco { background: #3b82f6; height: 100%; transition: width 0.15s ease; }
+.bld-cashbar-fight { background: var(--safe); height: 100%; transition: width 0.15s ease; }
 
 /* === 2. Quick Target & Minimum Pill Bar === */
 .bld-quick-bar {
@@ -19431,9 +19705,8 @@ const BUILDER_SCOPED_CSS = `
   transition: border-color 0.12s ease, background 0.12s ease, color 0.12s ease;
 }
 
-.bld-pill:hover {
-  border-color: var(--accent);
-}
+.bld-pill:hover { border-color: var(--accent); }
+.bld-pill.is-sm { font-size: 10.5px; padding: 2px 6px; }
 
 .bld-pill.is-active {
   background: var(--accent);
@@ -19456,7 +19729,7 @@ const BUILDER_SCOPED_CSS = `
 }
 
 .bld-solver-btn {
-  flex: 1 1 160px;
+  flex: 1 1 155px;
   text-align: left;
   padding: 10px 12px;
   border-radius: var(--radius-md);
@@ -19468,13 +19741,8 @@ const BUILDER_SCOPED_CSS = `
   transition: border-color 0.12s ease, transform 0.08s ease;
 }
 
-.bld-solver-btn:hover {
-  border-color: var(--accent);
-}
-
-.bld-solver-btn:active {
-  transform: translateY(1px);
-}
+.bld-solver-btn:hover { border-color: var(--accent); }
+.bld-solver-btn:active { transform: translateY(1px); }
 
 .bld-solver-btn.is-active {
   border-color: var(--accent);
@@ -19488,10 +19756,7 @@ const BUILDER_SCOPED_CSS = `
   gap: 8px;
 }
 
-.bld-solver-title {
-  font-size: 13.5px;
-  font-weight: 700;
-}
+.bld-solver-title { font-size: 13.5px; font-weight: 700; }
 
 .bld-solver-dot {
   width: 9px;
@@ -19512,6 +19777,57 @@ const BUILDER_SCOPED_CSS = `
   flex-wrap: wrap;
   align-items: center;
   gap: 6px;
+}
+
+/* Inline Save / Saved / Share Drawer */
+.bld-inline-drawer {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-strong);
+  background: var(--surface);
+  font-size: 12px;
+}
+
+.bld-inline-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.bld-text-input {
+  flex: 1 1 200px;
+  min-width: 140px;
+  padding: 5px 8px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-strong);
+  background: var(--surface-inset);
+  color: var(--text);
+  font-family: var(--font-mono);
+  font-size: 12px;
+}
+
+.bld-saved-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 8px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-strong);
+  background: var(--fu-well, var(--surface-inset));
+  font-size: 11.5px;
+}
+
+.bld-saved-chip button {
+  border: 0;
+  background: transparent;
+  padding: 0;
+  color: inherit;
+  cursor: pointer;
+  font-weight: 600;
 }
 
 /* Verdict Strip */
@@ -19560,9 +19876,7 @@ const BUILDER_SCOPED_CSS = `
 }
 
 @media (max-width: 680px) {
-  .bld-verdict-chips {
-    grid-template-columns: 1fr;
-  }
+  .bld-verdict-chips { grid-template-columns: 1fr; }
 }
 
 .bld-vchip {
@@ -19591,6 +19905,39 @@ const BUILDER_SCOPED_CSS = `
   margin-top: 2px;
 }
 
+/* Frontier trade-off strip */
+.bld-frontier-strip {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+}
+
+@media (max-width: 680px) {
+  .bld-frontier-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+.bld-frontier-btn {
+  text-align: left;
+  padding: 7px 9px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  background: var(--surface-inset);
+  color: var(--text);
+  cursor: pointer;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  transition: border-color 0.12s ease;
+}
+
+.bld-frontier-btn:hover { border-color: var(--accent); }
+.bld-frontier-btn.is-active {
+  border-color: var(--accent);
+  background: var(--accent-dim);
+}
+
+.bld-frontier-lbl { font-weight: 700; font-family: var(--font-sans); font-size: 11.5px; }
+.bld-frontier-vals { color: var(--text-muted); margin-top: 2px; }
+
 .bld-math-box {
   padding: 10px 12px;
   border-radius: var(--radius-sm);
@@ -19605,7 +19952,7 @@ const BUILDER_SCOPED_CSS = `
   gap: 3px;
 }
 
-.bld-math-box .bld-math-title {
+.bld-math-title {
   font-family: var(--font-sans);
   font-weight: 700;
   font-size: 12px;
@@ -19632,13 +19979,8 @@ const BUILDER_SCOPED_CSS = `
   user-select: none;
 }
 
-.bld-details-summary::-webkit-details-marker {
-  display: none;
-}
-
-.bld-details-summary:hover {
-  background: var(--hover-bg);
-}
+.bld-details-summary::-webkit-details-marker { display: none; }
+.bld-details-summary:hover { background: var(--hover-bg); }
 
 .bld-summary-meta {
   font-family: var(--font-mono);
@@ -19657,15 +19999,13 @@ const BUILDER_SCOPED_CSS = `
 }
 
 @media (max-width: 980px) {
-  .bld-settings-grid {
-    grid-template-columns: 1fr;
-  }
+  .bld-settings-grid { grid-template-columns: 1fr; }
 }
 
 .bld-settings-col {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 9px;
 }
 
 .bld-col-title {
@@ -19684,6 +20024,12 @@ const BUILDER_SCOPED_CSS = `
   gap: 8px;
 }
 
+.bld-setting-hint {
+  font-size: 11px;
+  color: var(--text-dim);
+  margin-top: -5px;
+}
+
 .bld-setting-input {
   width: 82px;
   padding: 4px 7px;
@@ -19699,12 +20045,33 @@ const BUILDER_SCOPED_CSS = `
 .bld-range {
   width: 100%;
   accent-color: var(--accent);
+  cursor: pointer;
+}
+
+.bld-chk-list {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.bld-chk-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
+}
+
+.bld-chk-val {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--safe-text, var(--safe));
 }
 
 .bld-chk-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 6px;
+  gap: 8px;
 }
 
 .bld-lock-chips {
@@ -19731,34 +20098,31 @@ const BUILDER_SCOPED_CSS = `
   font-weight: 700;
 }
 
-/* === 5. Main Workspace: Paperdoll + Interactive Skill Pips === */
+/* === 5. Main Workspace: Tactical Operator Paperdoll + Interactive Skill Pips === */
 .bld-workspace {
   display: grid;
-  grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+  grid-template-columns: minmax(0, 5.2fr) minmax(0, 6.8fr);
   gap: 12px;
   align-items: start;
 }
 
-@media (max-width: 980px) {
-  .bld-workspace {
-    grid-template-columns: 1fr;
-  }
+@media (max-width: 1020px) {
+  .bld-workspace { grid-template-columns: 1fr; }
 }
 
 .bld-paperdoll-grid {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 118px minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr) 156px minmax(0, 1fr);
   gap: 8px;
   align-items: center;
 }
 
-@media (max-width: 500px) {
-  .bld-paperdoll-grid {
-    grid-template-columns: 1fr 1fr;
-  }
+@media (max-width: 580px) {
+  .bld-paperdoll-grid { grid-template-columns: 1fr 1fr; }
   .bld-paperdoll-center {
     grid-column: 1 / -1;
     order: -1;
+    padding-bottom: 6px;
   }
 }
 
@@ -19778,6 +20142,11 @@ const BUILDER_SCOPED_CSS = `
   flex-direction: column;
   gap: 3px;
   min-width: 0;
+  transition: border-color 0.12s ease, box-shadow 0.12s ease;
+}
+
+.bld-slot-card:hover {
+  border-color: var(--accent);
 }
 
 .bld-slot-card.is-common { border-left-color: #9ca3af; }
@@ -19811,13 +20180,11 @@ const BUILDER_SCOPED_CSS = `
   cursor: pointer;
   font-size: 12px;
   line-height: 1;
-  opacity: 0.78;
+  opacity: 0.72;
 }
 
 .bld-slot-lock:hover,
-.bld-slot-lock.is-locked {
-  opacity: 1;
-}
+.bld-slot-lock.is-locked { opacity: 1; }
 
 .bld-slot-select {
   width: 100%;
@@ -19839,13 +20206,50 @@ const BUILDER_SCOPED_CSS = `
   color: var(--text-dim);
 }
 
+.bld-slot-diff {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 700;
+  color: var(--accent-text, var(--accent));
+}
+
+.bld-rolled-tag {
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  padding: 0 3px;
+  border-radius: 2px;
+  background: var(--safe-dim);
+  color: var(--safe-text, var(--safe));
+}
+
+/* Tactical Operator SVG Stage */
 .bld-paperdoll-center {
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
   gap: 4px;
-  padding: 6px 2px;
+  padding: 8px 4px;
+  border-radius: var(--radius-md);
+  background: radial-gradient(circle at 50% 42%, var(--accent-dim), transparent 68%);
+  border: 1px solid var(--border);
+}
+
+.bld-doll-svg {
+  width: 100%;
+  max-width: 146px;
+  height: auto;
+  display: block;
+}
+
+.bld-doll-part {
+  cursor: pointer;
+  transition: opacity 0.14s ease, filter 0.14s ease;
+}
+
+.bld-doll-part:hover,
+.bld-doll-part.is-hovered {
+  filter: drop-shadow(0 0 6px var(--accent)) brightness(1.12);
 }
 
 .bld-wear-readout {
@@ -19866,9 +20270,7 @@ const BUILDER_SCOPED_CSS = `
 }
 
 @media (max-width: 600px) {
-  .bld-skills-split {
-    grid-template-columns: 1fr;
-  }
+  .bld-skills-split { grid-template-columns: 1fr; }
 }
 
 .bld-skill-group {
@@ -19957,30 +20359,32 @@ const BUILDER_SCOPED_CSS = `
   transition: transform 0.08s ease;
 }
 
-.bld-pip:hover {
-  transform: scaleY(1.25);
-}
+.bld-pip:hover { transform: scaleY(1.25); }
+.bld-pip.is-on { background: var(--accent); border-color: var(--accent); }
+.bld-pip.is-eco { background: var(--safe); border-color: var(--safe); }
 
-.bld-pip.is-on {
-  background: var(--accent);
-  border-color: var(--accent);
-}
-
-.bld-pip.is-eco {
-  background: var(--safe);
+.bld-pip.is-rec,
+.bld-pip.is-ghost-add {
+  background: var(--safe-dim);
   border-color: var(--safe);
+  box-shadow: 0 0 0 1px var(--safe);
+  animation: bldPipPulse 1.5s ease-in-out infinite;
 }
 
 .bld-pip.is-rec {
   background: var(--warn-dim);
   border-color: var(--warn);
   box-shadow: 0 0 0 1px var(--warn);
-  animation: bldPipPulse 1.5s ease-in-out infinite;
+}
+
+.bld-pip.is-ghost-rem {
+  background: var(--health-dim);
+  border-color: var(--health);
 }
 
 @keyframes bldPipPulse {
   0%, 100% { opacity: 1; }
-  50% { opacity: 0.52; }
+  50% { opacity: 0.48; }
 }
 
 .bld-skill-foot {
@@ -20019,9 +20423,7 @@ const BUILDER_SCOPED_CSS = `
 }
 
 @media (max-width: 640px) {
-  .bld-ledger-grid {
-    grid-template-columns: 1fr;
-  }
+  .bld-ledger-grid { grid-template-columns: 1fr; }
 }
 
 .bld-ledger-col {
@@ -20053,42 +20455,7 @@ const BUILDER_SCOPED_CSS = `
   gap: 8px;
 }
 
-.bld-ledger-row span:first-child {
-  color: var(--text-muted);
-}
-
-/* Saved Builds inline popover bar */
-.bld-saved-bar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px;
-  padding: 8px 10px;
-  border-radius: var(--radius-sm);
-  border: 1px solid var(--border);
-  background: var(--surface-inset);
-  font-size: 12px;
-}
-
-.bld-saved-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  padding: 3px 8px;
-  border-radius: var(--radius-sm);
-  border: 1px solid var(--border-strong);
-  background: var(--surface);
-  font-size: 11.5px;
-}
-
-.bld-saved-chip button {
-  border: 0;
-  background: transparent;
-  padding: 0;
-  color: inherit;
-  cursor: pointer;
-  font-weight: 600;
-}
+.bld-ledger-row span:first-child { color: var(--text-muted); }
 `;
 
 __exports["BUILDER_SCOPED_CSS"] = BUILDER_SCOPED_CSS;
@@ -20097,32 +20464,32 @@ __exports["BUILDER_SCOPED_CSS"] = BUILDER_SCOPED_CSS;
   // === tools/builder/index.js ===
   __modules["tools/builder/index.js"] = function (__exports, __require) {
 /**
- * Toolagen — Skill Builder & Optimizer Tool Module
+ * Toolagen — Skill Builder & Optimizer Tool Module (v1.0.78-dev)
  *
- * Fits natively into Toolagen's WRN-06 Field Unit hardware shell:
- * 1. Top Hero Overview (Damage/d, Eco Income, Fight Income, Fight Cost, Net/d, Cost / 1M dmg)
- * 2. Quick Target & Minimum Buttons (Min Net/d, Battle Bonus, Bounty/1M, Pill)
- * 3. Solver Action Deck (Next Level-Up, Max Damage, Max Profit, Gear Only) + Verdict & Math
- * 4. Expandable Curated Settings & Locks Drawer (3 clean columns)
- * 5. SVG Paperdoll Equipment + Interactive 10-Pip Skill & Mastery Board
+ * Persistent-shell architecture for 60fps surgical DOM updates:
+ * 1. Hero Overview (Damage/d, Eco Income, Fight Income, Fight Cost, Net/d, Cost / 1M dmg)
+ * 2. Quick Target Pills (Min Net/d, Battle Bonus, Bounty/1M, Pill)
+ * 3. Solver Action Deck (Next Level-Up, Max Damage, Max Profit, Gear Only, Undo, Save, Code, Reset)
+ * 4. Expandable Curated Settings & Locks Drawer (3 clear columns, live income readouts)
+ * 5. Tactical Operator SVG Paperdoll + Interactive 10-Pip Skill & Mastery Board
  * 6. Collapsible Daily Costs & Income Breakdown
  */
 const { DEFAULT_DEMO_SNAPSHOT, loadBuilderSnapshot } = __require("tools/builder/api.js");
-const { SKILL_DEFS, GEAR_CATALOG, ARMOR_SLOTS, ALL_GEAR_SLOTS, cloneState, createDefaultState, evaluateBuild, getGearItem, getGearIconSvg, isSkillLocked, isGearLocked, resolveItemPrice, skillUpgradeCost } = __require("tools/builder/engine.js");
+const { SKILL_DEFS, GEAR_CATALOG, ARMOR_SLOTS, ALL_GEAR_SLOTS, RARITY_COLORS, cloneState, createDefaultState, evaluateBuild, getGearItem, getGearIconSvg, isSkillLocked, isGearLocked, skillUpgradeCost } = __require("tools/builder/engine.js");
 const { adviseNextLevelUps, solveMaxDamage, solveMaxProfit, solveGearOnly } = __require("tools/builder/solver.js");
 const { BUILDER_SCOPED_CSS } = __require("tools/builder/styles.js");
-const PREFS_KEY = 'toolagen_builder_prefs_v1';
+const PREFS_KEY = 'toolagen_builder_prefs_v2';
 const SAVED_KEY = 'toolagen_builder_saved_v1';
 
 const NET_PRESETS = [
-  [-200, 'Any (-200)'],
+  [-100, 'Burn (-100)'],
   [0, '0c'],
-  [100, '+100c'],
-  [250, '+250c'],
-  [500, '+500c'],
+  [50, '+50c'],
+  [150, '+150c'],
+  [300, '+300c'],
 ];
 const BONUS_PRESETS = [0, 20, 40, 60];
-const BOUNTY_PRESETS = [0, 150, 300];
+const BOUNTY_PRESETS = [0, 30, 50, 75, 100];
 
 const playerMetaHtml = `
             <span class="meta-chip">Dmg/d <strong class="mono" id="bld-meta-dmg">—</strong></span>
@@ -20131,7 +20498,23 @@ const playerMetaHtml = `
 
 const templateHtml = `
   <style id="bld-scoped-styles">${BUILDER_SCOPED_CSS}</style>
-  <div class="bld-root" id="bld-root"></div>
+  <div class="bld-root" id="bld-root">
+    <section class="panel" id="bld-hero-zone" aria-label="Current build overview"></section>
+    <section class="panel bld-quick-bar" id="bld-quick-zone" aria-label="Quick targets and minimums"></section>
+    <div id="bld-solver-zone" class="bld-root" style="gap:8px;"></div>
+    <details class="panel bld-details" id="bld-settings-details">
+      <summary class="bld-details-summary" id="bld-settings-summary"></summary>
+      <div id="bld-settings-body"></div>
+    </details>
+    <div class="bld-workspace">
+      <section class="panel" id="bld-paperdoll-zone" aria-label="Equipment paperdoll"></section>
+      <section class="panel" id="bld-skills-zone" aria-label="Skills and mastery pips"></section>
+    </div>
+    <details class="panel bld-details" id="bld-ledger-details">
+      <summary class="bld-details-summary" id="bld-ledger-summary"></summary>
+      <div id="bld-ledger-body"></div>
+    </details>
+  </div>
 `;
 
 function fmtMoney(v, d = 1) {
@@ -20152,7 +20535,7 @@ function fmtDmgCompact(v) {
 
 function encodeShareCode(state) {
   const payload = {
-    v: 1,
+    v: 2,
     l: state.level,
     mp: state.masteryPoints,
     sk: state.skills,
@@ -20171,6 +20554,90 @@ function decodeShareCode(code) {
   return raw;
 }
 
+function buildOperatorSvg(ev, level) {
+  const g = ev.gearResolved;
+  const col = (slot) => {
+    const it = g[slot];
+    if (!it || it.id === 'none') return { stroke: 'var(--border-strong)', fill: 'transparent', dash: '3 2', op: 0.45 };
+    const hex = RARITY_COLORS[it.rarity] || '#9ca3af';
+    return { stroke: hex, fill: `${hex}28`, dash: 'none', op: 1 };
+  };
+  const h = col('helmet');
+  const c = col('chest');
+  const gl = col('gloves');
+  const p = col('pants');
+  const b = col('boots');
+  const w = col('weapon');
+  const hasWeapon = g.weapon && g.weapon.id !== 'none';
+
+  return `
+    <svg class="bld-doll-svg" viewBox="0 0 180 285" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" role="img" aria-label="Tactical Operator equipment silhouette">
+      <!-- Subtle tactical floor reticle -->
+      <ellipse cx="90" cy="264" rx="52" ry="8" fill="var(--surface-inset)" stroke="var(--border)" stroke-width="1.2"/>
+      <line x1="28" y1="264" x2="152" y2="264" stroke="var(--border)" stroke-dasharray="3 3" stroke-width="1"/>
+
+      <!-- Helmet & Visor -->
+      <g class="bld-doll-part" data-doll-part="helmet" opacity="${h.op}">
+        <path d="M66 44 C66 22 114 22 114 44 L116 54 L106 58 L74 58 L64 54 Z" fill="${h.fill}" stroke="${h.stroke}" stroke-dasharray="${h.dash}"/>
+        <path d="M72 41 H108 L104 49 H76 Z" fill="var(--text)" fill-opacity="0.72" stroke="${h.stroke}" stroke-width="1.2"/>
+        <rect x="61" y="42" width="5" height="11" rx="2" fill="${h.stroke}" stroke="none"/>
+        <rect x="114" y="42" width="5" height="11" rx="2" fill="${h.stroke}" stroke="none"/>
+        <path d="M77 60 H103 V66 H77 Z" fill="var(--surface-inset)" stroke="var(--border-strong)" stroke-width="1.2"/>
+      </g>
+
+      <!-- Chest Armor Rig & Pauldrons -->
+      <g class="bld-doll-part" data-doll-part="chest" opacity="${c.op}">
+        <path d="M52 72 L68 65 H112 L128 72 L122 108 L116 138 H64 L58 108 Z" fill="${c.fill}" stroke="${c.stroke}" stroke-dasharray="${c.dash}"/>
+        <!-- Shoulder Pauldrons -->
+        <path d="M54 71 Q40 73 36 88 L50 96 L58 84 Z" fill="${c.fill}" stroke="${c.stroke}" stroke-dasharray="${c.dash}"/>
+        <path d="M126 71 Q140 73 144 88 L130 96 L122 84 Z" fill="${c.fill}" stroke="${c.stroke}" stroke-dasharray="${c.dash}"/>
+        <!-- Modular Plate Carrier Lines -->
+        <rect x="71" y="79" width="38" height="32" rx="4" fill="${c.fill}" stroke="${c.stroke}" stroke-width="1.3"/>
+        <line x1="74" y1="90" x2="106" y2="90" stroke="${c.stroke}" stroke-width="1.1" opacity="0.7"/>
+        <line x1="74" y1="99" x2="106" y2="99" stroke="${c.stroke}" stroke-width="1.1" opacity="0.7"/>
+        <!-- Tactical Belt -->
+        <rect x="63" y="132" width="54" height="9" rx="2" fill="var(--surface-inset)" stroke="${c.stroke}" stroke-width="1.4"/>
+        <rect x="84" y="131" width="12" height="11" rx="2" fill="${c.stroke}" stroke="none" opacity="0.85"/>
+      </g>
+
+      <!-- Arms & Tactical Gloves -->
+      <g class="bld-doll-part" data-doll-part="gloves" opacity="${gl.op}">
+        <path d="M40 92 L32 126 L46 128 L53 96" fill="var(--surface-inset)" stroke="var(--border-strong)" stroke-width="1.5"/>
+        <path d="M140 92 L148 126 L134 128 L127 96" fill="var(--surface-inset)" stroke="var(--border-strong)" stroke-width="1.5"/>
+        <path d="M30 126 L27 148 L43 151 L48 128 Z" fill="${gl.fill}" stroke="${gl.stroke}" stroke-dasharray="${gl.dash}"/>
+        <path d="M150 126 L153 148 L137 151 L132 128 Z" fill="${gl.fill}" stroke="${gl.stroke}" stroke-dasharray="${gl.dash}"/>
+      </g>
+
+      <!-- Armored Pants & Greaves -->
+      <g class="bld-doll-part" data-doll-part="pants" opacity="${p.op}">
+        <path d="M64 142 H87 L84 222 H62 L58 180 Z" fill="${p.fill}" stroke="${p.stroke}" stroke-dasharray="${p.dash}"/>
+        <path d="M93 142 H116 L122 180 L118 222 H96 Z" fill="${p.fill}" stroke="${p.stroke}" stroke-dasharray="${p.dash}"/>
+        <!-- Knee Pads -->
+        <rect x="63" y="176" width="19" height="15" rx="4" fill="${p.fill}" stroke="${p.stroke}" stroke-width="1.4"/>
+        <rect x="98" y="176" width="19" height="15" rx="4" fill="${p.fill}" stroke="${p.stroke}" stroke-width="1.4"/>
+      </g>
+
+      <!-- Heavy Combat Boots -->
+      <g class="bld-doll-part" data-doll-part="boots" opacity="${b.op}">
+        <path d="M62 223 H84 V247 L52 252 Q49 243 59 239 Z" fill="${b.fill}" stroke="${b.stroke}" stroke-dasharray="${b.dash}"/>
+        <path d="M96 223 H118 L121 239 Q131 243 128 252 L96 247 Z" fill="${b.fill}" stroke="${b.stroke}" stroke-dasharray="${b.dash}"/>
+      </g>
+
+      <!-- Equipped Weapon Callout Silhouette -->
+      ${
+        hasWeapon
+          ? `<g class="bld-doll-part" data-doll-part="weapon">
+              <rect x="136" y="16" width="32" height="32" rx="7" fill="${w.fill}" stroke="${w.stroke}" stroke-width="1.6"/>
+              <g transform="translate(142,22)" stroke="${w.stroke}" stroke-width="1.8">${getGearIconSvg(g.weapon.code, 20).replace(/^<svg[^>]*>|<\/svg>$/g, '')}</g>
+            </g>`
+          : ''
+      }
+
+      <text x="90" y="279" text-anchor="middle" font-size="11.5" font-weight="700" font-family="var(--font-mono)" fill="var(--text-muted)">LV.${level}</text>
+    </svg>
+  `;
+}
+
 __exports.default = {
   id: 'builder',
   name: 'Skill Builder',
@@ -20187,27 +20654,39 @@ __exports.default = {
   supportsNotifications: false,
   suppressDefaultLoadBanner: true,
   emptyIdentifierMessage:
-    'Enter a WarEra username/ID in the top bar to load your live skills, level, and equipment — or tweak the sample build below.',
+    'Enter a WarEra username/ID in the top bar to load your live skills, rank bonus, and equipment — or tweak the sample build below.',
   playerMetaHtml,
   templateHtml,
 
   create(host) {
-    const rootEl = document.getElementById('bld-root');
-    const metaDmgEl = document.getElementById('bld-meta-dmg');
-    const metaNetEl = document.getElementById('bld-meta-net');
+    const els = {
+      root: document.getElementById('bld-root'),
+      hero: document.getElementById('bld-hero-zone'),
+      quick: document.getElementById('bld-quick-zone'),
+      solver: document.getElementById('bld-solver-zone'),
+      settingsDetails: document.getElementById('bld-settings-details'),
+      settingsSummary: document.getElementById('bld-settings-summary'),
+      settingsBody: document.getElementById('bld-settings-body'),
+      paperdoll: document.getElementById('bld-paperdoll-zone'),
+      skills: document.getElementById('bld-skills-zone'),
+      ledgerDetails: document.getElementById('bld-ledger-details'),
+      ledgerSummary: document.getElementById('bld-ledger-summary'),
+      ledgerBody: document.getElementById('bld-ledger-body'),
+      metaDmg: document.getElementById('bld-meta-dmg'),
+      metaNet: document.getElementById('bld-meta-net'),
+    };
 
     const st = {
       snapshot: DEFAULT_DEMO_SNAPSHOT,
       build: createDefaultState(DEFAULT_DEMO_SNAPSHOT),
+      undoStack: [],
       loadedUserId: '',
       loading: false,
       activeSolver: null, // null | 'next' | 'max_dmg' | 'max_profit' | 'gear_only'
+      nextObjective: 'damage', // 'damage' | 'profit'
       verdict: null,
       showMath: false,
-      settingsOpen: false,
-      optBonusesOpen: false,
-      ledgerOpen: false,
-      savedOpen: false,
+      inlineDrawer: null, // null | 'save' | 'saved' | 'share'
       savedBuilds: [],
       heatmap: null,
     };
@@ -20222,7 +20701,8 @@ __exports.default = {
       try {
         const prefs = JSON.parse(localStorage.getItem(PREFS_KEY) || 'null');
         if (prefs && typeof prefs === 'object') {
-          st.build.settings = { ...st.build.settings, ...prefs };
+          const { militaryRankBonusPct: _ignored, ...rest } = prefs;
+          st.build.settings = { ...st.build.settings, ...rest };
         }
       } catch (_) {}
     }
@@ -20241,7 +20721,10 @@ __exports.default = {
 
     function refreshHeatmap() {
       try {
-        const adv = adviseNextLevelUps(st.build, st.snapshot, { horizonLevels: 2, objective: 'damage' });
+        const adv = adviseNextLevelUps(st.build, st.snapshot, {
+          horizonLevels: 2,
+          objective: st.nextObjective,
+        });
         st.heatmap = adv.skillHeatmap;
       } catch (_) {
         st.heatmap = null;
@@ -20252,7 +20735,7 @@ __exports.default = {
       if (st.activeSolver === mode && mode !== 'refresh') {
         st.activeSolver = null;
         st.verdict = null;
-        render();
+        renderAllZones();
         return;
       }
       const targetMode = mode === 'refresh' ? st.activeSolver : mode;
@@ -20260,7 +20743,10 @@ __exports.default = {
       st.activeSolver = targetMode;
 
       if (targetMode === 'next') {
-        const res = adviseNextLevelUps(st.build, st.snapshot, { horizonLevels: 3, objective: 'damage' });
+        const res = adviseNextLevelUps(st.build, st.snapshot, {
+          horizonLevels: 3,
+          objective: st.nextObjective,
+        });
         st.verdict = res;
         st.heatmap = res.skillHeatmap;
       } else if (targetMode === 'max_dmg') {
@@ -20270,7 +20756,7 @@ __exports.default = {
       } else if (targetMode === 'gear_only') {
         st.verdict = solveGearOnly(st.build, st.snapshot, { goal: 'damage' });
       }
-      render();
+      renderAllZones();
     }
 
     function maybeRefreshVerdict() {
@@ -20278,7 +20764,7 @@ __exports.default = {
         runSolver('refresh');
       } else {
         refreshHeatmap();
-        render();
+        renderAllZones();
       }
     }
 
@@ -20292,116 +20778,31 @@ __exports.default = {
       return sCount + gCount;
     }
 
-    function slotStatLabel(slot, item) {
+    function slotStatLabel(slot, item, ev) {
       if (!item) return '';
-      if (slot === 'weapon') return `+${item.atk} ATK`;
+      const resolved = ev.gearResolved.stats?.[slot];
+      const v = resolved ? resolved.value : 0;
+      const rollTag = resolved?.isRolled ? ' <span class="bld-rolled-tag" title="Exact stat from your equipped item">ROLLED</span>' : '';
+      if (slot === 'weapon') return `+${Math.round(v)} ATK${rollTag}`;
       if (slot === 'ammo') return item.bonusPct > 0 ? `+${item.bonusPct}% ATK` : '0%';
-      if (slot === 'helmet') return item.critChance > 0 ? `+${item.critChance}% Crit` : '—';
-      if (slot === 'chest' || slot === 'pants') return item.armor > 0 ? `+${item.armor} Arm` : '—';
-      if (slot === 'gloves') return item.precision > 0 ? `+${item.precision}% Prec` : '—';
-      if (slot === 'boots') return item.dodge > 0 ? `+${item.dodge} Dod` : '—';
+      if (slot === 'helmet') return v > 0 ? `+${Math.round(v)}% Crit${rollTag}` : '—';
+      if (slot === 'chest' || slot === 'pants') return v > 0 ? `+${Math.round(v)} Arm${rollTag}` : '—';
+      if (slot === 'gloves') return v > 0 ? `+${Math.round(v)}% Prec${rollTag}` : '—';
+      if (slot === 'boots') return v > 0 ? `+${Math.round(v)} Dod${rollTag}` : '—';
       if (slot === 'food') return `+${item.healPct}% HP`;
       if (slot === 'pill') return item.active ? '+60%/8h' : 'Off';
       return '';
     }
 
-    function renderGearSlotCard(slot, label, ev) {
+    function renderHeroZone(ev) {
+      if (!els.hero) return;
       const { escapeHtml } = host.ui;
-      const currentId = st.build.gear[slot];
-      const item = ev.gearResolved[slot] || getGearItem(slot, currentId);
-      const locked = isGearLocked(st.build, slot);
-      const isAmmoDisabled = slot === 'ammo' && !ev.gearResolved.weapon.usesAmmo;
-      const price = ev.gearResolved.prices[slot] || 0;
-      const priceStr = slot === 'ammo'
-        ? (isAmmoDisabled ? '0c' : `${price.toFixed(2)}/h`)
-        : slot === 'pill'
-          ? (item.active ? `${fmtMoney(price, 0)}c/d` : '0c')
-          : `${fmtMoney(price, price < 10 ? 1 : 0)}c`;
-      const options = GEAR_CATALOG[slot] || [];
-
-      return `
-        <div class="bld-slot-card is-${item.rarity}">
-          <div class="bld-slot-top">
-            <span class="bld-slot-name-wrap">
-              ${getGearIconSvg(item.code, 13)}
-              <span>${label}</span>
-            </span>
-            <button type="button" class="bld-slot-lock${locked ? ' is-locked' : ''}" data-bld-gear-lock="${slot}" title="Lock ${label}">${locked ? '🔒' : '🔓'}</button>
-          </div>
-          <select class="bld-slot-select" data-bld-gear-select="${slot}" aria-label="${label}" ${isAmmoDisabled ? 'disabled' : ''}>
-            ${options
-              .map(
-                (opt) =>
-                  `<option value="${opt.id}"${opt.id === currentId ? ' selected' : ''}>${escapeHtml(opt.label)}</option>`
-              )
-              .join('')}
-          </select>
-          <div class="bld-slot-meta">
-            <span>${isAmmoDisabled ? 'Knife N/A' : slotStatLabel(slot, item)}</span>
-            <span>${priceStr}</span>
-          </div>
-        </div>
-      `;
-    }
-
-    function renderSkillRow(def, ev) {
-      const lvl = st.build.skills[def.id] || 0;
-      const mast = st.build.mastery[def.id] || 0;
-      const locked = isSkillLocked(st.build, def.id);
-      const isRecTarget =
-        st.activeSolver === 'next' &&
-        st.verdict &&
-        st.verdict.recommendedSkill === def.id &&
-        st.verdict.recommendedToLevel > lvl;
-
-      const heatInfo = st.heatmap?.[def.id];
-      const heatPct = heatInfo ? heatInfo.heat : 0;
-      const heatLabel = heatInfo ? heatInfo.label : '—';
-
-      let pipsHtml = '';
-      for (let i = 1; i <= def.maxLvl; i++) {
-        const isOn = i <= lvl;
-        const isRec = isRecTarget && i === st.verdict.recommendedToLevel;
-        const cls = isOn
-          ? (def.group === 'eco' ? 'bld-pip is-eco' : 'bld-pip is-on')
-          : (isRec ? 'bld-pip is-rec' : 'bld-pip');
-        pipsHtml += `<button type="button" class="${cls}" data-bld-skill="${def.id}" data-bld-lvl="${i}" title="Set ${def.name} to Lv.${i}"></button>`;
-      }
-
-      const nextCost = lvl < def.maxLvl ? `${skillUpgradeCost(lvl)}SP` : 'MAX';
-      return `
-        <div class="bld-skill-row">
-          <div class="bld-skill-top">
-            <div class="bld-skill-left">
-              <button type="button" class="bld-slot-lock${locked ? ' is-locked' : ''}" data-bld-skill-lock="${def.id}" title="Lock ${def.name}">${locked ? '🔒' : '🔓'}</button>
-              <span class="bld-skill-name">${def.name}</span>
-              <span class="bld-skill-lvl">Lv.${lvl}</span>
-              ${isRecTarget ? `<span class="bld-delta-pill is-warn">${st.verdict.waitLevels > 0 ? `+${st.verdict.waitLevels}L` : 'NOW'}</span>` : ''}
-            </div>
-            <div class="bld-skill-right">
-              <span>${nextCost}</span>
-              <button type="button" class="bld-mast-btn" data-bld-mast="${def.id}" title="Click to increment Mastery (right-click or Shift-click to decrement)">◆${mast}</button>
-            </div>
-          </div>
-          <div class="bld-pips">${pipsHtml}</div>
-          <div class="bld-skill-foot">
-            <div class="bld-heat-track"><div class="bld-heat-fill" style="width:${heatPct}%"></div></div>
-            <span>${heatLabel}</span>
-          </div>
-        </div>
-      `;
-    }
-
-    function render() {
-      if (!rootEl) return;
-      const { escapeHtml } = host.ui;
-      const ev = evaluateBuild(st.build, st.snapshot);
-      const { kpis, combatStats, ledger, sp, breakdown } = ev;
+      const { kpis, combatStats, ledger, sp } = ev;
       const s = st.build.settings;
       const prev = st.verdict;
 
-      if (metaDmgEl) metaDmgEl.textContent = fmtDmgCompact(kpis.damagePerDay);
-      if (metaNetEl) metaNetEl.textContent = `${fmtSigned(kpis.netPerDay, 0)}c`;
+      if (els.metaDmg) els.metaDmg.textContent = fmtDmgCompact(kpis.damagePerDay);
+      if (els.metaNet) els.metaNet.textContent = `${fmtSigned(kpis.netPerDay, 0)}c`;
 
       const dDmg = prev ? prev.proposedEval.kpis.damagePerDay - kpis.damagePerDay : 0;
       const dNet = prev ? prev.proposedEval.kpis.netPerDay - kpis.netPerDay : 0;
@@ -20412,14 +20813,130 @@ __exports.default = {
       const fightPct = 100 - ecoPct;
       const burnPct = Math.min(100, Math.round((ledger.fightCost / totalInc) * 100));
 
-      const locksCount = countLocks();
       const sourceBadge = st.snapshot.source === 'live'
-        ? `<span class="bld-delta-pill is-pos">LIVE · ${escapeHtml(st.snapshot.username)}</span>`
-        : `<span class="bld-delta-pill is-warn">SAMPLE BUILD · LOAD PLAYER IN TOP BAR</span>`;
+        ? `<span class="bld-delta-pill is-pos">LIVE · ${escapeHtml(st.snapshot.username)} · Rank #${st.snapshot.militaryRank || 1} (+${combatStats.milRankBonusPct.toFixed(1)}%)</span>`
+        : `<span class="bld-delta-pill is-warn">SAMPLE BUILD · LOAD PLAYER ABOVE</span>`;
 
       const minNetLabel = `${s.minNetPerDay >= 0 ? '+' : ''}${Math.round(s.minNetPerDay)}c`;
-      const settingsSummary = `Net ≥ ${minNetLabel} · Bonus +${s.battleBonusPct}% · Bounty ${s.bountyPer1M}c/1M · Comp: ${s.companiesPolicy === 'cap' ? `Cap ${s.companiesCap}` : s.companiesPolicy === 'keep' ? 'Keep' : 'Auto'} · ${locksCount} locked`;
 
+      els.hero.innerHTML = `
+        <div class="bld-panel-head">
+          <div class="bld-head-left">
+            <span class="bld-eyebrow">CURRENT BUILD OVERVIEW</span>
+            ${sourceBadge}
+          </div>
+          <div class="bld-head-right">
+            <span class="mono" style="font-size:11.5px;color:var(--text-muted)">Lv.${st.build.level} · SP ${sp.used}/${sp.budget} (<strong style="color:${sp.left >= 0 ? 'var(--text)' : 'var(--health-text)'}">${sp.left >= 0 ? `${sp.left} left` : sp.left}</strong>)</span>
+            <button type="button" class="btn btn-ghost dt-mini-btn" id="btn-bld-sync" ${st.loading ? 'disabled' : ''}>${st.loading ? 'Syncing…' : '↻ Sync'}</button>
+          </div>
+        </div>
+        <div class="bld-kpi-grid">
+          <div class="bld-kpi-card">
+            <div class="bld-kpi-bar" style="background:var(--accent)"></div>
+            <div class="bld-kpi-label">Damage / day</div>
+            <div class="bld-kpi-val-row">
+              <span class="bld-kpi-val" id="bld-kpi-dmg">${fmtDmgCompact(kpis.damagePerDay)}</span>
+              ${prev && Math.abs(dDmg) >= 50 ? `<span class="bld-delta-pill ${dDmg >= 0 ? 'is-pos' : 'is-neg'}">${dDmg < 0 ? '-' : '+'}${fmtDmgCompact(Math.abs(dDmg))}</span>` : ''}
+            </div>
+            <div class="bld-kpi-sub" id="bld-kpi-dmg-sub">${Math.round(combatStats.hitsPerDay)} hits · ${Math.round(combatStats.avgDmgPerHit)} avg</div>
+          </div>
+          <div class="bld-kpi-card">
+            <div class="bld-kpi-bar" style="background:#3b82f6"></div>
+            <div class="bld-kpi-label">Eco Income</div>
+            <div class="bld-kpi-val-row">
+              <span class="bld-kpi-val" id="bld-kpi-eco">+${fmtMoney(kpis.ecoIncome, 1)}c</span>
+            </div>
+            <div class="bld-kpi-sub" id="bld-kpi-eco-sub">${combatStats.companiesCount} comp + ${Math.round(combatStats.energyWork)} eng</div>
+          </div>
+          <div class="bld-kpi-card">
+            <div class="bld-kpi-bar" style="background:var(--safe)"></div>
+            <div class="bld-kpi-label">Fight Income</div>
+            <div class="bld-kpi-val-row">
+              <span class="bld-kpi-val" id="bld-kpi-finc">+${fmtMoney(kpis.fightIncome, 1)}c</span>
+            </div>
+            <div class="bld-kpi-sub">bounty + loot + cases</div>
+          </div>
+          <div class="bld-kpi-card">
+            <div class="bld-kpi-bar" style="background:var(--health)"></div>
+            <div class="bld-kpi-label">Fight Cost</div>
+            <div class="bld-kpi-val-row">
+              <span class="bld-kpi-val is-neg" id="bld-kpi-fcost">-${fmtMoney(kpis.fightCost, 1)}c</span>
+            </div>
+            <div class="bld-kpi-sub">food + ammo + wear</div>
+          </div>
+          <div class="bld-kpi-card">
+            <div class="bld-kpi-bar" id="bld-kpi-net-bar" style="background:${kpis.netPerDay >= s.minNetPerDay ? 'var(--safe)' : 'var(--warn)'}"></div>
+            <div class="bld-kpi-label">Net / day</div>
+            <div class="bld-kpi-val-row">
+              <span class="bld-kpi-val ${kpis.netPerDay >= 0 ? 'is-pos' : 'is-neg'}" id="bld-kpi-net">${fmtSigned(kpis.netPerDay, 1)}c</span>
+              ${prev && Math.abs(dNet) >= 0.5 ? `<span class="bld-delta-pill ${dNet >= 0 ? 'is-pos' : 'is-neg'}">${fmtSigned(dNet, 0)}</span>` : ''}
+            </div>
+            <div class="bld-kpi-sub" id="bld-kpi-net-sub">min target ${minNetLabel}</div>
+          </div>
+          <div class="bld-kpi-card">
+            <div class="bld-kpi-bar" style="background:var(--warn)"></div>
+            <div class="bld-kpi-label">Cost / 1M dmg</div>
+            <div class="bld-kpi-val-row">
+              <span class="bld-kpi-val" id="bld-kpi-c1m">${fmtMoney(kpis.costPer1M, 0)}c</span>
+              ${prev && Math.abs(dCost1M) >= 2 ? `<span class="bld-delta-pill ${dCost1M <= 0 ? 'is-pos' : 'is-neg'}">${fmtSigned(dCost1M, 0)}</span>` : ''}
+            </div>
+            <div class="bld-kpi-sub">fight cost per 1M</div>
+          </div>
+        </div>
+        <div class="bld-combat-strip">
+          <div class="bld-combat-stats" id="bld-combat-stats">
+            <span>ATK <strong>${Math.round(combatStats.baseAtk)}</strong></span>
+            <span>PREC <strong class="${combatStats.precisionRaw > 100 ? 'is-over' : ''}">${Math.round(combatStats.precisionRaw)}%${combatStats.overflowAtk > 0 ? ` (+${Math.round(combatStats.overflowAtk)})` : ''}</strong></span>
+            <span>CRIT <strong>${Math.round(combatStats.critChancePct)}%/+${Math.round(combatStats.critDmgPct)}%</strong></span>
+            <span>ARM <strong>${Math.round(combatStats.armorEff)}%</strong></span>
+            <span>DOD <strong>${Math.round(combatStats.dodgeEff)}%</strong></span>
+            <span>HP <strong>${Math.round(combatStats.hpMax)}</strong></span>
+            <span>MULT <strong>${combatStats.bonusMult.toFixed(2)}×</strong></span>
+          </div>
+          <span id="bld-mix-text">Eco ${ecoPct}% · Fight ${fightPct}% · Burn ${burnPct}%</span>
+        </div>
+        <div class="bld-cashbar" aria-hidden="true">
+          <div class="bld-cashbar-eco" id="bld-cb-eco" style="width:${ecoPct}%"></div>
+          <div class="bld-cashbar-fight" id="bld-cb-fight" style="width:${fightPct}%"></div>
+        </div>
+      `;
+    }
+
+    function renderQuickZone() {
+      if (!els.quick) return;
+      const s = st.build.settings;
+      els.quick.innerHTML = `
+        <div class="bld-pill-group">
+          <span class="bld-group-label">Min Net/d:</span>
+          ${NET_PRESETS.map(
+            ([v, lbl]) =>
+              `<button type="button" class="bld-pill${Number(s.minNetPerDay) === v ? ' is-active' : ''}" data-bld-min-net="${v}">${lbl}</button>`
+          ).join('')}
+        </div>
+        <div class="bld-pill-group">
+          <span class="bld-group-label">Battle Bonus:</span>
+          ${BONUS_PRESETS.map(
+            (v) =>
+              `<button type="button" class="bld-pill${Number(s.battleBonusPct) === v ? ' is-active' : ''}" data-bld-bonus="${v}">+${v}%</button>`
+          ).join('')}
+        </div>
+        <div class="bld-pill-group">
+          <span class="bld-group-label">Bounty/1M:</span>
+          ${BOUNTY_PRESETS.map(
+            (v) =>
+              `<button type="button" class="bld-pill${Number(s.bountyPer1M) === v ? ' is-active' : ''}" data-bld-bounty="${v}">${v}c</button>`
+          ).join('')}
+        </div>
+        <button type="button" class="bld-pill${st.build.gear.pill === 'on' ? ' is-warn-on' : ''}" id="btn-bld-pill-toggle">Pill: ${st.build.gear.pill === 'on' ? 'ON' : 'OFF'}</button>
+      `;
+    }
+
+    function renderSolverZone(ev) {
+      if (!els.solver) return;
+      const { escapeHtml } = host.ui;
+      const s = st.build.settings;
+      const prev = st.verdict;
+      const minNetLabel = `${s.minNetPerDay >= 0 ? '+' : ''}${Math.round(s.minNetPerDay)}c`;
       const verdictToneClass = prev
         ? (prev.mode === 'next' && prev.verdict === 'SAVE_SP'
             ? 'is-warn'
@@ -20430,124 +20947,61 @@ __exports.default = {
                 : 'is-pri')
         : 'is-pri';
 
-      rootEl.innerHTML = `
-        <!-- 1. HERO CURRENT OVERVIEW -->
-        <section class="panel" aria-label="Current build overview">
-          <div class="bld-panel-head">
-            <div class="bld-head-left">
-              <span class="bld-eyebrow">CURRENT BUILD OVERVIEW</span>
-              ${sourceBadge}
+      const drawerHtml = st.inlineDrawer === 'save'
+        ? `<div class="bld-inline-drawer">
+            <div class="bld-inline-row">
+              <input type="text" class="bld-text-input" id="bld-save-name" maxlength="32" value="Lv.${st.build.level} Build #${st.savedBuilds.length + 1}" placeholder="Build name…" />
+              <button type="button" class="btn btn-primary dt-mini-btn" id="btn-bld-save-confirm">Save Build</button>
+              <button type="button" class="btn btn-ghost dt-mini-btn" id="btn-bld-drawer-close">Cancel</button>
             </div>
-            <div class="bld-head-right">
-              <span class="mono" style="font-size:11.5px;color:var(--text-muted)">Lv.${st.build.level} · SP ${sp.used}/${sp.budget} (<strong style="color:${sp.left >= 0 ? 'var(--text)' : 'var(--health-text)'}">${sp.left >= 0 ? `${sp.left} left` : sp.left}</strong>)</span>
-              <button type="button" class="btn btn-ghost dt-mini-btn" id="btn-bld-sync" ${st.loading ? 'disabled' : ''}>${st.loading ? 'Syncing…' : '↻ Sync'}</button>
-            </div>
-          </div>
-
-          <div class="bld-kpi-grid">
-            <div class="bld-kpi-card">
-              <div class="bld-kpi-bar" style="background:var(--accent)"></div>
-              <div class="bld-kpi-label">Damage / day</div>
-              <div class="bld-kpi-val-row">
-                <span class="bld-kpi-val">${fmtDmgCompact(kpis.damagePerDay)}</span>
-                ${prev && Math.abs(dDmg) >= 50 ? `<span class="bld-delta-pill ${dDmg >= 0 ? 'is-pos' : 'is-neg'}">${dDmg >= 0 ? '+' : ''}${fmtDmgCompact(Math.abs(dDmg)).replace(/^/, dDmg < 0 ? '-' : '')}</span>` : ''}
+          </div>`
+        : st.inlineDrawer === 'saved'
+          ? `<div class="bld-inline-drawer">
+              <div class="bld-inline-row">
+                ${
+                  st.savedBuilds.length === 0
+                    ? `<span style="color:var(--text-muted)">No saved builds yet. Click <strong>Save</strong> to bookmark your setup.</span>`
+                    : st.savedBuilds
+                        .map(
+                          (b, idx) => `<span class="bld-saved-chip">
+                            <button type="button" data-bld-load-saved="${idx}">${escapeHtml(b.name)}</button>
+                            <button type="button" data-bld-del-saved="${idx}" title="Delete" style="color:var(--text-dim)">×</button>
+                          </span>`
+                        )
+                        .join('')
+                }
+                <button type="button" class="btn btn-ghost dt-mini-btn" id="btn-bld-drawer-close" style="margin-left:auto">Close</button>
               </div>
-              <div class="bld-kpi-sub">${Math.round(combatStats.hitsPerDay)} hits · ${Math.round(combatStats.avgDmgPerHit)} avg</div>
-            </div>
+            </div>`
+          : st.inlineDrawer === 'share'
+            ? `<div class="bld-inline-drawer">
+                <div class="bld-inline-row">
+                  <input type="text" class="bld-text-input" id="bld-share-input" value="${escapeHtml(encodeShareCode(st.build))}" />
+                  <button type="button" class="btn btn-primary dt-mini-btn" id="btn-bld-share-copy">Copy</button>
+                  <button type="button" class="btn btn-ghost dt-mini-btn" id="btn-bld-share-import">Import</button>
+                  <button type="button" class="btn btn-ghost dt-mini-btn" id="btn-bld-drawer-close">Close</button>
+                </div>
+              </div>`
+            : '';
 
-            <div class="bld-kpi-card">
-              <div class="bld-kpi-bar" style="background:#3b82f6"></div>
-              <div class="bld-kpi-label">Eco Income</div>
-              <div class="bld-kpi-val-row">
-                <span class="bld-kpi-val">+${fmtMoney(kpis.ecoIncome, 1)}c</span>
-              </div>
-              <div class="bld-kpi-sub">${combatStats.companiesCount} comp + work</div>
-            </div>
+      const calib = st.snapshot.liveApiTotals;
+      const calibHtml = calib
+        ? `<div style="border-top:1px solid var(--border);margin-top:4px;padding-top:4px;color:var(--text-muted)">API Check → ATK ${calib.attack ?? '—'} · PREC ${calib.precision ?? '—'}% · ARM ${calib.armor ?? '—'}% · DOD ${calib.dodge ?? '—'}% · HP ${calib.health ?? '—'}</div>`
+        : '';
 
-            <div class="bld-kpi-card">
-              <div class="bld-kpi-bar" style="background:var(--safe)"></div>
-              <div class="bld-kpi-label">Fight Income</div>
-              <div class="bld-kpi-val-row">
-                <span class="bld-kpi-val">+${fmtMoney(kpis.fightIncome, 1)}c</span>
-              </div>
-              <div class="bld-kpi-sub">bounty + loot + cases</div>
-            </div>
+      const frontierHtml = prev?.frontier?.length
+        ? `<div class="bld-frontier-strip">
+            ${prev.frontier.map((f) => {
+              const isAct = prev.mode === 'max_profit' ? f.goal === 'profit' : (f.goal === 'damage' && Number(s.minNetPerDay) === f.floor);
+              return `<button type="button" class="bld-frontier-btn${isAct ? ' is-active' : ''}" data-bld-frontier-floor="${f.floor}" data-bld-frontier-goal="${f.goal}">
+                <div class="bld-frontier-lbl">${escapeHtml(f.label)}</div>
+                <div class="bld-frontier-vals">${f.damageK.toFixed(0)}K · ${fmtSigned(f.netPerDay, 0)}c</div>
+              </button>`;
+            }).join('')}
+          </div>`
+        : '';
 
-            <div class="bld-kpi-card">
-              <div class="bld-kpi-bar" style="background:var(--health)"></div>
-              <div class="bld-kpi-label">Fight Cost</div>
-              <div class="bld-kpi-val-row">
-                <span class="bld-kpi-val is-neg">-${fmtMoney(kpis.fightCost, 1)}c</span>
-              </div>
-              <div class="bld-kpi-sub">food + ammo + wear</div>
-            </div>
-
-            <div class="bld-kpi-card">
-              <div class="bld-kpi-bar" style="background:${kpis.netPerDay >= s.minNetPerDay ? 'var(--safe)' : 'var(--warn)'}"></div>
-              <div class="bld-kpi-label">Net / day</div>
-              <div class="bld-kpi-val-row">
-                <span class="bld-kpi-val ${kpis.netPerDay >= 0 ? 'is-pos' : 'is-neg'}">${fmtSigned(kpis.netPerDay, 1)}c</span>
-                ${prev && Math.abs(dNet) >= 0.5 ? `<span class="bld-delta-pill ${dNet >= 0 ? 'is-pos' : 'is-neg'}">${fmtSigned(dNet, 0)}</span>` : ''}
-              </div>
-              <div class="bld-kpi-sub">min target ${minNetLabel}</div>
-            </div>
-
-            <div class="bld-kpi-card">
-              <div class="bld-kpi-bar" style="background:var(--warn)"></div>
-              <div class="bld-kpi-label">Cost / 1M dmg</div>
-              <div class="bld-kpi-val-row">
-                <span class="bld-kpi-val">${fmtMoney(kpis.costPer1M, 0)}c</span>
-                ${prev && Math.abs(dCost1M) >= 2 ? `<span class="bld-delta-pill ${dCost1M <= 0 ? 'is-pos' : 'is-neg'}">${fmtSigned(dCost1M, 0)}</span>` : ''}
-              </div>
-              <div class="bld-kpi-sub">fight cost per 1M</div>
-            </div>
-          </div>
-
-          <div class="bld-combat-strip">
-            <div class="bld-combat-stats">
-              <span>ATK <strong>${Math.round(combatStats.baseAtk)}</strong></span>
-              <span>PREC <strong class="${combatStats.precisionRaw > 100 ? 'is-over' : ''}">${Math.round(combatStats.precisionRaw)}%${combatStats.overflowAtk > 0 ? ` (+${Math.round(combatStats.overflowAtk)})` : ''}</strong></span>
-              <span>CRIT <strong>${Math.round(combatStats.critChancePct)}%/+${Math.round(combatStats.critDmgPct)}%</strong></span>
-              <span>ARM <strong>${Math.round(combatStats.armorEff)}%</strong></span>
-              <span>DOD <strong>${Math.round(combatStats.dodgeEff)}%</strong></span>
-              <span>HP <strong>${Math.round(combatStats.hpMax)}</strong></span>
-              <span>LOOT <strong>${Math.round(combatStats.lootChancePct)}%</strong></span>
-            </div>
-            <span>Eco ${ecoPct}% · Fight ${fightPct}% · Burn ${burnPct}%</span>
-          </div>
-          <div class="bld-cashbar" aria-hidden="true">
-            <div class="bld-cashbar-eco" style="width:${ecoPct}%"></div>
-            <div class="bld-cashbar-fight" style="width:${fightPct}%"></div>
-          </div>
-        </section>
-
-        <!-- 2. QUICK TARGET & MINIMUM BUTTONS -->
-        <section class="panel bld-quick-bar" aria-label="Quick targets and minimums">
-          <div class="bld-pill-group">
-            <span class="bld-group-label">Min Net/d:</span>
-            ${NET_PRESETS.map(
-              ([v, lbl]) =>
-                `<button type="button" class="bld-pill${Number(s.minNetPerDay) === v ? ' is-active' : ''}" data-bld-min-net="${v}">${lbl}</button>`
-            ).join('')}
-          </div>
-          <div class="bld-pill-group">
-            <span class="bld-group-label">Bonus:</span>
-            ${BONUS_PRESETS.map(
-              (v) =>
-                `<button type="button" class="bld-pill${Number(s.battleBonusPct) === v ? ' is-active' : ''}" data-bld-bonus="${v}">+${v}%</button>`
-            ).join('')}
-          </div>
-          <div class="bld-pill-group">
-            <span class="bld-group-label">Bounty/1M:</span>
-            ${BOUNTY_PRESETS.map(
-              (v) =>
-                `<button type="button" class="bld-pill${Number(s.bountyPer1M) === v ? ' is-active' : ''}" data-bld-bounty="${v}">${v}c</button>`
-            ).join('')}
-          </div>
-          <button type="button" class="bld-pill${st.build.gear.pill === 'on' ? ' is-warn-on' : ''}" id="btn-bld-pill-toggle">Pill: ${st.build.gear.pill === 'on' ? 'ON' : 'OFF'}</button>
-        </section>
-
-        <!-- 3. SOLVER ACTION DECK -->
+      els.solver.innerHTML = `
         <div class="bld-solver-deck" role="group" aria-label="Optimizer actions">
           <button type="button" class="bld-solver-btn${st.activeSolver === 'next' ? ' is-active' : ''}" data-bld-solve="next">
             <div class="bld-solver-btn-top"><span class="bld-solver-title">Next Level-Up</span><span class="bld-solver-dot" style="background:var(--warn)"></span></div>
@@ -20566,317 +21020,476 @@ __exports.default = {
             <div class="bld-solver-sub">Keep skills fixed</div>
           </button>
           <div class="bld-solver-utils">
+            ${st.undoStack.length > 0 ? `<button type="button" class="btn btn-ghost dt-mini-btn" id="btn-bld-undo">↩ Undo</button>` : ''}
             <button type="button" class="btn btn-ghost dt-mini-btn" id="btn-bld-save">Save</button>
             <button type="button" class="btn btn-ghost dt-mini-btn" id="btn-bld-saved-toggle">Saved (${st.savedBuilds.length})</button>
             <button type="button" class="btn btn-ghost dt-mini-btn" id="btn-bld-share">Code</button>
             <button type="button" class="btn btn-ghost dt-mini-btn" id="btn-bld-reset">Reset</button>
           </div>
         </div>
-
-        ${
-          st.savedOpen
-            ? `
-          <div class="bld-saved-bar">
-            ${
-              st.savedBuilds.length === 0
-                ? `<span style="color:var(--text-muted)">No saved builds yet. Click <strong>Save</strong> to bookmark your current setup.</span>`
-                : st.savedBuilds
-                    .map(
-                      (b, idx) => `
-                  <span class="bld-saved-chip">
-                    <button type="button" data-bld-load-saved="${idx}">${escapeHtml(b.name)}</button>
-                    <button type="button" data-bld-del-saved="${idx}" title="Delete" style="color:var(--text-dim)">×</button>
-                  </span>`
-                    )
-                    .join('')
-            }
-          </div>`
-            : ''
-        }
-
+        ${drawerHtml}
         ${
           prev
-            ? `
-          <section class="bld-verdict" aria-live="polite">
-            <div class="bld-verdict-head">
-              <div class="bld-verdict-title-wrap">
-                <span class="bld-delta-pill ${verdictToneClass}">${escapeHtml(prev.badge)}</span>
-                <span class="bld-verdict-title">${escapeHtml(prev.title)}</span>
-              </div>
-              <div class="bld-head-right">
-                <button type="button" class="btn btn-ghost dt-mini-btn" id="btn-bld-math">${st.showMath ? 'Hide Math ▴' : 'Show Math ▾'}</button>
-                <button type="button" class="btn btn-ghost dt-mini-btn" id="btn-bld-dismiss">Dismiss</button>
-                <button type="button" class="btn btn-primary dt-mini-btn" id="btn-bld-apply">Apply Plan</button>
-              </div>
-            </div>
-            <p class="bld-verdict-body">${escapeHtml(prev.body)}</p>
-            ${
-              prev.chips?.length
-                ? `<div class="bld-verdict-chips">
-                    ${prev.chips
-                      .map(
-                        (c) => `
-                      <div class="bld-vchip${c.highlight ? ' is-hi' : ''}">
-                        <div class="bld-vchip-lbl">${escapeHtml(c.label)}</div>
-                        <div class="bld-vchip-val">${escapeHtml(c.value)}</div>
+            ? `<section class="bld-verdict" aria-live="polite">
+                <div class="bld-verdict-head">
+                  <div class="bld-verdict-title-wrap">
+                    <span class="bld-delta-pill ${verdictToneClass}">${escapeHtml(prev.badge)}</span>
+                    <span class="bld-verdict-title">${escapeHtml(prev.title)}</span>
+                  </div>
+                  <div class="bld-head-right">
+                    ${
+                      prev.mode === 'next'
+                        ? `<div class="bld-pill-group">
+                            <button type="button" class="bld-pill is-sm${st.nextObjective === 'damage' ? ' is-active' : ''}" data-bld-next-obj="damage">Dmg</button>
+                            <button type="button" class="bld-pill is-sm${st.nextObjective === 'profit' ? ' is-active' : ''}" data-bld-next-obj="profit">Profit</button>
+                          </div>`
+                        : ''
+                    }
+                    <button type="button" class="btn btn-ghost dt-mini-btn" id="btn-bld-math">${st.showMath ? 'Hide Math ▴' : 'Show Math ▾'}</button>
+                    <button type="button" class="btn btn-ghost dt-mini-btn" id="btn-bld-dismiss">Dismiss</button>
+                    <button type="button" class="btn btn-primary dt-mini-btn" id="btn-bld-apply">Apply Plan</button>
+                  </div>
+                </div>
+                <p class="bld-verdict-body">${escapeHtml(prev.body)}</p>
+                ${
+                  prev.chips?.length
+                    ? `<div class="bld-verdict-chips">
+                        ${prev.chips.map((c) => `<div class="bld-vchip${c.highlight ? ' is-hi' : ''}">
+                          <div class="bld-vchip-lbl">${escapeHtml(c.label)}</div>
+                          <div class="bld-vchip-val">${escapeHtml(c.value)}</div>
+                        </div>`).join('')}
                       </div>`
-                      )
-                      .join('')}
-                  </div>`
-                : ''
-            }
-            ${
-              st.showMath
-                ? `<div class="bld-math-box">
-                    <div class="bld-math-title">Formula Inspector (Clean-Room WarEra EV)</div>
-                    <div>BaseAtk = ${escapeHtml(breakdown.formulaBaseAtk)}</div>
-                    <div>AvgDmg/Hit = ${escapeHtml(breakdown.formulaAvgDmg)}</div>
-                    <div>HP/Hit = ${escapeHtml(breakdown.formulaHpPerHit)}</div>
-                    <div>Hits/Day = ${escapeHtml(breakdown.formulaDailyHits)}</div>
-                    <div>Cost/1M = ${escapeHtml(breakdown.formulaCostPer1M)}</div>
-                    <div style="color:var(--text-muted);font-family:var(--font-sans);margin-top:2px;">${escapeHtml(breakdown.note)}</div>
-                  </div>`
-                : ''
-            }
-          </section>`
+                    : ''
+                }
+                ${frontierHtml}
+                ${
+                  st.showMath
+                    ? `<div class="bld-math-box">
+                        <div class="bld-math-title">Formula Inspector (Clean-Room WarEra EV)</div>
+                        <div>BaseAtk = ${escapeHtml(ev.breakdown.formulaBaseAtk)}</div>
+                        <div>AvgDmg/Hit = ${escapeHtml(ev.breakdown.formulaAvgDmg)}</div>
+                        <div>HP/Hit = ${escapeHtml(ev.breakdown.formulaHpPerHit)}</div>
+                        <div>Hits/Day = ${escapeHtml(ev.breakdown.formulaDailyHits)}</div>
+                        <div>Cost/1M = ${escapeHtml(ev.breakdown.formulaCostPer1M)}</div>
+                        <div style="color:var(--text-muted);font-family:var(--font-sans);margin-top:2px;">${escapeHtml(ev.breakdown.note)}</div>
+                        ${calibHtml}
+                      </div>`
+                    : ''
+                }
+              </section>`
             : ''
         }
+      `;
+    }
 
-        <!-- 4. EXPANDABLE CURATED SETTINGS & LOCKS DRAWER -->
-        <details class="panel bld-details" id="bld-settings-details"${st.settingsOpen ? ' open' : ''}>
-          <summary class="bld-details-summary">
-            <span>⚙ Settings &amp; Locks <span class="bld-delta-pill is-warn" style="margin-left:6px">${locksCount} locked</span></span>
-            <span class="bld-summary-meta">${escapeHtml(settingsSummary)} ▾</span>
-          </summary>
-          <div class="bld-settings-grid">
-            <!-- Col 1: Targets & Economy -->
-            <div class="bld-settings-col">
-              <div class="bld-col-title">Targets &amp; Economy</div>
-              <label class="bld-setting-row">
-                <span>Min Net / day (coins)</span>
-                <input type="number" class="bld-setting-input" data-bld-setting="minNetPerDay" value="${Math.round(s.minNetPerDay)}" />
-              </label>
-              <input type="range" class="bld-range" min="-300" max="800" step="25" data-bld-setting-range="minNetPerDay" value="${Math.max(-300, Math.min(800, s.minNetPerDay))}" />
-              <label class="bld-setting-row">
-                <span>Min Damage / day (K)</span>
-                <input type="number" min="0" step="10" class="bld-setting-input" data-bld-setting="minDamagePerDay" value="${Math.round(s.minDamagePerDay)}" />
-              </label>
-              <div class="bld-setting-row">
-                <span>Energy → Work Split</span>
-                <label class="checkbox-label"><input type="checkbox" data-bld-flag="energyAuto"${s.energyAuto ? ' checked' : ''} /><span>Auto</span></label>
-              </div>
-              <div class="bld-setting-row">
-                <input type="range" class="bld-range" min="0" max="${Math.round(combatStats.energyWorkCap)}" step="5" data-bld-setting-range="energyWork" value="${Math.round(combatStats.energyWork)}"${s.energyAuto ? ' disabled' : ''} />
-                <span class="mono" style="width:62px;text-align:right">${Math.round(combatStats.energyWork)}/${Math.round(combatStats.energyWorkCap)}</span>
-              </div>
-              <div>
-                <div style="margin-bottom:4px;color:var(--text-muted)">Companies Policy</div>
-                <div class="bld-pill-group">
-                  ${[['auto', 'Auto'], ['keep', 'Keep'], ['cap', 'Cap at']].map(
-                    ([k, l]) =>
-                      `<button type="button" class="bld-pill${s.companiesPolicy === k ? ' is-active' : ''}" data-bld-comp-policy="${k}">${l}</button>`
-                  ).join('')}
-                  ${s.companiesPolicy === 'cap' ? `<input type="number" min="1" max="12" class="bld-setting-input" style="width:52px" data-bld-setting="companiesCap" value="${s.companiesCap}" />` : ''}
-                </div>
-              </div>
-            </div>
+    function renderSettingsZone(ev) {
+      if (!els.settingsSummary || !els.settingsBody) return;
+      const { escapeHtml } = host.ui;
+      const s = st.build.settings;
+      const { combatStats, ledger } = ev;
+      const locksCount = countLocks();
+      const minNetLabel = `${s.minNetPerDay >= 0 ? '+' : ''}${Math.round(s.minNetPerDay)}c`;
+      const summary = `Net ≥ ${minNetLabel} · Rank +${combatStats.milRankBonusPct.toFixed(1)}% · Bounty ${s.bountyPer1M}c/1M · Comp: ${s.companiesPolicy === 'cap' ? `Cap ${s.companiesCap}` : s.companiesPolicy === 'keep' ? 'Keep' : 'Auto'} · ${locksCount} locked`;
 
-            <!-- Col 2: Battle, Rewards & Level -->
-            <div class="bld-settings-col">
-              <div class="bld-col-title">Battle, Rewards &amp; Level</div>
-              <div class="bld-chk-grid">
-                <label><span>Bonus %</span><input type="number" class="bld-setting-input" style="width:100%;margin-top:2px" data-bld-setting="battleBonusPct" value="${s.battleBonusPct}" /></label>
-                <label><span>Bounty / 1M</span><input type="number" class="bld-setting-input" style="width:100%;margin-top:2px" data-bld-setting="bountyPer1M" value="${s.bountyPer1M}" /></label>
-                <label><span>Level (what-if)</span><input type="number" min="1" max="120" class="bld-setting-input" style="width:100%;margin-top:2px" id="bld-input-level" value="${st.build.level}" /></label>
-                <label><span>Extra Mastery</span><input type="number" min="0" max="50" class="bld-setting-input" style="width:100%;margin-top:2px" id="bld-input-mastery" value="${st.build.masteryPoints}" /></label>
-              </div>
-              <div class="bld-setting-row">
-                <span>MU Help HP / day</span>
-                <div class="bld-pill-group">
-                  ${[0, 10, 20].map(
-                    (h) => `<button type="button" class="bld-pill${Number(s.muHelpHp) === h ? ' is-active' : ''}" data-bld-mu-hp="${h}">+${h}</button>`
-                  ).join('')}
-                </div>
-              </div>
-              <div class="bld-chk-grid">
-                <label class="checkbox-label"><input type="checkbox" data-bld-flag="includeScrap"${s.includeScrap ? ' checked' : ''} /><span>Scrap Refund</span></label>
-                <label class="checkbox-label"><input type="checkbox" data-bld-flag="includeMissions"${s.includeMissions ? ' checked' : ''} /><span>Missions + Daily</span></label>
-                <label class="checkbox-label"><input type="checkbox" data-bld-flag="includeLeagues"${s.includeLeagues ? ' checked' : ''} /><span>Leagues Share</span></label>
-                <label class="checkbox-label"><input type="checkbox" data-bld-flag="autoLootEv"${s.autoLootEv ? ' checked' : ''} /><span>Auto Loot EV</span></label>
-              </div>
-              ${!s.autoLootEv ? `<label class="bld-setting-row"><span>Custom Loot / 1M</span><input type="number" class="bld-setting-input" data-bld-setting="customLootPer1M" value="${s.customLootPer1M}" /></label>` : ''}
-              <button type="button" class="btn btn-ghost dt-mini-btn" id="btn-bld-opt-bonuses" style="align-self:flex-start">${st.optBonusesOpen ? '▾ Hide Optional Bonuses' : '▸ Optional Bonuses'}</button>
-              ${st.optBonusesOpen ? `
-                <div class="bld-chk-grid">
-                  <label class="checkbox-label"><input type="checkbox" data-bld-flag="strategicBonus"${s.strategicBonus ? ' checked' : ''} /><span>Strategic Res. (+8%)</span></label>
-                  <label class="checkbox-label"><input type="checkbox" data-bld-flag="tournamentBonus"${s.tournamentBonus ? ' checked' : ''} /><span>Tournament (+12%)</span></label>
-                </div>` : ''}
-            </div>
-
-            <!-- Col 3: Locks (Skills & Gear) -->
-            <div class="bld-settings-col">
-              <div class="bld-setting-row">
-                <span class="bld-col-title">Locks (Skills &amp; Gear)</span>
-                <div class="bld-pill-group">
-                  <button type="button" class="bld-pill${st.build.locks.allSkills ? ' is-warn-on' : ''}" id="btn-bld-lock-all-skills">${st.build.locks.allSkills ? '🔒 All Skills' : 'Lock Skills'}</button>
-                  <button type="button" class="bld-pill${st.build.locks.allGear ? ' is-warn-on' : ''}" id="btn-bld-lock-all-gear">${st.build.locks.allGear ? '🔒 All Gear' : 'Lock Gear'}</button>
-                </div>
-              </div>
-              <div>
-                <div style="margin-bottom:4px;color:var(--text-muted)">Pin Skills</div>
-                <div class="bld-lock-chips">
-                  ${SKILL_DEFS.map((d) => {
-                    const lk = isSkillLocked(st.build, d.id);
-                    return `<button type="button" class="bld-lock-chip${lk ? ' is-locked' : ''}" data-bld-skill-lock="${d.id}">${d.short} ${st.build.skills[d.id] || 0}${lk ? ' 🔒' : ''}</button>`;
-                  }).join('')}
-                </div>
-              </div>
-              <div>
-                <div style="margin-bottom:4px;color:var(--text-muted)">Pin Gear &amp; Consumables</div>
-                <div class="bld-lock-chips">
-                  ${ALL_GEAR_SLOTS.map((slot) => {
-                    const lk = isGearLocked(st.build, slot);
-                    return `<button type="button" class="bld-lock-chip${lk ? ' is-locked' : ''}" data-bld-gear-lock="${slot}">${slot[0].toUpperCase() + slot.slice(1)}${lk ? ' 🔒' : ''}</button>`;
-                  }).join('')}
-                </div>
-              </div>
-            </div>
-          </div>
-        </details>
-
-        <!-- 5. MAIN WORKSPACE: PAPERDOLL + INTERACTIVE SKILL PIPS -->
-        <div class="bld-workspace">
-          <section class="panel" aria-label="Equipment paperdoll">
-            <div class="bld-panel-head">
-              <div>
-                <div class="bld-eyebrow">EQUIPMENT PAPERDOLL</div>
-              </div>
-              <button type="button" class="bld-pill${st.build.locks.allGear ? ' is-warn-on' : ''}" data-bld-toggle-gear-all="1">${st.build.locks.allGear ? '🔒 Gear Locked' : '🔓 Lock All'}</button>
-            </div>
-            <div class="bld-paperdoll-grid">
-              <div class="bld-slot-col">
-                ${ARMOR_SLOTS.map((slot) => renderGearSlotCard(slot, slot[0].toUpperCase() + slot.slice(1), ev)).join('')}
-              </div>
-              <div class="bld-paperdoll-center">
-                <svg viewBox="0 0 110 205" width="108" height="200" fill="none" stroke-width="2" aria-label="Character equipment silhouette">
-                  <circle cx="55" cy="25" r="16" fill="var(--accent-dim)" stroke="var(--accent)"/>
-                  <rect x="31" y="48" width="48" height="58" rx="9" fill="var(--safe-dim)" stroke="var(--safe)"/>
-                  <path d="M31 57 L13 94 L22 101 L33 72" fill="var(--surface-inset)" stroke="var(--border-strong)"/>
-                  <path d="M79 57 L97 94 L88 101 L77 72" fill="var(--surface-inset)" stroke="var(--border-strong)"/>
-                  <rect x="33" y="112" width="19" height="54" rx="4" fill="var(--safe-dim)" stroke="var(--safe)"/>
-                  <rect x="58" y="112" width="19" height="54" rx="4" fill="var(--safe-dim)" stroke="var(--safe)"/>
-                  <rect x="31" y="170" width="23" height="15" rx="3" fill="var(--surface-inset)" stroke="var(--border-strong)"/>
-                  <rect x="56" y="170" width="23" height="15" rx="3" fill="var(--surface-inset)" stroke="var(--border-strong)"/>
-                  <text x="55" y="200" text-anchor="middle" font-size="11" font-family="var(--font-mono)" fill="var(--text-muted)">LV.${st.build.level}</text>
-                </svg>
-                <div class="bld-wear-readout">
-                  <div class="is-cost">Wear -${fmtMoney(ledger.weaponWear + ledger.armorWear, 1)}c/d</div>
-                  ${s.includeScrap ? `<div class="is-refund">Scrap +${fmtMoney(ledger.scrapRefund, 1)}c/d</div>` : ''}
-                </div>
-              </div>
-              <div class="bld-slot-col">
-                ${renderGearSlotCard('weapon', 'Weapon', ev)}
-                ${renderGearSlotCard('ammo', 'Ammo', ev)}
-                ${renderGearSlotCard('food', 'Food', ev)}
-                ${renderGearSlotCard('pill', 'Pill', ev)}
-              </div>
-            </div>
-          </section>
-
-          <section class="panel" aria-label="Skills and mastery pips">
-            <div class="bld-panel-head">
-              <div class="bld-eyebrow">SKILLS &amp; MASTERY PIPS</div>
-              <div class="bld-head-right">
-                <span class="bld-delta-pill ${sp.left >= 0 ? 'is-warn' : 'is-neg'}">SP ${sp.used}/${sp.budget} (${sp.left >= 0 ? `${sp.left} left` : sp.left})</span>
-                <span class="bld-delta-pill is-pri">◆ ${sp.masteryUsed}/${sp.masteryBudget}</span>
-              </div>
-            </div>
-            <div class="bld-skills-split">
-              <div class="bld-skill-group">
-                <div class="bld-col-title">Fighting (9)</div>
-                ${SKILL_DEFS.filter((d) => d.group === 'fight').map((d) => renderSkillRow(d, ev)).join('')}
-              </div>
-              <div class="bld-skill-group">
-                <div class="bld-col-title">Economy (4)</div>
-                ${SKILL_DEFS.filter((d) => d.group === 'eco').map((d) => renderSkillRow(d, ev)).join('')}
-              </div>
-            </div>
-          </section>
-        </div>
-
-        <!-- 6. COLLAPSIBLE DAILY COSTS & INCOME BREAKDOWN -->
-        <details class="panel bld-details" id="bld-ledger-details"${st.ledgerOpen ? ' open' : ''}>
-          <summary class="bld-details-summary">
-            <span>Daily Costs &amp; Income Breakdown</span>
-            <span class="bld-summary-meta" style="color:${kpis.netPerDay >= 0 ? 'var(--safe-text,var(--safe))' : 'var(--health-text,var(--health))'}">Net ${fmtSigned(kpis.netPerDay, 1)}c/d · Cost/1M ${fmtMoney(kpis.costPer1M, 0)}c ▾</span>
-          </summary>
-          <div class="bld-ledger-grid">
-            <div class="bld-ledger-col">
-              <div class="bld-ledger-head is-cost"><span>Fighting Costs</span><span>-${fmtMoney(ledger.fightCost, 1)}c</span></div>
-              <div class="bld-ledger-row"><span>Food (×${Math.round(combatStats.foodUnitsPerDay)})</span><span>-${fmtMoney(ledger.foodCost, 1)}c</span></div>
-              <div class="bld-ledger-row"><span>Ammo</span><span>-${fmtMoney(ledger.ammoCost, 1)}c</span></div>
-              <div class="bld-ledger-row"><span>Pill</span><span>-${fmtMoney(ledger.pillCost, 1)}c</span></div>
-              <div class="bld-ledger-row"><span>Weapon wear (1%/hit)</span><span>-${fmtMoney(ledger.weaponWear, 1)}c</span></div>
-              <div class="bld-ledger-row"><span>Armor wear (non-dodged)</span><span>-${fmtMoney(ledger.armorWear, 1)}c</span></div>
-            </div>
-            <div class="bld-ledger-col">
-              <div class="bld-ledger-head is-inc"><span>Daily Income</span><span>+${fmtMoney(ledger.totalIncome, 1)}c</span></div>
-              <div class="bld-ledger-row"><span>Self work (${Math.round(combatStats.energyWork)} energy)</span><span>+${fmtMoney(ledger.selfWorkIncome, 1)}c</span></div>
-              <div class="bld-ledger-row"><span>Companies (${combatStats.companiesCount} × mgmt)</span><span>+${fmtMoney(ledger.companiesIncome, 1)}c</span></div>
-              <div class="bld-ledger-row"><span>Bounty + Battle loot</span><span>+${fmtMoney(ledger.bountyIncome + ledger.battleLootIncome, 1)}c</span></div>
-              <div class="bld-ledger-row"><span>Cases + Missions + Leagues</span><span>+${fmtMoney(ledger.casesIncome + ledger.missionsIncome + ledger.leaguesIncome, 1)}c</span></div>
-              <div class="bld-ledger-row"><span>Scrap refund</span><span>+${fmtMoney(ledger.scrapRefund, 1)}c</span></div>
-            </div>
-          </div>
-        </details>
+      els.settingsSummary.innerHTML = `
+        <span>⚙ Settings &amp; Locks <span class="bld-delta-pill is-warn" style="margin-left:6px">${locksCount} locked</span></span>
+        <span class="bld-summary-meta">${escapeHtml(summary)} ▾</span>
       `;
 
-      // Bind dynamic summary toggle state cleanly
-      const settingsEl = document.getElementById('bld-settings-details');
-      if (settingsEl) {
-        settingsEl.addEventListener('toggle', () => {
-          st.settingsOpen = settingsEl.open;
-        });
+      els.settingsBody.innerHTML = `
+        <div class="bld-settings-grid">
+          <div class="bld-settings-col">
+            <div class="bld-col-title">Profit &amp; Economy</div>
+            <label class="bld-setting-row">
+              <span>Min Net / day (coins)</span>
+              <input type="number" class="bld-setting-input" id="bld-num-minnet" data-bld-setting="minNetPerDay" value="${Math.round(s.minNetPerDay)}" />
+            </label>
+            <input type="range" class="bld-range" id="bld-rng-minnet" min="-250" max="600" step="25" data-bld-setting-range="minNetPerDay" value="${Math.max(-250, Math.min(600, s.minNetPerDay))}" />
+            <div class="bld-setting-hint">Floor respected by Max Damage &amp; Gear Only</div>
+
+            <div class="bld-setting-row" style="margin-top:2px">
+              <span>Work Energy</span>
+              <label class="checkbox-label"><input type="checkbox" data-bld-flag="energyAuto"${s.energyAuto ? ' checked' : ''} /><span>Auto</span></label>
+            </div>
+            <div class="bld-setting-row">
+              <input type="range" class="bld-range" id="bld-rng-energy" min="0" max="${Math.round(combatStats.energyWorkCap)}" step="5" data-bld-setting-range="energyWork" value="${Math.round(combatStats.energyWork)}"${s.energyAuto ? ' disabled' : ''} />
+              <span class="mono" id="bld-lbl-energy" style="width:62px;text-align:right">${Math.round(combatStats.energyWork)}/${Math.round(combatStats.energyWorkCap)}</span>
+            </div>
+
+            <div>
+              <div style="margin-bottom:4px;color:var(--text-muted)">Companies Policy</div>
+              <div class="bld-pill-group">
+                ${[['auto', 'Auto'], ['keep', 'Keep'], ['cap', 'Cap at']].map(
+                  ([k, l]) => `<button type="button" class="bld-pill is-sm${s.companiesPolicy === k ? ' is-active' : ''}" data-bld-comp-policy="${k}">${l}</button>`
+                ).join('')}
+                ${s.companiesPolicy === 'cap' ? `<input type="number" min="1" max="12" class="bld-setting-input" style="width:52px" data-bld-setting="companiesCap" value="${s.companiesCap}" />` : ''}
+              </div>
+            </div>
+
+            <div class="bld-chk-grid">
+              <label><span>Player Level</span><input type="number" min="1" max="120" class="bld-setting-input" style="width:100%;margin-top:2px" id="bld-input-level" value="${st.build.level}" /></label>
+              <label><span>Extra Mastery</span><input type="number" min="0" max="50" class="bld-setting-input" style="width:100%;margin-top:2px" id="bld-input-mastery" value="${st.build.masteryPoints}" /></label>
+            </div>
+          </div>
+
+          <div class="bld-settings-col">
+            <div class="bld-col-title">Combat &amp; Income</div>
+            <div class="bld-chk-grid">
+              <label><span>Rank Bonus %</span><input type="number" step="0.5" min="0" max="100" class="bld-setting-input" style="width:100%;margin-top:2px" id="bld-num-rank" data-bld-setting="militaryRankBonusPct" value="${s.militaryRankBonusPct}" /></label>
+              <label><span>Battle Bonus %</span><input type="number" step="5" class="bld-setting-input" style="width:100%;margin-top:2px" id="bld-num-bonus" data-bld-setting="battleBonusPct" value="${s.battleBonusPct}" /></label>
+            </div>
+            <label class="bld-setting-row">
+              <span>Bounty / 1M dmg (cc)</span>
+              <input type="number" min="0" max="200" step="5" class="bld-setting-input" id="bld-num-bounty" data-bld-setting="bountyPer1M" value="${s.bountyPer1M}" />
+            </label>
+            <input type="range" class="bld-range" id="bld-rng-bounty" min="0" max="150" step="5" data-bld-setting-range="bountyPer1M" value="${Math.max(0, Math.min(150, s.bountyPer1M))}" />
+            <div class="bld-setting-hint">Typical WarEra contracts: 30–100 cc / 1M dmg</div>
+
+            <div class="bld-setting-row">
+              <span>MU Help HP / day</span>
+              <div class="bld-pill-group">
+                ${[0, 10, 20].map((h) => `<button type="button" class="bld-pill is-sm${Number(s.muHelpHp) === h ? ' is-active' : ''}" data-bld-mu-hp="${h}">+${h}</button>`).join('')}
+              </div>
+            </div>
+
+            <div class="bld-chk-list">
+              <div class="bld-chk-row"><label class="checkbox-label"><input type="checkbox" data-bld-flag="includeScrap"${s.includeScrap ? ' checked' : ''} /><span>Scrap Refund</span></label><span class="bld-chk-val" id="bld-cv-scrap">+${fmtMoney(ledger.scrapRefund, 1)}c</span></div>
+              <div class="bld-chk-row"><label class="checkbox-label"><input type="checkbox" data-bld-flag="includeCases"${s.includeCases ? ' checked' : ''} /><span>Case Drops</span></label><span class="bld-chk-val" id="bld-cv-cases">+${fmtMoney(ledger.casesIncome, 1)}c</span></div>
+              <div class="bld-chk-row"><label class="checkbox-label"><input type="checkbox" data-bld-flag="includeMissions"${s.includeMissions ? ' checked' : ''} /><span>Missions + Daily</span></label><span class="bld-chk-val" id="bld-cv-missions">+${fmtMoney(ledger.missionsIncome, 0)}c</span></div>
+              <div class="bld-chk-row"><label class="checkbox-label"><input type="checkbox" data-bld-flag="includeLeagues"${s.includeLeagues ? ' checked' : ''} /><span>Leagues Share</span></label><span class="bld-chk-val" id="bld-cv-leagues">+${fmtMoney(ledger.leaguesIncome, 0)}c</span></div>
+              <div class="bld-chk-row"><label class="checkbox-label"><input type="checkbox" data-bld-flag="autoLootEv"${s.autoLootEv ? ' checked' : ''} /><span>Auto Battle Loot</span></label><span class="bld-chk-val" id="bld-cv-loot">+${fmtMoney(ledger.battleLootIncome, 1)}c</span></div>
+            </div>
+            ${!s.autoLootEv ? `<label class="bld-setting-row"><span>Custom Loot / 1M</span><input type="number" class="bld-setting-input" data-bld-setting="customLootPer1M" value="${s.customLootPer1M}" /></label>` : ''}
+            <div class="bld-chk-grid">
+              <label class="checkbox-label"><input type="checkbox" data-bld-flag="strategicBonus"${s.strategicBonus ? ' checked' : ''} /><span>Strategic (+8%)</span></label>
+              <label class="checkbox-label"><input type="checkbox" data-bld-flag="tournamentBonus"${s.tournamentBonus ? ' checked' : ''} /><span>Tourney (+12%)</span></label>
+            </div>
+          </div>
+
+          <div class="bld-settings-col">
+            <div class="bld-setting-row">
+              <span class="bld-col-title">Solver Locks</span>
+              <div class="bld-pill-group">
+                <button type="button" class="bld-pill is-sm${st.build.locks.allSkills ? ' is-warn-on' : ''}" id="btn-bld-lock-all-skills">${st.build.locks.allSkills ? '🔒 All Skills' : 'Lock Skills'}</button>
+                <button type="button" class="bld-pill is-sm${st.build.locks.allGear ? ' is-warn-on' : ''}" id="btn-bld-lock-all-gear">${st.build.locks.allGear ? '🔒 All Gear' : 'Lock Gear'}</button>
+              </div>
+            </div>
+            <div>
+              <div style="margin-bottom:4px;color:var(--text-muted)">Pin Skills</div>
+              <div class="bld-lock-chips">
+                ${SKILL_DEFS.map((d) => {
+                  const lk = isSkillLocked(st.build, d.id);
+                  return `<button type="button" class="bld-lock-chip${lk ? ' is-locked' : ''}" data-bld-skill-lock="${d.id}">${d.short} ${st.build.skills[d.id] || 0}${lk ? ' 🔒' : ''}</button>`;
+                }).join('')}
+              </div>
+            </div>
+            <div>
+              <div style="margin-bottom:4px;color:var(--text-muted)">Pin Gear &amp; Consumables</div>
+              <div class="bld-lock-chips">
+                ${ALL_GEAR_SLOTS.map((slot) => {
+                  const lk = isGearLocked(st.build, slot);
+                  return `<button type="button" class="bld-lock-chip${lk ? ' is-locked' : ''}" data-bld-gear-lock="${slot}">${slot[0].toUpperCase() + slot.slice(1)}${lk ? ' 🔒' : ''}</button>`;
+                }).join('')}
+              </div>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderGearSlotCard(slot, label, ev) {
+      const { escapeHtml } = host.ui;
+      const currentId = st.build.gear[slot];
+      const item = ev.gearResolved[slot] || getGearItem(slot, currentId);
+      const locked = isGearLocked(st.build, slot);
+      const isAmmoDisabled = slot === 'ammo' && !ev.gearResolved.weapon.usesAmmo;
+      const price = ev.gearResolved.prices[slot] || 0;
+      const priceStr = slot === 'ammo'
+        ? (isAmmoDisabled ? '0c' : `${price.toFixed(2)}/h`)
+        : slot === 'pill'
+          ? (item.active ? `${fmtMoney(price, 0)}c/d` : '0c')
+          : `${fmtMoney(price, price < 10 ? 1 : 0)}c`;
+
+      const propId = st.verdict?.proposedState?.gear?.[slot];
+      const propItem = propId && propId !== currentId ? getGearItem(slot, propId) : null;
+
+      return `
+        <div class="bld-slot-card is-${item.rarity}" data-bld-hover-slot="${slot}">
+          <div class="bld-slot-top">
+            <span class="bld-slot-name-wrap">
+              ${getGearIconSvg(item.code, 13)}
+              <span>${label}</span>
+            </span>
+            <button type="button" class="bld-slot-lock${locked ? ' is-locked' : ''}" data-bld-gear-lock="${slot}" title="Lock ${label}">${locked ? '🔒' : '🔓'}</button>
+          </div>
+          <select class="bld-slot-select" id="bld-sel-${slot}" data-bld-gear-select="${slot}" aria-label="${label}" ${isAmmoDisabled ? 'disabled' : ''}>
+            ${(GEAR_CATALOG[slot] || []).map((opt) => `<option value="${opt.id}"${opt.id === currentId ? ' selected' : ''}>${escapeHtml(opt.label)}</option>`).join('')}
+          </select>
+          <div class="bld-slot-meta">
+            <span>${isAmmoDisabled ? 'Knife N/A' : slotStatLabel(slot, item, ev)}</span>
+            <span>${priceStr}</span>
+          </div>
+          ${propItem ? `<div class="bld-slot-diff">→ ${escapeHtml(propItem.label)}</div>` : ''}
+        </div>
+      `;
+    }
+
+    function renderPaperdollZone(ev) {
+      if (!els.paperdoll) return;
+      const { ledger } = ev;
+      els.paperdoll.innerHTML = `
+        <div class="bld-panel-head">
+          <div class="bld-head-left">
+            <span class="bld-eyebrow">EQUIPMENT PAPERDOLL</span>
+            <div class="bld-pill-group">
+              ${[['1', 'Com'], ['2', 'Unc'], ['3', 'Rare'], ['4', 'Epic']].map(
+                ([t, lbl]) => `<button type="button" class="bld-pill is-sm" data-bld-all-tier="${t}" title="Equip all unlocked armor as ${lbl}">${lbl}</button>`
+              ).join('')}
+            </div>
+          </div>
+          <button type="button" class="bld-pill is-sm${st.build.locks.allGear ? ' is-warn-on' : ''}" data-bld-toggle-gear-all="1">${st.build.locks.allGear ? '🔒 Locked' : '🔓 Lock All'}</button>
+        </div>
+        <div class="bld-paperdoll-grid">
+          <div class="bld-slot-col">
+            ${ARMOR_SLOTS.map((slot) => renderGearSlotCard(slot, slot[0].toUpperCase() + slot.slice(1), ev)).join('')}
+          </div>
+          <div class="bld-paperdoll-center">
+            ${buildOperatorSvg(ev, st.build.level)}
+            <div class="bld-wear-readout" id="bld-wear-readout">
+              <div class="is-cost">Wear -${fmtMoney(ledger.weaponWear + ledger.armorWear, 1)}c/d</div>
+              ${st.build.settings.includeScrap ? `<div class="is-refund">Scrap +${fmtMoney(ledger.scrapRefund, 1)}c/d</div>` : ''}
+            </div>
+          </div>
+          <div class="bld-slot-col">
+            ${renderGearSlotCard('weapon', 'Weapon', ev)}
+            ${renderGearSlotCard('ammo', 'Ammo', ev)}
+            ${renderGearSlotCard('food', 'Food', ev)}
+            ${renderGearSlotCard('pill', 'Pill', ev)}
+          </div>
+        </div>
+      `;
+    }
+
+    function renderSkillsZone(ev) {
+      if (!els.skills) return;
+      const { sp } = ev;
+      const prev = st.verdict;
+
+      const renderRow = (def) => {
+        const lvl = st.build.skills[def.id] || 0;
+        const propLvl = prev?.proposedState?.skills?.[def.id];
+        const diff = propLvl != null ? propLvl - lvl : 0;
+        const mast = st.build.mastery[def.id] || 0;
+        const locked = isSkillLocked(st.build, def.id);
+        const isRecTarget =
+          st.activeSolver === 'next' &&
+          prev &&
+          prev.recommendedSkill === def.id &&
+          prev.recommendedToLevel > lvl;
+
+        const heatInfo = st.heatmap?.[def.id];
+        const heatPct = heatInfo ? heatInfo.heat : 0;
+        const heatLabel = heatInfo ? heatInfo.label : '—';
+
+        let pipsHtml = '';
+        for (let i = 1; i <= def.maxLvl; i++) {
+          let cls = 'bld-pip';
+          if (i <= lvl) {
+            if (diff < 0 && i > propLvl) cls = 'bld-pip is-ghost-rem';
+            else cls = def.group === 'eco' ? 'bld-pip is-eco' : 'bld-pip is-on';
+          } else if (diff > 0 && i <= propLvl) {
+            cls = isRecTarget ? 'bld-pip is-rec' : 'bld-pip is-ghost-add';
+          } else if (isRecTarget && i === prev.recommendedToLevel) {
+            cls = 'bld-pip is-rec';
+          }
+          pipsHtml += `<button type="button" class="${cls}" data-bld-skill="${def.id}" data-bld-lvl="${i}" title="Set ${def.name} to Lv.${i}"></button>`;
+        }
+
+        const nextCost = lvl < def.maxLvl ? `${skillUpgradeCost(lvl)}SP` : 'MAX';
+        return `
+          <div class="bld-skill-row">
+            <div class="bld-skill-top">
+              <div class="bld-skill-left">
+                <button type="button" class="bld-slot-lock${locked ? ' is-locked' : ''}" data-bld-skill-lock="${def.id}" title="Lock ${def.name}">${locked ? '🔒' : '🔓'}</button>
+                <span class="bld-skill-name">${def.name}</span>
+                <span class="bld-skill-lvl">Lv.${lvl}</span>
+                ${diff > 0 ? `<span class="bld-delta-pill ${isRecTarget ? 'is-warn' : 'is-pos'}">+${diff}</span>` : diff < 0 ? `<span class="bld-delta-pill is-neg">${diff}</span>` : ''}
+              </div>
+              <div class="bld-skill-right">
+                <span>${nextCost}</span>
+                <button type="button" class="bld-mast-btn" data-bld-mast="${def.id}" title="Click to add Mastery (Shift+click to subtract)">◆${mast}</button>
+              </div>
+            </div>
+            <div class="bld-pips">${pipsHtml}</div>
+            <div class="bld-skill-foot">
+              <div class="bld-heat-track"><div class="bld-heat-fill" style="width:${heatPct}%"></div></div>
+              <span>${heatLabel}</span>
+            </div>
+          </div>
+        `;
+      };
+
+      els.skills.innerHTML = `
+        <div class="bld-panel-head">
+          <span class="bld-eyebrow">SKILLS &amp; MASTERY PIPS</span>
+          <div class="bld-head-right">
+            <span class="bld-delta-pill ${sp.left >= 0 ? 'is-warn' : 'is-neg'}">SP ${sp.used}/${sp.budget} (${sp.left >= 0 ? `${sp.left} left` : sp.left})</span>
+            <span class="bld-delta-pill is-pri">◆ ${sp.masteryUsed}/${sp.masteryBudget}</span>
+          </div>
+        </div>
+        <div class="bld-skills-split">
+          <div class="bld-skill-group">
+            <div class="bld-col-title">Fighting (9)</div>
+            ${SKILL_DEFS.filter((d) => d.group === 'fight').map(renderRow).join('')}
+          </div>
+          <div class="bld-skill-group">
+            <div class="bld-col-title">Economy (4)</div>
+            ${SKILL_DEFS.filter((d) => d.group === 'eco').map(renderRow).join('')}
+          </div>
+        </div>
+      `;
+    }
+
+    function renderLedgerZone(ev) {
+      if (!els.ledgerSummary || !els.ledgerBody) return;
+      const { kpis, combatStats, ledger } = ev;
+      els.ledgerSummary.innerHTML = `
+        <span>Daily Costs &amp; Income Breakdown</span>
+        <span class="bld-summary-meta" style="color:${kpis.netPerDay >= 0 ? 'var(--safe-text,var(--safe))' : 'var(--health-text,var(--health))'}">Net ${fmtSigned(kpis.netPerDay, 1)}c/d · Cost/1M ${fmtMoney(kpis.costPer1M, 0)}c ▾</span>
+      `;
+      els.ledgerBody.innerHTML = `
+        <div class="bld-ledger-grid">
+          <div class="bld-ledger-col">
+            <div class="bld-ledger-head is-cost"><span>Fighting Costs</span><span>-${fmtMoney(ledger.fightCost, 1)}c</span></div>
+            <div class="bld-ledger-row"><span>Food (×${Math.round(combatStats.foodUnitsPerDay)})</span><span>-${fmtMoney(ledger.foodCost, 1)}c</span></div>
+            <div class="bld-ledger-row"><span>Ammo</span><span>-${fmtMoney(ledger.ammoCost, 1)}c</span></div>
+            <div class="bld-ledger-row"><span>Pill</span><span>-${fmtMoney(ledger.pillCost, 1)}c</span></div>
+            <div class="bld-ledger-row"><span>Weapon wear (1%/hit)</span><span>-${fmtMoney(ledger.weaponWear, 1)}c</span></div>
+            <div class="bld-ledger-row"><span>Armor wear (non-dodged)</span><span>-${fmtMoney(ledger.armorWear, 1)}c</span></div>
+          </div>
+          <div class="bld-ledger-col">
+            <div class="bld-ledger-head is-inc"><span>Daily Income</span><span>+${fmtMoney(ledger.totalIncome, 1)}c</span></div>
+            <div class="bld-ledger-row"><span>Self work (${Math.round(combatStats.energyWork)} energy)</span><span>+${fmtMoney(ledger.selfWorkIncome, 1)}c</span></div>
+            <div class="bld-ledger-row"><span>Companies (${combatStats.companiesCount} × mgmt)</span><span>+${fmtMoney(ledger.companiesIncome, 1)}c</span></div>
+            <div class="bld-ledger-row"><span>Bounty (${st.build.settings.bountyPer1M}c/1M)</span><span>+${fmtMoney(ledger.bountyIncome, 1)}c</span></div>
+            <div class="bld-ledger-row"><span>Battle loot + Cases</span><span>+${fmtMoney(ledger.battleLootIncome + ledger.casesIncome, 1)}c</span></div>
+            <div class="bld-ledger-row"><span>Missions + Leagues + Scrap</span><span>+${fmtMoney(ledger.missionsIncome + ledger.leaguesIncome + ledger.scrapRefund, 1)}c</span></div>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderAllZones() {
+      const ev = evaluateBuild(st.build, st.snapshot);
+      renderHeroZone(ev);
+      renderQuickZone();
+      renderSolverZone(ev);
+      renderSettingsZone(ev);
+      renderPaperdollZone(ev);
+      renderSkillsZone(ev);
+      renderLedgerZone(ev);
+    }
+
+    // Surgical 60fps in-place update for slider drags (zero focus loss!)
+    function patchLiveMetrics() {
+      const ev = evaluateBuild(st.build, st.snapshot);
+      const { kpis, combatStats, ledger } = ev;
+      const s = st.build.settings;
+      const setTxt = (id, txt) => {
+        const el = document.getElementById(id);
+        if (el) el.textContent = txt;
+      };
+      setTxt('bld-kpi-dmg', fmtDmgCompact(kpis.damagePerDay));
+      setTxt('bld-kpi-dmg-sub', `${Math.round(combatStats.hitsPerDay)} hits · ${Math.round(combatStats.avgDmgPerHit)} avg`);
+      setTxt('bld-kpi-eco', `+${fmtMoney(kpis.ecoIncome, 1)}c`);
+      setTxt('bld-kpi-eco-sub', `${combatStats.companiesCount} comp + ${Math.round(combatStats.energyWork)} eng`);
+      setTxt('bld-kpi-finc', `+${fmtMoney(kpis.fightIncome, 1)}c`);
+      setTxt('bld-kpi-fcost', `-${fmtMoney(kpis.fightCost, 1)}c`);
+      const netEl = document.getElementById('bld-kpi-net');
+      if (netEl) {
+        netEl.textContent = `${fmtSigned(kpis.netPerDay, 1)}c`;
+        netEl.className = `bld-kpi-val ${kpis.netPerDay >= 0 ? 'is-pos' : 'is-neg'}`;
       }
-      const ledgerEl = document.getElementById('bld-ledger-details');
-      if (ledgerEl) {
-        ledgerEl.addEventListener('toggle', () => {
-          st.ledgerOpen = ledgerEl.open;
-        });
-      }
+      setTxt('bld-kpi-net-sub', `min target ${s.minNetPerDay >= 0 ? '+' : ''}${Math.round(s.minNetPerDay)}c`);
+      setTxt('bld-kpi-c1m', `${fmtMoney(kpis.costPer1M, 0)}c`);
+      setTxt('bld-lbl-energy', `${Math.round(combatStats.energyWork)}/${Math.round(combatStats.energyWorkCap)}`);
+      setTxt('bld-cv-scrap', `+${fmtMoney(ledger.scrapRefund, 1)}c`);
+      setTxt('bld-cv-cases', `+${fmtMoney(ledger.casesIncome, 1)}c`);
+      setTxt('bld-cv-missions', `+${fmtMoney(ledger.missionsIncome, 0)}c`);
+      setTxt('bld-cv-leagues', `+${fmtMoney(ledger.leaguesIncome, 0)}c`);
+      setTxt('bld-cv-loot', `+${fmtMoney(ledger.battleLootIncome, 1)}c`);
+      if (els.metaDmg) els.metaDmg.textContent = fmtDmgCompact(kpis.damagePerDay);
+      if (els.metaNet) els.metaNet.textContent = `${fmtSigned(kpis.netPerDay, 0)}c`;
+
+      const numMinNet = document.getElementById('bld-num-minnet');
+      if (numMinNet && document.activeElement !== numMinNet) numMinNet.value = String(Math.round(s.minNetPerDay));
+      const numBounty = document.getElementById('bld-num-bounty');
+      if (numBounty && document.activeElement !== numBounty) numBounty.value = String(Math.round(s.bountyPer1M));
+
+      const totalInc = Math.max(1, ledger.totalIncome);
+      const ecoPct = Math.round((ledger.ecoIncome / totalInc) * 100);
+      const fightPct = 100 - ecoPct;
+      const burnPct = Math.min(100, Math.round((ledger.fightCost / totalInc) * 100));
+      setTxt('bld-mix-text', `Eco ${ecoPct}% · Fight ${fightPct}% · Burn ${burnPct}%`);
+      const cbEco = document.getElementById('bld-cb-eco');
+      const cbFight = document.getElementById('bld-cb-fight');
+      if (cbEco) cbEco.style.width = `${ecoPct}%`;
+      if (cbFight) cbFight.style.width = `${fightPct}%`;
     }
 
     async function syncPlayer({ overridePlayer = null, playerIdentifier = '', apiKeyOverride = null, force = false } = {}) {
       if (st.loading) return;
       st.loading = true;
-      render();
+      renderHeroZone(evaluateBuild(st.build, st.snapshot));
       try {
         const apiKey = apiKeyOverride ?? host.api.getActiveApiKey?.() ?? '';
         const targetPlayer = overridePlayer || (host.state.mode === 'live' ? host.state.player : null);
         const snap = await loadBuilderSnapshot(targetPlayer, apiKey, { playerIdentifier, force });
         st.snapshot = snap;
-        const prevSettings = { ...st.build.settings };
+        const keepPrefs = { ...st.build.settings };
         st.build = createDefaultState(snap);
-        st.build.settings = { ...st.build.settings, ...prevSettings };
+        st.build.settings = {
+          ...st.build.settings,
+          minNetPerDay: keepPrefs.minNetPerDay,
+          battleBonusPct: keepPrefs.battleBonusPct,
+          bountyPer1M: keepPrefs.bountyPer1M,
+          includeScrap: keepPrefs.includeScrap,
+          includeCases: keepPrefs.includeCases,
+          includeMissions: keepPrefs.includeMissions,
+          includeLeagues: keepPrefs.includeLeagues,
+        };
         st.loadedUserId = snap.userId || '';
         st.activeSolver = null;
         st.verdict = null;
+        st.undoStack = [];
         refreshHeatmap();
         if (snap.source === 'live') {
-          host.ui.showBanner(`Loaded ${snap.username} (Lv.${snap.level}) into Skill Builder.`, 'ok');
+          host.ui.showBanner(`Loaded ${snap.username} (Lv.${snap.level} · Rank #${snap.militaryRank} +${snap.militaryRankBonusPct.toFixed(1)}%).`, 'ok');
         }
       } catch (err) {
         host.ui.showBanner(err?.message || 'Failed to sync player data into Skill Builder.', 'error');
       } finally {
         st.loading = false;
-        render();
+        renderAllZones();
       }
     }
 
-    // Event delegation on rootEl
-    if (rootEl) {
-      rootEl.addEventListener('click', (e) => {
+    // Event delegation
+    if (els.root) {
+      els.root.addEventListener('click', (e) => {
         const target = e.target;
+
+        // SVG Paperdoll part click focuses corresponding slot select
+        const dollPart = target.closest('[data-doll-part]');
+        if (dollPart) {
+          const sel = document.getElementById(`bld-sel-${dollPart.dataset.dollPart}`);
+          if (sel) {
+            sel.focus();
+            sel.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+          }
+          return;
+        }
+
         const minNetBtn = target.closest('[data-bld-min-net]');
         if (minNetBtn) {
           st.build.settings.minNetPerDay = Number(minNetBtn.dataset.bldMinNet) || 0;
@@ -20912,9 +21525,39 @@ __exports.default = {
           maybeRefreshVerdict();
           return;
         }
+        const tierBtn = target.closest('[data-bld-all-tier]');
+        if (tierBtn) {
+          const t = Number(tierBtn.dataset.bldAllTier);
+          for (const slot of ARMOR_SLOTS) {
+            if (!isGearLocked(st.build, slot) && GEAR_CATALOG[slot]?.[t]) {
+              st.build.gear[slot] = GEAR_CATALOG[slot][t].id;
+            }
+          }
+          maybeRefreshVerdict();
+          return;
+        }
         const solveBtn = target.closest('[data-bld-solve]');
         if (solveBtn) {
           runSolver(solveBtn.dataset.bldSolve);
+          return;
+        }
+        const nextObjBtn = target.closest('[data-bld-next-obj]');
+        if (nextObjBtn) {
+          st.nextObjective = nextObjBtn.dataset.bldNextObj;
+          runSolver('refresh');
+          return;
+        }
+        const frontierBtn = target.closest('[data-bld-frontier-floor]');
+        if (frontierBtn) {
+          const goal = frontierBtn.dataset.bldFrontierGoal;
+          if (goal === 'profit') {
+            runSolver('max_profit');
+          } else {
+            st.build.settings.minNetPerDay = Number(frontierBtn.dataset.bldFrontierFloor) || 0;
+            persistPrefs();
+            st.activeSolver = 'max_dmg';
+            runSolver('refresh');
+          }
           return;
         }
         const pipBtn = target.closest('[data-bld-skill]');
@@ -20958,27 +21601,32 @@ __exports.default = {
         }
         if (target.closest('#btn-bld-math')) {
           st.showMath = !st.showMath;
-          render();
+          renderSolverZone(evaluateBuild(st.build, st.snapshot));
           return;
         }
         if (target.closest('#btn-bld-dismiss')) {
           st.activeSolver = null;
           st.verdict = null;
-          render();
+          renderAllZones();
           return;
         }
         if (target.closest('#btn-bld-apply') && st.verdict?.proposedState) {
+          st.undoStack.push(cloneState(st.build));
+          if (st.undoStack.length > 10) st.undoStack.shift();
           st.build = cloneState(st.verdict.proposedState);
           st.activeSolver = null;
           st.verdict = null;
           refreshHeatmap();
-          host.ui.showBanner('Applied optimized build plan.', 'ok');
-          render();
+          host.ui.showBanner('Applied optimized build plan. Click ↩ Undo to revert.', 'ok');
+          renderAllZones();
           return;
         }
-        if (target.closest('#btn-bld-opt-bonuses')) {
-          st.optBonusesOpen = !st.optBonusesOpen;
-          render();
+        if (target.closest('#btn-bld-undo') && st.undoStack.length > 0) {
+          st.build = st.undoStack.pop();
+          st.activeSolver = null;
+          st.verdict = null;
+          refreshHeatmap();
+          renderAllZones();
           return;
         }
         if (target.closest('#btn-bld-lock-all-skills')) {
@@ -20992,95 +21640,136 @@ __exports.default = {
           return;
         }
         if (target.closest('#btn-bld-reset')) {
+          st.undoStack.push(cloneState(st.build));
           st.build = createDefaultState(st.snapshot);
           st.activeSolver = null;
           st.verdict = null;
           refreshHeatmap();
-          render();
-          return;
-        }
-        if (target.closest('#btn-bld-saved-toggle')) {
-          st.savedOpen = !st.savedOpen;
-          render();
+          renderAllZones();
           return;
         }
         if (target.closest('#btn-bld-save')) {
-          const defaultName = `Lv.${st.build.level} Build #${st.savedBuilds.length + 1}`;
-          const name = window.prompt('Save build as:', defaultName);
-          if (name && name.trim()) {
-            st.savedBuilds.unshift({ name: name.trim().slice(0, 32), state: cloneState(st.build), savedAt: Date.now() });
-            persistSaved();
-            st.savedOpen = true;
-            render();
+          st.inlineDrawer = st.inlineDrawer === 'save' ? null : 'save';
+          renderSolverZone(evaluateBuild(st.build, st.snapshot));
+          return;
+        }
+        if (target.closest('#btn-bld-save-confirm')) {
+          const inp = document.getElementById('bld-save-name');
+          const name = (inp?.value || `Lv.${st.build.level} Build`).trim().slice(0, 32);
+          st.savedBuilds.unshift({ name, state: cloneState(st.build), savedAt: Date.now() });
+          persistSaved();
+          st.inlineDrawer = 'saved';
+          host.ui.showBanner(`Saved "${name}".`, 'ok');
+          renderSolverZone(evaluateBuild(st.build, st.snapshot));
+          return;
+        }
+        if (target.closest('#btn-bld-saved-toggle')) {
+          st.inlineDrawer = st.inlineDrawer === 'saved' ? null : 'saved';
+          renderSolverZone(evaluateBuild(st.build, st.snapshot));
+          return;
+        }
+        if (target.closest('#btn-bld-share')) {
+          st.inlineDrawer = st.inlineDrawer === 'share' ? null : 'share';
+          renderSolverZone(evaluateBuild(st.build, st.snapshot));
+          return;
+        }
+        if (target.closest('#btn-bld-share-copy')) {
+          const inp = document.getElementById('bld-share-input');
+          if (inp) {
+            inp.select();
+            navigator.clipboard?.writeText(inp.value).catch(() => {});
+            host.ui.showBanner('Build code copied to clipboard.', 'ok');
           }
+          return;
+        }
+        if (target.closest('#btn-bld-share-import')) {
+          const inp = document.getElementById('bld-share-input');
+          try {
+            const parsed = decodeShareCode(inp?.value);
+            if (!parsed) throw new Error('Invalid');
+            st.undoStack.push(cloneState(st.build));
+            st.build.level = Number(parsed.l) || st.build.level;
+            st.build.masteryPoints = Number(parsed.mp) || 0;
+            st.build.skills = { ...st.build.skills, ...parsed.sk };
+            if (parsed.ms) st.build.mastery = { ...st.build.mastery, ...parsed.ms };
+            st.build.gear = { ...st.build.gear, ...parsed.g };
+            if (parsed.st) st.build.settings = { ...st.build.settings, ...parsed.st };
+            st.inlineDrawer = null;
+            refreshHeatmap();
+            host.ui.showBanner('Imported build code.', 'ok');
+            renderAllZones();
+          } catch (_) {
+            host.ui.showBanner('Invalid build share code.', 'error');
+          }
+          return;
+        }
+        if (target.closest('#btn-bld-drawer-close')) {
+          st.inlineDrawer = null;
+          renderSolverZone(evaluateBuild(st.build, st.snapshot));
           return;
         }
         const loadSavedBtn = target.closest('[data-bld-load-saved]');
         if (loadSavedBtn) {
-          const idx = Number(loadSavedBtn.dataset.bldLoadSaved);
-          const item = st.savedBuilds[idx];
+          const item = st.savedBuilds[Number(loadSavedBtn.dataset.bldLoadSaved)];
           if (item?.state) {
+            st.undoStack.push(cloneState(st.build));
             st.build = cloneState(item.state);
             st.activeSolver = null;
             st.verdict = null;
+            st.inlineDrawer = null;
             refreshHeatmap();
-            render();
+            renderAllZones();
           }
           return;
         }
         const delSavedBtn = target.closest('[data-bld-del-saved]');
         if (delSavedBtn) {
-          const idx = Number(delSavedBtn.dataset.bldDelSaved);
-          st.savedBuilds.splice(idx, 1);
+          st.savedBuilds.splice(Number(delSavedBtn.dataset.bldDelSaved), 1);
           persistSaved();
-          render();
-          return;
-        }
-        if (target.closest('#btn-bld-share')) {
-          const code = encodeShareCode(st.build);
-          const entered = window.prompt('Copy this build code, or paste another code to import:', code);
-          if (entered && entered.trim() && entered.trim() !== code) {
-            try {
-              const parsed = decodeShareCode(entered);
-              if (parsed) {
-                st.build.level = Number(parsed.l) || st.build.level;
-                st.build.masteryPoints = Number(parsed.mp) || 0;
-                st.build.skills = { ...st.build.skills, ...parsed.sk };
-                if (parsed.ms) st.build.mastery = { ...st.build.mastery, ...parsed.ms };
-                st.build.gear = { ...st.build.gear, ...parsed.g };
-                if (parsed.st) st.build.settings = { ...st.build.settings, ...parsed.st };
-                refreshHeatmap();
-                host.ui.showBanner('Imported build code.', 'ok');
-                render();
-              }
-            } catch (_) {
-              host.ui.showBanner('Invalid build share code.', 'error');
-            }
-          }
+          renderSolverZone(evaluateBuild(st.build, st.snapshot));
         }
       });
 
-      rootEl.addEventListener('change', (e) => {
+      // Paperdoll hover sync: hovering slot card glows matching soldier SVG armor part
+      els.root.addEventListener('pointerover', (e) => {
+        const card = e.target.closest('[data-bld-hover-slot]');
+        if (!card) return;
+        const part = els.root.querySelector(`[data-doll-part="${card.dataset.bldHoverSlot}"]`);
+        if (part) part.classList.add('is-hovered');
+      });
+      els.root.addEventListener('pointerout', (e) => {
+        const card = e.target.closest('[data-bld-hover-slot]');
+        if (!card) return;
+        const part = els.root.querySelector(`[data-doll-part="${card.dataset.bldHoverSlot}"]`);
+        if (part) part.classList.remove('is-hovered');
+      });
+
+      els.root.addEventListener('change', (e) => {
         const target = e.target;
         const gearSel = target.closest('[data-bld-gear-select]');
         if (gearSel) {
-          const slot = gearSel.dataset.bldGearSelect;
-          st.build.gear[slot] = gearSel.value;
+          st.build.gear[gearSel.dataset.bldGearSelect] = gearSel.value;
           maybeRefreshVerdict();
           return;
         }
         const setInput = target.closest('[data-bld-setting]');
         if (setInput) {
-          const key = setInput.dataset.bldSetting;
-          st.build.settings[key] = Number(setInput.value) || 0;
+          st.build.settings[setInput.dataset.bldSetting] = Number(setInput.value) || 0;
+          persistPrefs();
+          maybeRefreshVerdict();
+          return;
+        }
+        const setRange = target.closest('[data-bld-setting-range]');
+        if (setRange) {
+          st.build.settings[setRange.dataset.bldSettingRange] = Number(setRange.value) || 0;
+          if (setRange.dataset.bldSettingRange === 'energyWork') st.build.settings.energyAuto = false;
           persistPrefs();
           maybeRefreshVerdict();
           return;
         }
         const flagChk = target.closest('[data-bld-flag]');
         if (flagChk) {
-          const key = flagChk.dataset.bldFlag;
-          st.build.settings[key] = flagChk.checked;
+          st.build.settings[flagChk.dataset.bldFlag] = flagChk.checked;
           persistPrefs();
           maybeRefreshVerdict();
           return;
@@ -21096,18 +21785,25 @@ __exports.default = {
         }
       });
 
-      rootEl.addEventListener('input', (e) => {
+      // Surgical 60fps live metrics update during slider drags / number typing
+      els.root.addEventListener('input', (e) => {
         const range = e.target.closest('[data-bld-setting-range]');
-        if (!range) return;
-        const key = range.dataset.bldSettingRange;
-        st.build.settings[key] = Number(range.value) || 0;
-        persistPrefs();
-        // Fast live update without rebuilding range mid-drag? Keep simple responsive update:
-        if (key === 'energyWork') st.build.settings.energyAuto = false;
-        refreshHeatmap();
-        const ev = evaluateBuild(st.build, st.snapshot);
-        if (metaDmgEl) metaDmgEl.textContent = fmtDmgCompact(ev.kpis.damagePerDay);
-        if (metaNetEl) metaNetEl.textContent = `${fmtSigned(ev.kpis.netPerDay, 0)}c`;
+        if (range) {
+          const key = range.dataset.bldSettingRange;
+          st.build.settings[key] = Number(range.value) || 0;
+          if (key === 'energyWork') st.build.settings.energyAuto = false;
+          patchLiveMetrics();
+          return;
+        }
+        const num = e.target.closest('[data-bld-setting]');
+        if (num) {
+          const key = num.dataset.bldSetting;
+          const v = Number(num.value);
+          if (Number.isFinite(v)) {
+            st.build.settings[key] = v;
+            patchLiveMetrics();
+          }
+        }
       });
     }
 
@@ -21115,14 +21811,14 @@ __exports.default = {
       init() {
         loadSaved();
         refreshHeatmap();
-        render();
+        renderAllZones();
       },
       onActivate({ skipAutoCarry } = {}) {
         const curUid = host.state.mode === 'live' ? host.state.player.userId : '';
         if (!skipAutoCarry && !st.loading && curUid && st.loadedUserId !== curUid) {
           syncPlayer({ overridePlayer: host.state.player });
         } else {
-          render();
+          renderAllZones();
         }
       },
       onPlayerLoaded({ result, apiKey, isActiveTool }) {
@@ -34052,7 +34748,7 @@ const { isAndroidApp, getAndroidPermissionStatus, requestAndroidNotificationPerm
 const { loadPlayerProfile, refreshPlayerStats, verifyApiKey, resolveApiKeyOwnerId, getRateState, extractFoodConfigs, searchPlayerSuggestions, rankPlayerSuggestions, extractUserIdFromInput } = __require("js/warera-api.js");
 const { REGISTERED_TOOLS } = __require("js/tools-registry.js");
 const { initFieldUnit } = __require("js/field-unit.js");
-const APP_VERSION = 'v1.0.77-dev';
+const APP_VERSION = 'v1.0.78-dev';
 
 const STORAGE_KEYS = {
   token: 'warera_tools_api_key_v1',
