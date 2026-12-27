@@ -1,5 +1,5 @@
 /**
- * Toolagen — Skill & Build Optimizer Solver Engine (v1.0.83-dev)
+ * Toolagen — Skill & Build Optimizer Solver Engine (v1.0.84-dev)
  *
  * Pure discrete optimizers with strict WarEra legality:
  * - Weapon + Ammo rule: knife => 'none'; firearms => lightAmmo/ammo/heavyAmmo ONLY.
@@ -27,7 +27,7 @@ import {
   isGearLocked,
   normalizeGearAmmo,
   skillUpgradeCost,
-} from './engine.js?v=1.0.83-dev';
+} from './engine.js?v=1.0.84-dev';
 
 const fmtK = (v) => (v >= 0 ? '+' : '') + (v / 1000).toFixed(1) + 'K';
 const fmtC = (v) => (v >= 0 ? '+' : '') + v.toFixed(1) + 'c';
@@ -410,12 +410,10 @@ function polishSkills(s, snapshot, unlockedDefs, spBudget, scoreFn, baseState, {
 
           const delta = candScore - baseTrialScore;
           const ratio = delta / upCost;
-          if (ratio > bestRatio || (!pickedAny && candScore > curScore + 1e-6 && (!bestUpId || ratio > bestRatio))) {
-            if (!bestUpId || ratio > bestRatio + 1e-9) {
-              bestRatio = ratio;
-              bestUpId = upId;
-              bestTrialEv = candEv;
-            }
+          if (delta > 1e-6 && ratio > bestRatio + 1e-9) {
+            bestRatio = ratio;
+            bestUpId = upId;
+            bestTrialEv = candEv;
           }
         }
         if (!bestUpId) break;
@@ -438,7 +436,7 @@ function polishSkills(s, snapshot, unlockedDefs, spBudget, scoreFn, baseState, {
 
     if (improved) continue;
 
-    // 2-down -> 1-up transfer
+    // 2-down -> 1-up transfer (+ greedy refill of leftover SP)
     if (allowTwoDown && unlockedDefs.length >= 2) {
       outer: for (let i = 0; i < unlockedDefs.length; i++) {
         const d1 = unlockedDefs[i].id;
@@ -451,6 +449,7 @@ function polishSkills(s, snapshot, unlockedDefs, spBudget, scoreFn, baseState, {
           if (i === j && l1 < 2) continue;
           if (l2 <= 0) continue;
 
+          const savedSkills = { ...s.skills };
           const freed = i === j ? l1 + (l1 - 1) : l1 + l2;
           const remSp = spBudget - (ev.sp.used - freed);
 
@@ -460,6 +459,7 @@ function polishSkills(s, snapshot, unlockedDefs, spBudget, scoreFn, baseState, {
           let bestUpId = null;
           let bestUpEv = null;
           let bestUpScore = curScore;
+          let bestTrialSkills = null;
 
           for (let k = 0; k < unlockedDefs.length; k++) {
             const upId = unlockedDefs[k].id;
@@ -470,27 +470,42 @@ function polishSkills(s, snapshot, unlockedDefs, spBudget, scoreFn, baseState, {
             if (upCost > remSp) continue;
 
             s.skills[upId] = upLvl + 1;
-            const candEv = evaluateBuild(s, snapshot);
-            const candScore = scoreFn(candEv);
-            s.skills[upId] = upLvl;
+            const leftAfter = remSp - upCost;
+            let trialEv;
+            if (leftAfter > 0) {
+              trialEv = greedyFillSkills(s, snapshot, unlockedDefs, spBudget, scoreFn, baseState);
+            } else {
+              trialEv = evaluateBuild(s, snapshot);
+            }
+            const candScore = scoreFn(trialEv);
+            const trialSkills = leftAfter > 0 ? { ...s.skills } : null;
+
+            // Restore to post-2-down state before next k
+            s.skills = { ...savedSkills };
+            s.skills[d1] = l1 - 1;
+            s.skills[d2] = i === j ? l1 - 2 : l2 - 1;
 
             if (candScore > bestUpScore + 1e-4) {
               bestUpScore = candScore;
               bestUpId = upId;
-              bestUpEv = candEv;
+              bestUpEv = trialEv;
+              bestTrialSkills = trialSkills;
             }
           }
 
           if (bestUpId) {
-            s.skills[bestUpId] += 1;
+            if (bestTrialSkills) {
+              s.skills = bestTrialSkills;
+            } else {
+              s.skills[bestUpId] += 1;
+            }
             ev = bestUpEv;
             curScore = bestUpScore;
             improved = true;
             break outer;
           }
 
-          s.skills[d1] = l1;
-          s.skills[d2] = l2;
+          s.skills = savedSkills;
         }
       }
     }
@@ -523,10 +538,6 @@ function runAlternatingSeed(baseState, snapshot, unlockedDefs, spBudget, seedKin
     if (s.skills[def.id] > cap) s.skills[def.id] = cap;
   }
 
-  if (s.settings.energyAuto) {
-    s.settings.energyWork = goal === 'profit' ? 140 : s.settings.energyWork;
-  }
-
   let ev = evaluateBuild(s, snapshot);
   for (let r = 0; r < rounds; r++) {
     ev = polishSkills(s, snapshot, unlockedDefs, spBudget, scoreFn, baseState, {
@@ -535,10 +546,14 @@ function runAlternatingSeed(baseState, snapshot, unlockedDefs, spBudget, seedKin
     });
     const gearOpt = solveGearOnly(s, snapshot, { goal, lambda, fast: true });
     s.gear = normalizeGearAmmo({ ...gearOpt.proposedState.gear });
-    if (s.settings.energyAuto) {
-      s.settings.energyWork = optimizeEnergySplit(s, snapshot, goal, lambda);
-    }
     ev = evaluateBuild(s, snapshot);
+  }
+  // Closing skill polish so skills match the final round's gear (especially for Max Profit)
+  if (!fast) {
+    ev = polishSkills(s, snapshot, unlockedDefs, spBudget, scoreFn, baseState, {
+      maxPasses: 3,
+      allowTwoDown: false,
+    });
   }
 
   // Make sure energyWork never exceeds cap
@@ -652,7 +667,45 @@ function runSkillAndGearSearch(state, snapshot, { goal = 'damage', includeFronti
       }
     }
 
-    // Feasibility-constrained final polish (1-down→multi-up + 2-down→1-up + per-slot armor)
+    // Always include a pure-profit seed so high minNetPerDay floors never falsely report FLOOR UNMET
+    if (!fast) {
+      const profCand = runAlternatingSeed(state, snapshot, unlockedDefs, spBudget, 'profit', {
+        goal: 'profit',
+        lambda: null,
+        rounds: 2,
+        fast: true,
+      });
+      consider(profCand, null);
+    }
+
+    // Feasibility-constrained weapon-by-weapon polish to eliminate Lagrangian duality gap
+    const ammoLockedNone = isGearLocked(state, 'ammo') && state.gear?.ammo === 'none';
+    if (!fast && !isGearLocked(state, 'weapon') && !ammoLockedNone) {
+      const strictScore = makeGearScorer(state, 'damage', null);
+      const baseSeed = bestFeasible ? bestFeasible.state : bestFallback?.state;
+      if (baseSeed) {
+        for (const wId of ['rifle', 'sniper', 'tank', 'jet']) {
+          const s = cloneState(baseSeed);
+          s.gear.weapon = wId;
+          normalizeGearAmmo(s.gear);
+          s.locks.gear.weapon = true;
+          const gOpt = solveGearOnly(s, snapshot, { goal: 'damage', lambda: null, fast: true });
+          s.gear = normalizeGearAmmo({ ...gOpt.proposedState.gear });
+          polishSkills(s, snapshot, unlockedDefs, spBudget, strictScore, state, {
+            maxPasses: 3,
+            allowTwoDown: false,
+          });
+          if (unlockedArmorSlots.length > 0) {
+            optimizeArmorPerSlot(s, snapshot, strictScore, unlockedArmorSlots, 2);
+          }
+          s.locks.gear.weapon = Boolean(state.locks?.gear?.weapon);
+          normalizeGearAmmo(s.gear);
+          consider({ state: s, ev: evaluateBuild(s, snapshot) }, null);
+        }
+      }
+    }
+
+    // Final feasibility-constrained polish (1-down→multi-up + 2-down→multi-up + per-slot armor)
     if (bestFeasible && !fast) {
       const s = cloneState(bestFeasible.state);
       const strictScore = makeGearScorer(state, 'damage', null);
@@ -662,9 +715,6 @@ function runSkillAndGearSearch(state, snapshot, { goal = 'damage', includeFronti
       });
       if (unlockedArmorSlots.length > 0) {
         optimizeArmorPerSlot(s, snapshot, strictScore, unlockedArmorSlots, 2);
-      }
-      if (s.settings.energyAuto) {
-        s.settings.energyWork = optimizeEnergySplit(s, snapshot, 'damage', null);
       }
       normalizeGearAmmo(s.gear);
       const ev = evaluateBuild(s, snapshot);
@@ -852,10 +902,9 @@ export function computeParetoStrip(state, snapshot = null, opts = {}) {
   const out = damageFloors.map((f) => {
     const best = pickBestForFloor(f.floor);
     const isMain = mainEntry?.goal === 'damage' && Math.abs(mainEntry.floor - f.floor) < 1e-6;
-    const chosenEv = (isMain && mainEntry.ev.kpis.damagePerDay >= best.ev.kpis.damagePerDay - 1)
-      ? mainEntry.ev
-      : best.ev;
-    const feasible = isMain ? mainEntry.feasible : best.feasible;
+    const useMain = isMain && mainEntry.ev.kpis.damagePerDay >= best.ev.kpis.damagePerDay - 1;
+    const chosenEv = useMain ? mainEntry.ev : best.ev;
+    const feasible = useMain ? mainEntry.feasible : best.feasible;
     return {
       label: f.label,
       floor: f.floor,
@@ -892,7 +941,7 @@ function findBestUpgradeForBudget(state, snapshot, spAvailable, objective = 'dam
     for (const def of SKILL_DEFS) {
       if (isSkillLocked(state, def.id)) continue;
       const lvl = s.skills[def.id];
-      if (lvl >= getSkillDef(def.id, snapshot).maxLvl) continue;
+      if (lvl >= getMaxForSkill(state, snapshot, def.id)) continue;
       const cost = skillUpgradeCost(lvl);
       if (cost > remaining) continue;
       s.skills[def.id] = lvl + 1;
@@ -939,13 +988,15 @@ export function adviseNextLevelUps(state, snapshot = null, { horizonLevels = 3, 
   const baseEval = evaluateBuild(state, snapshot);
   const spNow = Math.max(0, baseEval.sp.left);
   const spPerLevel = state.level < 50 ? 4 : 0;
+  const maxFutureSpGain = Math.max(0, Math.min(50, state.level + horizonLevels) - state.level) * 4;
+  const minNet = Number(state.settings?.minNetPerDay) || 0;
 
   const rawDeltas = [];
   for (const def of SKILL_DEFS) {
     const lvl = state.skills[def.id] || 0;
-    const maxLvl = getSkillDef(def.id, snapshot).maxLvl;
+    const maxLvl = getMaxForSkill(state, snapshot, def.id);
     if (lvl >= maxLvl || isSkillLocked(state, def.id)) {
-      rawDeltas.push({ id: def.id, cost: 0, gain: 0, eff: 0, dDmg: 0, dNet: 0, locked: isSkillLocked(state, def.id) });
+      rawDeltas.push({ id: def.id, cost: 0, gain: 0, eff: 0, dDmg: 0, dNet: 0, nextNet: baseEval.kpis.netPerDay, locked: isSkillLocked(state, def.id) });
       continue;
     }
     const cost = skillUpgradeCost(lvl);
@@ -955,7 +1006,7 @@ export function adviseNextLevelUps(state, snapshot = null, { horizonLevels = 3, 
     const dDmg = nextEv.kpis.damagePerDay - baseEval.kpis.damagePerDay;
     const dNet = nextEv.kpis.netPerDay - baseEval.kpis.netPerDay;
     const gain = objective === 'profit' ? dNet : dDmg;
-    rawDeltas.push({ id: def.id, name: def.name, from: lvl, to: lvl + 1, cost, dDmg, dNet, gain, eff: gain / cost, locked: false });
+    rawDeltas.push({ id: def.id, name: def.name, from: lvl, to: lvl + 1, cost, dDmg, dNet, gain, eff: gain / cost, nextNet: nextEv.kpis.netPerDay, locked: false });
   }
 
   const maxEff = Math.max(1e-6, ...rawDeltas.map((x) => Math.max(0, x.eff)));
@@ -973,13 +1024,16 @@ export function adviseNextLevelUps(state, snapshot = null, { horizonLevels = 3, 
   const immediatePlan = findBestUpgradeForBudget(state, snapshot, spNow, objective);
   const milestones = [];
   for (let w = 0; w <= horizonLevels; w++) {
-    const budget = spNow + w * spPerLevel;
+    const levelAtW = state.level + w;
+    const spGainAtW = Math.max(0, Math.min(50, levelAtW) - state.level) * 4;
+    const budget = spNow + spGainAtW;
     const plan = w === 0 ? immediatePlan : findBestUpgradeForBudget(state, snapshot, budget, objective);
-    milestones.push({ waitLevels: w, level: state.level + w, budget, plan });
+    milestones.push({ waitLevels: w, level: levelAtW, budget, plan });
   }
 
+  // Filter to skills actually reachable within the SP cap & horizon BEFORE sorting
   const bestSingleFuture = rawDeltas
-    .filter((x) => !x.locked && x.cost > spNow && x.gain > 0)
+    .filter((x) => !x.locked && x.cost > spNow && x.cost <= spNow + maxFutureSpGain && x.gain > 0)
     .sort((a, b) => b.eff - a.eff)[0] || null;
 
   const bestNow = rawDeltas
@@ -990,10 +1044,16 @@ export function adviseNextLevelUps(state, snapshot = null, { horizonLevels = 3, 
     ? Math.ceil((bestSingleFuture.cost - spNow) / spPerLevel)
     : 0;
 
+  // Suppress dominated SAVE_SP: if spending immediatePlan today does NOT delay bestSingleFuture by even 1 level, spend now!
+  const delaysFuture = Boolean(
+    !bestNow || (spNow - immediatePlan.spent + waitLevelsNeeded * spPerLevel < bestSingleFuture?.cost)
+  );
+
   const shouldSave = Boolean(
     bestSingleFuture &&
     waitLevelsNeeded > 0 &&
     waitLevelsNeeded <= horizonLevels &&
+    delaysFuture &&
     (!bestNow || bestSingleFuture.eff > bestNow.eff * 1.12)
   );
 
@@ -1013,25 +1073,25 @@ export function adviseNextLevelUps(state, snapshot = null, { horizonLevels = 3, 
 
   if (shouldSave) {
     const prop = cloneState(state);
-    prop.level = state.level + waitLevelsNeeded;
-    prop.skills[bestSingleFuture.id] = bestSingleFuture.to;
-    const propEval = evaluateBuild(prop, snapshot);
+    const netWarn = objective === 'damage' && bestSingleFuture.nextNet < minNet
+      ? ` Note: projected Net ${fmtC(bestSingleFuture.nextNet)}/d falls below your ${fmtC(minNet)}/d floor.`
+      : '';
     return {
       mode: 'next',
       objective,
-      feasible: true,
+      feasible: bestSingleFuture.nextNet + 1e-6 >= minNet || objective === 'profit',
       verdict: 'SAVE_SP',
       waitLevels: waitLevelsNeeded,
       recommendedSkill: bestSingleFuture.id,
       recommendedToLevel: bestSingleFuture.to,
       badge: `HOLD ${spNow} SP · WAIT ${waitLevelsNeeded} LVL`,
-      title: `Save ${spNow} SP for Lv.${state.level + waitLevelsNeeded} ${bestSingleFuture.name} ${bestSingleFuture.from}→${bestSingleFuture.to}`,
-      body: bestNow
+      title: `Save ${spNow} SP for Lv.${Math.min(50, state.level + waitLevelsNeeded)} ${bestSingleFuture.name} ${bestSingleFuture.from}→${bestSingleFuture.to}`,
+      body: (bestNow
         ? `Spending now on ${bestNow.name} ${bestNow.from}→${bestNow.to} yields ${fmtGain(bestNow)}/d (${fmtEff(bestNow.eff)}). Waiting ${waitLevelsNeeded} level(s) for ${bestSingleFuture.name} yields ${fmtGain(bestSingleFuture)}/d (${fmtEff(bestSingleFuture.eff)} — ${(bestSingleFuture.eff / bestNow.eff).toFixed(2)}× better per SP).`
-        : `You currently have ${spNow} unspent SP. Holding until Lv.${state.level + waitLevelsNeeded} unlocks ${bestSingleFuture.name} ${bestSingleFuture.from}→${bestSingleFuture.to} (${fmtGain(bestSingleFuture)}/d).`,
+        : `You currently have ${spNow} unspent SP. Holding until Lv.${Math.min(50, state.level + waitLevelsNeeded)} unlocks ${bestSingleFuture.name} ${bestSingleFuture.from}→${bestSingleFuture.to} (${fmtGain(bestSingleFuture)}/d).`) + netWarn,
       proposedState: prop,
       baseEval,
-      proposedEval: propEval,
+      proposedEval: baseEval,
       milestones,
       skillHeatmap,
       chips: milestones.slice(0, 3).map((m) => {
@@ -1049,17 +1109,20 @@ export function adviseNextLevelUps(state, snapshot = null, { horizonLevels = 3, 
     const prop = cloneState(immediatePlan.state);
     const propEval = immediatePlan.ev;
     const summary = summarizePicks(immediatePlan.picks);
+    const netWarn = objective === 'damage' && propEval.kpis.netPerDay < minNet
+      ? ` Note: projected Net ${fmtC(propEval.kpis.netPerDay)}/d falls below your ${fmtC(minNet)}/d floor.`
+      : '';
     return {
       mode: 'next',
       objective,
-      feasible: true,
+      feasible: propEval.kpis.netPerDay + 1e-6 >= minNet || objective === 'profit',
       verdict: 'SPEND_NOW',
       waitLevels: 0,
       recommendedSkill: bestNow.id,
       recommendedToLevel: bestNow.to,
       badge: `SPEND NOW · ${immediatePlan.spent} SP`,
       title: `Spend ${immediatePlan.spent} SP now on ${summary}`,
-      body: `No upcoming breakpoint in the next ${horizonLevels} levels beats the Δ/SP of upgrading ${bestNow.name} today (${fmtEff(bestNow.eff)}).`,
+      body: `No upcoming breakpoint in the next ${horizonLevels} levels beats the Δ/SP of upgrading ${bestNow.name} today (${fmtEff(bestNow.eff)}).${netWarn}`,
       proposedState: prop,
       baseEval,
       proposedEval: propEval,
@@ -1073,6 +1136,31 @@ export function adviseNextLevelUps(state, snapshot = null, { horizonLevels = 3, 
           highlight: m.waitLevels === 0,
         };
       }),
+    };
+  }
+
+  if (state.level >= 50) {
+    return {
+      mode: 'next',
+      objective,
+      feasible: true,
+      verdict: 'SAVE_SP',
+      waitLevels: 0,
+      recommendedSkill: null,
+      recommendedToLevel: 0,
+      badge: baseEval.sp.masteryLeft > 0 ? `LV.50+ · ${baseEval.sp.masteryLeft} MASTERY LEFT` : 'LV.50+ SP CAP',
+      title: baseEval.sp.masteryLeft > 0
+        ? `Lv.${state.level} SP cap reached — allocate ${baseEval.sp.masteryLeft} Mastery point(s)`
+        : spNow > 0
+          ? `Lv.${state.level} SP cap reached (${spNow} SP left — insufficient for any unlocked upgrade)`
+          : `Lv.${state.level} SP cap reached (no unspent SP)`,
+      body: 'WarEra caps skill points at Lv.50 (200 SP). Use Max Damage / Max Profit to re-spec existing SP or click ◆ Mastery buttons on skills to invest Mastery points.',
+      proposedState: cloneState(state),
+      baseEval,
+      proposedEval: baseEval,
+      milestones,
+      skillHeatmap,
+      chips: [],
     };
   }
 

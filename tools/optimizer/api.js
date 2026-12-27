@@ -19,7 +19,7 @@ import {
   extractUserIdFromInput,
   searchPlayerSuggestions,
   normalizePlayer,
-} from '../../js/warera-api.js?v=1.0.83-dev';
+} from '../../js/warera-api.js?v=1.0.84-dev';
 
 const SHARED_HISTORY_URL =
   'https://raw.githubusercontent.com/PrinsWren/toolagen/market-data/market-history.json';
@@ -279,18 +279,20 @@ export async function loadCompanyOptimizerData(
         })
         .catch(() => ({}));
 
-  const countriesPromise = sessionCache.countriesById
-    ? Promise.resolve(sessionCache.countriesById)
-    : trpcGet('country.getAllCountries', {}, clean)
-        .then((list) => {
-          const map = {};
-          for (const c of Array.isArray(list) ? list : []) {
-            if (c?._id) map[c._id] = c;
-          }
-          sessionCache.countriesById = map;
-          return map;
-        })
-        .catch(() => ({}));
+  const countriesPromise =
+    sessionCache.countriesById && Date.now() - (Number(sessionCache.countriesByIdFetchedAt) || 0) < 5 * 60_000
+      ? Promise.resolve(sessionCache.countriesById)
+      : trpcGet('country.getAllCountries', {}, clean)
+          .then((list) => {
+            const map = {};
+            for (const c of Array.isArray(list) ? list : []) {
+              if (c?._id) map[c._id] = c;
+            }
+            sessionCache.countriesById = map;
+            sessionCache.countriesByIdFetchedAt = Date.now();
+            return map;
+          })
+          .catch(() => ({}));
 
   const [gameConfig, pricesRes, regionsRes, countriesById, sharedHistoryByCode, ownerUser, compListRes] =
     await Promise.all([
@@ -328,10 +330,21 @@ export async function loadCompanyOptimizerData(
   };
 
   const rawCompIds = Array.isArray(compListRes?.items)
-    ? compListRes.items
+    ? [...compListRes.items]
     : Array.isArray(compListRes)
-      ? compListRes
+      ? [...compListRes]
       : [];
+  // Paginate if player owns more than 50 companies
+  let compCursor = compListRes?.nextCursor;
+  let compPage = 1;
+  while (compCursor && compPage < 4) {
+    const nextCompRes = await trpcGet('company.getCompanies', { userId: effectiveUserId, perPage: 50, cursor: compCursor }, clean).catch(() => null);
+    const nextItems = Array.isArray(nextCompRes?.items) ? nextCompRes.items : [];
+    if (!nextItems.length) break;
+    rawCompIds.push(...nextItems);
+    compCursor = nextCompRes?.nextCursor;
+    compPage += 1;
+  }
   const companyIdSet = new Set(
     rawCompIds.map((c) => (typeof c === 'string' ? c : c?._id || c?.id)).filter(Boolean).map(String)
   );
@@ -409,6 +422,7 @@ export async function loadCompanyOptimizerData(
 
       // Calibrate directly from live employee productionBonus.contributions when available
       let baseCompanyBonusPct = combinedMgmtPct + (isCoreRegion ? 5 : 0);
+      let effectiveCorePct = isCoreRegion ? 5 : 0;
       const sampleRawEmp = ownEmpByCompId.get(String(c._id || cid))?.[0];
       const sampleContribs = sampleRawEmp?.productionBonus?.contributions;
       if (Array.isArray(sampleContribs) && sampleContribs.length > 0) {
@@ -418,13 +432,16 @@ export async function loadCompanyOptimizerData(
           if (ch?.source === 'management') obsMgmt = (obsMgmt ?? 0) + (Number(ch.percent) || 0);
           else if (ch?.source === 'coreRegion') obsCore = (obsCore ?? 0) + (Number(ch.percent) || 0);
         }
+        if (obsCore !== null) effectiveCorePct = obsCore;
         if (obsMgmt !== null || obsCore !== null) {
-          baseCompanyBonusPct = (obsMgmt ?? combinedMgmtPct) + (obsCore ?? (isCoreRegion ? 5 : 0));
+          baseCompanyBonusPct = (obsMgmt ?? combinedMgmtPct) + effectiveCorePct;
         }
       }
 
       const hasActiveDeposit = Boolean(depositItemCode && depositItemCode === c.itemCode);
       const companyBonusPct = baseCompanyBonusPct + (hasActiveDeposit ? depositResourceBonus : 0);
+      // Owner self-work uses region/deposit bonuses, NOT employee-only management bonus
+      const selfWorkBonusPct = effectiveCorePct + (hasActiveDeposit ? depositResourceBonus : 0);
 
       const itemCfg = gameItems[c.itemCode] || {};
       companies.push({
@@ -445,6 +462,7 @@ export async function loadCompanyOptimizerData(
         marketTaxPct,
         baseCompanyBonusPct,
         companyBonusPct,
+        selfWorkBonusPct,
         maxSlots: breakRoom,
         breakRoomLvl: breakRoom,
         autoEngineLvl,

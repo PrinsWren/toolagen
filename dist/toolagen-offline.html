@@ -10187,7 +10187,7 @@ body.fu-body[data-fu-mode='dark'] .fu-player-pill {
         </div>
 
         <p class="footer-note fu-footer-note mono">
-          <span>Toolagen <span id="footer-version">v1.0.83-dev</span> · WarEra tools by Bornagen</span>
+          <span>Toolagen <span id="footer-version">v1.0.84-dev</span> · WarEra tools by Bornagen</span>
           <span class="footer-sep" id="branch-switch-sep" aria-hidden="true" hidden>·</span>
           <a href="../" class="footer-link" id="branch-switch-link" hidden>Stable (main)</a>
         </p>
@@ -10629,8 +10629,16 @@ async function trpcBatchGet(calls = [], apiKey = '', { authMode = 'apiKey' } = {
     throw err;
   }
   if (!res.ok) {
-    const err = new Error(`WarEra batch API HTTP ${res.status}`);
+    let detail = '';
+    try {
+      const errJson = await res.json();
+      detail = errJson?.[0]?.error?.message || errJson?.error?.message || '';
+    } catch (_) {
+      // ignore non-JSON body
+    }
+    const err = new Error(`WarEra batch API HTTP ${res.status}${detail ? `: ${detail}` : ''}`);
     err.code = 'HTTP_ERROR';
+    err.status = res.status;
     throw err;
   }
 
@@ -10724,9 +10732,6 @@ async function loadPlayerProfile(identifier, apiKey = '') {
     throw err;
   }
 
-  rateState.lastManualFetchAt = now;
-  rateState.lastLoadedKey = key;
-
   let userId = extractUserIdFromInput(trimmed);
   let matchedCandidates = [];
 
@@ -10763,6 +10768,8 @@ async function loadPlayerProfile(identifier, apiKey = '') {
       fetchGameConfig(apiKey).catch(() => null),
     ]);
 
+    rateState.lastManualFetchAt = Date.now();
+    rateState.lastLoadedKey = key;
     return {
       player: normalizePlayer(bestUser),
       rawUser: bestUser,
@@ -10780,6 +10787,8 @@ async function loadPlayerProfile(identifier, apiKey = '') {
     fetchGameConfig(apiKey).catch(() => null),
   ]);
 
+  rateState.lastManualFetchAt = Date.now();
+  rateState.lastLoadedKey = key;
   return {
     player: normalizePlayer(user),
     rawUser: user,
@@ -11365,8 +11374,8 @@ function calculateFullEdging({
       : (player.hpMax * (Math.max(0, Number(foodHealPercent) || 0) / 100));
 
   const hpRestoredByFood = foodToEat * hpPerFood;
-  // Total HP that must be burned in battle so you finish at `health.target` AND `food.discrete.afterZeroWaste`
-  const combinedHpToBurn = Math.max(0, player.hpCur + hpRestoredByFood - health.target);
+  // Total HP that must be burned in battle using clamped current HP and 10 HP WarEra attack floor
+  const combinedHpToBurn = Math.max(0, health.current + hpRestoredByFood - practicalHpFloor);
 
   const directHits = estimateCombatHits(health.exactToSpend, player.armorPct, player.dodgePct);
   const combinedHits = estimateCombatHits(combinedHpToBurn, player.armorPct, player.dodgePct);
@@ -11710,7 +11719,7 @@ class ReturnClock {
       }
       const nextOffsetMins = Math.min(MAX_AWAY_HOURS * 60, Math.max(0, curOffsetMins + delta));
       const td = new Date(nowMs + nextOffsetMins * 60_000);
-      this.onChange(td.getHours(), td.getMinutes());
+      this.onChange(td.getHours(), td.getMinutes(), nextOffsetMins);
     });
   }
 
@@ -13096,8 +13105,11 @@ __exports.default = {
         if (switchedPlayer) {
           edgeNotifyState.firedKeys.full = '';
           edgeNotifyState.firedKeys.buff = '';
+          edgeNotifyState.firedKeys.ticks = '';
+          edgeNotifyState.ticksTargetMs = null;
           host.native.clearNativeFiredKey('full');
           host.native.clearNativeFiredKey('buff');
+          host.native.clearNativeFiredKey('ticks');
           saveEdgingNotifyPrefs();
         }
       },
@@ -13266,8 +13278,9 @@ async function scanBountyHunterData(player, apiKey = '', { refreshPlayer = false
         })
         .catch(() => ({}));
 
-  const countriesPromise = sessionCache.countriesById
-    ? Promise.resolve(sessionCache.countriesById)
+  const countriesPromise =
+    sessionCache.countriesById && Date.now() - (Number(sessionCache.countriesByIdFetchedAt) || 0) < 5 * 60_000
+      ? Promise.resolve(sessionCache.countriesById)
     : trpcGet('country.getAllCountries', {}, clean)
         .then((list) => {
           const map = {};
@@ -13275,6 +13288,7 @@ async function scanBountyHunterData(player, apiKey = '', { refreshPlayer = false
             if (c?._id) map[c._id] = c;
           }
           sessionCache.countriesById = map;
+          sessionCache.countriesByIdFetchedAt = Date.now();
           return map;
         })
         .catch(() => ({}));
@@ -13421,12 +13435,22 @@ async function scanBountyHunterData(player, apiKey = '', { refreshPlayer = false
   //    - persisted localStorage baselines (battleDmg + mercenaryReputation) that survive reloads & round changes
   //    (Note: WarEra's mercenaryContract.* endpoints are browser-session-only and reject X-API-Key.)
   if (muId) {
-    const wonContractsRes = await trpcGet(
-      'mercenaryContractAuction.getPaginatedAuctions',
-      { status: 'won', limit: 50 },
-      clean
-    ).catch(() => ({ items: [] }));
-    const wonContracts = Array.isArray(wonContractsRes?.items) ? wonContractsRes.items : [];
+    const wonContracts = [];
+    let wonCursor;
+    for (let page = 0; page < 3; page++) {
+      const inp = { status: 'won', limit: 50 };
+      if (wonCursor) inp.cursor = wonCursor;
+      const wonContractsRes = await trpcGet(
+        'mercenaryContractAuction.getPaginatedAuctions',
+        inp,
+        clean
+      ).catch(() => ({ items: [] }));
+      const pageItems = Array.isArray(wonContractsRes?.items) ? wonContractsRes.items : [];
+      if (!pageItems.length) break;
+      wonContracts.push(...pageItems);
+      wonCursor = wonContractsRes?.nextCursor;
+      if (!wonCursor) break;
+    }
     const matchingWon = wonContracts.filter(
       (c) => c && String(c.currentWinner || '') === muId && battlesById.has(String(c.battle || ''))
     );
@@ -13523,10 +13547,12 @@ async function scanBountyHunterData(player, apiKey = '', { refreshPlayer = false
             : 'attacker';
 
         const curRoundObj = battle.currentRound && typeof battle.currentRound === 'object' ? battle.currentRound : null;
+        const lastRound = battle.rounds?.[battle.rounds.length - 1];
+        const lastRoundId = typeof lastRound === 'string' ? lastRound : (lastRound?._id || lastRound?.id || '');
         const curRoundId =
           typeof battle.currentRound === 'string'
             ? battle.currentRound
-            : String(curRoundObj?._id || battle.rounds?.[battle.rounds.length - 1] || '');
+            : String(curRoundObj?._id || lastRoundId || '');
 
         // Round-specific contracts (c.round set) end strictly when their round ends
         const contractRoundId = c.round ? String(c.round) : '';
@@ -13789,6 +13815,11 @@ async function scanBountyHunterData(player, apiKey = '', { refreshPlayer = false
     if (a.isLive !== b.isLive) return a.isLive ? -1 : 1;
     return b.perK - a.perK;
   };
+  muContracts.sort((a, b) => {
+    if (a.isLive !== b.isLive) return a.isLive ? -1 : 1;
+    if ((b.perK || 0) !== (a.perK || 0)) return (b.perK || 0) - (a.perK || 0);
+    return (b.payout || 0) - (a.payout || 0);
+  });
   orderedBounties.sort(sortBounties);
   otherBounties.sort(sortBounties);
 
@@ -14026,6 +14057,12 @@ __exports.default = {
       } catch (_) {}
     }
 
+    function saveNotifiedKeys() {
+      try {
+        sessionStorage.setItem('toolagen_bounty_notified_v1', JSON.stringify(Array.from(bhState.notifiedKeys).slice(-120)));
+      } catch (_) {}
+    }
+
     function loadBountyPrefs() {
       try {
         const raw = JSON.parse(localStorage.getItem(STORAGE_KEY_PREFS) || 'null');
@@ -14056,6 +14093,12 @@ __exports.default = {
       } catch (_) {
         bhState.clearedListings = {};
       }
+      try {
+        const rawNotif = JSON.parse(sessionStorage.getItem('toolagen_bounty_notified_v1') || '[]');
+        if (Array.isArray(rawNotif)) {
+          bhState.notifiedKeys = new Set(rawNotif.map(String));
+        }
+      } catch (_) {}
       if (els.chkContracts) els.chkContracts.checked = bhState.prefs.contracts;
       if (els.chkOrders) els.chkOrders.checked = bhState.prefs.orders;
       if (els.chkUpcoming) els.chkUpcoming.checked = bhState.prefs.upcoming;
@@ -14142,6 +14185,7 @@ __exports.default = {
         }
       }
       if (dirty) saveClearedListings();
+      saveNotifiedKeys();
     }
 
     function isPlayerAttackReady(p) {
@@ -14262,7 +14306,7 @@ __exports.default = {
       const isLive = !item.effectiveAtMs || item.effectiveAtMs <= nowMs;
       const statusBadge = isLive
         ? '<span class="ga-badge is-embedded">Bounty Live</span>'
-        : `<span class="ga-badge is-keyword">Live in ${fmtCountdownLong(item.effectiveAtMs - nowMs)} (${fmtHHMM(item.effectiveAtMs)})</span>`;
+        : `<span class="ga-badge is-keyword" data-bh-countdown-ms="${item.effectiveAtMs}">Live in ${fmtCountdownLong(item.effectiveAtMs - nowMs)} (${fmtHHMM(item.effectiveAtMs)})</span>`;
       const orderBadges = [
         item.hasMuOrder ? '<span class="ga-badge is-embedded">MU Order</span>' : '',
         item.hasCountryOrder ? '<span class="ga-badge">Country Order</span>' : '',
@@ -14274,7 +14318,7 @@ __exports.default = {
           : 0;
       const dmgCapPart =
         remDmg > 0
-          ? ` · ~${remDmg >= 1e6 ? `${(remDmg / 1e6).toFixed(2)}M` : `${Math.round(remDmg / 1000)}k`} dmg cap`
+          ? ` · ~${remDmg >= 1e6 ? `${(remDmg / 1e6).toFixed(2)}M` : remDmg < 1000 ? `${Math.round(remDmg)}` : `${Math.round(remDmg / 1000)}k`} dmg cap`
           : '';
 
       return `
@@ -14411,6 +14455,7 @@ __exports.default = {
                 roundNumber: Number(m.roundNumber) || 0,
               };
             });
+            saveNotifiedKeys();
             const first = freshLive[0];
             const { fmtNum } = host.ui;
             const title =
@@ -14573,6 +14618,7 @@ __exports.default = {
         bhState.clearedListings = {};
         bhState.notifiedKeys.clear();
         saveClearedListings();
+        saveNotifiedKeys();
         host.native.clearNativeFiredKey('bounty');
         renderBountyHunter();
         host.ui.renderAll();
@@ -14622,12 +14668,19 @@ __exports.default = {
       },
       onTick(nowMs) {
         if (bhState.watching) updateBountyWatchStatusText();
-        if (bhState.data) {
-          const allItems = getAllScannedItems(bhState.data);
-          const hasUpcoming = allItems.some((it) => it?.effectiveAtMs && it.effectiveAtMs > nowMs - 2000);
-          if (hasUpcoming && host.state.activeView === 'bounty') {
-            renderBountyHunter();
-          }
+        if (bhState.data && host.state.activeView === 'bounty') {
+          const spans = document.querySelectorAll('[data-bh-countdown-ms]');
+          let needsFullRender = false;
+          spans.forEach((sp) => {
+            const effMs = Number(sp.dataset.bhCountdownMs);
+            if (!effMs) return;
+            if (effMs <= nowMs) {
+              needsFullRender = true;
+            } else {
+              sp.textContent = `Live in ${fmtCountdownLong(effMs - nowMs)} (${fmtHHMM(effMs)})`;
+            }
+          });
+          if (needsFullRender) renderBountyHunter();
         }
       },
       onPlayerLoaded({ result, switchedPlayer, isActiveTool }) {
@@ -14636,6 +14689,7 @@ __exports.default = {
           bhState.data = null;
           bhState.loadedUserId = '';
           bhState.notifiedKeys.clear();
+          saveNotifiedKeys();
           renderBountyHunter();
         }
         if (switchedPlayer) {
@@ -14735,7 +14789,7 @@ __exports.default = {
 /**
  * Toolagen — Giveaway Finder API Scanner
  */
-const { trpcGet, userLiteCache } = __require("js/warera-api.js");
+const { trpcGet, trpcBatchGet, userLiteCache } = __require("js/warera-api.js");
 function extractGiveawayIds(html) {
   if (!html || typeof html !== 'string') return [];
   const ids = [];
@@ -14758,8 +14812,14 @@ function stripHtmlToText(html) {
     .replace(/<style[\s\S]*?<\/style>/gi, ' ')
     .replace(/<script[\s\S]*?<\/script>/gi, ' ')
     .replace(/<[^>]+>/g, ' ')
-    .replace(/&#(\d+);/g, (_, n) => String.fromCharCode(Number(n)))
-    .replace(/&#x([a-f0-9]+);/gi, (_, h) => String.fromCharCode(parseInt(h, 16)))
+    .replace(/&#(\d+);/g, (_, n) => {
+      const cp = Number(n);
+      return Number.isInteger(cp) && cp >= 0 && cp <= 0x10ffff ? String.fromCodePoint(cp) : _;
+    })
+    .replace(/&#x([a-f0-9]+);/gi, (_, h) => {
+      const cp = parseInt(h, 16);
+      return Number.isInteger(cp) && cp >= 0 && cp <= 0x10ffff ? String.fromCodePoint(cp) : _;
+    })
     .replace(/&nbsp;/gi, ' ')
     .replace(/&rsquo;|&lsquo;/gi, "'")
     .replace(/&rdquo;|&ldquo;/gi, '"')
@@ -14875,30 +14935,28 @@ async function scanArticlesForGiveaways(
     if (reachedCutoff || !cursor) break;
   }
 
-  // Hydrate author usernames for matched giveaways using userLiteCache (polite batches of 5, capped at 25 uncached)
+  // Hydrate author usernames in batches using trpcBatchGet (cuts API calls ~5x)
   const missingAuthors = Array.from(
     new Set(matches.filter((m) => m.authorId && !m.authorName && !userLiteCache.has(m.authorId)).map((m) => m.authorId))
   ).slice(0, 25);
 
-  for (let i = 0; i < missingAuthors.length; i += 5) {
-    const batch = missingAuthors.slice(i, i + 5);
-    await Promise.all(
-      batch.map(async (uid) => {
-        if (userLiteCache.has(uid)) return;
-        try {
-          const u = await trpcGet('user.getUserLite', { userId: uid }, apiKey);
-          if (u && (u._id || u.username)) {
-            userLiteCache.set(uid, {
-              id: u._id || uid,
-              username: u.username || uid,
-              level: u.leveling?.level ?? null,
-            });
-          }
-        } catch (_) {
-          // Ignore individual author lookup failures
-        }
-      })
-    );
+  for (let i = 0; i < missingAuthors.length; i += 10) {
+    const batch = missingAuthors.slice(i, i + 10);
+    const resList = await trpcBatchGet(
+      batch.map((uid) => ({ procedure: 'user.getUserLite', input: { userId: uid } })),
+      apiKey
+    ).catch(() => []);
+    for (let bi = 0; bi < batch.length; bi++) {
+      const uid = batch[bi];
+      const u = resList?.[bi];
+      if (u && (u._id || u.username)) {
+        userLiteCache.set(uid, {
+          id: u._id || uid,
+          username: u.username || uid,
+          level: u.leveling?.level ?? null,
+        });
+      }
+    }
   }
 
   for (const m of matches) {
@@ -15245,6 +15303,15 @@ __exports.default = {
     els.searchInput.addEventListener('input', renderGiveawayResults);
     els.chkKeywords.addEventListener('change', renderGiveawayResults);
     els.chkHideJoined.addEventListener('change', renderGiveawayResults);
+    const markFiltersDirty = () => {
+      if (giveawayState.hasScanned) {
+        showGaStatus('Search filters changed — click Scan to refresh results.', 'info');
+      }
+    };
+    if (els.ageSelect) els.ageSelect.addEventListener('change', markFiltersDirty);
+    if (els.categorySelect) els.categorySelect.addEventListener('change', markFiltersDirty);
+    if (els.langSelect) els.langSelect.addEventListener('change', markFiltersDirty);
+    if (els.chkPositive) els.chkPositive.addEventListener('change', markFiltersDirty);
 
     els.clearJoinedBtn.addEventListener('click', () => {
       giveawayState.joinedKeys.clear();
@@ -15306,12 +15373,16 @@ function extractFoodOptions(itemsCfg = {}) {
     if (!isFood) continue;
     const fb = fallbackById.get(code);
     const rawPct =
+      cfg.flatStats?.healthRegenPercent ??
       cfg.flatStats?.health ??
       cfg.healPercent ??
       cfg.healthRegen ??
       cfg.health ??
       fb?.healPct;
-    const healPct = Number(rawPct);
+    const rawNum = Number(rawPct);
+    const healPct = Number.isFinite(rawNum) && rawNum > 0
+      ? (rawNum <= 1 ? rawNum * 100 : rawNum)
+      : 0;
     if (!Number.isFinite(healPct) || healPct <= 0) continue;
     const prettyName = code
       .replace(/([a-z])([A-Z])/g, '$1 $2')
@@ -15463,7 +15534,7 @@ function computePlayerCombatCapability(
   const lootChancePct = Math.max(0, Number(combatStats.lootChancePct) || 5);
 
   const hpCostPerHit = Math.max(1, 10 * (1 - armorPct / 100));
-  const avgHpPerClick = Math.max(0.5, hpCostPerHit * (1 - dodgePct / 100));
+  const avgHpPerClick = Math.max(0.1, hpCostPerHit * (1 - dodgePct / 100));
 
   const foodUnitsUsable = useFood ? Math.floor(foodCur + 1e-6) : 0;
   const foodHealHp = foodUnitsUsable * (hpMax * (Math.max(0, Number(foodHealPct) || 0) / 100));
@@ -15472,10 +15543,14 @@ function computePlayerCombatCapability(
   const fullBarHits = hpMax < 10 ? 0 : 1 + Math.floor((hpMax - 10) / avgHpPerClick);
   const availableHpNow = maxHitsNow * avgHpPerClick;
 
-  const baseAtk = attackTotal * (1 + Math.max(0, Number(ammoBonusPct) || 0) / 100);
-  const p = precisionPct / 100;
-  const c = critChance / 100;
-  const d = critDmg / 100;
+  const rawPrecision = Number(combatStats.precisionPct) || 0;
+  const precisionOverflowAtk = Math.max(0, rawPrecision - 100) * 4;
+  const rawCritChance = Number(combatStats.critChance) || 0;
+  const critOverflowCdmg = Math.max(0, rawCritChance - 100) * 4;
+  const baseAtk = (attackTotal + precisionOverflowAtk) * (1 + Math.max(0, Number(ammoBonusPct) || 0) / 100);
+  const p = clamp(rawPrecision, 0, 100) / 100;
+  const c = clamp(rawCritChance, 0, 100) / 100;
+  const d = (critDmg + critOverflowCdmg) / 100;
   // WarEra combat: misses deal flat 0.5x baseAtk and cannot crit
   const avgDmgPerHit = baseAtk * ((1 - p) * 0.5 + p * (1 + c * d));
 
@@ -15767,8 +15842,8 @@ function scoreBattleOpportunities(
         .sort((a, b) => b.rarityRank - a.rarityRank || a.minDmgNeeded - b.minDmgNeeded)
         .map((t) => ({
           ...t,
-          claimableNow: Boolean(cap && cap.maxHitsNow > 0 && burstDmg >= t.minDmgNeeded),
-          hitsNeeded: avgDmg > 0 ? Math.max(1, Math.ceil(t.minDmgNeeded / avgDmg)) : null,
+          claimableNow: t.minDmgNeeded === 0 ? true : Boolean(cap && cap.maxHitsNow > 0 && burstDmg >= t.minDmgNeeded),
+          hitsNeeded: t.minDmgNeeded === 0 ? 0 : (avgDmg > 0 ? Math.max(1, Math.ceil(t.minDmgNeeded / avgDmg)) : null),
         }));
 
       const rawTotalLootSlots = withLoot.length;
@@ -15781,11 +15856,9 @@ function scoreBattleOpportunities(
         if (lootLadder.length === 0) continue;
       }
 
-      const reachableLadder = cap && cap.maxHitsNow > 0
-        ? lootLadder.filter((t) => t.claimableNow)
-        : [];
+      const reachableLadder = lootLadder.filter((t) => t.claimableNow);
       const reachableByCurrentCap = cap
-        ? cap.maxHitsNow > 0 && reachableLadder.length > 0
+        ? reachableLadder.length > 0
         : true;
 
       if (limitToCapability && cap) {
@@ -15957,6 +16030,9 @@ async function loadLootSniperData(
     const sug = await searchPlayerSuggestions(playerIdentifier.trim(), clean).catch(() => []);
     const exact = sug.find((s) => (s.username || '').toLowerCase() === playerIdentifier.trim().toLowerCase());
     userId = exact?.id || sug[0]?.id || '';
+    if (!userId) {
+      throw new Error(`No WarEra player found matching "${playerIdentifier.trim()}".`);
+    }
   }
   if (!userId && player?.userId) userId = String(player.userId);
   if (!userId && clean) {
@@ -17869,7 +17945,7 @@ __exports["computeCaseLuckStats"] = computeCaseLuckStats;
   // === tools/builder/engine.js ===
   __modules["tools/builder/engine.js"] = function (__exports, __require) {
 /**
- * Toolagen — Skill & Build Optimizer Pure Simulation Engine (v1.0.83-dev)
+ * Toolagen — Skill & Build Optimizer Pure Simulation Engine (v1.0.84-dev)
  *
  * Clean-room daily combat & economy EV model verified against live WarEra mechanics:
  * - Exact 13 skill curves (matched 1:1 to live WarEra profiles):
@@ -17925,7 +18001,7 @@ const SKILL_DEFS = [
   { id: 'energy', group: 'eco', name: 'Energy', short: 'ENG', base: 100, perLvl: 10, perMast: 5, unit: '', maxLvl: 10 },
   { id: 'production', group: 'eco', name: 'Production', short: 'PROD', base: 30, perLvl: 3, perMast: 2, unit: ' PP', maxLvl: 10 },
   { id: 'companies', group: 'eco', name: 'Companies', short: 'COMP', base: 2, perLvl: 1, perMast: 0.5, unit: '', maxLvl: 10 },
-  { id: 'management', group: 'eco', name: 'Management', short: 'MGMT', base: 1, perLvl: 1, perMast: 0.5, unit: '', maxLvl: 10 },
+  { id: 'management', group: 'eco', name: 'Management', short: 'MGMT', base: 0, perLvl: 1, perMast: 0.5, unit: '', maxLvl: 10 },
 ];
 
 const SKILL_BY_ID = Object.fromEntries(SKILL_DEFS.map((s) => [s.id, s]));
@@ -18063,10 +18139,12 @@ function resolveItemPrice(slot, item, snapshot = null) {
   if (!item || item.id === 'none' || item.id === 'off') return 0;
 
   if (EQUIP_GEAR_SLOTS.includes(slot)) {
-    const byCode = Number(snapshot?.itemMarketByCode?.[item.id]?.price ?? snapshot?.itemMarketByCode?.[item.code]?.price);
-    if (Number.isFinite(byCode) && byCode > 0) return byCode;
-    const byRarity = Number(snapshot?.itemMarketByRarity?.[item.rarity]?.price);
-    if (Number.isFinite(byRarity) && byRarity > 0) return byRarity;
+    const codeEntry = snapshot?.itemMarketByCode?.[item.id] ?? snapshot?.itemMarketByCode?.[item.code];
+    const codeOk = codeEntry && Number(codeEntry.price) > 0 && (Number(codeEntry.n) >= 3 || codeEntry.fromAvg);
+    if (codeOk) return Number(codeEntry.price);
+    const rarEntry = snapshot?.itemMarketByRarity?.[item.rarity];
+    const rarOk = rarEntry && Number(rarEntry.price) > 0 && (Number(rarEntry.n) >= 3 || rarEntry.fromAvg);
+    if (rarOk) return Number(rarEntry.price);
     const scrapUnit = getScrapPrice(snapshot);
     const scraps = SCRAPS_AT_100[item.rarity] || 6;
     const mult = FALLBACK_MARKET_MULT[item.rarity] || 1.0;
@@ -18227,8 +18305,9 @@ function createDefaultState(snapshot = null) {
     ? ownedComp
     : Math.max(1, 2 + (skills.companies || 0));
 
-  const energyCap = 100 + (skills.energy || 0) * 10;
-  const defaultEnergyWork = Math.min(140, energyCap);
+  const energyOff = Number(snapshot?.liveSkillOffsets?.energy) || 0;
+  const energyCap = 100 + (skills.energy || 0) * 10 + energyOff;
+  const defaultEnergyWork = Math.max(0, energyCap - (compCapDefault > 0 ? 21 : 0));
   const hasMu = snapshot?.hasMu !== undefined ? Boolean(snapshot.hasMu) : true;
 
   return {
@@ -18247,9 +18326,9 @@ function createDefaultState(snapshot = null) {
       bountyPer1M: Number.isFinite(Number(snapshot?.defaultBountyPer1M))
         ? Number(snapshot.defaultBountyPer1M)
         : 0,
-      activeHours: 18, // 18h realistic play vs 20h / 24h full regen
+      activeHours: 24, // 24h full cycle when Pill OFF; auto-caps to 1.8x (8h buff window) when Pill ON
       energyWork: defaultEnergyWork,
-      energyAuto: false,
+      energyAuto: true,
       companiesPolicy: 'cap',
       companiesCap: compCapDefault,
       muHelpHp: hasMu ? 20 : 0, // 0 | 10 | 20
@@ -18258,7 +18337,7 @@ function createDefaultState(snapshot = null) {
       includeMissions: true,
       includeLeagues: true,
       autoLootEv: true,
-      customLootPer1M: 240,
+      customLootPer1M: 238,
       strategicBonus: true,
       tournamentBonus: false,
     },
@@ -18285,14 +18364,14 @@ function computeSpBudget(level, snapshot = null) {
 
 function computeMasteryBudget(level, extraMastery = 0, snapshot = null) {
   const lvl = clamp(Math.round(Number(level) || 1), 1, 120);
-  if (
-    snapshot?.source === 'live' &&
-    Number.isFinite(Number(snapshot.masteryPointsTotal)) &&
-    lvl === Math.round(Number(snapshot.level) || lvl)
-  ) {
-    return Math.max(0, Math.round(Number(snapshot.masteryPointsTotal)));
+  const extra = Math.max(0, Math.round(Number(extraMastery) || 0));
+  if (snapshot?.source === 'live' && Number.isFinite(Number(snapshot.masteryPointsTotal))) {
+    const snapLvl = Math.round(Number(snapshot.level) || lvl);
+    const baseExtra = Math.max(0, Math.round(Number(snapshot.masteryPoints) || 0));
+    const lvlDelta = Math.max(0, lvl - 50) - Math.max(0, snapLvl - 50);
+    return Math.max(0, Math.round(Number(snapshot.masteryPointsTotal)) + lvlDelta + Math.max(0, extra - baseExtra));
   }
-  return Math.max(0, lvl - 50) + Math.max(0, Math.round(Number(extraMastery) || 0));
+  return Math.max(0, lvl - 50) + extra;
 }
 
 function isSkillLocked(state, skillId) {
@@ -18312,7 +18391,7 @@ function isGearLocked(state, slot) {
  */
 function evaluateBuild(state, snapshot = null) {
   const s = state.settings || {};
-  const offsets = snapshot?.liveSkillOffsets || {};
+  const offsets = s.strategicBonus !== false ? (snapshot?.liveSkillOffsets || {}) : {};
   const sk = (id) => clamp(Math.round(Number(state.skills?.[id]) || 0), 0, getSkillDef(id, snapshot)?.maxLvl ?? 10);
   const ms = (id) => clamp(Math.round(Number(state.mastery?.[id]) || 0), 0, 10);
   const statOf = (id) => {
@@ -18361,8 +18440,8 @@ function evaluateBuild(state, snapshot = null) {
   const eliteCaseEv = Number.isFinite(liveCase2) && liveCase2 > 0
     ? liveCase2
     : (Number(snapshot?.eliteCaseEv) > 0 ? Number(snapshot.eliteCaseEv) : 35.0);
-  const ppCoinValue = Number(snapshot?.ppCoinValue) > 0 ? Number(snapshot.ppCoinValue) : 0.29;
-  const companyBaseNetPerDay = Number(snapshot?.companyBaseNetPerDay) > 0 ? Number(snapshot.companyBaseNetPerDay) : 31.5;
+  const ppCoinValue = Number(snapshot?.ppCoinValue) > 0 ? Number(snapshot.ppCoinValue) : 0.251;
+  const companyBaseNetPerDay = Number(snapshot?.companyBaseNetPerDay) > 0 ? Number(snapshot.companyBaseNetPerDay) : 31.49;
 
   // Derived combat stats
   const skillAtk = statOf('attack');
@@ -18371,10 +18450,12 @@ function evaluateBuild(state, snapshot = null) {
   const p = clamp(precisionRaw, 0, 100) / 100;
 
   // Weapon adds Crit Chance; Helmet adds Crit Damage (exact WarEra wiki rule)
+  // Crit Chance overflow >100% converts to +4% Crit Damage per 1% overflow
   const critChanceRaw = statOf('criticalChance') + (wStat.critChance || 0);
   const critChancePct = clamp(critChanceRaw, 0, 100);
+  const critOverflowCdmg = Math.max(0, critChanceRaw - 100) * 4;
   const c = critChancePct / 100;
-  const critDmgPct = Math.max(0, statOf('criticalDamages') + hStat.value);
+  const critDmgPct = Math.max(0, statOf('criticalDamages') + hStat.value + critOverflowCdmg);
   const d = critDmgPct / 100;
 
   const ammoBonusPct = weapon.usesAmmo ? ammo.bonusPct : 0;
@@ -18404,14 +18485,16 @@ function evaluateBuild(state, snapshot = null) {
   const lootChancePct = Math.max(0, statOf('lootChance'));
 
   const hpCostPerHit = Math.max(1, 10 * (1 - armorEff / 100));
-  const avgHpPerClick = Math.max(0.5, hpCostPerHit * (1 - dodgeEff / 100));
+  const avgHpPerClick = Math.max(0.1, hpCostPerHit * (1 - dodgeEff / 100));
 
-  // Active hours per day (18h realistic default matches Food ×14 on Hunger 8; 24h = full zero-waste regen)
-  const activeHours = clamp(Number(s.activeHours) || 18, 8, 24);
-  const regenTicks = activeHours / 10; // 10% regen per hour
+  // Active hours & Pill 8h buff window:
+  // HP & Hunger regen 10%/h (bar holds 10h). Pill ON caps burst window to 1 full bar + 8h = 1.8x.
+  const activeHours = clamp(Number(s.activeHours) || 24, 8, 24);
+  const rawTicks = activeHours / 10;
+  const effTicks = pill.active ? Math.min(rawTicks, 1.8) : rawTicks;
   const muHelpHp = clamp(Number(s.muHelpHp) || 0, 0, 40);
-  const foodUnitsPerDay = hungerCap * regenTicks;
-  const dailyHpNatural = hpMax * 2.4; // 24h passive HP regen (10% / hour)
+  const foodUnitsPerDay = Math.floor(hungerCap * effTicks + 1e-9);
+  const dailyHpNatural = hpMax * effTicks;
   const dailyHpFood = foodUnitsPerDay * (hpMax * (food.healPct / 100));
   const dailyHpTotal = dailyHpNatural + dailyHpFood + muHelpHp;
 
@@ -18441,36 +18524,44 @@ function evaluateBuild(state, snapshot = null) {
     ? ((hitsPerDay / 100) * weapScrapsPerBreak + (nonDodgedHits / 100) * armorScrapsSum) * scrapPrice
     : 0;
 
-  // Economy skills & daily income
+  // Economy skills & daily income (AE unaffected by Management; Employees +0.8%/MGMT pt additive over bonus)
   const energyCap = Math.max(100, statOf('energy'));
-  const energyWorkCap = Math.min(energyCap, 140);
-  const energyWork = clamp(Number(s.energyWork) || 0, 0, energyWorkCap);
-  const productionPp = Math.max(1, statOf('production'));
-  const mgmtLevelVal = Math.max(1, statOf('management'));
+  const energyWorkCap = energyCap;
+  const mgmtLevelVal = Math.max(0, statOf('management'));
   const companiesOwnedCap = Math.max(1, Math.floor(statOf('companies')));
   const companiesCount = s.companiesPolicy === 'cap'
     ? Math.min(companiesOwnedCap, clamp(Math.round(Number(s.companiesCap) || companiesOwnedCap), 1, 12))
     : companiesOwnedCap;
+  const autoEnergyReserve = companiesCount > 0 ? 21 : 0;
+  const energyWork = s.energyAuto
+    ? Math.max(0, energyWorkCap - autoEnergyReserve)
+    : clamp(Number(s.energyWork) || 0, 0, energyWorkCap);
+  const productionPp = Math.max(1, statOf('production'));
 
   const selfWorkIncome = (energyWork / 10) * productionPp * ppCoinValue;
-  const companiesIncome = companiesCount * companyBaseNetPerDay * (1 + (mgmtLevelVal - 1) * 0.08);
-  const strategicEco = s.strategicBonus ? companiesIncome * 0.08 : 0;
-  const ecoIncome = selfWorkIncome + companiesIncome + strategicEco;
+  // Split company income into Automated Engine (unaffected by Management) + Employees (+0.8%/MGMT net)
+  const autoEnginePerComp = companyBaseNetPerDay * (15.09 / 31.49);
+  const employeesPerComp = companyBaseNetPerDay * (16.40 / 31.49);
+  const autoEngineIncome = companiesCount * autoEnginePerComp;
+  const employeesIncome = companiesCount * employeesPerComp * (1 + Math.max(0, mgmtLevelVal - 1) * 0.008);
+  const companiesIncome = autoEngineIncome + employeesIncome;
+  const missionsIncome = s.includeMissions !== false ? 72.89 : 0;
+  const leaguesIncome = s.includeLeagues !== false ? 8.67 : 0;
+  const ecoIncome = selfWorkIncome + companiesIncome + missionsIncome + leaguesIncome;
 
-  // Fighting income (bountyPer1M defaults to 0 — user enters active contract rate)
+  // Fighting income (missed hits do NOT drop cases; 99% standard / 1% elite roll per drop; bounty defaults to 0)
   const bountyPer1M = Math.max(0, Number(s.bountyPer1M) || 0);
   const bountyIncome = damageMillions * bountyPer1M;
+  const landedHits = hitsPerDay * p;
+  const blendedCaseEv = caseEv * 0.99 + eliteCaseEv * 0.01;
   const casesIncome = s.includeCases !== false
-    ? hitsPerDay * (lootChancePct / 100) * caseEv +
-      hitsPerDay * (lootChancePct / 10_000) * eliteCaseEv
+    ? landedHits * (lootChancePct / 100) * blendedCaseEv
     : 0;
   const lootPer1M = s.autoLootEv !== false
-    ? (Number(snapshot?.autoLootPer1M) > 0 ? Number(snapshot.autoLootPer1M) : 240)
+    ? (Number(snapshot?.autoLootPer1M) > 0 ? Number(snapshot.autoLootPer1M) : 238)
     : Math.max(0, Number(s.customLootPer1M) || 0);
   const battleLootIncome = damageMillions * lootPer1M;
-  const missionsIncome = s.includeMissions !== false ? 72.9 : 0;
-  const leaguesIncome = s.includeLeagues !== false ? 8.7 : 0;
-  const fightIncome = bountyIncome + casesIncome + battleLootIncome + scrapRefund + missionsIncome + leaguesIncome;
+  const fightIncome = bountyIncome + casesIncome + battleLootIncome + scrapRefund;
 
   const netPerDay = ecoIncome + fightIncome - fightCost;
   const costPer1M = damageMillions > 0 ? fightCost / damageMillions : 0;
@@ -18544,7 +18635,9 @@ function evaluateBuild(state, snapshot = null) {
       armorWear,
       fightCost,
       selfWorkIncome,
-      companiesIncome: companiesIncome + strategicEco,
+      autoEngineIncome,
+      employeesIncome,
+      companiesIncome,
       ecoIncome,
       bountyIncome,
       casesIncome,
@@ -18598,8 +18691,8 @@ function evaluateBuild(state, snapshot = null) {
       formulaBaseAtk: `(${Math.round(skillAtk)} skill + ${Math.round(wStat.value)} weap${wStat.isRolled ? ' [rolled]' : ''} + ${Math.round(overflowAtk)} prec overflow) × (1+${ammoBonusPct}% ammo) × ${pillMult.toFixed(2)}× pill × (1+${milRankBonusPct.toFixed(1)}% rank) × (1+${battleBonusPct + extraBonusPct}% battle) = ${Math.round(effectiveAtk)} eff. ATK`,
       formulaAvgDmg: `${Math.round(effectiveAtk)} × [(1 - ${(p * 100).toFixed(0)}%)×0.5 + ${(p * 100).toFixed(0)}%×(1 + ${critChancePct}%×${critDmgPct}%)] = ${Math.round(avgDmgPerHit)} avg/hit`,
       formulaHpPerHit: `max(1, 10×(1 - ${armorEff.toFixed(1)}%)) × (1 - ${dodgeEff.toFixed(1)}%) = ${avgHpPerClick.toFixed(2)} HP/hit (100×raw/(raw+40))`,
-      formulaDailyHits: `(${Math.round(dailyHpNatural)} natural + ${Math.round(dailyHpFood)} food + ${muHelpHp} MU) / ${avgHpPerClick.toFixed(2)} = ${Math.round(hitsPerDay)} hits (${activeHours}h/d, ${foodUnitsPerDay.toFixed(1)} food)`,
-      formulaCostPer1M: `${fightCost.toFixed(1)}c / ${damageMillions.toFixed(3)}M = ${Math.round(costPer1M)}c per 1M · Cases: ${Math.round(hitsPerDay)}×${lootChancePct.toFixed(1)}%×${caseEv.toFixed(2)}c = ${casesIncome.toFixed(1)}c/d`,
+      formulaDailyHits: `(${Math.round(dailyHpNatural)} natural [${effTicks.toFixed(1)}×] + ${Math.round(dailyHpFood)} food + ${muHelpHp} MU) / ${avgHpPerClick.toFixed(2)} = ${Math.round(hitsPerDay)} hits (${foodUnitsPerDay} food)`,
+      formulaCostPer1M: `${fightCost.toFixed(1)}c / ${damageMillions.toFixed(3)}M = ${Math.round(costPer1M)}c per 1M · Cases: ${Math.round(landedHits)} landed × ${lootChancePct.toFixed(1)}% × ${blendedCaseEv.toFixed(2)}c (99% std / 1% elite) = ${casesIncome.toFixed(1)}c/d`,
       note: pill.active
         ? 'Pill active (+60% ATK multiplier). Set Battle Bonus to match your front (country, orders, bunker, alliance).'
         : 'Clean-room WarEra EV model using verified wiki formulas & live market prices.',
@@ -18642,7 +18735,7 @@ __exports["getGearIconSvg"] = getGearIconSvg;
   // === tools/builder/api.js ===
   __modules["tools/builder/api.js"] = function (__exports, __require) {
 /**
- * Toolagen — Skill & Build Optimizer API Loader (v1.0.83-dev)
+ * Toolagen — Skill & Build Optimizer API Loader (v1.0.84-dev)
  *
  * Strictly read-only GET queries via WarEra's official public tRPC API.
  * Auto-loads:
@@ -18657,7 +18750,7 @@ __exports["getGearIconSvg"] = getGearIconSvg;
  * - Live `gameConfig` item stat midpoints & passive skill offsets
  */
 const { trpcGet, sessionCache, extractUserIdFromInput, searchPlayerSuggestions } = __require("js/warera-api.js");
-const { GEAR_CATALOG, SKILL_DEFS, militaryRankBonusPct } = __require("tools/builder/engine.js");
+const { SCRAPS_AT_100, GEAR_CATALOG, SKILL_DEFS, militaryRankBonusPct } = __require("tools/builder/engine.js");
 const DEFAULT_DEMO_SNAPSHOT = {
   source: 'demo',
   username: 'Demo Commander',
@@ -18674,31 +18767,45 @@ const DEFAULT_DEMO_SNAPSHOT = {
     case2: 35.0,
     bread: 1.5,
     steak: 4.0,
-    cookedFish: 8.2,
-    lightAmmo: 0.05,
-    ammo: 0.11,
-    heavyAmmo: 0.25,
-    cocain: 34.0,
+    cookedFish: 8.26,
+    lightAmmo: 0.206,
+    ammo: 0.42,
+    heavyAmmo: 0.85,
+    cocain: 33.91,
   },
   itemMarketByCode: {
     knife: { price: 1.48, n: 10 },
-    chest3: { price: 13.4, n: 10 },
-    gloves3: { price: 13.43, n: 10 },
-    pants3: { price: 13.36, n: 10 },
-    boots3: { price: 13.44, n: 10 },
+    sniper: { price: 55.54, n: 10 },
+    tank: { price: 155.1, n: 10 },
     helmet3: { price: 13.4, n: 10 },
+    helmet4: { price: 66.54, n: 10 },
+    chest3: { price: 13.4, n: 10 },
+    chest4: { price: 66.91, n: 10 },
+    gloves3: { price: 13.43, n: 10 },
+    gloves4: { price: 58.25, n: 10 },
+    pants3: { price: 13.36, n: 10 },
+    pants4: { price: 66.55, n: 10 },
+    boots3: { price: 13.44, n: 10 },
+    boots4: { price: 53.84, n: 10 },
   },
   itemMarketByRarity: {},
   itemCatalogStats: {},
   caseEv: 3.8,
   eliteCaseEv: 35.0,
-  ppCoinValue: 0.29,
-  companyBaseNetPerDay: 31.5,
+  ppCoinValue: 0.251,
+  companyBaseNetPerDay: 31.49,
   defaultBountyPer1M: 0,
   defaultBattleBonusPct: 50,
-  autoLootPer1M: 240,
+  autoLootPer1M: 238,
   equippedRolledStats: {},
-  liveSkillOffsets: {},
+  liveSkillOffsets: {
+    precision: 10,
+    health: 20,
+    lootChance: 4,
+    energy: 20,
+    production: 6,
+    management: 1,
+  },
   liveApiTotals: null,
 };
 
@@ -18780,12 +18887,19 @@ function parseItemCatalogStats(gameConfig) {
     return null;
   };
   for (const [code, cfg] of Object.entries(items)) {
-    const ds = cfg?.dynamicStats || cfg?.flatStats || cfg?.skills;
-    if (!ds || typeof ds !== 'object') continue;
+    const sources = [cfg?.dynamicStats, cfg?.flatStats, cfg?.skills].filter(
+      (o) => o && typeof o === 'object'
+    );
+    if (!sources.length) continue;
     const entry = {};
     for (const k of ['attack', 'criticalChance', 'criticalDamages', 'armor', 'precision', 'dodge']) {
-      const val = mid(ds[k]);
-      if (val !== null && val > 0) entry[k] = val;
+      for (const ds of sources) {
+        const val = mid(ds[k]);
+        if (val !== null && val > 0) {
+          entry[k] = val;
+          break;
+        }
+      }
     }
     if (Object.keys(entry).length > 0) out[code] = entry;
   }
@@ -18848,30 +18962,54 @@ function estimatePpCoinValue(gameConfig, prices) {
   }
   if (!samples.length) return DEFAULT_DEMO_SNAPSHOT.ppCoinValue;
   samples.sort((a, b) => a - b);
-  return samples[Math.floor(samples.length * 0.7)];
+  return samples[Math.floor(samples.length * 0.5)];
 }
 
-function trimmedMean(arr) {
+function robustMedianOrTrim(arr) {
+  if (!arr || !arr.length) return 0;
   const s = [...arr].sort((a, b) => a - b);
-  if (s.length <= 2) return s.reduce((x, y) => x + y, 0) / s.length;
-  const cut = Math.floor(s.length * 0.15);
+  const midIdx = Math.floor(s.length / 2);
+  if (s.length <= 6) {
+    return s.length % 2 === 1 ? s[midIdx] : (s[midIdx - 1] + s[midIdx]) / 2;
+  }
+  const cut = Math.max(1, Math.floor(s.length * 0.15));
   const mid = s.slice(cut, s.length - cut);
   return mid.reduce((x, y) => x + y, 0) / mid.length;
 }
 
-async function loadLightItemMarket(cleanKey, itemsCfg = {}) {
-  if (sessionCache.caseItemMarket?.isLive) {
+const MARKET_TTL_MS = 5 * 60_000;
+
+async function loadLightItemMarket(cleanKey, itemsCfg = {}, prices = {}, { force = false } = {}) {
+  const now = Date.now();
+  // Reuse builder's own TTL-cached payload unless forced
+  if (
+    !force &&
+    sessionCache.builderItemMarket?.isLive &&
+    now - (Number(sessionCache.builderItemMarketFetchedAt) || 0) < MARKET_TTL_MS
+  ) {
+    return sessionCache.builderItemMarket;
+  }
+  // Reuse Case Analyser's 4-page cache if fresher & live (read-only, never overwrite it!)
+  if (
+    !force &&
+    sessionCache.caseItemMarket?.isLive &&
+    now - (Number(sessionCache.caseItemMarketFetchedAt) || 0) < MARKET_TTL_MS
+  ) {
     return sessionCache.caseItemMarket;
   }
   if (!cleanKey) {
     return { byRarity: {}, byCode: {}, isLive: false };
   }
+
+  const scrapUnit = Math.max(0.01, Number(prices?.scraps ?? prices?.scrap) || 0.25);
   const byRarVals = {};
   const byCodeVals = {};
+  const byCodeAvgVals = {};
+  const byRarAvgVals = {};
   let cursor;
   let sampleCount = 0;
 
-  for (let page = 0; page < 2; page++) {
+  for (let page = 0; page < 4; page++) {
     const inp = { transactionType: 'itemMarket', limit: 100 };
     if (cursor) inp.cursor = cursor;
     const res = await trpcGet('transaction.getPaginatedTransactions', inp, cleanKey).catch(() => null);
@@ -18881,10 +19019,17 @@ async function loadLightItemMarket(cleanKey, itemsCfg = {}) {
       const it = t?.item || {};
       const code = String(it.code || t?.itemCode || '');
       const money = Number(t?.money) || 0;
+      const mAvg = Number(t?.marketAvgPrice ?? it?.marketAvgPrice) || 0;
       const state = it.state != null ? Number(it.state) : 100;
-      if (money <= 0 || state < 90 || !code) continue;
+      if (!code) continue;
       const rar = String(itemsCfg?.[code]?.rarity || '').toLowerCase();
       if (!rar) continue;
+      const scrapFloor = (SCRAPS_AT_100[rar] || 6) * scrapUnit;
+      if (mAvg > 0 && mAvg >= 0.65 * scrapFloor) {
+        (byCodeAvgVals[code] ||= []).push(mAvg);
+        (byRarAvgVals[rar] ||= []).push(mAvg);
+      }
+      if (money <= 0 || state < 90 || money < 0.65 * scrapFloor) continue;
       (byRarVals[rar] ||= []).push(money);
       (byCodeVals[code] ||= []).push(money);
       sampleCount += 1;
@@ -18894,17 +19039,40 @@ async function loadLightItemMarket(cleanKey, itemsCfg = {}) {
   }
 
   const byRarity = {};
-  for (const [r, vals] of Object.entries(byRarVals)) {
-    byRarity[r] = { price: trimmedMean(vals), n: vals.length };
+  const allRars = new Set([...Object.keys(byRarVals), ...Object.keys(byRarAvgVals)]);
+  for (const r of allRars) {
+    const vals = byRarVals[r] || [];
+    const avgVals = byRarAvgVals[r] || [];
+    if (vals.length >= 3) {
+      byRarity[r] = { price: robustMedianOrTrim(vals), n: vals.length, fromAvg: false };
+    } else if (avgVals.length > 0) {
+      byRarity[r] = { price: robustMedianOrTrim(avgVals), n: avgVals.length, fromAvg: true };
+    } else if (vals.length > 0) {
+      byRarity[r] = { price: robustMedianOrTrim(vals), n: vals.length, fromAvg: false };
+    }
   }
+
   const byCode = {};
-  for (const [c, vals] of Object.entries(byCodeVals)) {
-    byCode[c] = { price: trimmedMean(vals), n: vals.length };
+  const allCodes = new Set([...Object.keys(byCodeVals), ...Object.keys(byCodeAvgVals)]);
+  for (const c of allCodes) {
+    const rar = String(itemsCfg?.[c]?.rarity || '').toLowerCase();
+    const rarMed = byRarity[rar]?.price || 0;
+    const rawVals = byCodeVals[c] || [];
+    const bounded = rarMed > 0 ? rawVals.filter((v) => v <= rarMed * 3.5) : rawVals;
+    const avgVals = byCodeAvgVals[c] || [];
+    if (bounded.length >= 3) {
+      byCode[c] = { price: robustMedianOrTrim(bounded), n: bounded.length, fromAvg: false };
+    } else if (avgVals.length > 0) {
+      byCode[c] = { price: robustMedianOrTrim(avgVals), n: avgVals.length, fromAvg: true };
+    } else if (bounded.length > 0) {
+      byCode[c] = { price: robustMedianOrTrim(bounded), n: bounded.length, fromAvg: false };
+    }
   }
-  const payload = { byRarity, byCode, isLive: sampleCount >= 8, sampleCount };
+
+  const payload = { byRarity, byCode, isLive: sampleCount >= 8 || Object.keys(byCodeAvgVals).length > 0, sampleCount };
   if (payload.isLive) {
-    sessionCache.caseItemMarket = payload;
-    sessionCache.caseItemMarketFetchedAt = Date.now();
+    sessionCache.builderItemMarket = payload;
+    sessionCache.builderItemMarketFetchedAt = now;
   }
   return payload;
 }
@@ -18971,11 +19139,9 @@ async function loadBuilderSnapshot(
   ]);
 
   const prices = normalizePrices(rawPrices);
-  const itemMarket = await loadLightItemMarket(clean, gameConfig?.items || {});
+  const itemMarket = await loadLightItemMarket(clean, gameConfig?.items || {}, prices, { force });
   const itemCatalogStats = parseItemCatalogStats(gameConfig);
-  const ppCoinValue = Number(sessionCache.ppMoneyValue) > 0
-    ? Number(sessionCache.ppMoneyValue)
-    : estimatePpCoinValue(gameConfig, prices);
+  const ppCoinValue = estimatePpCoinValue(gameConfig, prices);
 
   if (!rawUser || !rawUser.skills) {
     return {
@@ -19023,14 +19189,31 @@ async function loadBuilderSnapshot(
       : [];
   const ownedCompaniesCount = compItems.length > 0 ? compItems.length : Math.max(1, 2 + (skills.companies || 0));
 
-  // Calibrate Loot Chance scaling directly from live profile if API returns a slightly different rate
-  const skillConfig = {};
-  const liveLootLvl = Number(rawUser.skills?.lootChance?.level ?? 0);
-  const liveLootVal = Number(rawUser.skills?.lootChance?.total ?? rawUser.skills?.lootChance?.value ?? 0);
-  if (liveLootLvl > 0 && Number.isFinite(liveLootVal) && liveLootVal > 5) {
-    const inferredPerLvl = (liveLootVal - 5) / liveLootLvl;
-    if (inferredPerLvl > 0 && inferredPerLvl <= 5) {
-      skillConfig.lootChance = { base: 5, perLvl: inferredPerLvl };
+  // Compute exact strategic/passive offsets from rawUser.skills[id].total minus base curve + mastery + equipped gear
+  const liveSkillOffsets = {};
+  const gearBackedSkills = new Set(['attack', 'criticalChance', 'criticalDamages', 'armor', 'precision', 'dodge']);
+  const gearBonusForSkill = {
+    attack: Number(rolled.weapon) || 0,
+    criticalChance: Number(rolled.weaponCrit) || 0,
+    criticalDamages: Number(rolled.helmet) || 0,
+    armor: (Number(rolled.chest) || 0) + (Number(rolled.pants) || 0),
+    precision: Number(rolled.gloves) || 0,
+    dodge: Number(rolled.boots) || 0,
+  };
+  for (const def of SKILL_DEFS) {
+    // Skip gear-backed skills if equipment failed to load so equipped gear isn't double-counted as an offset
+    if (!equip && gearBackedSkills.has(def.id)) continue;
+    const rawEntry = rawUser.skills?.[def.id];
+    const apiTotal = Number(rawEntry?.total ?? rawEntry?.value);
+    if (!Number.isFinite(apiTotal)) continue;
+    const expected =
+      def.base +
+      (skills[def.id] || 0) * def.perLvl +
+      (mastery[def.id] || 0) * def.perMast +
+      (gearBonusForSkill[def.id] || 0);
+    const diff = Math.round((apiTotal - expected) * 10) / 10;
+    if (diff > 0.05 && diff <= 60) {
+      liveSkillOffsets[def.id] = diff;
     }
   }
 
@@ -19046,7 +19229,8 @@ async function loadBuilderSnapshot(
     ownedCompaniesCount,
     skills,
     mastery,
-    skillConfig,
+    skillConfig: {},
+    liveSkillOffsets,
     gear,
     equippedRolledStats: rolled,
     itemCatalogStats,
@@ -19057,7 +19241,7 @@ async function loadBuilderSnapshot(
     prices,
     itemMarketByCode: itemMarket.byCode,
     itemMarketByRarity: itemMarket.byRarity,
-    caseEv: Number(prices.case1) > 0 ? Number(prices.case1) : DEFAULT_DEMO_SNAPSHOT.caseEv,
+    caseEv: Math.max(Number(prices.case1) || 0, DEFAULT_DEMO_SNAPSHOT.caseEv),
     eliteCaseEv: Number(prices.case2) > 0 ? Number(prices.case2) : DEFAULT_DEMO_SNAPSHOT.eliteCaseEv,
     ppCoinValue,
     companyBaseNetPerDay: DEFAULT_DEMO_SNAPSHOT.companyBaseNetPerDay,
@@ -19075,7 +19259,7 @@ __exports["loadBuilderSnapshot"] = loadBuilderSnapshot;
   // === tools/builder/solver.js ===
   __modules["tools/builder/solver.js"] = function (__exports, __require) {
 /**
- * Toolagen — Skill & Build Optimizer Solver Engine (v1.0.83-dev)
+ * Toolagen — Skill & Build Optimizer Solver Engine (v1.0.84-dev)
  *
  * Pure discrete optimizers with strict WarEra legality:
  * - Weapon + Ammo rule: knife => 'none'; firearms => lightAmmo/ammo/heavyAmmo ONLY.
@@ -19472,12 +19656,10 @@ function polishSkills(s, snapshot, unlockedDefs, spBudget, scoreFn, baseState, {
 
           const delta = candScore - baseTrialScore;
           const ratio = delta / upCost;
-          if (ratio > bestRatio || (!pickedAny && candScore > curScore + 1e-6 && (!bestUpId || ratio > bestRatio))) {
-            if (!bestUpId || ratio > bestRatio + 1e-9) {
-              bestRatio = ratio;
-              bestUpId = upId;
-              bestTrialEv = candEv;
-            }
+          if (delta > 1e-6 && ratio > bestRatio + 1e-9) {
+            bestRatio = ratio;
+            bestUpId = upId;
+            bestTrialEv = candEv;
           }
         }
         if (!bestUpId) break;
@@ -19500,7 +19682,7 @@ function polishSkills(s, snapshot, unlockedDefs, spBudget, scoreFn, baseState, {
 
     if (improved) continue;
 
-    // 2-down -> 1-up transfer
+    // 2-down -> 1-up transfer (+ greedy refill of leftover SP)
     if (allowTwoDown && unlockedDefs.length >= 2) {
       outer: for (let i = 0; i < unlockedDefs.length; i++) {
         const d1 = unlockedDefs[i].id;
@@ -19513,6 +19695,7 @@ function polishSkills(s, snapshot, unlockedDefs, spBudget, scoreFn, baseState, {
           if (i === j && l1 < 2) continue;
           if (l2 <= 0) continue;
 
+          const savedSkills = { ...s.skills };
           const freed = i === j ? l1 + (l1 - 1) : l1 + l2;
           const remSp = spBudget - (ev.sp.used - freed);
 
@@ -19522,6 +19705,7 @@ function polishSkills(s, snapshot, unlockedDefs, spBudget, scoreFn, baseState, {
           let bestUpId = null;
           let bestUpEv = null;
           let bestUpScore = curScore;
+          let bestTrialSkills = null;
 
           for (let k = 0; k < unlockedDefs.length; k++) {
             const upId = unlockedDefs[k].id;
@@ -19532,27 +19716,42 @@ function polishSkills(s, snapshot, unlockedDefs, spBudget, scoreFn, baseState, {
             if (upCost > remSp) continue;
 
             s.skills[upId] = upLvl + 1;
-            const candEv = evaluateBuild(s, snapshot);
-            const candScore = scoreFn(candEv);
-            s.skills[upId] = upLvl;
+            const leftAfter = remSp - upCost;
+            let trialEv;
+            if (leftAfter > 0) {
+              trialEv = greedyFillSkills(s, snapshot, unlockedDefs, spBudget, scoreFn, baseState);
+            } else {
+              trialEv = evaluateBuild(s, snapshot);
+            }
+            const candScore = scoreFn(trialEv);
+            const trialSkills = leftAfter > 0 ? { ...s.skills } : null;
+
+            // Restore to post-2-down state before next k
+            s.skills = { ...savedSkills };
+            s.skills[d1] = l1 - 1;
+            s.skills[d2] = i === j ? l1 - 2 : l2 - 1;
 
             if (candScore > bestUpScore + 1e-4) {
               bestUpScore = candScore;
               bestUpId = upId;
-              bestUpEv = candEv;
+              bestUpEv = trialEv;
+              bestTrialSkills = trialSkills;
             }
           }
 
           if (bestUpId) {
-            s.skills[bestUpId] += 1;
+            if (bestTrialSkills) {
+              s.skills = bestTrialSkills;
+            } else {
+              s.skills[bestUpId] += 1;
+            }
             ev = bestUpEv;
             curScore = bestUpScore;
             improved = true;
             break outer;
           }
 
-          s.skills[d1] = l1;
-          s.skills[d2] = l2;
+          s.skills = savedSkills;
         }
       }
     }
@@ -19585,10 +19784,6 @@ function runAlternatingSeed(baseState, snapshot, unlockedDefs, spBudget, seedKin
     if (s.skills[def.id] > cap) s.skills[def.id] = cap;
   }
 
-  if (s.settings.energyAuto) {
-    s.settings.energyWork = goal === 'profit' ? 140 : s.settings.energyWork;
-  }
-
   let ev = evaluateBuild(s, snapshot);
   for (let r = 0; r < rounds; r++) {
     ev = polishSkills(s, snapshot, unlockedDefs, spBudget, scoreFn, baseState, {
@@ -19597,10 +19792,14 @@ function runAlternatingSeed(baseState, snapshot, unlockedDefs, spBudget, seedKin
     });
     const gearOpt = solveGearOnly(s, snapshot, { goal, lambda, fast: true });
     s.gear = normalizeGearAmmo({ ...gearOpt.proposedState.gear });
-    if (s.settings.energyAuto) {
-      s.settings.energyWork = optimizeEnergySplit(s, snapshot, goal, lambda);
-    }
     ev = evaluateBuild(s, snapshot);
+  }
+  // Closing skill polish so skills match the final round's gear (especially for Max Profit)
+  if (!fast) {
+    ev = polishSkills(s, snapshot, unlockedDefs, spBudget, scoreFn, baseState, {
+      maxPasses: 3,
+      allowTwoDown: false,
+    });
   }
 
   // Make sure energyWork never exceeds cap
@@ -19714,7 +19913,45 @@ function runSkillAndGearSearch(state, snapshot, { goal = 'damage', includeFronti
       }
     }
 
-    // Feasibility-constrained final polish (1-down→multi-up + 2-down→1-up + per-slot armor)
+    // Always include a pure-profit seed so high minNetPerDay floors never falsely report FLOOR UNMET
+    if (!fast) {
+      const profCand = runAlternatingSeed(state, snapshot, unlockedDefs, spBudget, 'profit', {
+        goal: 'profit',
+        lambda: null,
+        rounds: 2,
+        fast: true,
+      });
+      consider(profCand, null);
+    }
+
+    // Feasibility-constrained weapon-by-weapon polish to eliminate Lagrangian duality gap
+    const ammoLockedNone = isGearLocked(state, 'ammo') && state.gear?.ammo === 'none';
+    if (!fast && !isGearLocked(state, 'weapon') && !ammoLockedNone) {
+      const strictScore = makeGearScorer(state, 'damage', null);
+      const baseSeed = bestFeasible ? bestFeasible.state : bestFallback?.state;
+      if (baseSeed) {
+        for (const wId of ['rifle', 'sniper', 'tank', 'jet']) {
+          const s = cloneState(baseSeed);
+          s.gear.weapon = wId;
+          normalizeGearAmmo(s.gear);
+          s.locks.gear.weapon = true;
+          const gOpt = solveGearOnly(s, snapshot, { goal: 'damage', lambda: null, fast: true });
+          s.gear = normalizeGearAmmo({ ...gOpt.proposedState.gear });
+          polishSkills(s, snapshot, unlockedDefs, spBudget, strictScore, state, {
+            maxPasses: 3,
+            allowTwoDown: false,
+          });
+          if (unlockedArmorSlots.length > 0) {
+            optimizeArmorPerSlot(s, snapshot, strictScore, unlockedArmorSlots, 2);
+          }
+          s.locks.gear.weapon = Boolean(state.locks?.gear?.weapon);
+          normalizeGearAmmo(s.gear);
+          consider({ state: s, ev: evaluateBuild(s, snapshot) }, null);
+        }
+      }
+    }
+
+    // Final feasibility-constrained polish (1-down→multi-up + 2-down→multi-up + per-slot armor)
     if (bestFeasible && !fast) {
       const s = cloneState(bestFeasible.state);
       const strictScore = makeGearScorer(state, 'damage', null);
@@ -19724,9 +19961,6 @@ function runSkillAndGearSearch(state, snapshot, { goal = 'damage', includeFronti
       });
       if (unlockedArmorSlots.length > 0) {
         optimizeArmorPerSlot(s, snapshot, strictScore, unlockedArmorSlots, 2);
-      }
-      if (s.settings.energyAuto) {
-        s.settings.energyWork = optimizeEnergySplit(s, snapshot, 'damage', null);
       }
       normalizeGearAmmo(s.gear);
       const ev = evaluateBuild(s, snapshot);
@@ -19914,10 +20148,9 @@ function computeParetoStrip(state, snapshot = null, opts = {}) {
   const out = damageFloors.map((f) => {
     const best = pickBestForFloor(f.floor);
     const isMain = mainEntry?.goal === 'damage' && Math.abs(mainEntry.floor - f.floor) < 1e-6;
-    const chosenEv = (isMain && mainEntry.ev.kpis.damagePerDay >= best.ev.kpis.damagePerDay - 1)
-      ? mainEntry.ev
-      : best.ev;
-    const feasible = isMain ? mainEntry.feasible : best.feasible;
+    const useMain = isMain && mainEntry.ev.kpis.damagePerDay >= best.ev.kpis.damagePerDay - 1;
+    const chosenEv = useMain ? mainEntry.ev : best.ev;
+    const feasible = useMain ? mainEntry.feasible : best.feasible;
     return {
       label: f.label,
       floor: f.floor,
@@ -19954,7 +20187,7 @@ function findBestUpgradeForBudget(state, snapshot, spAvailable, objective = 'dam
     for (const def of SKILL_DEFS) {
       if (isSkillLocked(state, def.id)) continue;
       const lvl = s.skills[def.id];
-      if (lvl >= getSkillDef(def.id, snapshot).maxLvl) continue;
+      if (lvl >= getMaxForSkill(state, snapshot, def.id)) continue;
       const cost = skillUpgradeCost(lvl);
       if (cost > remaining) continue;
       s.skills[def.id] = lvl + 1;
@@ -20001,13 +20234,15 @@ function adviseNextLevelUps(state, snapshot = null, { horizonLevels = 3, objecti
   const baseEval = evaluateBuild(state, snapshot);
   const spNow = Math.max(0, baseEval.sp.left);
   const spPerLevel = state.level < 50 ? 4 : 0;
+  const maxFutureSpGain = Math.max(0, Math.min(50, state.level + horizonLevels) - state.level) * 4;
+  const minNet = Number(state.settings?.minNetPerDay) || 0;
 
   const rawDeltas = [];
   for (const def of SKILL_DEFS) {
     const lvl = state.skills[def.id] || 0;
-    const maxLvl = getSkillDef(def.id, snapshot).maxLvl;
+    const maxLvl = getMaxForSkill(state, snapshot, def.id);
     if (lvl >= maxLvl || isSkillLocked(state, def.id)) {
-      rawDeltas.push({ id: def.id, cost: 0, gain: 0, eff: 0, dDmg: 0, dNet: 0, locked: isSkillLocked(state, def.id) });
+      rawDeltas.push({ id: def.id, cost: 0, gain: 0, eff: 0, dDmg: 0, dNet: 0, nextNet: baseEval.kpis.netPerDay, locked: isSkillLocked(state, def.id) });
       continue;
     }
     const cost = skillUpgradeCost(lvl);
@@ -20017,7 +20252,7 @@ function adviseNextLevelUps(state, snapshot = null, { horizonLevels = 3, objecti
     const dDmg = nextEv.kpis.damagePerDay - baseEval.kpis.damagePerDay;
     const dNet = nextEv.kpis.netPerDay - baseEval.kpis.netPerDay;
     const gain = objective === 'profit' ? dNet : dDmg;
-    rawDeltas.push({ id: def.id, name: def.name, from: lvl, to: lvl + 1, cost, dDmg, dNet, gain, eff: gain / cost, locked: false });
+    rawDeltas.push({ id: def.id, name: def.name, from: lvl, to: lvl + 1, cost, dDmg, dNet, gain, eff: gain / cost, nextNet: nextEv.kpis.netPerDay, locked: false });
   }
 
   const maxEff = Math.max(1e-6, ...rawDeltas.map((x) => Math.max(0, x.eff)));
@@ -20035,13 +20270,16 @@ function adviseNextLevelUps(state, snapshot = null, { horizonLevels = 3, objecti
   const immediatePlan = findBestUpgradeForBudget(state, snapshot, spNow, objective);
   const milestones = [];
   for (let w = 0; w <= horizonLevels; w++) {
-    const budget = spNow + w * spPerLevel;
+    const levelAtW = state.level + w;
+    const spGainAtW = Math.max(0, Math.min(50, levelAtW) - state.level) * 4;
+    const budget = spNow + spGainAtW;
     const plan = w === 0 ? immediatePlan : findBestUpgradeForBudget(state, snapshot, budget, objective);
-    milestones.push({ waitLevels: w, level: state.level + w, budget, plan });
+    milestones.push({ waitLevels: w, level: levelAtW, budget, plan });
   }
 
+  // Filter to skills actually reachable within the SP cap & horizon BEFORE sorting
   const bestSingleFuture = rawDeltas
-    .filter((x) => !x.locked && x.cost > spNow && x.gain > 0)
+    .filter((x) => !x.locked && x.cost > spNow && x.cost <= spNow + maxFutureSpGain && x.gain > 0)
     .sort((a, b) => b.eff - a.eff)[0] || null;
 
   const bestNow = rawDeltas
@@ -20052,10 +20290,16 @@ function adviseNextLevelUps(state, snapshot = null, { horizonLevels = 3, objecti
     ? Math.ceil((bestSingleFuture.cost - spNow) / spPerLevel)
     : 0;
 
+  // Suppress dominated SAVE_SP: if spending immediatePlan today does NOT delay bestSingleFuture by even 1 level, spend now!
+  const delaysFuture = Boolean(
+    !bestNow || (spNow - immediatePlan.spent + waitLevelsNeeded * spPerLevel < bestSingleFuture?.cost)
+  );
+
   const shouldSave = Boolean(
     bestSingleFuture &&
     waitLevelsNeeded > 0 &&
     waitLevelsNeeded <= horizonLevels &&
+    delaysFuture &&
     (!bestNow || bestSingleFuture.eff > bestNow.eff * 1.12)
   );
 
@@ -20075,25 +20319,25 @@ function adviseNextLevelUps(state, snapshot = null, { horizonLevels = 3, objecti
 
   if (shouldSave) {
     const prop = cloneState(state);
-    prop.level = state.level + waitLevelsNeeded;
-    prop.skills[bestSingleFuture.id] = bestSingleFuture.to;
-    const propEval = evaluateBuild(prop, snapshot);
+    const netWarn = objective === 'damage' && bestSingleFuture.nextNet < minNet
+      ? ` Note: projected Net ${fmtC(bestSingleFuture.nextNet)}/d falls below your ${fmtC(minNet)}/d floor.`
+      : '';
     return {
       mode: 'next',
       objective,
-      feasible: true,
+      feasible: bestSingleFuture.nextNet + 1e-6 >= minNet || objective === 'profit',
       verdict: 'SAVE_SP',
       waitLevels: waitLevelsNeeded,
       recommendedSkill: bestSingleFuture.id,
       recommendedToLevel: bestSingleFuture.to,
       badge: `HOLD ${spNow} SP · WAIT ${waitLevelsNeeded} LVL`,
-      title: `Save ${spNow} SP for Lv.${state.level + waitLevelsNeeded} ${bestSingleFuture.name} ${bestSingleFuture.from}→${bestSingleFuture.to}`,
-      body: bestNow
+      title: `Save ${spNow} SP for Lv.${Math.min(50, state.level + waitLevelsNeeded)} ${bestSingleFuture.name} ${bestSingleFuture.from}→${bestSingleFuture.to}`,
+      body: (bestNow
         ? `Spending now on ${bestNow.name} ${bestNow.from}→${bestNow.to} yields ${fmtGain(bestNow)}/d (${fmtEff(bestNow.eff)}). Waiting ${waitLevelsNeeded} level(s) for ${bestSingleFuture.name} yields ${fmtGain(bestSingleFuture)}/d (${fmtEff(bestSingleFuture.eff)} — ${(bestSingleFuture.eff / bestNow.eff).toFixed(2)}× better per SP).`
-        : `You currently have ${spNow} unspent SP. Holding until Lv.${state.level + waitLevelsNeeded} unlocks ${bestSingleFuture.name} ${bestSingleFuture.from}→${bestSingleFuture.to} (${fmtGain(bestSingleFuture)}/d).`,
+        : `You currently have ${spNow} unspent SP. Holding until Lv.${Math.min(50, state.level + waitLevelsNeeded)} unlocks ${bestSingleFuture.name} ${bestSingleFuture.from}→${bestSingleFuture.to} (${fmtGain(bestSingleFuture)}/d).`) + netWarn,
       proposedState: prop,
       baseEval,
-      proposedEval: propEval,
+      proposedEval: baseEval,
       milestones,
       skillHeatmap,
       chips: milestones.slice(0, 3).map((m) => {
@@ -20111,17 +20355,20 @@ function adviseNextLevelUps(state, snapshot = null, { horizonLevels = 3, objecti
     const prop = cloneState(immediatePlan.state);
     const propEval = immediatePlan.ev;
     const summary = summarizePicks(immediatePlan.picks);
+    const netWarn = objective === 'damage' && propEval.kpis.netPerDay < minNet
+      ? ` Note: projected Net ${fmtC(propEval.kpis.netPerDay)}/d falls below your ${fmtC(minNet)}/d floor.`
+      : '';
     return {
       mode: 'next',
       objective,
-      feasible: true,
+      feasible: propEval.kpis.netPerDay + 1e-6 >= minNet || objective === 'profit',
       verdict: 'SPEND_NOW',
       waitLevels: 0,
       recommendedSkill: bestNow.id,
       recommendedToLevel: bestNow.to,
       badge: `SPEND NOW · ${immediatePlan.spent} SP`,
       title: `Spend ${immediatePlan.spent} SP now on ${summary}`,
-      body: `No upcoming breakpoint in the next ${horizonLevels} levels beats the Δ/SP of upgrading ${bestNow.name} today (${fmtEff(bestNow.eff)}).`,
+      body: `No upcoming breakpoint in the next ${horizonLevels} levels beats the Δ/SP of upgrading ${bestNow.name} today (${fmtEff(bestNow.eff)}).${netWarn}`,
       proposedState: prop,
       baseEval,
       proposedEval: propEval,
@@ -20135,6 +20382,31 @@ function adviseNextLevelUps(state, snapshot = null, { horizonLevels = 3, objecti
           highlight: m.waitLevels === 0,
         };
       }),
+    };
+  }
+
+  if (state.level >= 50) {
+    return {
+      mode: 'next',
+      objective,
+      feasible: true,
+      verdict: 'SAVE_SP',
+      waitLevels: 0,
+      recommendedSkill: null,
+      recommendedToLevel: 0,
+      badge: baseEval.sp.masteryLeft > 0 ? `LV.50+ · ${baseEval.sp.masteryLeft} MASTERY LEFT` : 'LV.50+ SP CAP',
+      title: baseEval.sp.masteryLeft > 0
+        ? `Lv.${state.level} SP cap reached — allocate ${baseEval.sp.masteryLeft} Mastery point(s)`
+        : spNow > 0
+          ? `Lv.${state.level} SP cap reached (${spNow} SP left — insufficient for any unlocked upgrade)`
+          : `Lv.${state.level} SP cap reached (no unspent SP)`,
+      body: 'WarEra caps skill points at Lv.50 (200 SP). Use Max Damage / Max Profit to re-spec existing SP or click ◆ Mastery buttons on skills to invest Mastery points.',
+      proposedState: cloneState(state),
+      baseEval,
+      proposedEval: baseEval,
+      milestones,
+      skillHeatmap,
+      chips: [],
     };
   }
 
@@ -21157,7 +21429,7 @@ __exports["BUILDER_SCOPED_CSS"] = BUILDER_SCOPED_CSS;
   // === tools/builder/index.js ===
   __modules["tools/builder/index.js"] = function (__exports, __require) {
 /**
- * Toolagen — Skill Builder & Optimizer Tool Module (v1.0.83-dev)
+ * Toolagen — Skill Builder & Optimizer Tool Module (v1.0.84-dev)
  *
  * Persistent-shell architecture for 60fps surgical DOM updates:
  * 1. Hero Overview (Damage/d, Eco Income, Fight Income, Fight Cost, Net/d, Cost / 1M dmg)
@@ -21183,7 +21455,7 @@ const NET_PRESETS = [
 ];
 const BONUS_PRESETS = [0, 20, 50, 75, 100];
 const BOUNTY_PRESETS = [0, 30, 50, 75, 100];
-const ACTIVE_HOURS_PRESETS = [18, 20, 24];
+const ACTIVE_HOURS_PRESETS = [16, 18, 24];
 
 const playerMetaHtml = `
             <span class="meta-chip">Dmg/d <strong class="mono" id="bld-meta-dmg">—</strong></span>
@@ -21826,7 +22098,7 @@ __exports.default = {
                     }
                     <button type="button" class="btn btn-ghost dt-mini-btn" id="btn-bld-math">${st.showMath ? 'Hide Math ▴' : 'Show Math ▾'}</button>
                     <button type="button" class="btn btn-ghost dt-mini-btn" id="btn-bld-dismiss">Dismiss</button>
-                    <button type="button" class="btn btn-primary dt-mini-btn" id="btn-bld-apply">Apply Plan</button>
+                    ${prev.verdict === 'SAVE_SP' ? '' : '<button type="button" class="btn btn-primary dt-mini-btn" id="btn-bld-apply">Apply Plan</button>'}
                   </div>
                 </div>
                 <p class="bld-verdict-body">${escapeHtml(prev.body)}</p>
@@ -21931,11 +22203,12 @@ __exports.default = {
               </div>
             </div>
             <div class="bld-setting-row">
-              <span>Active Hours / day</span>
+              <span title="Pill ON caps burst regen window to 18h (1.8×)">Active Hours / day</span>
               <div class="bld-pill-group">
                 ${ACTIVE_HOURS_PRESETS.map((h) => `<button type="button" class="bld-pill is-sm${Number(s.activeHours) === h ? ' is-active' : ''}" data-bld-active-hrs="${h}">${h}h</button>`).join('')}
               </div>
             </div>
+            <div class="bld-setting-hint">Pill ON caps burst window to 18h (1.8× regen)</div>
 
             <div class="bld-chk-list">
               <div class="bld-chk-row"><label class="checkbox-label"><input type="checkbox" data-bld-flag="includeScrap"${s.includeScrap ? ' checked' : ''} /><span>Scrap Refund</span></label><span class="bld-chk-val" id="bld-cv-scrap">+${fmtMoney(ledger.scrapRefund, 1)}c</span></div>
@@ -21946,7 +22219,7 @@ __exports.default = {
             </div>
             ${!s.autoLootEv ? `<label class="bld-setting-row"><span>Custom Loot / 1M</span><input type="number" class="bld-setting-input" data-bld-setting="customLootPer1M" value="${s.customLootPer1M}" /></label>` : ''}
             <div class="bld-chk-grid">
-              <label class="checkbox-label"><input type="checkbox" data-bld-flag="strategicBonus"${s.strategicBonus ? ' checked' : ''} /><span>Strategic (+8%)</span></label>
+              <label class="checkbox-label"><input type="checkbox" data-bld-flag="strategicBonus"${s.strategicBonus ? ' checked' : ''} /><span>Strategic Res.</span></label>
               <label class="checkbox-label"><input type="checkbox" data-bld-flag="tournamentBonus"${s.tournamentBonus ? ' checked' : ''} /><span>Tourney (+12%)</span></label>
             </div>
           </div>
@@ -22157,12 +22430,16 @@ __exports.default = {
             <div class="bld-ledger-row"><span>Armor wear (non-dodged)</span><span>-${fmtMoney(ledger.armorWear, 1)}c</span></div>
           </div>
           <div class="bld-ledger-col">
-            <div class="bld-ledger-head is-inc"><span>Daily Income</span><span>+${fmtMoney(ledger.totalIncome, 1)}c</span></div>
-            <div class="bld-ledger-row"><span>Self work (${Math.round(combatStats.energyWork)} energy)</span><span>+${fmtMoney(ledger.selfWorkIncome, 1)}c</span></div>
-            <div class="bld-ledger-row"><span>Companies (${combatStats.companiesCount} × mgmt)</span><span>+${fmtMoney(ledger.companiesIncome, 1)}c</span></div>
-            <div class="bld-ledger-row"><span>Missions + Daily + Leagues</span><span>+${fmtMoney(ledger.missionsIncome + ledger.leaguesIncome, 1)}c</span></div>
-            <div class="bld-ledger-row"><span>Cases (${Math.round(combatStats.hitsPerDay)} × ${combatStats.lootChancePct.toFixed(0)}%)</span><span>+${fmtMoney(ledger.casesIncome, 1)}c</span></div>
-            <div class="bld-ledger-row"><span>Battle loot + Bounty (${st.build.settings.bountyPer1M}c/1M)</span><span>+${fmtMoney(ledger.battleLootIncome + ledger.bountyIncome, 1)}c</span></div>
+            <div class="bld-ledger-head is-inc"><span>Economy Income</span><span>+${fmtMoney(ledger.ecoIncome, 1)}c</span></div>
+            <div class="bld-ledger-row"><span>Companies (AE, ×${combatStats.companiesCount})</span><span>+${fmtMoney(ledger.autoEngineIncome, 1)}c</span></div>
+            <div class="bld-ledger-row"><span>Employees (MGMT ${combatStats.mgmtVal})</span><span>+${fmtMoney(ledger.employeesIncome, 1)}c</span></div>
+            <div class="bld-ledger-row"><span>Self work (${Math.round(combatStats.energyWork)}/${Math.round(combatStats.energyWorkCap)} eng)</span><span>+${fmtMoney(ledger.selfWorkIncome, 1)}c</span></div>
+            <div class="bld-ledger-row"><span>Missions + Daily</span><span>+${fmtMoney(ledger.missionsIncome, 1)}c</span></div>
+            <div class="bld-ledger-row"><span>Weekly Leagues</span><span>+${fmtMoney(ledger.leaguesIncome, 1)}c</span></div>
+            <div class="bld-ledger-head is-inc" style="margin-top:8px"><span>Fight Income</span><span>+${fmtMoney(ledger.fightIncome, 1)}c</span></div>
+            <div class="bld-ledger-row"><span>Cases (${Math.round(combatStats.hitsPerDay * combatStats.precisionPct / 100)} hit × ${combatStats.lootChancePct.toFixed(0)}%)</span><span>+${fmtMoney(ledger.casesIncome, 1)}c</span></div>
+            <div class="bld-ledger-row"><span>Battle loot</span><span>+${fmtMoney(ledger.battleLootIncome, 1)}c</span></div>
+            <div class="bld-ledger-row"><span>Bounty (${st.build.settings.bountyPer1M}c/1M)</span><span>+${fmtMoney(ledger.bountyIncome, 1)}c</span></div>
             <div class="bld-ledger-row"><span>Scrap refund (0%-break)</span><span>+${fmtMoney(ledger.scrapRefund, 1)}c</span></div>
           </div>
         </div>
@@ -22247,6 +22524,12 @@ __exports.default = {
           includeMissions: keepPrefs.includeMissions,
           includeLeagues: keepPrefs.includeLeagues,
           activeHours: keepPrefs.activeHours,
+          autoLootEv: keepPrefs.autoLootEv,
+          customLootPer1M: keepPrefs.customLootPer1M,
+          strategicBonus: keepPrefs.strategicBonus,
+          tournamentBonus: keepPrefs.tournamentBonus,
+          energyAuto: keepPrefs.energyAuto,
+          ...(keepPrefs.energyAuto === false ? { energyWork: keepPrefs.energyWork } : {}),
         };
         st.loadedUserId = snap.userId || '';
         st.activeSolver = null;
@@ -22310,7 +22593,7 @@ __exports.default = {
         }
         const hrsBtn = target.closest('[data-bld-active-hrs]');
         if (hrsBtn) {
-          st.build.settings.activeHours = Number(hrsBtn.dataset.bldActiveHrs) || 18;
+          st.build.settings.activeHours = Number(hrsBtn.dataset.bldActiveHrs) || 24;
           persistPrefs();
           maybeRefreshVerdict();
           return;
@@ -22487,10 +22770,24 @@ __exports.default = {
             st.undoStack.push(cloneState(st.build));
             st.build.level = Number(parsed.l) || st.build.level;
             st.build.masteryPoints = Number(parsed.mp) || 0;
-            st.build.skills = { ...st.build.skills, ...parsed.sk };
-            if (parsed.ms) st.build.mastery = { ...st.build.mastery, ...parsed.ms };
+            if (parsed.sk && typeof parsed.sk === 'object') {
+              for (const def of SKILL_DEFS) {
+                if (parsed.sk[def.id] != null) {
+                  st.build.skills[def.id] = Math.max(0, Math.min(def.maxLvl, Math.round(Number(parsed.sk[def.id]) || 0)));
+                }
+              }
+            }
+            if (parsed.ms && typeof parsed.ms === 'object') {
+              for (const def of SKILL_DEFS) {
+                if (parsed.ms[def.id] != null) {
+                  st.build.mastery[def.id] = Math.max(0, Math.min(10, Math.round(Number(parsed.ms[def.id]) || 0)));
+                }
+              }
+            }
             st.build.gear = normalizeGearAmmo({ ...st.build.gear, ...parsed.g });
             if (parsed.st) st.build.settings = { ...st.build.settings, ...parsed.st };
+            st.activeSolver = null;
+            st.verdict = null;
             st.inlineDrawer = null;
             refreshHeatmap();
             host.ui.showBanner('Imported build code.', 'ok');
@@ -22836,17 +23133,21 @@ async function loadAllItemsTradeHistory(
           const trades = await fetchItemRecentTrades(code, clean, limit);
           return { code, trades, error: null };
         } catch (err) {
-          return { code, trades: null, error: err?.message || 'Failed' };
+          if (err?.code === 'AUTH_ERROR') return { code, trades: null, error: err.message, authError: true };
+          return { code, trades: null, error: err?.message || 'Failed', authError: false };
         }
       })
     );
+    let sawAuthError = false;
     for (const r of results) {
       tradesByCode[r.code] = { loading: false, error: r.error, trades: r.trades };
       done += 1;
+      if (r.authError) sawAuthError = true;
     }
     if (typeof onProgress === 'function') {
       onProgress(done, itemCodes.length);
     }
+    if (sawAuthError) break;
   }
 
   return tradesByCode;
@@ -23127,7 +23428,7 @@ function evaluatePriceStability(snap, historyStats = null) {
   const bidDepthCC = buyLevels.reduce((s, l) => s + l.price * l.quantity, 0);
   const askDepthCC = sellLevels.reduce((s, l) => s + l.price * l.quantity, 0);
   const bidToAskRatio =
-    askDepthCC > 0 ? bidDepthCC / askDepthCC : bidDepthCC > 0 ? 1 : 0;
+    askDepthCC > 0 ? bidDepthCC / askDepthCC : bidDepthCC > 0 ? 10 : 0;
 
   const lowestVisibleBid = buyLevels.length > 0 ? buyLevels[buyLevels.length - 1].price : null;
   const bidCliffPct =
@@ -23512,7 +23813,8 @@ function buildMarketRows({
             : r.bestAsk ?? r.midPrice ?? r.officialAvg;
     const craftSavingsPerUnit = buyFinishedPrice - inputBuyCost;
     const craftSavingsPerPP = ap.ppPerUnit > 0 ? craftSavingsPerUnit / ap.ppPerUnit : 0;
-    const finishedVerdict = craftSavingsPerPP > bestRawCcPerPP + 1e-6 ? 'craft' : 'buy_finished';
+    const bestAltCcPerPP = Math.max(bestRawCcPerPP, Number(prodRows[0]?.netCcPerPP) || 0);
+    const finishedVerdict = craftSavingsPerPP > bestAltCcPerPP + 1e-6 ? 'craft' : 'buy_finished';
 
     r.makeVsBuy = {
       inputLabels: ap.inputsBreakdown.map((i) => i.label).join(' + '),
@@ -23841,6 +24143,7 @@ __exports.default = {
         }
       }
       if (changed) saveHistory();
+      return changed;
     }
 
     function applyPrefControls() {
@@ -24403,15 +24706,14 @@ __exports.default = {
           fetchSharedMarketHistory(),
         ]);
         mktState.data = data;
-        mktState.tradesByCode = {};
         if (sharedHist && sharedHist.items) {
           mktState.sharedHistoryByCode = sharedHist.items;
         }
 
-        // Record local price snapshot using the single renderMarket() pass (no duplicate buildMarketRows)
+        // First render to compute rows, record new local snapshot, then re-render only if a point was added
         renderMarket();
-        if (mktState.lastRows) {
-          recordHistorySnapshot(mktState.lastRows, data.fetchedAt);
+        if (mktState.lastRows && recordHistorySnapshot(mktState.lastRows, data.fetchedAt)) {
+          renderMarket();
         }
         setBanner('', 'ok');
       } catch (err) {
@@ -24644,7 +24946,7 @@ __exports.default = {
         if (mktState.data) renderMarket();
       },
       isBusy() {
-        return mktState.loading;
+        return Boolean(mktState.loading || mktState.scanningTrades);
       },
     };
   },
@@ -24923,18 +25225,20 @@ async function loadCompanyOptimizerData(
         })
         .catch(() => ({}));
 
-  const countriesPromise = sessionCache.countriesById
-    ? Promise.resolve(sessionCache.countriesById)
-    : trpcGet('country.getAllCountries', {}, clean)
-        .then((list) => {
-          const map = {};
-          for (const c of Array.isArray(list) ? list : []) {
-            if (c?._id) map[c._id] = c;
-          }
-          sessionCache.countriesById = map;
-          return map;
-        })
-        .catch(() => ({}));
+  const countriesPromise =
+    sessionCache.countriesById && Date.now() - (Number(sessionCache.countriesByIdFetchedAt) || 0) < 5 * 60_000
+      ? Promise.resolve(sessionCache.countriesById)
+      : trpcGet('country.getAllCountries', {}, clean)
+          .then((list) => {
+            const map = {};
+            for (const c of Array.isArray(list) ? list : []) {
+              if (c?._id) map[c._id] = c;
+            }
+            sessionCache.countriesById = map;
+            sessionCache.countriesByIdFetchedAt = Date.now();
+            return map;
+          })
+          .catch(() => ({}));
 
   const [gameConfig, pricesRes, regionsRes, countriesById, sharedHistoryByCode, ownerUser, compListRes] =
     await Promise.all([
@@ -24972,10 +25276,21 @@ async function loadCompanyOptimizerData(
   };
 
   const rawCompIds = Array.isArray(compListRes?.items)
-    ? compListRes.items
+    ? [...compListRes.items]
     : Array.isArray(compListRes)
-      ? compListRes
+      ? [...compListRes]
       : [];
+  // Paginate if player owns more than 50 companies
+  let compCursor = compListRes?.nextCursor;
+  let compPage = 1;
+  while (compCursor && compPage < 4) {
+    const nextCompRes = await trpcGet('company.getCompanies', { userId: effectiveUserId, perPage: 50, cursor: compCursor }, clean).catch(() => null);
+    const nextItems = Array.isArray(nextCompRes?.items) ? nextCompRes.items : [];
+    if (!nextItems.length) break;
+    rawCompIds.push(...nextItems);
+    compCursor = nextCompRes?.nextCursor;
+    compPage += 1;
+  }
   const companyIdSet = new Set(
     rawCompIds.map((c) => (typeof c === 'string' ? c : c?._id || c?.id)).filter(Boolean).map(String)
   );
@@ -25053,6 +25368,7 @@ async function loadCompanyOptimizerData(
 
       // Calibrate directly from live employee productionBonus.contributions when available
       let baseCompanyBonusPct = combinedMgmtPct + (isCoreRegion ? 5 : 0);
+      let effectiveCorePct = isCoreRegion ? 5 : 0;
       const sampleRawEmp = ownEmpByCompId.get(String(c._id || cid))?.[0];
       const sampleContribs = sampleRawEmp?.productionBonus?.contributions;
       if (Array.isArray(sampleContribs) && sampleContribs.length > 0) {
@@ -25062,13 +25378,16 @@ async function loadCompanyOptimizerData(
           if (ch?.source === 'management') obsMgmt = (obsMgmt ?? 0) + (Number(ch.percent) || 0);
           else if (ch?.source === 'coreRegion') obsCore = (obsCore ?? 0) + (Number(ch.percent) || 0);
         }
+        if (obsCore !== null) effectiveCorePct = obsCore;
         if (obsMgmt !== null || obsCore !== null) {
-          baseCompanyBonusPct = (obsMgmt ?? combinedMgmtPct) + (obsCore ?? (isCoreRegion ? 5 : 0));
+          baseCompanyBonusPct = (obsMgmt ?? combinedMgmtPct) + effectiveCorePct;
         }
       }
 
       const hasActiveDeposit = Boolean(depositItemCode && depositItemCode === c.itemCode);
       const companyBonusPct = baseCompanyBonusPct + (hasActiveDeposit ? depositResourceBonus : 0);
+      // Owner self-work uses region/deposit bonuses, NOT employee-only management bonus
+      const selfWorkBonusPct = effectiveCorePct + (hasActiveDeposit ? depositResourceBonus : 0);
 
       const itemCfg = gameItems[c.itemCode] || {};
       companies.push({
@@ -25089,6 +25408,7 @@ async function loadCompanyOptimizerData(
         marketTaxPct,
         baseCompanyBonusPct,
         companyBonusPct,
+        selfWorkBonusPct,
         maxSlots: breakRoom,
         breakRoomLvl: breakRoom,
         autoEngineLvl,
@@ -26507,7 +26827,7 @@ function evaluateCurrentPortfolioSnapshot({
   const maxDailyWorks = Math.floor(dailyEnergyRegen / 10);
 
   const selfWorkOptions = companies.map((c) => {
-    const bonusPct = Number(c.companyBonusPct) || 0;
+    const bonusPct = Number.isFinite(Number(c.selfWorkBonusPct)) ? Number(c.selfWorkBonusPct) : (Number(c.companyBonusPct) || 0);
     const ppPerWork = prodTotal * (1 + bonusPct / 100);
     const econ = econByCode.get(c.itemCode);
     const ccPerPP = econ ? econ.realCcPerPP : 0;
@@ -32367,6 +32687,9 @@ async function loadCaseLuckData(
     const sug = await searchPlayerSuggestions(playerIdentifier.trim(), clean).catch(() => []);
     const exact = sug.find((s) => (s.username || '').toLowerCase() === playerIdentifier.trim().toLowerCase());
     userId = exact?.id || sug[0]?.id || '';
+    if (!userId) {
+      throw new Error(`No WarEra player found matching "${playerIdentifier.trim()}".`);
+    }
   }
   if (!userId && fallbackUserId) userId = String(fallbackUserId);
   if (!userId && clean) {
@@ -33124,7 +33447,7 @@ __exports.default = {
                   const exp = hasOpenings ? c.expectedByRarity[r] || 0 : 0;
                   if (ratePct <= 0 && act === 0) return '';
                   const diff = act - exp;
-                  const isBadMore = r === 'common';
+                  const isBadMore = r === 'common' || ((code === 'case2' || code === 'toolbox') && r === 'uncommon');
                   const diffCls =
                     diff > 0.25
                       ? isBadMore ? 'text-warn' : 'text-safe'
@@ -33324,6 +33647,12 @@ __exports.default = {
           }
         }
       },
+      onDeactivate() {
+        if (els.modal && !els.modal.hidden) {
+          els.modal.hidden = true;
+          document.body.classList.remove('has-modal-open');
+        }
+      },
       isBusy() {
         return st.loading;
       },
@@ -33513,6 +33842,9 @@ function sanitizeHtml(rawHtml) {
         } else {
           node.removeAttribute(attr.name);
         }
+      }
+      if (tag === 'a' && node.getAttribute('target') === '_blank') {
+        node.setAttribute('rel', 'noopener noreferrer');
       }
       walk(node);
     }
@@ -33729,8 +34061,9 @@ __exports.default = {
 
     function updateStats() {
       if (!els.stats || !els.editor) return;
-      const text = (els.editor.textContent || '').trim();
-      const words = text ? text.split(/\s+/).length : 0;
+      const rawText = typeof els.editor.innerText === 'string' ? els.editor.innerText : (els.editor.textContent || '');
+      const text = rawText.replace(/\u00a0/g, ' ').trim();
+      const words = text ? text.split(/\s+/).filter(Boolean).length : 0;
       const chars = text.length;
       const mins = words === 0 ? 0 : Math.max(1, Math.round(words / 200));
       els.stats.textContent = `${words} ${words === 1 ? 'word' : 'words'} · ${chars} chars · ~${mins} min read · ${st.saveLabel}`;
@@ -33781,6 +34114,7 @@ __exports.default = {
     function syncActiveDraftToEditor() {
       const d = getActiveDraft();
       if (!d) return;
+      st.savedRange = null;
       if (els.titleInput) els.titleInput.value = d.title || '';
       if (els.editor) els.editor.innerHTML = sanitizeHtml(d.html || '');
       if (els.htmlSource) els.htmlSource.value = sanitizeHtml(d.html || '');
@@ -33832,7 +34166,11 @@ __exports.default = {
     }
 
     function restoreSelection() {
-      if (!st.savedRange) return;
+      if (!st.savedRange || !els.editor) return;
+      if (!els.editor.contains(st.savedRange.commonAncestorContainer)) {
+        st.savedRange = null;
+        return;
+      }
       els.editor.focus();
       const sel = window.getSelection();
       sel.removeAllRanges();
@@ -33900,7 +34238,10 @@ __exports.default = {
     function downloadHtml() {
       const d = getActiveDraft();
       if (!d) return;
-      const safeTitle = (d.title || 'warera-article').replace(/[^a-z0-9_-]+/gi, '-').toLowerCase();
+      const safeTitle = (d.title || 'warera-article')
+        .replace(/[^a-z0-9_-]+/gi, '-')
+        .replace(/^-+|-+$/g, '')
+        .toLowerCase();
       const docHtml = `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>${host.ui.escapeHtml(d.title || 'Article')}</title></head><body><h1>${host.ui.escapeHtml(d.title || '')}</h1>\n${sanitizeHtml(d.html || '')}</body></html>`;
       const blob = new Blob([docHtml], { type: 'text/html;charset=utf-8' });
       const url = URL.createObjectURL(blob);
@@ -33980,6 +34321,7 @@ __exports.default = {
         host.ui.showBanner(`Created draft from "${tpl.name}" template.`, 'info');
       });
     }
+    let titleDebounceTimer = null;
     if (els.titleInput) {
       els.titleInput.addEventListener('input', () => {
         const d = getActiveDraft();
@@ -33987,8 +34329,11 @@ __exports.default = {
         d.title = els.titleInput.value;
         d.updatedAt = Date.now();
         renderPreview();
-        saveDrafts();
-        renderDraftList();
+        clearTimeout(titleDebounceTimer);
+        titleDebounceTimer = setTimeout(() => {
+          saveDrafts();
+          renderDraftList();
+        }, 280);
       });
     }
     if (els.editor) {
@@ -35179,15 +35524,20 @@ function readLiveEdgingStats() {
 }
 
 function calcWidgetEdgingTargets(s, hrs) {
-  const now = new Date();
-  const nextMin = (60 - now.getUTCMinutes()) % 60 || 60;
-  const targetMs = Date.now() + hrs * 3_600_000;
-  const firstTickMs = Date.now() + nextMin * 60_000;
-  const ticks = targetMs >= firstTickMs ? 1 + Math.floor((targetMs - firstTickMs) / 3_600_000) : 0;
+  const nowMs = Date.now();
+  const nextTickMs = (() => {
+    const now = new Date(nowMs);
+    const nextHour = new Date(now);
+    nextHour.setUTCHours(now.getUTCHours() + 1, 0, 0, 0);
+    return nextHour.getTime();
+  })();
+  const targetMs = nowMs + Math.max(0, Number(hrs) || 0) * 3_600_000;
+  const ticks = targetMs >= nextTickMs ? 1 + Math.floor((targetMs - nextTickMs) / 3_600_000) : 0;
   const hpT = Math.max(0, +(s.hpMax - ticks * s.hpRegen).toFixed(1));
   const hpS = Math.max(0, Math.min(s.hpCur, +(s.hpCur - hpT).toFixed(1)));
   const fT = Math.max(0, +(s.fdMax - ticks * s.fdRegen).toFixed(1));
-  const fS = Math.max(0, Math.min(s.fdCur, Math.floor(s.fdCur - fT + 1e-6)));
+  // Zero-waste discrete food spend (matches tools/edging/edging.js)
+  const fS = s.fdCur > fT + 1e-6 ? Math.max(0, Math.min(Math.floor(s.fdCur), Math.ceil(s.fdCur - fT - 1e-9))) : 0;
   return { hpT, hpS, fT, fS, ticks };
 }
 
@@ -35456,6 +35806,9 @@ function updateEdgingWidgetNumbers(overrideHours) {
 }
 
 function tickTelemetry() {
+  if (document.visibilityState && document.visibilityState !== 'visible') return;
+  const viewHome = document.getElementById('tool-view-home');
+  if (viewHome && viewHome.hidden) return;
   const realTick = document.getElementById('next-tick-countdown');
   const realText = realTick && realTick.textContent ? realTick.textContent.trim() : '';
   if (realText && realText !== '--:--') {
@@ -35549,7 +35902,7 @@ const { isAndroidApp, getAndroidPermissionStatus, requestAndroidNotificationPerm
 const { loadPlayerProfile, refreshPlayerStats, verifyApiKey, resolveApiKeyOwnerId, getRateState, extractFoodConfigs, searchPlayerSuggestions, rankPlayerSuggestions, extractUserIdFromInput } = __require("js/warera-api.js");
 const { REGISTERED_TOOLS } = __require("js/tools-registry.js");
 const { initFieldUnit } = __require("js/field-unit.js");
-const APP_VERSION = 'v1.0.83-dev';
+const APP_VERSION = 'v1.0.84-dev';
 
 const STORAGE_KEYS = {
   token: 'warera_tools_api_key_v1',
@@ -38101,6 +38454,12 @@ async function init() {
       document.querySelectorAll('.hr-drag-ghost').forEach((g) => g.remove());
       document.body.classList.remove('is-hr-dragging');
       setHomeReorderPanelOpen(false);
+      return true;
+    }
+    const clLuckModal = document.getElementById('cl-luck-modal');
+    if (clLuckModal && !clLuckModal.hidden) {
+      clLuckModal.hidden = true;
+      document.body.classList.remove('has-modal-open');
       return true;
     }
     if (state.activeView !== 'home') {

@@ -178,6 +178,9 @@ function sanitizeHtml(rawHtml) {
           node.removeAttribute(attr.name);
         }
       }
+      if (tag === 'a' && node.getAttribute('target') === '_blank') {
+        node.setAttribute('rel', 'noopener noreferrer');
+      }
       walk(node);
     }
   };
@@ -393,8 +396,9 @@ export default {
 
     function updateStats() {
       if (!els.stats || !els.editor) return;
-      const text = (els.editor.textContent || '').trim();
-      const words = text ? text.split(/\s+/).length : 0;
+      const rawText = typeof els.editor.innerText === 'string' ? els.editor.innerText : (els.editor.textContent || '');
+      const text = rawText.replace(/\u00a0/g, ' ').trim();
+      const words = text ? text.split(/\s+/).filter(Boolean).length : 0;
       const chars = text.length;
       const mins = words === 0 ? 0 : Math.max(1, Math.round(words / 200));
       els.stats.textContent = `${words} ${words === 1 ? 'word' : 'words'} · ${chars} chars · ~${mins} min read · ${st.saveLabel}`;
@@ -445,6 +449,7 @@ export default {
     function syncActiveDraftToEditor() {
       const d = getActiveDraft();
       if (!d) return;
+      st.savedRange = null;
       if (els.titleInput) els.titleInput.value = d.title || '';
       if (els.editor) els.editor.innerHTML = sanitizeHtml(d.html || '');
       if (els.htmlSource) els.htmlSource.value = sanitizeHtml(d.html || '');
@@ -496,7 +501,11 @@ export default {
     }
 
     function restoreSelection() {
-      if (!st.savedRange) return;
+      if (!st.savedRange || !els.editor) return;
+      if (!els.editor.contains(st.savedRange.commonAncestorContainer)) {
+        st.savedRange = null;
+        return;
+      }
       els.editor.focus();
       const sel = window.getSelection();
       sel.removeAllRanges();
@@ -564,7 +573,10 @@ export default {
     function downloadHtml() {
       const d = getActiveDraft();
       if (!d) return;
-      const safeTitle = (d.title || 'warera-article').replace(/[^a-z0-9_-]+/gi, '-').toLowerCase();
+      const safeTitle = (d.title || 'warera-article')
+        .replace(/[^a-z0-9_-]+/gi, '-')
+        .replace(/^-+|-+$/g, '')
+        .toLowerCase();
       const docHtml = `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>${host.ui.escapeHtml(d.title || 'Article')}</title></head><body><h1>${host.ui.escapeHtml(d.title || '')}</h1>\n${sanitizeHtml(d.html || '')}</body></html>`;
       const blob = new Blob([docHtml], { type: 'text/html;charset=utf-8' });
       const url = URL.createObjectURL(blob);
@@ -644,6 +656,7 @@ export default {
         host.ui.showBanner(`Created draft from "${tpl.name}" template.`, 'info');
       });
     }
+    let titleDebounceTimer = null;
     if (els.titleInput) {
       els.titleInput.addEventListener('input', () => {
         const d = getActiveDraft();
@@ -651,8 +664,11 @@ export default {
         d.title = els.titleInput.value;
         d.updatedAt = Date.now();
         renderPreview();
-        saveDrafts();
-        renderDraftList();
+        clearTimeout(titleDebounceTimer);
+        titleDebounceTimer = setTimeout(() => {
+          saveDrafts();
+          renderDraftList();
+        }, 280);
       });
     }
     if (els.editor) {

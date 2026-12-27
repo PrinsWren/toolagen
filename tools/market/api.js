@@ -8,7 +8,7 @@
  * when a Private API key is configured.
  */
 
-import { trpcGet, trpcBatchGet, fetchGameConfig } from '../../js/warera-api.js?v=1.0.83-dev';
+import { trpcGet, trpcBatchGet, fetchGameConfig } from '../../js/warera-api.js?v=1.0.84-dev';
 
 const SHARED_HISTORY_URL =
   'https://raw.githubusercontent.com/PrinsWren/toolagen/market-data/market-history.json';
@@ -192,17 +192,21 @@ export async function loadAllItemsTradeHistory(
           const trades = await fetchItemRecentTrades(code, clean, limit);
           return { code, trades, error: null };
         } catch (err) {
-          return { code, trades: null, error: err?.message || 'Failed' };
+          if (err?.code === 'AUTH_ERROR') return { code, trades: null, error: err.message, authError: true };
+          return { code, trades: null, error: err?.message || 'Failed', authError: false };
         }
       })
     );
+    let sawAuthError = false;
     for (const r of results) {
       tradesByCode[r.code] = { loading: false, error: r.error, trades: r.trades };
       done += 1;
+      if (r.authError) sawAuthError = true;
     }
     if (typeof onProgress === 'function') {
       onProgress(done, itemCodes.length);
     }
+    if (sawAuthError) break;
   }
 
   return tradesByCode;

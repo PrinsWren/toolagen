@@ -12,8 +12,8 @@ import {
   normalizePlayer,
   extractUserIdFromInput,
   searchPlayerSuggestions,
-} from '../../js/warera-api.js?v=1.0.83-dev';
-import { isPlayerInTournamentTeam } from './engine.js?v=1.0.83-dev';
+} from '../../js/warera-api.js?v=1.0.84-dev';
+import { isPlayerInTournamentTeam } from './engine.js?v=1.0.84-dev';
 
 function extractCombatStats(rawUser, equip) {
   if (!rawUser || !rawUser.skills) return null;
@@ -71,6 +71,9 @@ export async function loadLootSniperData(
     const sug = await searchPlayerSuggestions(playerIdentifier.trim(), clean).catch(() => []);
     const exact = sug.find((s) => (s.username || '').toLowerCase() === playerIdentifier.trim().toLowerCase());
     userId = exact?.id || sug[0]?.id || '';
+    if (!userId) {
+      throw new Error(`No WarEra player found matching "${playerIdentifier.trim()}".`);
+    }
   }
   if (!userId && player?.userId) userId = String(player.userId);
   if (!userId && clean) {

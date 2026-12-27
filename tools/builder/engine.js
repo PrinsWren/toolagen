@@ -1,5 +1,5 @@
 /**
- * Toolagen — Skill & Build Optimizer Pure Simulation Engine (v1.0.83-dev)
+ * Toolagen — Skill & Build Optimizer Pure Simulation Engine (v1.0.84-dev)
  *
  * Clean-room daily combat & economy EV model verified against live WarEra mechanics:
  * - Exact 13 skill curves (matched 1:1 to live WarEra profiles):
@@ -14,8 +14,8 @@
  * - Defaults: Bounty 0 cc/1M, Battle Bonus +50%, Active Hours 18h/day.
  */
 
-import { SCRAPS_AT_100, FALLBACK_MARKET_MULT } from '../cases/engine.js?v=1.0.83-dev';
-import { getGearIconSvg } from '../loot/engine.js?v=1.0.83-dev';
+import { SCRAPS_AT_100, FALLBACK_MARKET_MULT } from '../cases/engine.js?v=1.0.84-dev';
+import { getGearIconSvg } from '../loot/engine.js?v=1.0.84-dev';
 
 export { SCRAPS_AT_100, FALLBACK_MARKET_MULT, getGearIconSvg };
 
@@ -58,7 +58,7 @@ export const SKILL_DEFS = [
   { id: 'energy', group: 'eco', name: 'Energy', short: 'ENG', base: 100, perLvl: 10, perMast: 5, unit: '', maxLvl: 10 },
   { id: 'production', group: 'eco', name: 'Production', short: 'PROD', base: 30, perLvl: 3, perMast: 2, unit: ' PP', maxLvl: 10 },
   { id: 'companies', group: 'eco', name: 'Companies', short: 'COMP', base: 2, perLvl: 1, perMast: 0.5, unit: '', maxLvl: 10 },
-  { id: 'management', group: 'eco', name: 'Management', short: 'MGMT', base: 1, perLvl: 1, perMast: 0.5, unit: '', maxLvl: 10 },
+  { id: 'management', group: 'eco', name: 'Management', short: 'MGMT', base: 0, perLvl: 1, perMast: 0.5, unit: '', maxLvl: 10 },
 ];
 
 export const SKILL_BY_ID = Object.fromEntries(SKILL_DEFS.map((s) => [s.id, s]));
@@ -196,10 +196,12 @@ export function resolveItemPrice(slot, item, snapshot = null) {
   if (!item || item.id === 'none' || item.id === 'off') return 0;
 
   if (EQUIP_GEAR_SLOTS.includes(slot)) {
-    const byCode = Number(snapshot?.itemMarketByCode?.[item.id]?.price ?? snapshot?.itemMarketByCode?.[item.code]?.price);
-    if (Number.isFinite(byCode) && byCode > 0) return byCode;
-    const byRarity = Number(snapshot?.itemMarketByRarity?.[item.rarity]?.price);
-    if (Number.isFinite(byRarity) && byRarity > 0) return byRarity;
+    const codeEntry = snapshot?.itemMarketByCode?.[item.id] ?? snapshot?.itemMarketByCode?.[item.code];
+    const codeOk = codeEntry && Number(codeEntry.price) > 0 && (Number(codeEntry.n) >= 3 || codeEntry.fromAvg);
+    if (codeOk) return Number(codeEntry.price);
+    const rarEntry = snapshot?.itemMarketByRarity?.[item.rarity];
+    const rarOk = rarEntry && Number(rarEntry.price) > 0 && (Number(rarEntry.n) >= 3 || rarEntry.fromAvg);
+    if (rarOk) return Number(rarEntry.price);
     const scrapUnit = getScrapPrice(snapshot);
     const scraps = SCRAPS_AT_100[item.rarity] || 6;
     const mult = FALLBACK_MARKET_MULT[item.rarity] || 1.0;
@@ -360,8 +362,9 @@ export function createDefaultState(snapshot = null) {
     ? ownedComp
     : Math.max(1, 2 + (skills.companies || 0));
 
-  const energyCap = 100 + (skills.energy || 0) * 10;
-  const defaultEnergyWork = Math.min(140, energyCap);
+  const energyOff = Number(snapshot?.liveSkillOffsets?.energy) || 0;
+  const energyCap = 100 + (skills.energy || 0) * 10 + energyOff;
+  const defaultEnergyWork = Math.max(0, energyCap - (compCapDefault > 0 ? 21 : 0));
   const hasMu = snapshot?.hasMu !== undefined ? Boolean(snapshot.hasMu) : true;
 
   return {
@@ -380,9 +383,9 @@ export function createDefaultState(snapshot = null) {
       bountyPer1M: Number.isFinite(Number(snapshot?.defaultBountyPer1M))
         ? Number(snapshot.defaultBountyPer1M)
         : 0,
-      activeHours: 18, // 18h realistic play vs 20h / 24h full regen
+      activeHours: 24, // 24h full cycle when Pill OFF; auto-caps to 1.8x (8h buff window) when Pill ON
       energyWork: defaultEnergyWork,
-      energyAuto: false,
+      energyAuto: true,
       companiesPolicy: 'cap',
       companiesCap: compCapDefault,
       muHelpHp: hasMu ? 20 : 0, // 0 | 10 | 20
@@ -391,7 +394,7 @@ export function createDefaultState(snapshot = null) {
       includeMissions: true,
       includeLeagues: true,
       autoLootEv: true,
-      customLootPer1M: 240,
+      customLootPer1M: 238,
       strategicBonus: true,
       tournamentBonus: false,
     },
@@ -418,14 +421,14 @@ export function computeSpBudget(level, snapshot = null) {
 
 export function computeMasteryBudget(level, extraMastery = 0, snapshot = null) {
   const lvl = clamp(Math.round(Number(level) || 1), 1, 120);
-  if (
-    snapshot?.source === 'live' &&
-    Number.isFinite(Number(snapshot.masteryPointsTotal)) &&
-    lvl === Math.round(Number(snapshot.level) || lvl)
-  ) {
-    return Math.max(0, Math.round(Number(snapshot.masteryPointsTotal)));
+  const extra = Math.max(0, Math.round(Number(extraMastery) || 0));
+  if (snapshot?.source === 'live' && Number.isFinite(Number(snapshot.masteryPointsTotal))) {
+    const snapLvl = Math.round(Number(snapshot.level) || lvl);
+    const baseExtra = Math.max(0, Math.round(Number(snapshot.masteryPoints) || 0));
+    const lvlDelta = Math.max(0, lvl - 50) - Math.max(0, snapLvl - 50);
+    return Math.max(0, Math.round(Number(snapshot.masteryPointsTotal)) + lvlDelta + Math.max(0, extra - baseExtra));
   }
-  return Math.max(0, lvl - 50) + Math.max(0, Math.round(Number(extraMastery) || 0));
+  return Math.max(0, lvl - 50) + extra;
 }
 
 export function isSkillLocked(state, skillId) {
@@ -445,7 +448,7 @@ export function isGearLocked(state, slot) {
  */
 export function evaluateBuild(state, snapshot = null) {
   const s = state.settings || {};
-  const offsets = snapshot?.liveSkillOffsets || {};
+  const offsets = s.strategicBonus !== false ? (snapshot?.liveSkillOffsets || {}) : {};
   const sk = (id) => clamp(Math.round(Number(state.skills?.[id]) || 0), 0, getSkillDef(id, snapshot)?.maxLvl ?? 10);
   const ms = (id) => clamp(Math.round(Number(state.mastery?.[id]) || 0), 0, 10);
   const statOf = (id) => {
@@ -494,8 +497,8 @@ export function evaluateBuild(state, snapshot = null) {
   const eliteCaseEv = Number.isFinite(liveCase2) && liveCase2 > 0
     ? liveCase2
     : (Number(snapshot?.eliteCaseEv) > 0 ? Number(snapshot.eliteCaseEv) : 35.0);
-  const ppCoinValue = Number(snapshot?.ppCoinValue) > 0 ? Number(snapshot.ppCoinValue) : 0.29;
-  const companyBaseNetPerDay = Number(snapshot?.companyBaseNetPerDay) > 0 ? Number(snapshot.companyBaseNetPerDay) : 31.5;
+  const ppCoinValue = Number(snapshot?.ppCoinValue) > 0 ? Number(snapshot.ppCoinValue) : 0.251;
+  const companyBaseNetPerDay = Number(snapshot?.companyBaseNetPerDay) > 0 ? Number(snapshot.companyBaseNetPerDay) : 31.49;
 
   // Derived combat stats
   const skillAtk = statOf('attack');
@@ -504,10 +507,12 @@ export function evaluateBuild(state, snapshot = null) {
   const p = clamp(precisionRaw, 0, 100) / 100;
 
   // Weapon adds Crit Chance; Helmet adds Crit Damage (exact WarEra wiki rule)
+  // Crit Chance overflow >100% converts to +4% Crit Damage per 1% overflow
   const critChanceRaw = statOf('criticalChance') + (wStat.critChance || 0);
   const critChancePct = clamp(critChanceRaw, 0, 100);
+  const critOverflowCdmg = Math.max(0, critChanceRaw - 100) * 4;
   const c = critChancePct / 100;
-  const critDmgPct = Math.max(0, statOf('criticalDamages') + hStat.value);
+  const critDmgPct = Math.max(0, statOf('criticalDamages') + hStat.value + critOverflowCdmg);
   const d = critDmgPct / 100;
 
   const ammoBonusPct = weapon.usesAmmo ? ammo.bonusPct : 0;
@@ -537,14 +542,16 @@ export function evaluateBuild(state, snapshot = null) {
   const lootChancePct = Math.max(0, statOf('lootChance'));
 
   const hpCostPerHit = Math.max(1, 10 * (1 - armorEff / 100));
-  const avgHpPerClick = Math.max(0.5, hpCostPerHit * (1 - dodgeEff / 100));
+  const avgHpPerClick = Math.max(0.1, hpCostPerHit * (1 - dodgeEff / 100));
 
-  // Active hours per day (18h realistic default matches Food ×14 on Hunger 8; 24h = full zero-waste regen)
-  const activeHours = clamp(Number(s.activeHours) || 18, 8, 24);
-  const regenTicks = activeHours / 10; // 10% regen per hour
+  // Active hours & Pill 8h buff window:
+  // HP & Hunger regen 10%/h (bar holds 10h). Pill ON caps burst window to 1 full bar + 8h = 1.8x.
+  const activeHours = clamp(Number(s.activeHours) || 24, 8, 24);
+  const rawTicks = activeHours / 10;
+  const effTicks = pill.active ? Math.min(rawTicks, 1.8) : rawTicks;
   const muHelpHp = clamp(Number(s.muHelpHp) || 0, 0, 40);
-  const foodUnitsPerDay = hungerCap * regenTicks;
-  const dailyHpNatural = hpMax * 2.4; // 24h passive HP regen (10% / hour)
+  const foodUnitsPerDay = Math.floor(hungerCap * effTicks + 1e-9);
+  const dailyHpNatural = hpMax * effTicks;
   const dailyHpFood = foodUnitsPerDay * (hpMax * (food.healPct / 100));
   const dailyHpTotal = dailyHpNatural + dailyHpFood + muHelpHp;
 
@@ -574,36 +581,44 @@ export function evaluateBuild(state, snapshot = null) {
     ? ((hitsPerDay / 100) * weapScrapsPerBreak + (nonDodgedHits / 100) * armorScrapsSum) * scrapPrice
     : 0;
 
-  // Economy skills & daily income
+  // Economy skills & daily income (AE unaffected by Management; Employees +0.8%/MGMT pt additive over bonus)
   const energyCap = Math.max(100, statOf('energy'));
-  const energyWorkCap = Math.min(energyCap, 140);
-  const energyWork = clamp(Number(s.energyWork) || 0, 0, energyWorkCap);
-  const productionPp = Math.max(1, statOf('production'));
-  const mgmtLevelVal = Math.max(1, statOf('management'));
+  const energyWorkCap = energyCap;
+  const mgmtLevelVal = Math.max(0, statOf('management'));
   const companiesOwnedCap = Math.max(1, Math.floor(statOf('companies')));
   const companiesCount = s.companiesPolicy === 'cap'
     ? Math.min(companiesOwnedCap, clamp(Math.round(Number(s.companiesCap) || companiesOwnedCap), 1, 12))
     : companiesOwnedCap;
+  const autoEnergyReserve = companiesCount > 0 ? 21 : 0;
+  const energyWork = s.energyAuto
+    ? Math.max(0, energyWorkCap - autoEnergyReserve)
+    : clamp(Number(s.energyWork) || 0, 0, energyWorkCap);
+  const productionPp = Math.max(1, statOf('production'));
 
   const selfWorkIncome = (energyWork / 10) * productionPp * ppCoinValue;
-  const companiesIncome = companiesCount * companyBaseNetPerDay * (1 + (mgmtLevelVal - 1) * 0.08);
-  const strategicEco = s.strategicBonus ? companiesIncome * 0.08 : 0;
-  const ecoIncome = selfWorkIncome + companiesIncome + strategicEco;
+  // Split company income into Automated Engine (unaffected by Management) + Employees (+0.8%/MGMT net)
+  const autoEnginePerComp = companyBaseNetPerDay * (15.09 / 31.49);
+  const employeesPerComp = companyBaseNetPerDay * (16.40 / 31.49);
+  const autoEngineIncome = companiesCount * autoEnginePerComp;
+  const employeesIncome = companiesCount * employeesPerComp * (1 + Math.max(0, mgmtLevelVal - 1) * 0.008);
+  const companiesIncome = autoEngineIncome + employeesIncome;
+  const missionsIncome = s.includeMissions !== false ? 72.89 : 0;
+  const leaguesIncome = s.includeLeagues !== false ? 8.67 : 0;
+  const ecoIncome = selfWorkIncome + companiesIncome + missionsIncome + leaguesIncome;
 
-  // Fighting income (bountyPer1M defaults to 0 — user enters active contract rate)
+  // Fighting income (missed hits do NOT drop cases; 99% standard / 1% elite roll per drop; bounty defaults to 0)
   const bountyPer1M = Math.max(0, Number(s.bountyPer1M) || 0);
   const bountyIncome = damageMillions * bountyPer1M;
+  const landedHits = hitsPerDay * p;
+  const blendedCaseEv = caseEv * 0.99 + eliteCaseEv * 0.01;
   const casesIncome = s.includeCases !== false
-    ? hitsPerDay * (lootChancePct / 100) * caseEv +
-      hitsPerDay * (lootChancePct / 10_000) * eliteCaseEv
+    ? landedHits * (lootChancePct / 100) * blendedCaseEv
     : 0;
   const lootPer1M = s.autoLootEv !== false
-    ? (Number(snapshot?.autoLootPer1M) > 0 ? Number(snapshot.autoLootPer1M) : 240)
+    ? (Number(snapshot?.autoLootPer1M) > 0 ? Number(snapshot.autoLootPer1M) : 238)
     : Math.max(0, Number(s.customLootPer1M) || 0);
   const battleLootIncome = damageMillions * lootPer1M;
-  const missionsIncome = s.includeMissions !== false ? 72.9 : 0;
-  const leaguesIncome = s.includeLeagues !== false ? 8.7 : 0;
-  const fightIncome = bountyIncome + casesIncome + battleLootIncome + scrapRefund + missionsIncome + leaguesIncome;
+  const fightIncome = bountyIncome + casesIncome + battleLootIncome + scrapRefund;
 
   const netPerDay = ecoIncome + fightIncome - fightCost;
   const costPer1M = damageMillions > 0 ? fightCost / damageMillions : 0;
@@ -677,7 +692,9 @@ export function evaluateBuild(state, snapshot = null) {
       armorWear,
       fightCost,
       selfWorkIncome,
-      companiesIncome: companiesIncome + strategicEco,
+      autoEngineIncome,
+      employeesIncome,
+      companiesIncome,
       ecoIncome,
       bountyIncome,
       casesIncome,
@@ -731,8 +748,8 @@ export function evaluateBuild(state, snapshot = null) {
       formulaBaseAtk: `(${Math.round(skillAtk)} skill + ${Math.round(wStat.value)} weap${wStat.isRolled ? ' [rolled]' : ''} + ${Math.round(overflowAtk)} prec overflow) × (1+${ammoBonusPct}% ammo) × ${pillMult.toFixed(2)}× pill × (1+${milRankBonusPct.toFixed(1)}% rank) × (1+${battleBonusPct + extraBonusPct}% battle) = ${Math.round(effectiveAtk)} eff. ATK`,
       formulaAvgDmg: `${Math.round(effectiveAtk)} × [(1 - ${(p * 100).toFixed(0)}%)×0.5 + ${(p * 100).toFixed(0)}%×(1 + ${critChancePct}%×${critDmgPct}%)] = ${Math.round(avgDmgPerHit)} avg/hit`,
       formulaHpPerHit: `max(1, 10×(1 - ${armorEff.toFixed(1)}%)) × (1 - ${dodgeEff.toFixed(1)}%) = ${avgHpPerClick.toFixed(2)} HP/hit (100×raw/(raw+40))`,
-      formulaDailyHits: `(${Math.round(dailyHpNatural)} natural + ${Math.round(dailyHpFood)} food + ${muHelpHp} MU) / ${avgHpPerClick.toFixed(2)} = ${Math.round(hitsPerDay)} hits (${activeHours}h/d, ${foodUnitsPerDay.toFixed(1)} food)`,
-      formulaCostPer1M: `${fightCost.toFixed(1)}c / ${damageMillions.toFixed(3)}M = ${Math.round(costPer1M)}c per 1M · Cases: ${Math.round(hitsPerDay)}×${lootChancePct.toFixed(1)}%×${caseEv.toFixed(2)}c = ${casesIncome.toFixed(1)}c/d`,
+      formulaDailyHits: `(${Math.round(dailyHpNatural)} natural [${effTicks.toFixed(1)}×] + ${Math.round(dailyHpFood)} food + ${muHelpHp} MU) / ${avgHpPerClick.toFixed(2)} = ${Math.round(hitsPerDay)} hits (${foodUnitsPerDay} food)`,
+      formulaCostPer1M: `${fightCost.toFixed(1)}c / ${damageMillions.toFixed(3)}M = ${Math.round(costPer1M)}c per 1M · Cases: ${Math.round(landedHits)} landed × ${lootChancePct.toFixed(1)}% × ${blendedCaseEv.toFixed(2)}c (99% std / 1% elite) = ${casesIncome.toFixed(1)}c/d`,
       note: pill.active
         ? 'Pill active (+60% ATK multiplier). Set Battle Bonus to match your front (country, orders, bunker, alliance).'
         : 'Clean-room WarEra EV model using verified wiki formulas & live market prices.',

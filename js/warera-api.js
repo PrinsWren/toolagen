@@ -241,8 +241,16 @@ export async function trpcBatchGet(calls = [], apiKey = '', { authMode = 'apiKey
     throw err;
   }
   if (!res.ok) {
-    const err = new Error(`WarEra batch API HTTP ${res.status}`);
+    let detail = '';
+    try {
+      const errJson = await res.json();
+      detail = errJson?.[0]?.error?.message || errJson?.error?.message || '';
+    } catch (_) {
+      // ignore non-JSON body
+    }
+    const err = new Error(`WarEra batch API HTTP ${res.status}${detail ? `: ${detail}` : ''}`);
     err.code = 'HTTP_ERROR';
+    err.status = res.status;
     throw err;
   }
 
@@ -336,9 +344,6 @@ export async function loadPlayerProfile(identifier, apiKey = '') {
     throw err;
   }
 
-  rateState.lastManualFetchAt = now;
-  rateState.lastLoadedKey = key;
-
   let userId = extractUserIdFromInput(trimmed);
   let matchedCandidates = [];
 
@@ -375,6 +380,8 @@ export async function loadPlayerProfile(identifier, apiKey = '') {
       fetchGameConfig(apiKey).catch(() => null),
     ]);
 
+    rateState.lastManualFetchAt = Date.now();
+    rateState.lastLoadedKey = key;
     return {
       player: normalizePlayer(bestUser),
       rawUser: bestUser,
@@ -392,6 +399,8 @@ export async function loadPlayerProfile(identifier, apiKey = '') {
     fetchGameConfig(apiKey).catch(() => null),
   ]);
 
+  rateState.lastManualFetchAt = Date.now();
+  rateState.lastLoadedKey = key;
   return {
     player: normalizePlayer(user),
     rawUser: user,

@@ -265,7 +265,7 @@ export function evaluatePriceStability(snap, historyStats = null) {
   const bidDepthCC = buyLevels.reduce((s, l) => s + l.price * l.quantity, 0);
   const askDepthCC = sellLevels.reduce((s, l) => s + l.price * l.quantity, 0);
   const bidToAskRatio =
-    askDepthCC > 0 ? bidDepthCC / askDepthCC : bidDepthCC > 0 ? 1 : 0;
+    askDepthCC > 0 ? bidDepthCC / askDepthCC : bidDepthCC > 0 ? 10 : 0;
 
   const lowestVisibleBid = buyLevels.length > 0 ? buyLevels[buyLevels.length - 1].price : null;
   const bidCliffPct =
@@ -650,7 +650,8 @@ export function buildMarketRows({
             : r.bestAsk ?? r.midPrice ?? r.officialAvg;
     const craftSavingsPerUnit = buyFinishedPrice - inputBuyCost;
     const craftSavingsPerPP = ap.ppPerUnit > 0 ? craftSavingsPerUnit / ap.ppPerUnit : 0;
-    const finishedVerdict = craftSavingsPerPP > bestRawCcPerPP + 1e-6 ? 'craft' : 'buy_finished';
+    const bestAltCcPerPP = Math.max(bestRawCcPerPP, Number(prodRows[0]?.netCcPerPP) || 0);
+    const finishedVerdict = craftSavingsPerPP > bestAltCcPerPP + 1e-6 ? 'craft' : 'buy_finished';
 
     r.makeVsBuy = {
       inputLabels: ap.inputsBreakdown.map((i) => i.label).join(' + '),

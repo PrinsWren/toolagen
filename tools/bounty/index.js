@@ -2,7 +2,7 @@
  * Toolagen — Bounty Hunter Tool Module
  */
 
-import { scanBountyHunterData } from './api.js?v=1.0.83-dev';
+import { scanBountyHunterData } from './api.js?v=1.0.84-dev';
 
 const STORAGE_KEY_PREFS = 'toolagen_bounty_prefs_v1';
 const STORAGE_KEY_CLEARED = 'toolagen_bounty_cleared_v1';
@@ -216,6 +216,12 @@ export default {
       } catch (_) {}
     }
 
+    function saveNotifiedKeys() {
+      try {
+        sessionStorage.setItem('toolagen_bounty_notified_v1', JSON.stringify(Array.from(bhState.notifiedKeys).slice(-120)));
+      } catch (_) {}
+    }
+
     function loadBountyPrefs() {
       try {
         const raw = JSON.parse(localStorage.getItem(STORAGE_KEY_PREFS) || 'null');
@@ -246,6 +252,12 @@ export default {
       } catch (_) {
         bhState.clearedListings = {};
       }
+      try {
+        const rawNotif = JSON.parse(sessionStorage.getItem('toolagen_bounty_notified_v1') || '[]');
+        if (Array.isArray(rawNotif)) {
+          bhState.notifiedKeys = new Set(rawNotif.map(String));
+        }
+      } catch (_) {}
       if (els.chkContracts) els.chkContracts.checked = bhState.prefs.contracts;
       if (els.chkOrders) els.chkOrders.checked = bhState.prefs.orders;
       if (els.chkUpcoming) els.chkUpcoming.checked = bhState.prefs.upcoming;
@@ -332,6 +344,7 @@ export default {
         }
       }
       if (dirty) saveClearedListings();
+      saveNotifiedKeys();
     }
 
     function isPlayerAttackReady(p) {
@@ -452,7 +465,7 @@ export default {
       const isLive = !item.effectiveAtMs || item.effectiveAtMs <= nowMs;
       const statusBadge = isLive
         ? '<span class="ga-badge is-embedded">Bounty Live</span>'
-        : `<span class="ga-badge is-keyword">Live in ${fmtCountdownLong(item.effectiveAtMs - nowMs)} (${fmtHHMM(item.effectiveAtMs)})</span>`;
+        : `<span class="ga-badge is-keyword" data-bh-countdown-ms="${item.effectiveAtMs}">Live in ${fmtCountdownLong(item.effectiveAtMs - nowMs)} (${fmtHHMM(item.effectiveAtMs)})</span>`;
       const orderBadges = [
         item.hasMuOrder ? '<span class="ga-badge is-embedded">MU Order</span>' : '',
         item.hasCountryOrder ? '<span class="ga-badge">Country Order</span>' : '',
@@ -464,7 +477,7 @@ export default {
           : 0;
       const dmgCapPart =
         remDmg > 0
-          ? ` · ~${remDmg >= 1e6 ? `${(remDmg / 1e6).toFixed(2)}M` : `${Math.round(remDmg / 1000)}k`} dmg cap`
+          ? ` · ~${remDmg >= 1e6 ? `${(remDmg / 1e6).toFixed(2)}M` : remDmg < 1000 ? `${Math.round(remDmg)}` : `${Math.round(remDmg / 1000)}k`} dmg cap`
           : '';
 
       return `
@@ -601,6 +614,7 @@ export default {
                 roundNumber: Number(m.roundNumber) || 0,
               };
             });
+            saveNotifiedKeys();
             const first = freshLive[0];
             const { fmtNum } = host.ui;
             const title =
@@ -763,6 +777,7 @@ export default {
         bhState.clearedListings = {};
         bhState.notifiedKeys.clear();
         saveClearedListings();
+        saveNotifiedKeys();
         host.native.clearNativeFiredKey('bounty');
         renderBountyHunter();
         host.ui.renderAll();
@@ -812,12 +827,19 @@ export default {
       },
       onTick(nowMs) {
         if (bhState.watching) updateBountyWatchStatusText();
-        if (bhState.data) {
-          const allItems = getAllScannedItems(bhState.data);
-          const hasUpcoming = allItems.some((it) => it?.effectiveAtMs && it.effectiveAtMs > nowMs - 2000);
-          if (hasUpcoming && host.state.activeView === 'bounty') {
-            renderBountyHunter();
-          }
+        if (bhState.data && host.state.activeView === 'bounty') {
+          const spans = document.querySelectorAll('[data-bh-countdown-ms]');
+          let needsFullRender = false;
+          spans.forEach((sp) => {
+            const effMs = Number(sp.dataset.bhCountdownMs);
+            if (!effMs) return;
+            if (effMs <= nowMs) {
+              needsFullRender = true;
+            } else {
+              sp.textContent = `Live in ${fmtCountdownLong(effMs - nowMs)} (${fmtHHMM(effMs)})`;
+            }
+          });
+          if (needsFullRender) renderBountyHunter();
         }
       },
       onPlayerLoaded({ result, switchedPlayer, isActiveTool }) {
@@ -826,6 +848,7 @@ export default {
           bhState.data = null;
           bhState.loadedUserId = '';
           bhState.notifiedKeys.clear();
+          saveNotifiedKeys();
           renderBountyHunter();
         }
         if (switchedPlayer) {

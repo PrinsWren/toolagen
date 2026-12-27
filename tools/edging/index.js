@@ -9,8 +9,8 @@ import {
   resolveClockTargetMs,
   calculateFullEdging,
   calculateFineTill,
-} from './edging.js?v=1.0.83-dev';
-import { ReturnClock } from './clock.js?v=1.0.83-dev';
+} from './edging.js?v=1.0.84-dev';
+import { ReturnClock } from './clock.js?v=1.0.84-dev';
 
 const STORAGE_KEY_NOTIFY = 'toolagen_edging_notify_v1';
 const EDGE_AUTOSYNC_INTERVAL_MS = 5 * 60_000;
@@ -1292,8 +1292,11 @@ export default {
         if (switchedPlayer) {
           edgeNotifyState.firedKeys.full = '';
           edgeNotifyState.firedKeys.buff = '';
+          edgeNotifyState.firedKeys.ticks = '';
+          edgeNotifyState.ticksTargetMs = null;
           host.native.clearNativeFiredKey('full');
           host.native.clearNativeFiredKey('buff');
+          host.native.clearNativeFiredKey('ticks');
           saveEdgingNotifyPrefs();
         }
       },

@@ -7,14 +7,14 @@
  * - 1 sleek unified card per case type (EV + Dual Verdicts + Rarity Bars + Best Pulls)
  * - Showcase Luck Card modal with live box-type toggles at the bottom
  */
-import { loadCaseMarketOnly, loadCaseLuckData } from './api.js?v=1.0.83-dev';
+import { loadCaseMarketOnly, loadCaseLuckData } from './api.js?v=1.0.84-dev';
 import {
   CASE_PROFILES,
   RARITY_ORDER,
   RARITY_LABELS,
   formatDropName,
   computeCaseLuckStats,
-} from './engine.js?v=1.0.83-dev';
+} from './engine.js?v=1.0.84-dev';
 
 const STORAGE_KEY = 'toolagen_case_luck_prefs_v2';
 
@@ -583,7 +583,7 @@ export default {
                   const exp = hasOpenings ? c.expectedByRarity[r] || 0 : 0;
                   if (ratePct <= 0 && act === 0) return '';
                   const diff = act - exp;
-                  const isBadMore = r === 'common';
+                  const isBadMore = r === 'common' || ((code === 'case2' || code === 'toolbox') && r === 'uncommon');
                   const diffCls =
                     diff > 0.25
                       ? isBadMore ? 'text-warn' : 'text-safe'
@@ -781,6 +781,12 @@ export default {
           } else {
             checkMarketEV();
           }
+        }
+      },
+      onDeactivate() {
+        if (els.modal && !els.modal.hidden) {
+          els.modal.hidden = true;
+          document.body.classList.remove('has-modal-open');
         }
       },
       isBusy() {

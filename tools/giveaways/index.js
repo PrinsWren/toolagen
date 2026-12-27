@@ -2,7 +2,7 @@
  * Toolagen — Giveaway Finder Tool Module
  */
 
-import { scanArticlesForGiveaways } from './api.js?v=1.0.83-dev';
+import { scanArticlesForGiveaways } from './api.js?v=1.0.84-dev';
 
 const STORAGE_KEY_JOINED = 'warera_tools_joined_giveaways_v1';
 
@@ -320,6 +320,15 @@ export default {
     els.searchInput.addEventListener('input', renderGiveawayResults);
     els.chkKeywords.addEventListener('change', renderGiveawayResults);
     els.chkHideJoined.addEventListener('change', renderGiveawayResults);
+    const markFiltersDirty = () => {
+      if (giveawayState.hasScanned) {
+        showGaStatus('Search filters changed — click Scan to refresh results.', 'info');
+      }
+    };
+    if (els.ageSelect) els.ageSelect.addEventListener('change', markFiltersDirty);
+    if (els.categorySelect) els.categorySelect.addEventListener('change', markFiltersDirty);
+    if (els.langSelect) els.langSelect.addEventListener('change', markFiltersDirty);
+    if (els.chkPositive) els.chkPositive.addEventListener('change', markFiltersDirty);
 
     els.clearJoinedBtn.addEventListener('click', () => {
       giveawayState.joinedKeys.clear();

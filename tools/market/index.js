@@ -11,8 +11,8 @@ import {
   fetchSharedMarketHistory,
   fetchItemRecentTrades,
   loadAllItemsTradeHistory,
-} from './api.js?v=1.0.83-dev';
-import { PRICING_MODES, buildMarketRows } from './engine.js?v=1.0.83-dev';
+} from './api.js?v=1.0.84-dev';
+import { PRICING_MODES, buildMarketRows } from './engine.js?v=1.0.84-dev';
 
 const STORAGE_KEYS = {
   history: 'toolagen_market_history_v1',
@@ -291,6 +291,7 @@ export default {
         }
       }
       if (changed) saveHistory();
+      return changed;
     }
 
     function applyPrefControls() {
@@ -853,15 +854,14 @@ export default {
           fetchSharedMarketHistory(),
         ]);
         mktState.data = data;
-        mktState.tradesByCode = {};
         if (sharedHist && sharedHist.items) {
           mktState.sharedHistoryByCode = sharedHist.items;
         }
 
-        // Record local price snapshot using the single renderMarket() pass (no duplicate buildMarketRows)
+        // First render to compute rows, record new local snapshot, then re-render only if a point was added
         renderMarket();
-        if (mktState.lastRows) {
-          recordHistorySnapshot(mktState.lastRows, data.fetchedAt);
+        if (mktState.lastRows && recordHistorySnapshot(mktState.lastRows, data.fetchedAt)) {
+          renderMarket();
         }
         setBanner('', 'ok');
       } catch (err) {
@@ -1094,7 +1094,7 @@ export default {
         if (mktState.data) renderMarket();
       },
       isBusy() {
-        return mktState.loading;
+        return Boolean(mktState.loading || mktState.scanningTrades);
       },
     };
   },

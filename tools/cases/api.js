@@ -13,7 +13,7 @@ import {
   normalizePlayer,
   extractUserIdFromInput,
   searchPlayerSuggestions,
-} from '../../js/warera-api.js?v=1.0.83-dev';
+} from '../../js/warera-api.js?v=1.0.84-dev';
 
 const ITEM_MARKET_CACHE_TTL_MS = 5 * 60_000;
 const CASE_HIST_CACHE_KEY = 'toolagen_case_hist_v4';
@@ -304,6 +304,9 @@ export async function loadCaseLuckData(
     const sug = await searchPlayerSuggestions(playerIdentifier.trim(), clean).catch(() => []);
     const exact = sug.find((s) => (s.username || '').toLowerCase() === playerIdentifier.trim().toLowerCase());
     userId = exact?.id || sug[0]?.id || '';
+    if (!userId) {
+      throw new Error(`No WarEra player found matching "${playerIdentifier.trim()}".`);
+    }
   }
   if (!userId && fallbackUserId) userId = String(fallbackUserId);
   if (!userId && clean) {

@@ -1,7 +1,7 @@
 /**
  * Toolagen — Bounty Hunter API Scanner
  */
-import { trpcGet, sessionCache, normalizePlayer } from '../../js/warera-api.js?v=1.0.83-dev';
+import { trpcGet, sessionCache, normalizePlayer } from '../../js/warera-api.js?v=1.0.84-dev';
 
 /**
  * Scans live WarEra battles, MU/Country battle orders, active/upcoming bounties,
@@ -20,8 +20,9 @@ export async function scanBountyHunterData(player, apiKey = '', { refreshPlayer 
         })
         .catch(() => ({}));
 
-  const countriesPromise = sessionCache.countriesById
-    ? Promise.resolve(sessionCache.countriesById)
+  const countriesPromise =
+    sessionCache.countriesById && Date.now() - (Number(sessionCache.countriesByIdFetchedAt) || 0) < 5 * 60_000
+      ? Promise.resolve(sessionCache.countriesById)
     : trpcGet('country.getAllCountries', {}, clean)
         .then((list) => {
           const map = {};
@@ -29,6 +30,7 @@ export async function scanBountyHunterData(player, apiKey = '', { refreshPlayer 
             if (c?._id) map[c._id] = c;
           }
           sessionCache.countriesById = map;
+          sessionCache.countriesByIdFetchedAt = Date.now();
           return map;
         })
         .catch(() => ({}));
@@ -175,12 +177,22 @@ export async function scanBountyHunterData(player, apiKey = '', { refreshPlayer 
   //    - persisted localStorage baselines (battleDmg + mercenaryReputation) that survive reloads & round changes
   //    (Note: WarEra's mercenaryContract.* endpoints are browser-session-only and reject X-API-Key.)
   if (muId) {
-    const wonContractsRes = await trpcGet(
-      'mercenaryContractAuction.getPaginatedAuctions',
-      { status: 'won', limit: 50 },
-      clean
-    ).catch(() => ({ items: [] }));
-    const wonContracts = Array.isArray(wonContractsRes?.items) ? wonContractsRes.items : [];
+    const wonContracts = [];
+    let wonCursor;
+    for (let page = 0; page < 3; page++) {
+      const inp = { status: 'won', limit: 50 };
+      if (wonCursor) inp.cursor = wonCursor;
+      const wonContractsRes = await trpcGet(
+        'mercenaryContractAuction.getPaginatedAuctions',
+        inp,
+        clean
+      ).catch(() => ({ items: [] }));
+      const pageItems = Array.isArray(wonContractsRes?.items) ? wonContractsRes.items : [];
+      if (!pageItems.length) break;
+      wonContracts.push(...pageItems);
+      wonCursor = wonContractsRes?.nextCursor;
+      if (!wonCursor) break;
+    }
     const matchingWon = wonContracts.filter(
       (c) => c && String(c.currentWinner || '') === muId && battlesById.has(String(c.battle || ''))
     );
@@ -277,10 +289,12 @@ export async function scanBountyHunterData(player, apiKey = '', { refreshPlayer 
             : 'attacker';
 
         const curRoundObj = battle.currentRound && typeof battle.currentRound === 'object' ? battle.currentRound : null;
+        const lastRound = battle.rounds?.[battle.rounds.length - 1];
+        const lastRoundId = typeof lastRound === 'string' ? lastRound : (lastRound?._id || lastRound?.id || '');
         const curRoundId =
           typeof battle.currentRound === 'string'
             ? battle.currentRound
-            : String(curRoundObj?._id || battle.rounds?.[battle.rounds.length - 1] || '');
+            : String(curRoundObj?._id || lastRoundId || '');
 
         // Round-specific contracts (c.round set) end strictly when their round ends
         const contractRoundId = c.round ? String(c.round) : '';
@@ -543,6 +557,11 @@ export async function scanBountyHunterData(player, apiKey = '', { refreshPlayer 
     if (a.isLive !== b.isLive) return a.isLive ? -1 : 1;
     return b.perK - a.perK;
   };
+  muContracts.sort((a, b) => {
+    if (a.isLive !== b.isLive) return a.isLive ? -1 : 1;
+    if ((b.perK || 0) !== (a.perK || 0)) return (b.perK || 0) - (a.perK || 0);
+    return (b.payout || 0) - (a.payout || 0);
+  });
   orderedBounties.sort(sortBounties);
   otherBounties.sort(sortBounties);
 

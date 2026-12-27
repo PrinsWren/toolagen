@@ -274,7 +274,7 @@ export class ReturnClock {
       }
       const nextOffsetMins = Math.min(MAX_AWAY_HOURS * 60, Math.max(0, curOffsetMins + delta));
       const td = new Date(nowMs + nextOffsetMins * 60_000);
-      this.onChange(td.getHours(), td.getMinutes());
+      this.onChange(td.getHours(), td.getMinutes(), nextOffsetMins);
     });
   }
 

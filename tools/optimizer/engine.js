@@ -1341,7 +1341,7 @@ export function evaluateCurrentPortfolioSnapshot({
   const maxDailyWorks = Math.floor(dailyEnergyRegen / 10);
 
   const selfWorkOptions = companies.map((c) => {
-    const bonusPct = Number(c.companyBonusPct) || 0;
+    const bonusPct = Number.isFinite(Number(c.selfWorkBonusPct)) ? Number(c.selfWorkBonusPct) : (Number(c.companyBonusPct) || 0);
     const ppPerWork = prodTotal * (1 + bonusPct / 100);
     const econ = econByCode.get(c.itemCode);
     const ccPerPP = econ ? econ.realCcPerPP : 0;

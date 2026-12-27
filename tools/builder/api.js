@@ -1,5 +1,5 @@
 /**
- * Toolagen — Skill & Build Optimizer API Loader (v1.0.83-dev)
+ * Toolagen — Skill & Build Optimizer API Loader (v1.0.84-dev)
  *
  * Strictly read-only GET queries via WarEra's official public tRPC API.
  * Auto-loads:
@@ -19,12 +19,13 @@ import {
   sessionCache,
   extractUserIdFromInput,
   searchPlayerSuggestions,
-} from '../../js/warera-api.js?v=1.0.83-dev';
+} from '../../js/warera-api.js?v=1.0.84-dev';
 import {
+  SCRAPS_AT_100,
   GEAR_CATALOG,
   SKILL_DEFS,
   militaryRankBonusPct,
-} from './engine.js?v=1.0.83-dev';
+} from './engine.js?v=1.0.84-dev';
 
 export const DEFAULT_DEMO_SNAPSHOT = {
   source: 'demo',
@@ -42,31 +43,45 @@ export const DEFAULT_DEMO_SNAPSHOT = {
     case2: 35.0,
     bread: 1.5,
     steak: 4.0,
-    cookedFish: 8.2,
-    lightAmmo: 0.05,
-    ammo: 0.11,
-    heavyAmmo: 0.25,
-    cocain: 34.0,
+    cookedFish: 8.26,
+    lightAmmo: 0.206,
+    ammo: 0.42,
+    heavyAmmo: 0.85,
+    cocain: 33.91,
   },
   itemMarketByCode: {
     knife: { price: 1.48, n: 10 },
-    chest3: { price: 13.4, n: 10 },
-    gloves3: { price: 13.43, n: 10 },
-    pants3: { price: 13.36, n: 10 },
-    boots3: { price: 13.44, n: 10 },
+    sniper: { price: 55.54, n: 10 },
+    tank: { price: 155.1, n: 10 },
     helmet3: { price: 13.4, n: 10 },
+    helmet4: { price: 66.54, n: 10 },
+    chest3: { price: 13.4, n: 10 },
+    chest4: { price: 66.91, n: 10 },
+    gloves3: { price: 13.43, n: 10 },
+    gloves4: { price: 58.25, n: 10 },
+    pants3: { price: 13.36, n: 10 },
+    pants4: { price: 66.55, n: 10 },
+    boots3: { price: 13.44, n: 10 },
+    boots4: { price: 53.84, n: 10 },
   },
   itemMarketByRarity: {},
   itemCatalogStats: {},
   caseEv: 3.8,
   eliteCaseEv: 35.0,
-  ppCoinValue: 0.29,
-  companyBaseNetPerDay: 31.5,
+  ppCoinValue: 0.251,
+  companyBaseNetPerDay: 31.49,
   defaultBountyPer1M: 0,
   defaultBattleBonusPct: 50,
-  autoLootPer1M: 240,
+  autoLootPer1M: 238,
   equippedRolledStats: {},
-  liveSkillOffsets: {},
+  liveSkillOffsets: {
+    precision: 10,
+    health: 20,
+    lootChance: 4,
+    energy: 20,
+    production: 6,
+    management: 1,
+  },
   liveApiTotals: null,
 };
 
@@ -148,12 +163,19 @@ function parseItemCatalogStats(gameConfig) {
     return null;
   };
   for (const [code, cfg] of Object.entries(items)) {
-    const ds = cfg?.dynamicStats || cfg?.flatStats || cfg?.skills;
-    if (!ds || typeof ds !== 'object') continue;
+    const sources = [cfg?.dynamicStats, cfg?.flatStats, cfg?.skills].filter(
+      (o) => o && typeof o === 'object'
+    );
+    if (!sources.length) continue;
     const entry = {};
     for (const k of ['attack', 'criticalChance', 'criticalDamages', 'armor', 'precision', 'dodge']) {
-      const val = mid(ds[k]);
-      if (val !== null && val > 0) entry[k] = val;
+      for (const ds of sources) {
+        const val = mid(ds[k]);
+        if (val !== null && val > 0) {
+          entry[k] = val;
+          break;
+        }
+      }
     }
     if (Object.keys(entry).length > 0) out[code] = entry;
   }
@@ -216,30 +238,54 @@ function estimatePpCoinValue(gameConfig, prices) {
   }
   if (!samples.length) return DEFAULT_DEMO_SNAPSHOT.ppCoinValue;
   samples.sort((a, b) => a - b);
-  return samples[Math.floor(samples.length * 0.7)];
+  return samples[Math.floor(samples.length * 0.5)];
 }
 
-function trimmedMean(arr) {
+function robustMedianOrTrim(arr) {
+  if (!arr || !arr.length) return 0;
   const s = [...arr].sort((a, b) => a - b);
-  if (s.length <= 2) return s.reduce((x, y) => x + y, 0) / s.length;
-  const cut = Math.floor(s.length * 0.15);
+  const midIdx = Math.floor(s.length / 2);
+  if (s.length <= 6) {
+    return s.length % 2 === 1 ? s[midIdx] : (s[midIdx - 1] + s[midIdx]) / 2;
+  }
+  const cut = Math.max(1, Math.floor(s.length * 0.15));
   const mid = s.slice(cut, s.length - cut);
   return mid.reduce((x, y) => x + y, 0) / mid.length;
 }
 
-async function loadLightItemMarket(cleanKey, itemsCfg = {}) {
-  if (sessionCache.caseItemMarket?.isLive) {
+const MARKET_TTL_MS = 5 * 60_000;
+
+async function loadLightItemMarket(cleanKey, itemsCfg = {}, prices = {}, { force = false } = {}) {
+  const now = Date.now();
+  // Reuse builder's own TTL-cached payload unless forced
+  if (
+    !force &&
+    sessionCache.builderItemMarket?.isLive &&
+    now - (Number(sessionCache.builderItemMarketFetchedAt) || 0) < MARKET_TTL_MS
+  ) {
+    return sessionCache.builderItemMarket;
+  }
+  // Reuse Case Analyser's 4-page cache if fresher & live (read-only, never overwrite it!)
+  if (
+    !force &&
+    sessionCache.caseItemMarket?.isLive &&
+    now - (Number(sessionCache.caseItemMarketFetchedAt) || 0) < MARKET_TTL_MS
+  ) {
     return sessionCache.caseItemMarket;
   }
   if (!cleanKey) {
     return { byRarity: {}, byCode: {}, isLive: false };
   }
+
+  const scrapUnit = Math.max(0.01, Number(prices?.scraps ?? prices?.scrap) || 0.25);
   const byRarVals = {};
   const byCodeVals = {};
+  const byCodeAvgVals = {};
+  const byRarAvgVals = {};
   let cursor;
   let sampleCount = 0;
 
-  for (let page = 0; page < 2; page++) {
+  for (let page = 0; page < 4; page++) {
     const inp = { transactionType: 'itemMarket', limit: 100 };
     if (cursor) inp.cursor = cursor;
     const res = await trpcGet('transaction.getPaginatedTransactions', inp, cleanKey).catch(() => null);
@@ -249,10 +295,17 @@ async function loadLightItemMarket(cleanKey, itemsCfg = {}) {
       const it = t?.item || {};
       const code = String(it.code || t?.itemCode || '');
       const money = Number(t?.money) || 0;
+      const mAvg = Number(t?.marketAvgPrice ?? it?.marketAvgPrice) || 0;
       const state = it.state != null ? Number(it.state) : 100;
-      if (money <= 0 || state < 90 || !code) continue;
+      if (!code) continue;
       const rar = String(itemsCfg?.[code]?.rarity || '').toLowerCase();
       if (!rar) continue;
+      const scrapFloor = (SCRAPS_AT_100[rar] || 6) * scrapUnit;
+      if (mAvg > 0 && mAvg >= 0.65 * scrapFloor) {
+        (byCodeAvgVals[code] ||= []).push(mAvg);
+        (byRarAvgVals[rar] ||= []).push(mAvg);
+      }
+      if (money <= 0 || state < 90 || money < 0.65 * scrapFloor) continue;
       (byRarVals[rar] ||= []).push(money);
       (byCodeVals[code] ||= []).push(money);
       sampleCount += 1;
@@ -262,17 +315,40 @@ async function loadLightItemMarket(cleanKey, itemsCfg = {}) {
   }
 
   const byRarity = {};
-  for (const [r, vals] of Object.entries(byRarVals)) {
-    byRarity[r] = { price: trimmedMean(vals), n: vals.length };
+  const allRars = new Set([...Object.keys(byRarVals), ...Object.keys(byRarAvgVals)]);
+  for (const r of allRars) {
+    const vals = byRarVals[r] || [];
+    const avgVals = byRarAvgVals[r] || [];
+    if (vals.length >= 3) {
+      byRarity[r] = { price: robustMedianOrTrim(vals), n: vals.length, fromAvg: false };
+    } else if (avgVals.length > 0) {
+      byRarity[r] = { price: robustMedianOrTrim(avgVals), n: avgVals.length, fromAvg: true };
+    } else if (vals.length > 0) {
+      byRarity[r] = { price: robustMedianOrTrim(vals), n: vals.length, fromAvg: false };
+    }
   }
+
   const byCode = {};
-  for (const [c, vals] of Object.entries(byCodeVals)) {
-    byCode[c] = { price: trimmedMean(vals), n: vals.length };
+  const allCodes = new Set([...Object.keys(byCodeVals), ...Object.keys(byCodeAvgVals)]);
+  for (const c of allCodes) {
+    const rar = String(itemsCfg?.[c]?.rarity || '').toLowerCase();
+    const rarMed = byRarity[rar]?.price || 0;
+    const rawVals = byCodeVals[c] || [];
+    const bounded = rarMed > 0 ? rawVals.filter((v) => v <= rarMed * 3.5) : rawVals;
+    const avgVals = byCodeAvgVals[c] || [];
+    if (bounded.length >= 3) {
+      byCode[c] = { price: robustMedianOrTrim(bounded), n: bounded.length, fromAvg: false };
+    } else if (avgVals.length > 0) {
+      byCode[c] = { price: robustMedianOrTrim(avgVals), n: avgVals.length, fromAvg: true };
+    } else if (bounded.length > 0) {
+      byCode[c] = { price: robustMedianOrTrim(bounded), n: bounded.length, fromAvg: false };
+    }
   }
-  const payload = { byRarity, byCode, isLive: sampleCount >= 8, sampleCount };
+
+  const payload = { byRarity, byCode, isLive: sampleCount >= 8 || Object.keys(byCodeAvgVals).length > 0, sampleCount };
   if (payload.isLive) {
-    sessionCache.caseItemMarket = payload;
-    sessionCache.caseItemMarketFetchedAt = Date.now();
+    sessionCache.builderItemMarket = payload;
+    sessionCache.builderItemMarketFetchedAt = now;
   }
   return payload;
 }
@@ -339,11 +415,9 @@ export async function loadBuilderSnapshot(
   ]);
 
   const prices = normalizePrices(rawPrices);
-  const itemMarket = await loadLightItemMarket(clean, gameConfig?.items || {});
+  const itemMarket = await loadLightItemMarket(clean, gameConfig?.items || {}, prices, { force });
   const itemCatalogStats = parseItemCatalogStats(gameConfig);
-  const ppCoinValue = Number(sessionCache.ppMoneyValue) > 0
-    ? Number(sessionCache.ppMoneyValue)
-    : estimatePpCoinValue(gameConfig, prices);
+  const ppCoinValue = estimatePpCoinValue(gameConfig, prices);
 
   if (!rawUser || !rawUser.skills) {
     return {
@@ -391,14 +465,31 @@ export async function loadBuilderSnapshot(
       : [];
   const ownedCompaniesCount = compItems.length > 0 ? compItems.length : Math.max(1, 2 + (skills.companies || 0));
 
-  // Calibrate Loot Chance scaling directly from live profile if API returns a slightly different rate
-  const skillConfig = {};
-  const liveLootLvl = Number(rawUser.skills?.lootChance?.level ?? 0);
-  const liveLootVal = Number(rawUser.skills?.lootChance?.total ?? rawUser.skills?.lootChance?.value ?? 0);
-  if (liveLootLvl > 0 && Number.isFinite(liveLootVal) && liveLootVal > 5) {
-    const inferredPerLvl = (liveLootVal - 5) / liveLootLvl;
-    if (inferredPerLvl > 0 && inferredPerLvl <= 5) {
-      skillConfig.lootChance = { base: 5, perLvl: inferredPerLvl };
+  // Compute exact strategic/passive offsets from rawUser.skills[id].total minus base curve + mastery + equipped gear
+  const liveSkillOffsets = {};
+  const gearBackedSkills = new Set(['attack', 'criticalChance', 'criticalDamages', 'armor', 'precision', 'dodge']);
+  const gearBonusForSkill = {
+    attack: Number(rolled.weapon) || 0,
+    criticalChance: Number(rolled.weaponCrit) || 0,
+    criticalDamages: Number(rolled.helmet) || 0,
+    armor: (Number(rolled.chest) || 0) + (Number(rolled.pants) || 0),
+    precision: Number(rolled.gloves) || 0,
+    dodge: Number(rolled.boots) || 0,
+  };
+  for (const def of SKILL_DEFS) {
+    // Skip gear-backed skills if equipment failed to load so equipped gear isn't double-counted as an offset
+    if (!equip && gearBackedSkills.has(def.id)) continue;
+    const rawEntry = rawUser.skills?.[def.id];
+    const apiTotal = Number(rawEntry?.total ?? rawEntry?.value);
+    if (!Number.isFinite(apiTotal)) continue;
+    const expected =
+      def.base +
+      (skills[def.id] || 0) * def.perLvl +
+      (mastery[def.id] || 0) * def.perMast +
+      (gearBonusForSkill[def.id] || 0);
+    const diff = Math.round((apiTotal - expected) * 10) / 10;
+    if (diff > 0.05 && diff <= 60) {
+      liveSkillOffsets[def.id] = diff;
     }
   }
 
@@ -414,7 +505,8 @@ export async function loadBuilderSnapshot(
     ownedCompaniesCount,
     skills,
     mastery,
-    skillConfig,
+    skillConfig: {},
+    liveSkillOffsets,
     gear,
     equippedRolledStats: rolled,
     itemCatalogStats,
@@ -425,7 +517,7 @@ export async function loadBuilderSnapshot(
     prices,
     itemMarketByCode: itemMarket.byCode,
     itemMarketByRarity: itemMarket.byRarity,
-    caseEv: Number(prices.case1) > 0 ? Number(prices.case1) : DEFAULT_DEMO_SNAPSHOT.caseEv,
+    caseEv: Math.max(Number(prices.case1) || 0, DEFAULT_DEMO_SNAPSHOT.caseEv),
     eliteCaseEv: Number(prices.case2) > 0 ? Number(prices.case2) : DEFAULT_DEMO_SNAPSHOT.eliteCaseEv,
     ppCoinValue,
     companyBaseNetPerDay: DEFAULT_DEMO_SNAPSHOT.companyBaseNetPerDay,

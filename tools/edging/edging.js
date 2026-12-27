@@ -229,8 +229,8 @@ export function calculateFullEdging({
       : (player.hpMax * (Math.max(0, Number(foodHealPercent) || 0) / 100));
 
   const hpRestoredByFood = foodToEat * hpPerFood;
-  // Total HP that must be burned in battle so you finish at `health.target` AND `food.discrete.afterZeroWaste`
-  const combinedHpToBurn = Math.max(0, player.hpCur + hpRestoredByFood - health.target);
+  // Total HP that must be burned in battle using clamped current HP and 10 HP WarEra attack floor
+  const combinedHpToBurn = Math.max(0, health.current + hpRestoredByFood - practicalHpFloor);
 
   const directHits = estimateCombatHits(health.exactToSpend, player.armorPct, player.dodgePct);
   const combinedHits = estimateCombatHits(combinedHpToBurn, player.armorPct, player.dodgePct);

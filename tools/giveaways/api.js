@@ -1,7 +1,7 @@
 /**
  * Toolagen — Giveaway Finder API Scanner
  */
-import { trpcGet, userLiteCache } from '../../js/warera-api.js?v=1.0.83-dev';
+import { trpcGet, trpcBatchGet, userLiteCache } from '../../js/warera-api.js?v=1.0.84-dev';
 
 function extractGiveawayIds(html) {
   if (!html || typeof html !== 'string') return [];
@@ -25,8 +25,14 @@ function stripHtmlToText(html) {
     .replace(/<style[\s\S]*?<\/style>/gi, ' ')
     .replace(/<script[\s\S]*?<\/script>/gi, ' ')
     .replace(/<[^>]+>/g, ' ')
-    .replace(/&#(\d+);/g, (_, n) => String.fromCharCode(Number(n)))
-    .replace(/&#x([a-f0-9]+);/gi, (_, h) => String.fromCharCode(parseInt(h, 16)))
+    .replace(/&#(\d+);/g, (_, n) => {
+      const cp = Number(n);
+      return Number.isInteger(cp) && cp >= 0 && cp <= 0x10ffff ? String.fromCodePoint(cp) : _;
+    })
+    .replace(/&#x([a-f0-9]+);/gi, (_, h) => {
+      const cp = parseInt(h, 16);
+      return Number.isInteger(cp) && cp >= 0 && cp <= 0x10ffff ? String.fromCodePoint(cp) : _;
+    })
     .replace(/&nbsp;/gi, ' ')
     .replace(/&rsquo;|&lsquo;/gi, "'")
     .replace(/&rdquo;|&ldquo;/gi, '"')
@@ -142,30 +148,28 @@ export async function scanArticlesForGiveaways(
     if (reachedCutoff || !cursor) break;
   }
 
-  // Hydrate author usernames for matched giveaways using userLiteCache (polite batches of 5, capped at 25 uncached)
+  // Hydrate author usernames in batches using trpcBatchGet (cuts API calls ~5x)
   const missingAuthors = Array.from(
     new Set(matches.filter((m) => m.authorId && !m.authorName && !userLiteCache.has(m.authorId)).map((m) => m.authorId))
   ).slice(0, 25);
 
-  for (let i = 0; i < missingAuthors.length; i += 5) {
-    const batch = missingAuthors.slice(i, i + 5);
-    await Promise.all(
-      batch.map(async (uid) => {
-        if (userLiteCache.has(uid)) return;
-        try {
-          const u = await trpcGet('user.getUserLite', { userId: uid }, apiKey);
-          if (u && (u._id || u.username)) {
-            userLiteCache.set(uid, {
-              id: u._id || uid,
-              username: u.username || uid,
-              level: u.leveling?.level ?? null,
-            });
-          }
-        } catch (_) {
-          // Ignore individual author lookup failures
-        }
-      })
-    );
+  for (let i = 0; i < missingAuthors.length; i += 10) {
+    const batch = missingAuthors.slice(i, i + 10);
+    const resList = await trpcBatchGet(
+      batch.map((uid) => ({ procedure: 'user.getUserLite', input: { userId: uid } })),
+      apiKey
+    ).catch(() => []);
+    for (let bi = 0; bi < batch.length; bi++) {
+      const uid = batch[bi];
+      const u = resList?.[bi];
+      if (u && (u._id || u.username)) {
+        userLiteCache.set(uid, {
+          id: u._id || uid,
+          username: u.username || uid,
+          level: u.leveling?.level ?? null,
+        });
+      }
+    }
   }
 
   for (const m of matches) {

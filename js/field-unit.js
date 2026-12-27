@@ -10,9 +10,9 @@
  *    with the real Edging Calculator, Active Wars pinging the map, quick ↗ links)
  */
 
-import { WARERA_WORLD_SNAPSHOT } from './world-snapshot.js?v=1.0.83-dev';
-import { WARERA_WORLD_GEO } from './world-geo.js?v=1.0.83-dev';
-import { trpcGet, trpcBatchGet } from './warera-api.js?v=1.0.83-dev';
+import { WARERA_WORLD_SNAPSHOT } from './world-snapshot.js?v=1.0.84-dev';
+import { WARERA_WORLD_GEO } from './world-geo.js?v=1.0.84-dev';
+import { trpcGet, trpcBatchGet } from './warera-api.js?v=1.0.84-dev';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 const WIDGET_STORAGE_KEY = 'wrr_field_unit_widgets_v1';
@@ -1000,15 +1000,20 @@ function readLiveEdgingStats() {
 }
 
 function calcWidgetEdgingTargets(s, hrs) {
-  const now = new Date();
-  const nextMin = (60 - now.getUTCMinutes()) % 60 || 60;
-  const targetMs = Date.now() + hrs * 3_600_000;
-  const firstTickMs = Date.now() + nextMin * 60_000;
-  const ticks = targetMs >= firstTickMs ? 1 + Math.floor((targetMs - firstTickMs) / 3_600_000) : 0;
+  const nowMs = Date.now();
+  const nextTickMs = (() => {
+    const now = new Date(nowMs);
+    const nextHour = new Date(now);
+    nextHour.setUTCHours(now.getUTCHours() + 1, 0, 0, 0);
+    return nextHour.getTime();
+  })();
+  const targetMs = nowMs + Math.max(0, Number(hrs) || 0) * 3_600_000;
+  const ticks = targetMs >= nextTickMs ? 1 + Math.floor((targetMs - nextTickMs) / 3_600_000) : 0;
   const hpT = Math.max(0, +(s.hpMax - ticks * s.hpRegen).toFixed(1));
   const hpS = Math.max(0, Math.min(s.hpCur, +(s.hpCur - hpT).toFixed(1)));
   const fT = Math.max(0, +(s.fdMax - ticks * s.fdRegen).toFixed(1));
-  const fS = Math.max(0, Math.min(s.fdCur, Math.floor(s.fdCur - fT + 1e-6)));
+  // Zero-waste discrete food spend (matches tools/edging/edging.js)
+  const fS = s.fdCur > fT + 1e-6 ? Math.max(0, Math.min(Math.floor(s.fdCur), Math.ceil(s.fdCur - fT - 1e-9))) : 0;
   return { hpT, hpS, fT, fS, ticks };
 }
 
@@ -1277,6 +1282,9 @@ function updateEdgingWidgetNumbers(overrideHours) {
 }
 
 function tickTelemetry() {
+  if (document.visibilityState && document.visibilityState !== 'visible') return;
+  const viewHome = document.getElementById('tool-view-home');
+  if (viewHome && viewHome.hidden) return;
   const realTick = document.getElementById('next-tick-countdown');
   const realText = realTick && realTick.textContent ? realTick.textContent.trim() : '';
   if (realText && realText !== '--:--') {

@@ -1,5 +1,5 @@
 /**
- * Toolagen — Skill Builder & Optimizer Tool Module (v1.0.83-dev)
+ * Toolagen — Skill Builder & Optimizer Tool Module (v1.0.84-dev)
  *
  * Persistent-shell architecture for 60fps surgical DOM updates:
  * 1. Hero Overview (Damage/d, Eco Income, Fight Income, Fight Cost, Net/d, Cost / 1M dmg)
@@ -10,7 +10,7 @@
  * 6. Collapsible Daily Costs & Income Breakdown
  */
 
-import { DEFAULT_DEMO_SNAPSHOT, loadBuilderSnapshot } from './api.js?v=1.0.83-dev';
+import { DEFAULT_DEMO_SNAPSHOT, loadBuilderSnapshot } from './api.js?v=1.0.84-dev';
 import {
   SKILL_DEFS,
   GEAR_CATALOG,
@@ -27,14 +27,14 @@ import {
   isGearLocked,
   normalizeGearAmmo,
   skillUpgradeCost,
-} from './engine.js?v=1.0.83-dev';
+} from './engine.js?v=1.0.84-dev';
 import {
   adviseNextLevelUps,
   solveMaxDamage,
   solveMaxProfit,
   solveGearOnly,
-} from './solver.js?v=1.0.83-dev';
-import { BUILDER_SCOPED_CSS } from './styles.js?v=1.0.83-dev';
+} from './solver.js?v=1.0.84-dev';
+import { BUILDER_SCOPED_CSS } from './styles.js?v=1.0.84-dev';
 
 const PREFS_KEY = 'toolagen_builder_prefs_v3';
 const SAVED_KEY = 'toolagen_builder_saved_v1';
@@ -48,7 +48,7 @@ const NET_PRESETS = [
 ];
 const BONUS_PRESETS = [0, 20, 50, 75, 100];
 const BOUNTY_PRESETS = [0, 30, 50, 75, 100];
-const ACTIVE_HOURS_PRESETS = [18, 20, 24];
+const ACTIVE_HOURS_PRESETS = [16, 18, 24];
 
 const playerMetaHtml = `
             <span class="meta-chip">Dmg/d <strong class="mono" id="bld-meta-dmg">—</strong></span>
@@ -691,7 +691,7 @@ export default {
                     }
                     <button type="button" class="btn btn-ghost dt-mini-btn" id="btn-bld-math">${st.showMath ? 'Hide Math ▴' : 'Show Math ▾'}</button>
                     <button type="button" class="btn btn-ghost dt-mini-btn" id="btn-bld-dismiss">Dismiss</button>
-                    <button type="button" class="btn btn-primary dt-mini-btn" id="btn-bld-apply">Apply Plan</button>
+                    ${prev.verdict === 'SAVE_SP' ? '' : '<button type="button" class="btn btn-primary dt-mini-btn" id="btn-bld-apply">Apply Plan</button>'}
                   </div>
                 </div>
                 <p class="bld-verdict-body">${escapeHtml(prev.body)}</p>
@@ -796,11 +796,12 @@ export default {
               </div>
             </div>
             <div class="bld-setting-row">
-              <span>Active Hours / day</span>
+              <span title="Pill ON caps burst regen window to 18h (1.8×)">Active Hours / day</span>
               <div class="bld-pill-group">
                 ${ACTIVE_HOURS_PRESETS.map((h) => `<button type="button" class="bld-pill is-sm${Number(s.activeHours) === h ? ' is-active' : ''}" data-bld-active-hrs="${h}">${h}h</button>`).join('')}
               </div>
             </div>
+            <div class="bld-setting-hint">Pill ON caps burst window to 18h (1.8× regen)</div>
 
             <div class="bld-chk-list">
               <div class="bld-chk-row"><label class="checkbox-label"><input type="checkbox" data-bld-flag="includeScrap"${s.includeScrap ? ' checked' : ''} /><span>Scrap Refund</span></label><span class="bld-chk-val" id="bld-cv-scrap">+${fmtMoney(ledger.scrapRefund, 1)}c</span></div>
@@ -811,7 +812,7 @@ export default {
             </div>
             ${!s.autoLootEv ? `<label class="bld-setting-row"><span>Custom Loot / 1M</span><input type="number" class="bld-setting-input" data-bld-setting="customLootPer1M" value="${s.customLootPer1M}" /></label>` : ''}
             <div class="bld-chk-grid">
-              <label class="checkbox-label"><input type="checkbox" data-bld-flag="strategicBonus"${s.strategicBonus ? ' checked' : ''} /><span>Strategic (+8%)</span></label>
+              <label class="checkbox-label"><input type="checkbox" data-bld-flag="strategicBonus"${s.strategicBonus ? ' checked' : ''} /><span>Strategic Res.</span></label>
               <label class="checkbox-label"><input type="checkbox" data-bld-flag="tournamentBonus"${s.tournamentBonus ? ' checked' : ''} /><span>Tourney (+12%)</span></label>
             </div>
           </div>
@@ -1022,12 +1023,16 @@ export default {
             <div class="bld-ledger-row"><span>Armor wear (non-dodged)</span><span>-${fmtMoney(ledger.armorWear, 1)}c</span></div>
           </div>
           <div class="bld-ledger-col">
-            <div class="bld-ledger-head is-inc"><span>Daily Income</span><span>+${fmtMoney(ledger.totalIncome, 1)}c</span></div>
-            <div class="bld-ledger-row"><span>Self work (${Math.round(combatStats.energyWork)} energy)</span><span>+${fmtMoney(ledger.selfWorkIncome, 1)}c</span></div>
-            <div class="bld-ledger-row"><span>Companies (${combatStats.companiesCount} × mgmt)</span><span>+${fmtMoney(ledger.companiesIncome, 1)}c</span></div>
-            <div class="bld-ledger-row"><span>Missions + Daily + Leagues</span><span>+${fmtMoney(ledger.missionsIncome + ledger.leaguesIncome, 1)}c</span></div>
-            <div class="bld-ledger-row"><span>Cases (${Math.round(combatStats.hitsPerDay)} × ${combatStats.lootChancePct.toFixed(0)}%)</span><span>+${fmtMoney(ledger.casesIncome, 1)}c</span></div>
-            <div class="bld-ledger-row"><span>Battle loot + Bounty (${st.build.settings.bountyPer1M}c/1M)</span><span>+${fmtMoney(ledger.battleLootIncome + ledger.bountyIncome, 1)}c</span></div>
+            <div class="bld-ledger-head is-inc"><span>Economy Income</span><span>+${fmtMoney(ledger.ecoIncome, 1)}c</span></div>
+            <div class="bld-ledger-row"><span>Companies (AE, ×${combatStats.companiesCount})</span><span>+${fmtMoney(ledger.autoEngineIncome, 1)}c</span></div>
+            <div class="bld-ledger-row"><span>Employees (MGMT ${combatStats.mgmtVal})</span><span>+${fmtMoney(ledger.employeesIncome, 1)}c</span></div>
+            <div class="bld-ledger-row"><span>Self work (${Math.round(combatStats.energyWork)}/${Math.round(combatStats.energyWorkCap)} eng)</span><span>+${fmtMoney(ledger.selfWorkIncome, 1)}c</span></div>
+            <div class="bld-ledger-row"><span>Missions + Daily</span><span>+${fmtMoney(ledger.missionsIncome, 1)}c</span></div>
+            <div class="bld-ledger-row"><span>Weekly Leagues</span><span>+${fmtMoney(ledger.leaguesIncome, 1)}c</span></div>
+            <div class="bld-ledger-head is-inc" style="margin-top:8px"><span>Fight Income</span><span>+${fmtMoney(ledger.fightIncome, 1)}c</span></div>
+            <div class="bld-ledger-row"><span>Cases (${Math.round(combatStats.hitsPerDay * combatStats.precisionPct / 100)} hit × ${combatStats.lootChancePct.toFixed(0)}%)</span><span>+${fmtMoney(ledger.casesIncome, 1)}c</span></div>
+            <div class="bld-ledger-row"><span>Battle loot</span><span>+${fmtMoney(ledger.battleLootIncome, 1)}c</span></div>
+            <div class="bld-ledger-row"><span>Bounty (${st.build.settings.bountyPer1M}c/1M)</span><span>+${fmtMoney(ledger.bountyIncome, 1)}c</span></div>
             <div class="bld-ledger-row"><span>Scrap refund (0%-break)</span><span>+${fmtMoney(ledger.scrapRefund, 1)}c</span></div>
           </div>
         </div>
@@ -1112,6 +1117,12 @@ export default {
           includeMissions: keepPrefs.includeMissions,
           includeLeagues: keepPrefs.includeLeagues,
           activeHours: keepPrefs.activeHours,
+          autoLootEv: keepPrefs.autoLootEv,
+          customLootPer1M: keepPrefs.customLootPer1M,
+          strategicBonus: keepPrefs.strategicBonus,
+          tournamentBonus: keepPrefs.tournamentBonus,
+          energyAuto: keepPrefs.energyAuto,
+          ...(keepPrefs.energyAuto === false ? { energyWork: keepPrefs.energyWork } : {}),
         };
         st.loadedUserId = snap.userId || '';
         st.activeSolver = null;
@@ -1175,7 +1186,7 @@ export default {
         }
         const hrsBtn = target.closest('[data-bld-active-hrs]');
         if (hrsBtn) {
-          st.build.settings.activeHours = Number(hrsBtn.dataset.bldActiveHrs) || 18;
+          st.build.settings.activeHours = Number(hrsBtn.dataset.bldActiveHrs) || 24;
           persistPrefs();
           maybeRefreshVerdict();
           return;
@@ -1352,10 +1363,24 @@ export default {
             st.undoStack.push(cloneState(st.build));
             st.build.level = Number(parsed.l) || st.build.level;
             st.build.masteryPoints = Number(parsed.mp) || 0;
-            st.build.skills = { ...st.build.skills, ...parsed.sk };
-            if (parsed.ms) st.build.mastery = { ...st.build.mastery, ...parsed.ms };
+            if (parsed.sk && typeof parsed.sk === 'object') {
+              for (const def of SKILL_DEFS) {
+                if (parsed.sk[def.id] != null) {
+                  st.build.skills[def.id] = Math.max(0, Math.min(def.maxLvl, Math.round(Number(parsed.sk[def.id]) || 0)));
+                }
+              }
+            }
+            if (parsed.ms && typeof parsed.ms === 'object') {
+              for (const def of SKILL_DEFS) {
+                if (parsed.ms[def.id] != null) {
+                  st.build.mastery[def.id] = Math.max(0, Math.min(10, Math.round(Number(parsed.ms[def.id]) || 0)));
+                }
+              }
+            }
             st.build.gear = normalizeGearAmmo({ ...st.build.gear, ...parsed.g });
             if (parsed.st) st.build.settings = { ...st.build.settings, ...parsed.st };
+            st.activeSolver = null;
+            st.verdict = null;
             st.inlineDrawer = null;
             refreshHeatmap();
             host.ui.showBanner('Imported build code.', 'ok');

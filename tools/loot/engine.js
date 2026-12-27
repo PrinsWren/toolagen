@@ -23,12 +23,16 @@ export function extractFoodOptions(itemsCfg = {}) {
     if (!isFood) continue;
     const fb = fallbackById.get(code);
     const rawPct =
+      cfg.flatStats?.healthRegenPercent ??
       cfg.flatStats?.health ??
       cfg.healPercent ??
       cfg.healthRegen ??
       cfg.health ??
       fb?.healPct;
-    const healPct = Number(rawPct);
+    const rawNum = Number(rawPct);
+    const healPct = Number.isFinite(rawNum) && rawNum > 0
+      ? (rawNum <= 1 ? rawNum * 100 : rawNum)
+      : 0;
     if (!Number.isFinite(healPct) || healPct <= 0) continue;
     const prettyName = code
       .replace(/([a-z])([A-Z])/g, '$1 $2')
@@ -180,7 +184,7 @@ export function computePlayerCombatCapability(
   const lootChancePct = Math.max(0, Number(combatStats.lootChancePct) || 5);
 
   const hpCostPerHit = Math.max(1, 10 * (1 - armorPct / 100));
-  const avgHpPerClick = Math.max(0.5, hpCostPerHit * (1 - dodgePct / 100));
+  const avgHpPerClick = Math.max(0.1, hpCostPerHit * (1 - dodgePct / 100));
 
   const foodUnitsUsable = useFood ? Math.floor(foodCur + 1e-6) : 0;
   const foodHealHp = foodUnitsUsable * (hpMax * (Math.max(0, Number(foodHealPct) || 0) / 100));
@@ -189,10 +193,14 @@ export function computePlayerCombatCapability(
   const fullBarHits = hpMax < 10 ? 0 : 1 + Math.floor((hpMax - 10) / avgHpPerClick);
   const availableHpNow = maxHitsNow * avgHpPerClick;
 
-  const baseAtk = attackTotal * (1 + Math.max(0, Number(ammoBonusPct) || 0) / 100);
-  const p = precisionPct / 100;
-  const c = critChance / 100;
-  const d = critDmg / 100;
+  const rawPrecision = Number(combatStats.precisionPct) || 0;
+  const precisionOverflowAtk = Math.max(0, rawPrecision - 100) * 4;
+  const rawCritChance = Number(combatStats.critChance) || 0;
+  const critOverflowCdmg = Math.max(0, rawCritChance - 100) * 4;
+  const baseAtk = (attackTotal + precisionOverflowAtk) * (1 + Math.max(0, Number(ammoBonusPct) || 0) / 100);
+  const p = clamp(rawPrecision, 0, 100) / 100;
+  const c = clamp(rawCritChance, 0, 100) / 100;
+  const d = (critDmg + critOverflowCdmg) / 100;
   // WarEra combat: misses deal flat 0.5x baseAtk and cannot crit
   const avgDmgPerHit = baseAtk * ((1 - p) * 0.5 + p * (1 + c * d));
 
@@ -484,8 +492,8 @@ export function scoreBattleOpportunities(
         .sort((a, b) => b.rarityRank - a.rarityRank || a.minDmgNeeded - b.minDmgNeeded)
         .map((t) => ({
           ...t,
-          claimableNow: Boolean(cap && cap.maxHitsNow > 0 && burstDmg >= t.minDmgNeeded),
-          hitsNeeded: avgDmg > 0 ? Math.max(1, Math.ceil(t.minDmgNeeded / avgDmg)) : null,
+          claimableNow: t.minDmgNeeded === 0 ? true : Boolean(cap && cap.maxHitsNow > 0 && burstDmg >= t.minDmgNeeded),
+          hitsNeeded: t.minDmgNeeded === 0 ? 0 : (avgDmg > 0 ? Math.max(1, Math.ceil(t.minDmgNeeded / avgDmg)) : null),
         }));
 
       const rawTotalLootSlots = withLoot.length;
@@ -498,11 +506,9 @@ export function scoreBattleOpportunities(
         if (lootLadder.length === 0) continue;
       }
 
-      const reachableLadder = cap && cap.maxHitsNow > 0
-        ? lootLadder.filter((t) => t.claimableNow)
-        : [];
+      const reachableLadder = lootLadder.filter((t) => t.claimableNow);
       const reachableByCurrentCap = cap
-        ? cap.maxHitsNow > 0 && reachableLadder.length > 0
+        ? reachableLadder.length > 0
         : true;
 
       if (limitToCapability && cap) {
