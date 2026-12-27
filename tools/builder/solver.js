@@ -1,5 +1,5 @@
 /**
- * Toolagen — Skill & Build Optimizer Solver Engine (v1.0.84-dev)
+ * Toolagen — Skill & Build Optimizer Solver Engine (v1.0.85-dev)
  *
  * Pure discrete optimizers with strict WarEra legality:
  * - Weapon + Ammo rule: knife => 'none'; firearms => lightAmmo/ammo/heavyAmmo ONLY.
@@ -27,7 +27,7 @@ import {
   isGearLocked,
   normalizeGearAmmo,
   skillUpgradeCost,
-} from './engine.js?v=1.0.84-dev';
+} from './engine.js?v=1.0.85-dev';
 
 const fmtK = (v) => (v >= 0 ? '+' : '') + (v / 1000).toFixed(1) + 'K';
 const fmtC = (v) => (v >= 0 ? '+' : '') + v.toFixed(1) + 'c';
@@ -683,8 +683,11 @@ function runSkillAndGearSearch(state, snapshot, { goal = 'damage', includeFronti
     if (!fast && !isGearLocked(state, 'weapon') && !ammoLockedNone) {
       const strictScore = makeGearScorer(state, 'damage', null);
       const baseSeed = bestFeasible ? bestFeasible.state : bestFallback?.state;
-      if (baseSeed) {
-        for (const wId of ['rifle', 'sniper', 'tank', 'jet']) {
+      const freshLambda = lamHigh || 1800;
+      const freshScore = makeGearScorer(state, 'damage', freshLambda);
+      for (const wId of ['rifle', 'sniper', 'tank', 'jet']) {
+        // 1) Polish from best current seed with this weapon locked
+        if (baseSeed) {
           const s = cloneState(baseSeed);
           s.gear.weapon = wId;
           normalizeGearAmmo(s.gear);
@@ -702,6 +705,33 @@ function runSkillAndGearSearch(state, snapshot, { goal = 'damage', includeFronti
           normalizeGearAmmo(s.gear);
           consider({ state: s, ev: evaluateBuild(s, snapshot) }, null);
         }
+        // 2) Fresh-skill basin escape (lets Tank/Sniper drop eco skills like COMP/ENG/PROD)
+        const sf = cloneState(state);
+        for (const def of unlockedDefs) sf.skills[def.id] = 0;
+        if (!isGearLocked(state, 'pill')) sf.gear.pill = 'on';
+        if (!isGearLocked(state, 'ammo')) sf.gear.ammo = 'lightAmmo';
+        for (const slot of ARMOR_SLOTS) {
+          if (!isGearLocked(state, slot)) sf.gear[slot] = GEAR_CATALOG[slot][4].id; // Epic
+        }
+        sf.gear.weapon = wId;
+        normalizeGearAmmo(sf.gear);
+        sf.locks.gear.weapon = true;
+        polishSkills(sf, snapshot, unlockedDefs, spBudget, freshScore, state, {
+          maxPasses: 3,
+          allowTwoDown: false,
+        });
+        const fgOpt = solveGearOnly(sf, snapshot, { goal: 'damage', lambda: null, fast: true });
+        sf.gear = normalizeGearAmmo({ ...fgOpt.proposedState.gear });
+        polishSkills(sf, snapshot, unlockedDefs, spBudget, strictScore, state, {
+          maxPasses: 3,
+          allowTwoDown: false,
+        });
+        if (unlockedArmorSlots.length > 0) {
+          optimizeArmorPerSlot(sf, snapshot, strictScore, unlockedArmorSlots, 2);
+        }
+        sf.locks.gear.weapon = Boolean(state.locks?.gear?.weapon);
+        normalizeGearAmmo(sf.gear);
+        consider({ state: sf, ev: evaluateBuild(sf, snapshot) }, null);
       }
     }
 

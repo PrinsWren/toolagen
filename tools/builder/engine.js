@@ -1,5 +1,5 @@
 /**
- * Toolagen — Skill & Build Optimizer Pure Simulation Engine (v1.0.84-dev)
+ * Toolagen — Skill & Build Optimizer Pure Simulation Engine (v1.0.85-dev)
  *
  * Clean-room daily combat & economy EV model verified against live WarEra mechanics:
  * - Exact 13 skill curves (matched 1:1 to live WarEra profiles):
@@ -14,8 +14,8 @@
  * - Defaults: Bounty 0 cc/1M, Battle Bonus +50%, Active Hours 18h/day.
  */
 
-import { SCRAPS_AT_100, FALLBACK_MARKET_MULT } from '../cases/engine.js?v=1.0.84-dev';
-import { getGearIconSvg } from '../loot/engine.js?v=1.0.84-dev';
+import { SCRAPS_AT_100, FALLBACK_MARKET_MULT } from '../cases/engine.js?v=1.0.85-dev';
+import { getGearIconSvg } from '../loot/engine.js?v=1.0.85-dev';
 
 export { SCRAPS_AT_100, FALLBACK_MARKET_MULT, getGearIconSvg };
 
@@ -90,7 +90,7 @@ export const GEAR_CATALOG = {
     { id: 'gun', code: 'gun', label: 'Gun', rarity: 'uncommon', atk: 62, critChance: 6, usesAmmo: true, fallbackPrice: 4.5 },
     { id: 'rifle', code: 'rifle', label: 'Rifle', rarity: 'rare', atk: 90, critChance: 11, usesAmmo: true, fallbackPrice: 14.5 },
     { id: 'sniper', code: 'sniper', label: 'Sniper', rarity: 'epic', atk: 122, critChance: 17, usesAmmo: true, fallbackPrice: 51 },
-    { id: 'tank', code: 'tank', label: 'Tank', rarity: 'legendary', atk: 165, critChance: 24, usesAmmo: true, fallbackPrice: 159 },
+    { id: 'tank', code: 'tank', label: 'Tank', rarity: 'legendary', atk: 168, critChance: 29, usesAmmo: true, fallbackPrice: 159 },
     { id: 'jet', code: 'jet', label: 'Jet', rarity: 'mythic', atk: 220, critChance: 32, usesAmmo: true, fallbackPrice: 405 },
   ],
   ammo: [
@@ -113,7 +113,7 @@ export const GEAR_CATALOG = {
     { id: 'chest1', code: 'chest1', label: 'Common Chest', rarity: 'common', armor: 5, fallbackPrice: 1.5 },
     { id: 'chest2', code: 'chest2', label: 'Uncommon Chest', rarity: 'uncommon', armor: 9, fallbackPrice: 4.5 },
     { id: 'chest3', code: 'chest3', label: 'Rare Chest', rarity: 'rare', armor: 14, fallbackPrice: 14.5 },
-    { id: 'chest4', code: 'chest4', label: 'Epic Chest', rarity: 'epic', armor: 24, fallbackPrice: 51 },
+    { id: 'chest4', code: 'chest4', label: 'Epic Chest', rarity: 'epic', armor: 29, fallbackPrice: 51 },
     { id: 'chest5', code: 'chest5', label: 'Leg. Chest', rarity: 'legendary', armor: 40, fallbackPrice: 159 },
     { id: 'chest6', code: 'chest6', label: 'Mythic Chest', rarity: 'mythic', armor: 60, fallbackPrice: 405 },
   ],
@@ -131,7 +131,7 @@ export const GEAR_CATALOG = {
     { id: 'pants1', code: 'pants1', label: 'Common Pants', rarity: 'common', armor: 5, fallbackPrice: 1.5 },
     { id: 'pants2', code: 'pants2', label: 'Uncommon Pants', rarity: 'uncommon', armor: 9, fallbackPrice: 4.5 },
     { id: 'pants3', code: 'pants3', label: 'Rare Pants', rarity: 'rare', armor: 14, fallbackPrice: 14.5 },
-    { id: 'pants4', code: 'pants4', label: 'Epic Pants', rarity: 'epic', armor: 23, fallbackPrice: 51 },
+    { id: 'pants4', code: 'pants4', label: 'Epic Pants', rarity: 'epic', armor: 29, fallbackPrice: 51 },
     { id: 'pants5', code: 'pants5', label: 'Leg. Pants', rarity: 'legendary', armor: 39, fallbackPrice: 159 },
     { id: 'pants6', code: 'pants6', label: 'Mythic Pants', rarity: 'mythic', armor: 58, fallbackPrice: 405 },
   ],
@@ -140,7 +140,7 @@ export const GEAR_CATALOG = {
     { id: 'boots1', code: 'boots1', label: 'Common Boots', rarity: 'common', dodge: 5, fallbackPrice: 1.5 },
     { id: 'boots2', code: 'boots2', label: 'Uncommon Boots', rarity: 'uncommon', dodge: 9, fallbackPrice: 4.5 },
     { id: 'boots3', code: 'boots3', label: 'Rare Boots', rarity: 'rare', dodge: 14, fallbackPrice: 14.5 },
-    { id: 'boots4', code: 'boots4', label: 'Epic Boots', rarity: 'epic', dodge: 24, fallbackPrice: 51 },
+    { id: 'boots4', code: 'boots4', label: 'Epic Boots', rarity: 'epic', dodge: 23, fallbackPrice: 51 },
     { id: 'boots5', code: 'boots5', label: 'Leg. Boots', rarity: 'legendary', dodge: 40, fallbackPrice: 159 },
     { id: 'boots6', code: 'boots6', label: 'Mythic Boots', rarity: 'mythic', dodge: 60, fallbackPrice: 405 },
   ],
@@ -497,7 +497,7 @@ export function evaluateBuild(state, snapshot = null) {
   const eliteCaseEv = Number.isFinite(liveCase2) && liveCase2 > 0
     ? liveCase2
     : (Number(snapshot?.eliteCaseEv) > 0 ? Number(snapshot.eliteCaseEv) : 35.0);
-  const ppCoinValue = Number(snapshot?.ppCoinValue) > 0 ? Number(snapshot.ppCoinValue) : 0.251;
+  const ppCoinValue = Number(snapshot?.ppCoinValue) > 0 ? Number(snapshot.ppCoinValue) : 0.1045;
   const companyBaseNetPerDay = Number(snapshot?.companyBaseNetPerDay) > 0 ? Number(snapshot.companyBaseNetPerDay) : 31.49;
 
   // Derived combat stats
@@ -595,7 +595,8 @@ export function evaluateBuild(state, snapshot = null) {
     : clamp(Number(s.energyWork) || 0, 0, energyWorkCap);
   const productionPp = Math.max(1, statOf('production'));
 
-  const selfWorkIncome = (energyWork / 10) * productionPp * ppCoinValue;
+  const energyRegenMult = activeHours / 10; // 2.4x at 24h (10%/h regen)
+  const selfWorkIncome = ((energyWork * energyRegenMult) / 10) * productionPp * ppCoinValue;
   // Split company income into Automated Engine (unaffected by Management) + Employees (+0.8%/MGMT net)
   const autoEnginePerComp = companyBaseNetPerDay * (15.09 / 31.49);
   const employeesPerComp = companyBaseNetPerDay * (16.40 / 31.49);

@@ -10187,7 +10187,7 @@ body.fu-body[data-fu-mode='dark'] .fu-player-pill {
         </div>
 
         <p class="footer-note fu-footer-note mono">
-          <span>Toolagen <span id="footer-version">v1.0.84-dev</span> · WarEra tools by Bornagen</span>
+          <span>Toolagen <span id="footer-version">v1.0.85-dev</span> · WarEra tools by Bornagen</span>
           <span class="footer-sep" id="branch-switch-sep" aria-hidden="true" hidden>·</span>
           <a href="../" class="footer-link" id="branch-switch-link" hidden>Stable (main)</a>
         </p>
@@ -17945,7 +17945,7 @@ __exports["computeCaseLuckStats"] = computeCaseLuckStats;
   // === tools/builder/engine.js ===
   __modules["tools/builder/engine.js"] = function (__exports, __require) {
 /**
- * Toolagen — Skill & Build Optimizer Pure Simulation Engine (v1.0.84-dev)
+ * Toolagen — Skill & Build Optimizer Pure Simulation Engine (v1.0.85-dev)
  *
  * Clean-room daily combat & economy EV model verified against live WarEra mechanics:
  * - Exact 13 skill curves (matched 1:1 to live WarEra profiles):
@@ -18033,7 +18033,7 @@ const GEAR_CATALOG = {
     { id: 'gun', code: 'gun', label: 'Gun', rarity: 'uncommon', atk: 62, critChance: 6, usesAmmo: true, fallbackPrice: 4.5 },
     { id: 'rifle', code: 'rifle', label: 'Rifle', rarity: 'rare', atk: 90, critChance: 11, usesAmmo: true, fallbackPrice: 14.5 },
     { id: 'sniper', code: 'sniper', label: 'Sniper', rarity: 'epic', atk: 122, critChance: 17, usesAmmo: true, fallbackPrice: 51 },
-    { id: 'tank', code: 'tank', label: 'Tank', rarity: 'legendary', atk: 165, critChance: 24, usesAmmo: true, fallbackPrice: 159 },
+    { id: 'tank', code: 'tank', label: 'Tank', rarity: 'legendary', atk: 168, critChance: 29, usesAmmo: true, fallbackPrice: 159 },
     { id: 'jet', code: 'jet', label: 'Jet', rarity: 'mythic', atk: 220, critChance: 32, usesAmmo: true, fallbackPrice: 405 },
   ],
   ammo: [
@@ -18056,7 +18056,7 @@ const GEAR_CATALOG = {
     { id: 'chest1', code: 'chest1', label: 'Common Chest', rarity: 'common', armor: 5, fallbackPrice: 1.5 },
     { id: 'chest2', code: 'chest2', label: 'Uncommon Chest', rarity: 'uncommon', armor: 9, fallbackPrice: 4.5 },
     { id: 'chest3', code: 'chest3', label: 'Rare Chest', rarity: 'rare', armor: 14, fallbackPrice: 14.5 },
-    { id: 'chest4', code: 'chest4', label: 'Epic Chest', rarity: 'epic', armor: 24, fallbackPrice: 51 },
+    { id: 'chest4', code: 'chest4', label: 'Epic Chest', rarity: 'epic', armor: 29, fallbackPrice: 51 },
     { id: 'chest5', code: 'chest5', label: 'Leg. Chest', rarity: 'legendary', armor: 40, fallbackPrice: 159 },
     { id: 'chest6', code: 'chest6', label: 'Mythic Chest', rarity: 'mythic', armor: 60, fallbackPrice: 405 },
   ],
@@ -18074,7 +18074,7 @@ const GEAR_CATALOG = {
     { id: 'pants1', code: 'pants1', label: 'Common Pants', rarity: 'common', armor: 5, fallbackPrice: 1.5 },
     { id: 'pants2', code: 'pants2', label: 'Uncommon Pants', rarity: 'uncommon', armor: 9, fallbackPrice: 4.5 },
     { id: 'pants3', code: 'pants3', label: 'Rare Pants', rarity: 'rare', armor: 14, fallbackPrice: 14.5 },
-    { id: 'pants4', code: 'pants4', label: 'Epic Pants', rarity: 'epic', armor: 23, fallbackPrice: 51 },
+    { id: 'pants4', code: 'pants4', label: 'Epic Pants', rarity: 'epic', armor: 29, fallbackPrice: 51 },
     { id: 'pants5', code: 'pants5', label: 'Leg. Pants', rarity: 'legendary', armor: 39, fallbackPrice: 159 },
     { id: 'pants6', code: 'pants6', label: 'Mythic Pants', rarity: 'mythic', armor: 58, fallbackPrice: 405 },
   ],
@@ -18083,7 +18083,7 @@ const GEAR_CATALOG = {
     { id: 'boots1', code: 'boots1', label: 'Common Boots', rarity: 'common', dodge: 5, fallbackPrice: 1.5 },
     { id: 'boots2', code: 'boots2', label: 'Uncommon Boots', rarity: 'uncommon', dodge: 9, fallbackPrice: 4.5 },
     { id: 'boots3', code: 'boots3', label: 'Rare Boots', rarity: 'rare', dodge: 14, fallbackPrice: 14.5 },
-    { id: 'boots4', code: 'boots4', label: 'Epic Boots', rarity: 'epic', dodge: 24, fallbackPrice: 51 },
+    { id: 'boots4', code: 'boots4', label: 'Epic Boots', rarity: 'epic', dodge: 23, fallbackPrice: 51 },
     { id: 'boots5', code: 'boots5', label: 'Leg. Boots', rarity: 'legendary', dodge: 40, fallbackPrice: 159 },
     { id: 'boots6', code: 'boots6', label: 'Mythic Boots', rarity: 'mythic', dodge: 60, fallbackPrice: 405 },
   ],
@@ -18440,7 +18440,7 @@ function evaluateBuild(state, snapshot = null) {
   const eliteCaseEv = Number.isFinite(liveCase2) && liveCase2 > 0
     ? liveCase2
     : (Number(snapshot?.eliteCaseEv) > 0 ? Number(snapshot.eliteCaseEv) : 35.0);
-  const ppCoinValue = Number(snapshot?.ppCoinValue) > 0 ? Number(snapshot.ppCoinValue) : 0.251;
+  const ppCoinValue = Number(snapshot?.ppCoinValue) > 0 ? Number(snapshot.ppCoinValue) : 0.1045;
   const companyBaseNetPerDay = Number(snapshot?.companyBaseNetPerDay) > 0 ? Number(snapshot.companyBaseNetPerDay) : 31.49;
 
   // Derived combat stats
@@ -18538,7 +18538,8 @@ function evaluateBuild(state, snapshot = null) {
     : clamp(Number(s.energyWork) || 0, 0, energyWorkCap);
   const productionPp = Math.max(1, statOf('production'));
 
-  const selfWorkIncome = (energyWork / 10) * productionPp * ppCoinValue;
+  const energyRegenMult = activeHours / 10; // 2.4x at 24h (10%/h regen)
+  const selfWorkIncome = ((energyWork * energyRegenMult) / 10) * productionPp * ppCoinValue;
   // Split company income into Automated Engine (unaffected by Management) + Employees (+0.8%/MGMT net)
   const autoEnginePerComp = companyBaseNetPerDay * (15.09 / 31.49);
   const employeesPerComp = companyBaseNetPerDay * (16.40 / 31.49);
@@ -18735,7 +18736,7 @@ __exports["getGearIconSvg"] = getGearIconSvg;
   // === tools/builder/api.js ===
   __modules["tools/builder/api.js"] = function (__exports, __require) {
 /**
- * Toolagen — Skill & Build Optimizer API Loader (v1.0.84-dev)
+ * Toolagen — Skill & Build Optimizer API Loader (v1.0.85-dev)
  *
  * Strictly read-only GET queries via WarEra's official public tRPC API.
  * Auto-loads:
@@ -18792,7 +18793,7 @@ const DEFAULT_DEMO_SNAPSHOT = {
   itemCatalogStats: {},
   caseEv: 3.8,
   eliteCaseEv: 35.0,
-  ppCoinValue: 0.251,
+  ppCoinValue: 0.1045,
   companyBaseNetPerDay: 31.49,
   defaultBountyPer1M: 0,
   defaultBattleBonusPct: 50,
@@ -18962,7 +18963,7 @@ function estimatePpCoinValue(gameConfig, prices) {
   }
   if (!samples.length) return DEFAULT_DEMO_SNAPSHOT.ppCoinValue;
   samples.sort((a, b) => a - b);
-  return samples[Math.floor(samples.length * 0.5)];
+  return samples[Math.floor(samples.length * 0.75)];
 }
 
 function robustMedianOrTrim(arr) {
@@ -19259,7 +19260,7 @@ __exports["loadBuilderSnapshot"] = loadBuilderSnapshot;
   // === tools/builder/solver.js ===
   __modules["tools/builder/solver.js"] = function (__exports, __require) {
 /**
- * Toolagen — Skill & Build Optimizer Solver Engine (v1.0.84-dev)
+ * Toolagen — Skill & Build Optimizer Solver Engine (v1.0.85-dev)
  *
  * Pure discrete optimizers with strict WarEra legality:
  * - Weapon + Ammo rule: knife => 'none'; firearms => lightAmmo/ammo/heavyAmmo ONLY.
@@ -19929,8 +19930,11 @@ function runSkillAndGearSearch(state, snapshot, { goal = 'damage', includeFronti
     if (!fast && !isGearLocked(state, 'weapon') && !ammoLockedNone) {
       const strictScore = makeGearScorer(state, 'damage', null);
       const baseSeed = bestFeasible ? bestFeasible.state : bestFallback?.state;
-      if (baseSeed) {
-        for (const wId of ['rifle', 'sniper', 'tank', 'jet']) {
+      const freshLambda = lamHigh || 1800;
+      const freshScore = makeGearScorer(state, 'damage', freshLambda);
+      for (const wId of ['rifle', 'sniper', 'tank', 'jet']) {
+        // 1) Polish from best current seed with this weapon locked
+        if (baseSeed) {
           const s = cloneState(baseSeed);
           s.gear.weapon = wId;
           normalizeGearAmmo(s.gear);
@@ -19948,6 +19952,33 @@ function runSkillAndGearSearch(state, snapshot, { goal = 'damage', includeFronti
           normalizeGearAmmo(s.gear);
           consider({ state: s, ev: evaluateBuild(s, snapshot) }, null);
         }
+        // 2) Fresh-skill basin escape (lets Tank/Sniper drop eco skills like COMP/ENG/PROD)
+        const sf = cloneState(state);
+        for (const def of unlockedDefs) sf.skills[def.id] = 0;
+        if (!isGearLocked(state, 'pill')) sf.gear.pill = 'on';
+        if (!isGearLocked(state, 'ammo')) sf.gear.ammo = 'lightAmmo';
+        for (const slot of ARMOR_SLOTS) {
+          if (!isGearLocked(state, slot)) sf.gear[slot] = GEAR_CATALOG[slot][4].id; // Epic
+        }
+        sf.gear.weapon = wId;
+        normalizeGearAmmo(sf.gear);
+        sf.locks.gear.weapon = true;
+        polishSkills(sf, snapshot, unlockedDefs, spBudget, freshScore, state, {
+          maxPasses: 3,
+          allowTwoDown: false,
+        });
+        const fgOpt = solveGearOnly(sf, snapshot, { goal: 'damage', lambda: null, fast: true });
+        sf.gear = normalizeGearAmmo({ ...fgOpt.proposedState.gear });
+        polishSkills(sf, snapshot, unlockedDefs, spBudget, strictScore, state, {
+          maxPasses: 3,
+          allowTwoDown: false,
+        });
+        if (unlockedArmorSlots.length > 0) {
+          optimizeArmorPerSlot(sf, snapshot, strictScore, unlockedArmorSlots, 2);
+        }
+        sf.locks.gear.weapon = Boolean(state.locks?.gear?.weapon);
+        normalizeGearAmmo(sf.gear);
+        consider({ state: sf, ev: evaluateBuild(sf, snapshot) }, null);
       }
     }
 
@@ -21429,7 +21460,7 @@ __exports["BUILDER_SCOPED_CSS"] = BUILDER_SCOPED_CSS;
   // === tools/builder/index.js ===
   __modules["tools/builder/index.js"] = function (__exports, __require) {
 /**
- * Toolagen — Skill Builder & Optimizer Tool Module (v1.0.84-dev)
+ * Toolagen — Skill Builder & Optimizer Tool Module (v1.0.85-dev)
  *
  * Persistent-shell architecture for 60fps surgical DOM updates:
  * 1. Hero Overview (Damage/d, Eco Income, Fight Income, Fight Cost, Net/d, Cost / 1M dmg)
@@ -22433,7 +22464,7 @@ __exports.default = {
             <div class="bld-ledger-head is-inc"><span>Economy Income</span><span>+${fmtMoney(ledger.ecoIncome, 1)}c</span></div>
             <div class="bld-ledger-row"><span>Companies (AE, ×${combatStats.companiesCount})</span><span>+${fmtMoney(ledger.autoEngineIncome, 1)}c</span></div>
             <div class="bld-ledger-row"><span>Employees (MGMT ${combatStats.mgmtVal})</span><span>+${fmtMoney(ledger.employeesIncome, 1)}c</span></div>
-            <div class="bld-ledger-row"><span>Self work (${Math.round(combatStats.energyWork)}/${Math.round(combatStats.energyWorkCap)} eng)</span><span>+${fmtMoney(ledger.selfWorkIncome, 1)}c</span></div>
+            <div class="bld-ledger-row"><span>Self work (${Math.round(combatStats.energyWork)}/${Math.round(combatStats.energyWorkCap)} eng × ${(combatStats.activeHours / 10).toFixed(1)})</span><span>+${fmtMoney(ledger.selfWorkIncome, 1)}c</span></div>
             <div class="bld-ledger-row"><span>Missions + Daily</span><span>+${fmtMoney(ledger.missionsIncome, 1)}c</span></div>
             <div class="bld-ledger-row"><span>Weekly Leagues</span><span>+${fmtMoney(ledger.leaguesIncome, 1)}c</span></div>
             <div class="bld-ledger-head is-inc" style="margin-top:8px"><span>Fight Income</span><span>+${fmtMoney(ledger.fightIncome, 1)}c</span></div>
@@ -35902,7 +35933,7 @@ const { isAndroidApp, getAndroidPermissionStatus, requestAndroidNotificationPerm
 const { loadPlayerProfile, refreshPlayerStats, verifyApiKey, resolveApiKeyOwnerId, getRateState, extractFoodConfigs, searchPlayerSuggestions, rankPlayerSuggestions, extractUserIdFromInput } = __require("js/warera-api.js");
 const { REGISTERED_TOOLS } = __require("js/tools-registry.js");
 const { initFieldUnit } = __require("js/field-unit.js");
-const APP_VERSION = 'v1.0.84-dev';
+const APP_VERSION = 'v1.0.85-dev';
 
 const STORAGE_KEYS = {
   token: 'warera_tools_api_key_v1',

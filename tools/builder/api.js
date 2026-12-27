@@ -1,5 +1,5 @@
 /**
- * Toolagen — Skill & Build Optimizer API Loader (v1.0.84-dev)
+ * Toolagen — Skill & Build Optimizer API Loader (v1.0.85-dev)
  *
  * Strictly read-only GET queries via WarEra's official public tRPC API.
  * Auto-loads:
@@ -19,13 +19,13 @@ import {
   sessionCache,
   extractUserIdFromInput,
   searchPlayerSuggestions,
-} from '../../js/warera-api.js?v=1.0.84-dev';
+} from '../../js/warera-api.js?v=1.0.85-dev';
 import {
   SCRAPS_AT_100,
   GEAR_CATALOG,
   SKILL_DEFS,
   militaryRankBonusPct,
-} from './engine.js?v=1.0.84-dev';
+} from './engine.js?v=1.0.85-dev';
 
 export const DEFAULT_DEMO_SNAPSHOT = {
   source: 'demo',
@@ -68,7 +68,7 @@ export const DEFAULT_DEMO_SNAPSHOT = {
   itemCatalogStats: {},
   caseEv: 3.8,
   eliteCaseEv: 35.0,
-  ppCoinValue: 0.251,
+  ppCoinValue: 0.1045,
   companyBaseNetPerDay: 31.49,
   defaultBountyPer1M: 0,
   defaultBattleBonusPct: 50,
@@ -238,7 +238,7 @@ function estimatePpCoinValue(gameConfig, prices) {
   }
   if (!samples.length) return DEFAULT_DEMO_SNAPSHOT.ppCoinValue;
   samples.sort((a, b) => a - b);
-  return samples[Math.floor(samples.length * 0.5)];
+  return samples[Math.floor(samples.length * 0.75)];
 }
 
 function robustMedianOrTrim(arr) {

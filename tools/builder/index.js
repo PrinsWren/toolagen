@@ -1,5 +1,5 @@
 /**
- * Toolagen — Skill Builder & Optimizer Tool Module (v1.0.84-dev)
+ * Toolagen — Skill Builder & Optimizer Tool Module (v1.0.85-dev)
  *
  * Persistent-shell architecture for 60fps surgical DOM updates:
  * 1. Hero Overview (Damage/d, Eco Income, Fight Income, Fight Cost, Net/d, Cost / 1M dmg)
@@ -10,7 +10,7 @@
  * 6. Collapsible Daily Costs & Income Breakdown
  */
 
-import { DEFAULT_DEMO_SNAPSHOT, loadBuilderSnapshot } from './api.js?v=1.0.84-dev';
+import { DEFAULT_DEMO_SNAPSHOT, loadBuilderSnapshot } from './api.js?v=1.0.85-dev';
 import {
   SKILL_DEFS,
   GEAR_CATALOG,
@@ -27,14 +27,14 @@ import {
   isGearLocked,
   normalizeGearAmmo,
   skillUpgradeCost,
-} from './engine.js?v=1.0.84-dev';
+} from './engine.js?v=1.0.85-dev';
 import {
   adviseNextLevelUps,
   solveMaxDamage,
   solveMaxProfit,
   solveGearOnly,
-} from './solver.js?v=1.0.84-dev';
-import { BUILDER_SCOPED_CSS } from './styles.js?v=1.0.84-dev';
+} from './solver.js?v=1.0.85-dev';
+import { BUILDER_SCOPED_CSS } from './styles.js?v=1.0.85-dev';
 
 const PREFS_KEY = 'toolagen_builder_prefs_v3';
 const SAVED_KEY = 'toolagen_builder_saved_v1';
@@ -1026,7 +1026,7 @@ export default {
             <div class="bld-ledger-head is-inc"><span>Economy Income</span><span>+${fmtMoney(ledger.ecoIncome, 1)}c</span></div>
             <div class="bld-ledger-row"><span>Companies (AE, ×${combatStats.companiesCount})</span><span>+${fmtMoney(ledger.autoEngineIncome, 1)}c</span></div>
             <div class="bld-ledger-row"><span>Employees (MGMT ${combatStats.mgmtVal})</span><span>+${fmtMoney(ledger.employeesIncome, 1)}c</span></div>
-            <div class="bld-ledger-row"><span>Self work (${Math.round(combatStats.energyWork)}/${Math.round(combatStats.energyWorkCap)} eng)</span><span>+${fmtMoney(ledger.selfWorkIncome, 1)}c</span></div>
+            <div class="bld-ledger-row"><span>Self work (${Math.round(combatStats.energyWork)}/${Math.round(combatStats.energyWorkCap)} eng × ${(combatStats.activeHours / 10).toFixed(1)})</span><span>+${fmtMoney(ledger.selfWorkIncome, 1)}c</span></div>
             <div class="bld-ledger-row"><span>Missions + Daily</span><span>+${fmtMoney(ledger.missionsIncome, 1)}c</span></div>
             <div class="bld-ledger-row"><span>Weekly Leagues</span><span>+${fmtMoney(ledger.leaguesIncome, 1)}c</span></div>
             <div class="bld-ledger-head is-inc" style="margin-top:8px"><span>Fight Income</span><span>+${fmtMoney(ledger.fightIncome, 1)}c</span></div>
