@@ -1,5 +1,5 @@
 /**
- * Toolagen — Skill & Build Optimizer Solver Engine (v1.0.85-dev)
+ * Toolagen — Skill & Build Optimizer Solver Engine (v1.0.86-dev)
  *
  * Pure discrete optimizers with strict WarEra legality:
  * - Weapon + Ammo rule: knife => 'none'; firearms => lightAmmo/ammo/heavyAmmo ONLY.
@@ -27,7 +27,7 @@ import {
   isGearLocked,
   normalizeGearAmmo,
   skillUpgradeCost,
-} from './engine.js?v=1.0.85-dev';
+} from './engine.js?v=1.0.86-dev';
 
 const fmtK = (v) => (v >= 0 ? '+' : '') + (v / 1000).toFixed(1) + 'K';
 const fmtC = (v) => (v >= 0 ? '+' : '') + v.toFixed(1) + 'c';
@@ -150,6 +150,7 @@ function getArmorStartTier(slot, baseState, goal, lambda) {
 export function solveGearOnly(state, snapshot = null, { goal = 'damage', lambda = null, fast = false } = {}) {
   const baseEval = evaluateBuild(state, snapshot);
   const workState = cloneState(state);
+  workState.gearUseMarketAvg = true;
 
   const weaponAmmoPairs = getLegalWeaponAmmoPairs(state);
   const foodOpts = isGearLocked(state, 'food')
@@ -215,11 +216,45 @@ export function solveGearOnly(state, snapshot = null, { goal = 'damage', lambda 
     }
   }
 
+  // Pairwise 2-slot armor swap polish (escape feasibility cliffs when lambda === null)
+  if (lambda === null && !fast && unlockedArmorSlots.length >= 2 && bestFeasible) {
+    workState.gear = { ...bestFeasible.gear };
+    let curEv = bestFeasible.ev;
+    let curScore = scoreFn(curEv);
+    for (let a = 0; a < unlockedArmorSlots.length; a++) {
+      for (let b = 0; b < unlockedArmorSlots.length; b++) {
+        if (a === b) continue;
+        const sa = unlockedArmorSlots[a];
+        const sb = unlockedArmorSlots[b];
+        const catA = GEAR_CATALOG[sa];
+        const catB = GEAR_CATALOG[sb];
+        const idxA = catA.findIndex((x) => x.id === workState.gear[sa]);
+        const idxB = catB.findIndex((x) => x.id === workState.gear[sb]);
+        if (idxA < 0 || idxA >= catA.length - 1 || idxB <= 0) continue;
+        const origA = workState.gear[sa];
+        const origB = workState.gear[sb];
+        workState.gear[sa] = catA[idxA + 1].id;
+        workState.gear[sb] = catB[idxB - 1].id;
+        const ev = evaluateBuild(workState, snapshot);
+        const sc = scoreFn(ev);
+        if (meetsConstraints(ev, state.settings) && sc > curScore + 1e-6) {
+          curScore = sc;
+          curEv = ev;
+          bestFeasible = { gear: normalizeGearAmmo({ ...workState.gear }), ev };
+        } else {
+          workState.gear[sa] = origA;
+          workState.gear[sb] = origB;
+        }
+      }
+    }
+  }
+
   const chosen = (lambda !== null && Number.isFinite(lambda) && bestLagrange)
     ? bestLagrange
     : (bestFeasible || bestFallback);
   const feasible = meetsConstraints(chosen.ev, state.settings);
   const proposedState = cloneState(state);
+  proposedState.gearUseMarketAvg = true;
   proposedState.gear = normalizeGearAmmo({ ...chosen.gear });
   const proposedEval = chosen.ev;
 
@@ -510,6 +545,60 @@ function polishSkills(s, snapshot, unlockedDefs, spBudget, scoreFn, baseState, {
       }
     }
 
+    if (improved) continue;
+
+    // General k-down -> 1-up "force-up" move: handles 3-down/4-down swaps (e.g. dropping 4 cheap 1-2 SP skills for HP 5->6)
+    if (allowTwoDown && unlockedDefs.length >= 2) {
+      for (let k = 0; k < unlockedDefs.length; k++) {
+        const upId = unlockedDefs[k].id;
+        const origUp = s.skills[upId];
+        if (origUp >= maxLvlMap[upId]) continue;
+        const needCost = skillUpgradeCost(origUp);
+        const savedSkills = { ...s.skills };
+        s.skills[upId] = origUp + 1;
+        let used = ev.sp.used + needCost;
+        let trialEv = evaluateBuild(s, snapshot);
+        let dropGuard = 10;
+        while (used > spBudget && dropGuard-- > 0) {
+          let worstId = null;
+          let worstLossPerSp = Infinity;
+          let worstEv = null;
+          const baseSc = scoreFn(trialEv);
+          for (let m = 0; m < unlockedDefs.length; m++) {
+            const dnId = unlockedDefs[m].id;
+            if (dnId === upId) continue;
+            const dnLvl = s.skills[dnId];
+            if (dnLvl <= 0) continue;
+            s.skills[dnId] = dnLvl - 1;
+            const cEv = evaluateBuild(s, snapshot);
+            const cSc = scoreFn(cEv);
+            s.skills[dnId] = dnLvl;
+            const lossPerSp = (baseSc - cSc) / dnLvl;
+            if (lossPerSp < worstLossPerSp) {
+              worstLossPerSp = lossPerSp;
+              worstId = dnId;
+              worstEv = cEv;
+            }
+          }
+          if (!worstId) break;
+          used -= s.skills[worstId];
+          s.skills[worstId] -= 1;
+          trialEv = worstEv;
+        }
+        if (used <= spBudget) {
+          trialEv = greedyFillSkills(s, snapshot, unlockedDefs, spBudget, scoreFn, baseState);
+          const trialScore = scoreFn(trialEv);
+          if (trialScore > curScore + 1e-4) {
+            ev = trialEv;
+            curScore = trialScore;
+            improved = true;
+            break;
+          }
+        }
+        s.skills = savedSkills;
+      }
+    }
+
     if (!improved) break;
   }
 
@@ -571,6 +660,12 @@ function runSkillAndGearSearch(state, snapshot, { goal = 'damage', includeFronti
     return solveGearOnly(state, snapshot, { goal });
   }
 
+  // Evaluate unlocked replacement slots using fair market-average rolls (locked slots preserve rolled stats)
+  const searchState = cloneState(state);
+  searchState.gearUseMarketAvg = true;
+  const origState = state;
+  state = searchState;
+
   const spBudget = baseEval.sp.budget;
   const unlockedDefs = SKILL_DEFS.filter((d) => !isSkillLocked(state, d.id));
   const unlockedArmorSlots = ARMOR_SLOTS.filter((slot) => !isGearLocked(state, slot));
@@ -598,16 +693,45 @@ function runSkillAndGearSearch(state, snapshot, { goal = 'damage', includeFronti
   };
 
   if (goal === 'profit') {
-    const seeds = fast ? ['current', 'profit'] : ['current', 'profit', 'empty'];
-    const rounds = fast ? 2 : 3;
-    for (const seedKind of seeds) {
-      const cand = runAlternatingSeed(state, snapshot, unlockedDefs, spBudget, seedKind, {
-        goal: 'profit',
-        lambda: null,
-        rounds,
-        fast,
-      });
-      consider(cand);
+    const foodOpts = isGearLocked(state, 'food')
+      ? [state.gear.food]
+      : GEAR_CATALOG.food.map((f) => f.id);
+    const seeds = fast ? ['profit'] : ['profit', 'current'];
+    const rounds = fast ? 1 : 2;
+    const origFoodLock = Boolean(state.locks?.gear?.food);
+    for (const fId of foodOpts) {
+      const fState = cloneState(state);
+      fState.gear.food = fId;
+      fState.locks.gear.food = true;
+      for (const seedKind of seeds) {
+        const cand = runAlternatingSeed(fState, snapshot, unlockedDefs, spBudget, seedKind, {
+          goal: 'profit',
+          lambda: null,
+          rounds,
+          fast,
+        });
+        if (!fast) {
+          const ps = cloneState(cand.state);
+          const profScore = makeGearScorer(fState, 'profit', null);
+          polishSkills(ps, snapshot, unlockedDefs, spBudget, profScore, fState, {
+            maxPasses: 6,
+            allowTwoDown: true,
+          });
+          if (unlockedArmorSlots.length > 0) {
+            optimizeArmorPerSlot(ps, snapshot, profScore, unlockedArmorSlots, 2);
+          }
+          polishSkills(ps, snapshot, unlockedDefs, spBudget, profScore, fState, {
+            maxPasses: 4,
+            allowTwoDown: true,
+          });
+          ps.locks.gear.food = origFoodLock;
+          normalizeGearAmmo(ps.gear);
+          consider({ state: ps, ev: evaluateBuild(ps, snapshot) });
+        } else {
+          cand.state.locks.gear.food = origFoodLock;
+          consider(cand);
+        }
+      }
     }
   } else {
     // Fast geometric λ grid covering dmg/coin trade-off from all-out to conservative profit
@@ -753,14 +877,15 @@ function runSkillAndGearSearch(state, snapshot, { goal = 'damage', includeFronti
   }
 
   const chosen = bestFeasible || bestFallback;
+  chosen.state.gearUseMarketAvg = true;
   normalizeGearAmmo(chosen.state.gear);
   chosen.state.settings.energyWork = Math.round(chosen.ev.combatStats.energyWork);
   const feasible = Boolean(bestFeasible);
   const changedSkills = SKILL_DEFS.filter(
-    (d) => chosen.state.skills[d.id] !== state.skills[d.id]
-  ).map((d) => `${d.short} ${state.skills[d.id]}→${chosen.state.skills[d.id]}`);
+    (d) => chosen.state.skills[d.id] !== origState.skills[d.id]
+  ).map((d) => `${d.short} ${origState.skills[d.id]}→${chosen.state.skills[d.id]}`);
   const changedGear = Object.keys(chosen.state.gear).filter(
-    (slot) => chosen.state.gear[slot] !== state.gear[slot]
+    (slot) => chosen.state.gear[slot] !== origState.gear[slot]
   ).length;
 
   const mainFrontierEntry = includeFrontier
@@ -896,7 +1021,7 @@ export function computeParetoStrip(state, snapshot = null, opts = {}) {
     if (lamLo !== null && lamHi !== null && lamHi > lamLo) {
       let lo = Math.max(1, lamLo);
       let hi = lamHi;
-      for (let step = 0; step < 2; step++) {
+      for (let step = 0; step < 3; step++) {
         const mid = Math.sqrt(lo * hi);
         const cand = runAlternatingSeed(state, snapshot, unlockedDefs, spBudget, 'damage', {
           goal: 'damage',
@@ -917,14 +1042,42 @@ export function computeParetoStrip(state, snapshot = null, opts = {}) {
     { label: 'Safe +100c', floor: 100, goal: 'damage' },
   ];
 
-  // Tighten any non-main floor that has a wide (>150c) gap above its target floor
+  // Tighten any non-main floor that has a gap > 35c above its target floor (prevents All-Out stalling at Break-Even)
   for (let i = 0; i < damageFloors.length; i++) {
     const f = damageFloors[i];
     const isMain = mainEntry?.goal === 'damage' && Math.abs(mainEntry.floor - f.floor) < 1e-6;
     if (isMain) continue;
     const cur = pickBestForFloor(f.floor);
-    if (!cur.feasible || cur.ev.kpis.netPerDay - f.floor > 150) {
+    if (!cur.feasible || cur.ev.kpis.netPerDay - f.floor > 35) {
       tightenFloor(f.floor);
+    }
+  }
+
+  // If All-Out (-100c) is still tied with Break-Even (0c), run a quick weapon probe with strict -100c floor
+  const allOutNow = pickBestForFloor(-100);
+  const breakEvenNow = pickBestForFloor(0);
+  if (!state.locks?.allSkills && !isGearLocked(state, 'weapon') && !(isGearLocked(state, 'ammo') && state.gear?.ammo === 'none') && allOutNow.ev.kpis.damagePerDay <= breakEvenNow.ev.kpis.damagePerDay + 1000) {
+    const probeSt = cloneState(state);
+    probeSt.gearUseMarketAvg = true;
+    probeSt.settings.minNetPerDay = -100;
+    const strictAO = makeGearScorer(probeSt, 'damage', null);
+    for (const wId of ['sniper', 'tank']) {
+      const s = cloneState(probeSt);
+      s.gear.weapon = wId;
+      normalizeGearAmmo(s.gear);
+      s.locks.gear.weapon = true;
+      for (const def of unlockedDefs) s.skills[def.id] = 0;
+      if (!isGearLocked(state, 'pill')) s.gear.pill = 'on';
+      if (!isGearLocked(state, 'ammo')) s.gear.ammo = 'lightAmmo';
+      for (const slot of ARMOR_SLOTS) {
+        if (!isGearLocked(state, slot)) s.gear[slot] = GEAR_CATALOG[slot][4].id;
+      }
+      polishSkills(s, snapshot, unlockedDefs, spBudget, makeGearScorer(probeSt, 'damage', 900), probeSt, { maxPasses: 2, allowTwoDown: false });
+      const gOpt = solveGearOnly(s, snapshot, { goal: 'damage', lambda: null, fast: true });
+      s.gear = normalizeGearAmmo({ ...gOpt.proposedState.gear });
+      polishSkills(s, snapshot, unlockedDefs, spBudget, strictAO, probeSt, { maxPasses: 3, allowTwoDown: false });
+      s.locks.gear.weapon = Boolean(state.locks?.gear?.weapon);
+      pool.push({ ev: evaluateBuild(s, snapshot), lambda: null });
     }
   }
 

@@ -1,5 +1,5 @@
 /**
- * Toolagen — Skill Builder & Optimizer Tool Module (v1.0.85-dev)
+ * Toolagen — Skill Builder & Optimizer Tool Module (v1.0.86-dev)
  *
  * Persistent-shell architecture for 60fps surgical DOM updates:
  * 1. Hero Overview (Damage/d, Eco Income, Fight Income, Fight Cost, Net/d, Cost / 1M dmg)
@@ -10,7 +10,7 @@
  * 6. Collapsible Daily Costs & Income Breakdown
  */
 
-import { DEFAULT_DEMO_SNAPSHOT, loadBuilderSnapshot } from './api.js?v=1.0.85-dev';
+import { DEFAULT_DEMO_SNAPSHOT, loadBuilderSnapshot } from './api.js?v=1.0.86-dev';
 import {
   SKILL_DEFS,
   GEAR_CATALOG,
@@ -27,14 +27,14 @@ import {
   isGearLocked,
   normalizeGearAmmo,
   skillUpgradeCost,
-} from './engine.js?v=1.0.85-dev';
+} from './engine.js?v=1.0.86-dev';
 import {
   adviseNextLevelUps,
   solveMaxDamage,
   solveMaxProfit,
   solveGearOnly,
-} from './solver.js?v=1.0.85-dev';
-import { BUILDER_SCOPED_CSS } from './styles.js?v=1.0.85-dev';
+} from './solver.js?v=1.0.86-dev';
+import { BUILDER_SCOPED_CSS } from './styles.js?v=1.0.86-dev';
 
 const PREFS_KEY = 'toolagen_builder_prefs_v3';
 const SAVED_KEY = 'toolagen_builder_saved_v1';
@@ -900,6 +900,7 @@ export default {
               ${[['1', 'Com'], ['2', 'Unc'], ['3', 'Rare'], ['4', 'Epic']].map(
                 ([t, lbl]) => `<button type="button" class="bld-pill is-sm" data-bld-all-tier="${t}" title="Equip all unlocked armor as ${lbl}">${lbl}</button>`
               ).join('')}
+              <button type="button" class="bld-pill is-sm${st.build.gearUseMarketAvg ? ' is-active' : ''}" id="btn-bld-roll-mode" title="Toggle between your exact equipped rolled stats and market-average replacement rolls for unlocked slots">${st.build.gearUseMarketAvg ? 'Avg Rolls' : 'Rolled'}</button>
             </div>
           </div>
           <button type="button" class="bld-pill is-sm${st.build.locks.allGear ? ' is-warn-on' : ''}" data-bld-toggle-gear-all="1">${st.build.locks.allGear ? '🔒 Locked' : '🔓 Lock All'}</button>
@@ -1265,6 +1266,11 @@ export default {
         }
         if (target.closest('#btn-bld-pill-toggle')) {
           st.build.gear.pill = st.build.gear.pill === 'on' ? 'off' : 'on';
+          maybeRefreshVerdict();
+          return;
+        }
+        if (target.closest('#btn-bld-roll-mode')) {
+          st.build.gearUseMarketAvg = !st.build.gearUseMarketAvg;
           maybeRefreshVerdict();
           return;
         }

@@ -10187,7 +10187,7 @@ body.fu-body[data-fu-mode='dark'] .fu-player-pill {
         </div>
 
         <p class="footer-note fu-footer-note mono">
-          <span>Toolagen <span id="footer-version">v1.0.85-dev</span> · WarEra tools by Bornagen</span>
+          <span>Toolagen <span id="footer-version">v1.0.86-dev</span> · WarEra tools by Bornagen</span>
           <span class="footer-sep" id="branch-switch-sep" aria-hidden="true" hidden>·</span>
           <a href="../" class="footer-link" id="branch-switch-link" hidden>Stable (main)</a>
         </p>
@@ -17945,7 +17945,7 @@ __exports["computeCaseLuckStats"] = computeCaseLuckStats;
   // === tools/builder/engine.js ===
   __modules["tools/builder/engine.js"] = function (__exports, __require) {
 /**
- * Toolagen — Skill & Build Optimizer Pure Simulation Engine (v1.0.85-dev)
+ * Toolagen — Skill & Build Optimizer Pure Simulation Engine (v1.0.86-dev)
  *
  * Clean-room daily combat & economy EV model verified against live WarEra mechanics:
  * - Exact 13 skill curves (matched 1:1 to live WarEra profiles):
@@ -18177,11 +18177,12 @@ function getSkillDef(id, snapshot = null) {
  * 2) gameConfig midpoint if present,
  * 3) verified GEAR_CATALOG mid-roll default.
  */
-function resolveGearStat(slot, item, snapshot = null) {
+function resolveGearStat(slot, item, snapshot = null, { useMarketAvg = false } = {}) {
   if (!item) return { value: 0, critChance: 0, isRolled: false };
   const rolled = snapshot?.equippedRolledStats?.[slot];
   const rolledCrit = slot === 'weapon' ? snapshot?.equippedRolledStats?.weaponCrit : null;
   const isEquippedMatch = Boolean(
+    !useMarketAvg &&
     snapshot?.source === 'live' &&
     snapshot?.gear?.[slot] &&
     snapshot.gear[slot] === item.id
@@ -18223,6 +18224,7 @@ function cloneState(state) {
   return {
     level: Number(state.level) || 1,
     masteryPoints: Number(state.masteryPoints) || 0,
+    gearUseMarketAvg: Boolean(state.gearUseMarketAvg),
     skills: { ...(state.skills || {}) },
     mastery: { ...(state.mastery || {}) },
     gear: { ...(state.gear || {}) },
@@ -18313,6 +18315,7 @@ function createDefaultState(snapshot = null) {
   return {
     level,
     masteryPoints,
+    gearUseMarketAvg: false,
     skills,
     mastery,
     gear,
@@ -18414,12 +18417,13 @@ function evaluateBuild(state, snapshot = null) {
   const food = getGearItem('food', state.gear?.food);
   const pill = getGearItem('pill', state.gear?.pill);
 
-  const wStat = resolveGearStat('weapon', weapon, snapshot);
-  const hStat = resolveGearStat('helmet', helmet, snapshot);
-  const cStat = resolveGearStat('chest', chest, snapshot);
-  const gStat = resolveGearStat('gloves', gloves, snapshot);
-  const pStat = resolveGearStat('pants', pants, snapshot);
-  const bStat = resolveGearStat('boots', boots, snapshot);
+  const useAvgFor = (slot) => Boolean(state.gearUseMarketAvg) && !isGearLocked(state, slot);
+  const wStat = resolveGearStat('weapon', weapon, snapshot, { useMarketAvg: useAvgFor('weapon') });
+  const hStat = resolveGearStat('helmet', helmet, snapshot, { useMarketAvg: useAvgFor('helmet') });
+  const cStat = resolveGearStat('chest', chest, snapshot, { useMarketAvg: useAvgFor('chest') });
+  const gStat = resolveGearStat('gloves', gloves, snapshot, { useMarketAvg: useAvgFor('gloves') });
+  const pStat = resolveGearStat('pants', pants, snapshot, { useMarketAvg: useAvgFor('pants') });
+  const bStat = resolveGearStat('boots', boots, snapshot, { useMarketAvg: useAvgFor('boots') });
 
   const weaponPrice = resolveItemPrice('weapon', weapon, snapshot);
   const ammoPrice = resolveItemPrice('ammo', ammo, snapshot);
@@ -18432,11 +18436,14 @@ function evaluateBuild(state, snapshot = null) {
   const pillPrice = pill.active ? resolveItemPrice('pill', pill, snapshot) : 0;
 
   const scrapPrice = getScrapPrice(snapshot);
+  // Official WarEra Case 1 expected scrap yield (0.62*6 + 0.30*18 + 0.071*54 + 0.0085*162 + 0.0004*486 + 0.0001*1458)
+  const case1ScrapFloor = 14.6712 * scrapPrice;
   const liveCase1 = Number(snapshot?.prices?.case1);
   const liveCase2 = Number(snapshot?.prices?.case2);
-  const caseEv = Number.isFinite(liveCase1) && liveCase1 > 0
+  const rawCase1 = Number.isFinite(liveCase1) && liveCase1 > 0
     ? liveCase1
     : (Number(snapshot?.caseEv) > 0 ? Number(snapshot.caseEv) : 3.8);
+  const caseEv = Math.max(rawCase1, case1ScrapFloor);
   const eliteCaseEv = Number.isFinite(liveCase2) && liveCase2 > 0
     ? liveCase2
     : (Number(snapshot?.eliteCaseEv) > 0 ? Number(snapshot.eliteCaseEv) : 35.0);
@@ -18474,11 +18481,11 @@ function evaluateBuild(state, snapshot = null) {
   // WarEra combat: misses deal 0.5x baseAtk and cannot crit (matches tools/loot/engine.js)
   const avgDmgPerHit = effectiveAtk * ((1 - p) * 0.5 + p * (1 + c * d));
 
-  // Armor & Dodge soft-cap diminishing returns: 100 * raw / (raw + 40), Armor capped at 90%
+  // Armor & Dodge soft-cap diminishing returns: Math.round(100 * raw / (raw + 40)), capped at 90% (matches WarEra totalAfterSoftCap)
   const armorRaw = Math.max(0, statOf('armor') + cStat.value + pStat.value);
-  const armorEff = Math.min(90, (100 * armorRaw) / (armorRaw + 40));
+  const armorEff = Math.round(Math.min(90, (100 * armorRaw) / (armorRaw + 40)));
   const dodgeRaw = Math.max(0, statOf('dodge') + bStat.value);
-  const dodgeEff = Math.min(90, (100 * dodgeRaw) / (dodgeRaw + 40));
+  const dodgeEff = Math.round(Math.min(90, (100 * dodgeRaw) / (dodgeRaw + 40)));
 
   const hpMax = Math.max(10, statOf('health'));
   const hungerCap = Math.max(1, statOf('hunger'));
@@ -18691,7 +18698,7 @@ function evaluateBuild(state, snapshot = null) {
     breakdown: {
       formulaBaseAtk: `(${Math.round(skillAtk)} skill + ${Math.round(wStat.value)} weap${wStat.isRolled ? ' [rolled]' : ''} + ${Math.round(overflowAtk)} prec overflow) × (1+${ammoBonusPct}% ammo) × ${pillMult.toFixed(2)}× pill × (1+${milRankBonusPct.toFixed(1)}% rank) × (1+${battleBonusPct + extraBonusPct}% battle) = ${Math.round(effectiveAtk)} eff. ATK`,
       formulaAvgDmg: `${Math.round(effectiveAtk)} × [(1 - ${(p * 100).toFixed(0)}%)×0.5 + ${(p * 100).toFixed(0)}%×(1 + ${critChancePct}%×${critDmgPct}%)] = ${Math.round(avgDmgPerHit)} avg/hit`,
-      formulaHpPerHit: `max(1, 10×(1 - ${armorEff.toFixed(1)}%)) × (1 - ${dodgeEff.toFixed(1)}%) = ${avgHpPerClick.toFixed(2)} HP/hit (100×raw/(raw+40))`,
+      formulaHpPerHit: `max(1, 10×(1 - ${Math.round(armorEff)}%)) × (1 - ${Math.round(dodgeEff)}%) = ${avgHpPerClick.toFixed(2)} HP/hit (round(100×raw/(raw+40)))`,
       formulaDailyHits: `(${Math.round(dailyHpNatural)} natural [${effTicks.toFixed(1)}×] + ${Math.round(dailyHpFood)} food + ${muHelpHp} MU) / ${avgHpPerClick.toFixed(2)} = ${Math.round(hitsPerDay)} hits (${foodUnitsPerDay} food)`,
       formulaCostPer1M: `${fightCost.toFixed(1)}c / ${damageMillions.toFixed(3)}M = ${Math.round(costPer1M)}c per 1M · Cases: ${Math.round(landedHits)} landed × ${lootChancePct.toFixed(1)}% × ${blendedCaseEv.toFixed(2)}c (99% std / 1% elite) = ${casesIncome.toFixed(1)}c/d`,
       note: pill.active
@@ -18736,7 +18743,7 @@ __exports["getGearIconSvg"] = getGearIconSvg;
   // === tools/builder/api.js ===
   __modules["tools/builder/api.js"] = function (__exports, __require) {
 /**
- * Toolagen — Skill & Build Optimizer API Loader (v1.0.85-dev)
+ * Toolagen — Skill & Build Optimizer API Loader (v1.0.86-dev)
  *
  * Strictly read-only GET queries via WarEra's official public tRPC API.
  * Auto-loads:
@@ -19260,7 +19267,7 @@ __exports["loadBuilderSnapshot"] = loadBuilderSnapshot;
   // === tools/builder/solver.js ===
   __modules["tools/builder/solver.js"] = function (__exports, __require) {
 /**
- * Toolagen — Skill & Build Optimizer Solver Engine (v1.0.85-dev)
+ * Toolagen — Skill & Build Optimizer Solver Engine (v1.0.86-dev)
  *
  * Pure discrete optimizers with strict WarEra legality:
  * - Weapon + Ammo rule: knife => 'none'; firearms => lightAmmo/ammo/heavyAmmo ONLY.
@@ -19397,6 +19404,7 @@ function getArmorStartTier(slot, baseState, goal, lambda) {
 function solveGearOnly(state, snapshot = null, { goal = 'damage', lambda = null, fast = false } = {}) {
   const baseEval = evaluateBuild(state, snapshot);
   const workState = cloneState(state);
+  workState.gearUseMarketAvg = true;
 
   const weaponAmmoPairs = getLegalWeaponAmmoPairs(state);
   const foodOpts = isGearLocked(state, 'food')
@@ -19462,11 +19470,45 @@ function solveGearOnly(state, snapshot = null, { goal = 'damage', lambda = null,
     }
   }
 
+  // Pairwise 2-slot armor swap polish (escape feasibility cliffs when lambda === null)
+  if (lambda === null && !fast && unlockedArmorSlots.length >= 2 && bestFeasible) {
+    workState.gear = { ...bestFeasible.gear };
+    let curEv = bestFeasible.ev;
+    let curScore = scoreFn(curEv);
+    for (let a = 0; a < unlockedArmorSlots.length; a++) {
+      for (let b = 0; b < unlockedArmorSlots.length; b++) {
+        if (a === b) continue;
+        const sa = unlockedArmorSlots[a];
+        const sb = unlockedArmorSlots[b];
+        const catA = GEAR_CATALOG[sa];
+        const catB = GEAR_CATALOG[sb];
+        const idxA = catA.findIndex((x) => x.id === workState.gear[sa]);
+        const idxB = catB.findIndex((x) => x.id === workState.gear[sb]);
+        if (idxA < 0 || idxA >= catA.length - 1 || idxB <= 0) continue;
+        const origA = workState.gear[sa];
+        const origB = workState.gear[sb];
+        workState.gear[sa] = catA[idxA + 1].id;
+        workState.gear[sb] = catB[idxB - 1].id;
+        const ev = evaluateBuild(workState, snapshot);
+        const sc = scoreFn(ev);
+        if (meetsConstraints(ev, state.settings) && sc > curScore + 1e-6) {
+          curScore = sc;
+          curEv = ev;
+          bestFeasible = { gear: normalizeGearAmmo({ ...workState.gear }), ev };
+        } else {
+          workState.gear[sa] = origA;
+          workState.gear[sb] = origB;
+        }
+      }
+    }
+  }
+
   const chosen = (lambda !== null && Number.isFinite(lambda) && bestLagrange)
     ? bestLagrange
     : (bestFeasible || bestFallback);
   const feasible = meetsConstraints(chosen.ev, state.settings);
   const proposedState = cloneState(state);
+  proposedState.gearUseMarketAvg = true;
   proposedState.gear = normalizeGearAmmo({ ...chosen.gear });
   const proposedEval = chosen.ev;
 
@@ -19757,6 +19799,60 @@ function polishSkills(s, snapshot, unlockedDefs, spBudget, scoreFn, baseState, {
       }
     }
 
+    if (improved) continue;
+
+    // General k-down -> 1-up "force-up" move: handles 3-down/4-down swaps (e.g. dropping 4 cheap 1-2 SP skills for HP 5->6)
+    if (allowTwoDown && unlockedDefs.length >= 2) {
+      for (let k = 0; k < unlockedDefs.length; k++) {
+        const upId = unlockedDefs[k].id;
+        const origUp = s.skills[upId];
+        if (origUp >= maxLvlMap[upId]) continue;
+        const needCost = skillUpgradeCost(origUp);
+        const savedSkills = { ...s.skills };
+        s.skills[upId] = origUp + 1;
+        let used = ev.sp.used + needCost;
+        let trialEv = evaluateBuild(s, snapshot);
+        let dropGuard = 10;
+        while (used > spBudget && dropGuard-- > 0) {
+          let worstId = null;
+          let worstLossPerSp = Infinity;
+          let worstEv = null;
+          const baseSc = scoreFn(trialEv);
+          for (let m = 0; m < unlockedDefs.length; m++) {
+            const dnId = unlockedDefs[m].id;
+            if (dnId === upId) continue;
+            const dnLvl = s.skills[dnId];
+            if (dnLvl <= 0) continue;
+            s.skills[dnId] = dnLvl - 1;
+            const cEv = evaluateBuild(s, snapshot);
+            const cSc = scoreFn(cEv);
+            s.skills[dnId] = dnLvl;
+            const lossPerSp = (baseSc - cSc) / dnLvl;
+            if (lossPerSp < worstLossPerSp) {
+              worstLossPerSp = lossPerSp;
+              worstId = dnId;
+              worstEv = cEv;
+            }
+          }
+          if (!worstId) break;
+          used -= s.skills[worstId];
+          s.skills[worstId] -= 1;
+          trialEv = worstEv;
+        }
+        if (used <= spBudget) {
+          trialEv = greedyFillSkills(s, snapshot, unlockedDefs, spBudget, scoreFn, baseState);
+          const trialScore = scoreFn(trialEv);
+          if (trialScore > curScore + 1e-4) {
+            ev = trialEv;
+            curScore = trialScore;
+            improved = true;
+            break;
+          }
+        }
+        s.skills = savedSkills;
+      }
+    }
+
     if (!improved) break;
   }
 
@@ -19818,6 +19914,12 @@ function runSkillAndGearSearch(state, snapshot, { goal = 'damage', includeFronti
     return solveGearOnly(state, snapshot, { goal });
   }
 
+  // Evaluate unlocked replacement slots using fair market-average rolls (locked slots preserve rolled stats)
+  const searchState = cloneState(state);
+  searchState.gearUseMarketAvg = true;
+  const origState = state;
+  state = searchState;
+
   const spBudget = baseEval.sp.budget;
   const unlockedDefs = SKILL_DEFS.filter((d) => !isSkillLocked(state, d.id));
   const unlockedArmorSlots = ARMOR_SLOTS.filter((slot) => !isGearLocked(state, slot));
@@ -19845,16 +19947,45 @@ function runSkillAndGearSearch(state, snapshot, { goal = 'damage', includeFronti
   };
 
   if (goal === 'profit') {
-    const seeds = fast ? ['current', 'profit'] : ['current', 'profit', 'empty'];
-    const rounds = fast ? 2 : 3;
-    for (const seedKind of seeds) {
-      const cand = runAlternatingSeed(state, snapshot, unlockedDefs, spBudget, seedKind, {
-        goal: 'profit',
-        lambda: null,
-        rounds,
-        fast,
-      });
-      consider(cand);
+    const foodOpts = isGearLocked(state, 'food')
+      ? [state.gear.food]
+      : GEAR_CATALOG.food.map((f) => f.id);
+    const seeds = fast ? ['profit'] : ['profit', 'current'];
+    const rounds = fast ? 1 : 2;
+    const origFoodLock = Boolean(state.locks?.gear?.food);
+    for (const fId of foodOpts) {
+      const fState = cloneState(state);
+      fState.gear.food = fId;
+      fState.locks.gear.food = true;
+      for (const seedKind of seeds) {
+        const cand = runAlternatingSeed(fState, snapshot, unlockedDefs, spBudget, seedKind, {
+          goal: 'profit',
+          lambda: null,
+          rounds,
+          fast,
+        });
+        if (!fast) {
+          const ps = cloneState(cand.state);
+          const profScore = makeGearScorer(fState, 'profit', null);
+          polishSkills(ps, snapshot, unlockedDefs, spBudget, profScore, fState, {
+            maxPasses: 6,
+            allowTwoDown: true,
+          });
+          if (unlockedArmorSlots.length > 0) {
+            optimizeArmorPerSlot(ps, snapshot, profScore, unlockedArmorSlots, 2);
+          }
+          polishSkills(ps, snapshot, unlockedDefs, spBudget, profScore, fState, {
+            maxPasses: 4,
+            allowTwoDown: true,
+          });
+          ps.locks.gear.food = origFoodLock;
+          normalizeGearAmmo(ps.gear);
+          consider({ state: ps, ev: evaluateBuild(ps, snapshot) });
+        } else {
+          cand.state.locks.gear.food = origFoodLock;
+          consider(cand);
+        }
+      }
     }
   } else {
     // Fast geometric λ grid covering dmg/coin trade-off from all-out to conservative profit
@@ -20000,14 +20131,15 @@ function runSkillAndGearSearch(state, snapshot, { goal = 'damage', includeFronti
   }
 
   const chosen = bestFeasible || bestFallback;
+  chosen.state.gearUseMarketAvg = true;
   normalizeGearAmmo(chosen.state.gear);
   chosen.state.settings.energyWork = Math.round(chosen.ev.combatStats.energyWork);
   const feasible = Boolean(bestFeasible);
   const changedSkills = SKILL_DEFS.filter(
-    (d) => chosen.state.skills[d.id] !== state.skills[d.id]
-  ).map((d) => `${d.short} ${state.skills[d.id]}→${chosen.state.skills[d.id]}`);
+    (d) => chosen.state.skills[d.id] !== origState.skills[d.id]
+  ).map((d) => `${d.short} ${origState.skills[d.id]}→${chosen.state.skills[d.id]}`);
   const changedGear = Object.keys(chosen.state.gear).filter(
-    (slot) => chosen.state.gear[slot] !== state.gear[slot]
+    (slot) => chosen.state.gear[slot] !== origState.gear[slot]
   ).length;
 
   const mainFrontierEntry = includeFrontier
@@ -20143,7 +20275,7 @@ function computeParetoStrip(state, snapshot = null, opts = {}) {
     if (lamLo !== null && lamHi !== null && lamHi > lamLo) {
       let lo = Math.max(1, lamLo);
       let hi = lamHi;
-      for (let step = 0; step < 2; step++) {
+      for (let step = 0; step < 3; step++) {
         const mid = Math.sqrt(lo * hi);
         const cand = runAlternatingSeed(state, snapshot, unlockedDefs, spBudget, 'damage', {
           goal: 'damage',
@@ -20164,14 +20296,42 @@ function computeParetoStrip(state, snapshot = null, opts = {}) {
     { label: 'Safe +100c', floor: 100, goal: 'damage' },
   ];
 
-  // Tighten any non-main floor that has a wide (>150c) gap above its target floor
+  // Tighten any non-main floor that has a gap > 35c above its target floor (prevents All-Out stalling at Break-Even)
   for (let i = 0; i < damageFloors.length; i++) {
     const f = damageFloors[i];
     const isMain = mainEntry?.goal === 'damage' && Math.abs(mainEntry.floor - f.floor) < 1e-6;
     if (isMain) continue;
     const cur = pickBestForFloor(f.floor);
-    if (!cur.feasible || cur.ev.kpis.netPerDay - f.floor > 150) {
+    if (!cur.feasible || cur.ev.kpis.netPerDay - f.floor > 35) {
       tightenFloor(f.floor);
+    }
+  }
+
+  // If All-Out (-100c) is still tied with Break-Even (0c), run a quick weapon probe with strict -100c floor
+  const allOutNow = pickBestForFloor(-100);
+  const breakEvenNow = pickBestForFloor(0);
+  if (!state.locks?.allSkills && !isGearLocked(state, 'weapon') && !(isGearLocked(state, 'ammo') && state.gear?.ammo === 'none') && allOutNow.ev.kpis.damagePerDay <= breakEvenNow.ev.kpis.damagePerDay + 1000) {
+    const probeSt = cloneState(state);
+    probeSt.gearUseMarketAvg = true;
+    probeSt.settings.minNetPerDay = -100;
+    const strictAO = makeGearScorer(probeSt, 'damage', null);
+    for (const wId of ['sniper', 'tank']) {
+      const s = cloneState(probeSt);
+      s.gear.weapon = wId;
+      normalizeGearAmmo(s.gear);
+      s.locks.gear.weapon = true;
+      for (const def of unlockedDefs) s.skills[def.id] = 0;
+      if (!isGearLocked(state, 'pill')) s.gear.pill = 'on';
+      if (!isGearLocked(state, 'ammo')) s.gear.ammo = 'lightAmmo';
+      for (const slot of ARMOR_SLOTS) {
+        if (!isGearLocked(state, slot)) s.gear[slot] = GEAR_CATALOG[slot][4].id;
+      }
+      polishSkills(s, snapshot, unlockedDefs, spBudget, makeGearScorer(probeSt, 'damage', 900), probeSt, { maxPasses: 2, allowTwoDown: false });
+      const gOpt = solveGearOnly(s, snapshot, { goal: 'damage', lambda: null, fast: true });
+      s.gear = normalizeGearAmmo({ ...gOpt.proposedState.gear });
+      polishSkills(s, snapshot, unlockedDefs, spBudget, strictAO, probeSt, { maxPasses: 3, allowTwoDown: false });
+      s.locks.gear.weapon = Boolean(state.locks?.gear?.weapon);
+      pool.push({ ev: evaluateBuild(s, snapshot), lambda: null });
     }
   }
 
@@ -21460,7 +21620,7 @@ __exports["BUILDER_SCOPED_CSS"] = BUILDER_SCOPED_CSS;
   // === tools/builder/index.js ===
   __modules["tools/builder/index.js"] = function (__exports, __require) {
 /**
- * Toolagen — Skill Builder & Optimizer Tool Module (v1.0.85-dev)
+ * Toolagen — Skill Builder & Optimizer Tool Module (v1.0.86-dev)
  *
  * Persistent-shell architecture for 60fps surgical DOM updates:
  * 1. Hero Overview (Damage/d, Eco Income, Fight Income, Fight Cost, Net/d, Cost / 1M dmg)
@@ -22338,6 +22498,7 @@ __exports.default = {
               ${[['1', 'Com'], ['2', 'Unc'], ['3', 'Rare'], ['4', 'Epic']].map(
                 ([t, lbl]) => `<button type="button" class="bld-pill is-sm" data-bld-all-tier="${t}" title="Equip all unlocked armor as ${lbl}">${lbl}</button>`
               ).join('')}
+              <button type="button" class="bld-pill is-sm${st.build.gearUseMarketAvg ? ' is-active' : ''}" id="btn-bld-roll-mode" title="Toggle between your exact equipped rolled stats and market-average replacement rolls for unlocked slots">${st.build.gearUseMarketAvg ? 'Avg Rolls' : 'Rolled'}</button>
             </div>
           </div>
           <button type="button" class="bld-pill is-sm${st.build.locks.allGear ? ' is-warn-on' : ''}" data-bld-toggle-gear-all="1">${st.build.locks.allGear ? '🔒 Locked' : '🔓 Lock All'}</button>
@@ -22703,6 +22864,11 @@ __exports.default = {
         }
         if (target.closest('#btn-bld-pill-toggle')) {
           st.build.gear.pill = st.build.gear.pill === 'on' ? 'off' : 'on';
+          maybeRefreshVerdict();
+          return;
+        }
+        if (target.closest('#btn-bld-roll-mode')) {
+          st.build.gearUseMarketAvg = !st.build.gearUseMarketAvg;
           maybeRefreshVerdict();
           return;
         }
@@ -35933,7 +36099,7 @@ const { isAndroidApp, getAndroidPermissionStatus, requestAndroidNotificationPerm
 const { loadPlayerProfile, refreshPlayerStats, verifyApiKey, resolveApiKeyOwnerId, getRateState, extractFoodConfigs, searchPlayerSuggestions, rankPlayerSuggestions, extractUserIdFromInput } = __require("js/warera-api.js");
 const { REGISTERED_TOOLS } = __require("js/tools-registry.js");
 const { initFieldUnit } = __require("js/field-unit.js");
-const APP_VERSION = 'v1.0.85-dev';
+const APP_VERSION = 'v1.0.86-dev';
 
 const STORAGE_KEYS = {
   token: 'warera_tools_api_key_v1',

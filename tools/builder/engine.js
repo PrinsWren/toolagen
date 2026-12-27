@@ -1,5 +1,5 @@
 /**
- * Toolagen — Skill & Build Optimizer Pure Simulation Engine (v1.0.85-dev)
+ * Toolagen — Skill & Build Optimizer Pure Simulation Engine (v1.0.86-dev)
  *
  * Clean-room daily combat & economy EV model verified against live WarEra mechanics:
  * - Exact 13 skill curves (matched 1:1 to live WarEra profiles):
@@ -14,8 +14,8 @@
  * - Defaults: Bounty 0 cc/1M, Battle Bonus +50%, Active Hours 18h/day.
  */
 
-import { SCRAPS_AT_100, FALLBACK_MARKET_MULT } from '../cases/engine.js?v=1.0.85-dev';
-import { getGearIconSvg } from '../loot/engine.js?v=1.0.85-dev';
+import { SCRAPS_AT_100, FALLBACK_MARKET_MULT } from '../cases/engine.js?v=1.0.86-dev';
+import { getGearIconSvg } from '../loot/engine.js?v=1.0.86-dev';
 
 export { SCRAPS_AT_100, FALLBACK_MARKET_MULT, getGearIconSvg };
 
@@ -234,11 +234,12 @@ export function getSkillDef(id, snapshot = null) {
  * 2) gameConfig midpoint if present,
  * 3) verified GEAR_CATALOG mid-roll default.
  */
-export function resolveGearStat(slot, item, snapshot = null) {
+export function resolveGearStat(slot, item, snapshot = null, { useMarketAvg = false } = {}) {
   if (!item) return { value: 0, critChance: 0, isRolled: false };
   const rolled = snapshot?.equippedRolledStats?.[slot];
   const rolledCrit = slot === 'weapon' ? snapshot?.equippedRolledStats?.weaponCrit : null;
   const isEquippedMatch = Boolean(
+    !useMarketAvg &&
     snapshot?.source === 'live' &&
     snapshot?.gear?.[slot] &&
     snapshot.gear[slot] === item.id
@@ -280,6 +281,7 @@ export function cloneState(state) {
   return {
     level: Number(state.level) || 1,
     masteryPoints: Number(state.masteryPoints) || 0,
+    gearUseMarketAvg: Boolean(state.gearUseMarketAvg),
     skills: { ...(state.skills || {}) },
     mastery: { ...(state.mastery || {}) },
     gear: { ...(state.gear || {}) },
@@ -370,6 +372,7 @@ export function createDefaultState(snapshot = null) {
   return {
     level,
     masteryPoints,
+    gearUseMarketAvg: false,
     skills,
     mastery,
     gear,
@@ -471,12 +474,13 @@ export function evaluateBuild(state, snapshot = null) {
   const food = getGearItem('food', state.gear?.food);
   const pill = getGearItem('pill', state.gear?.pill);
 
-  const wStat = resolveGearStat('weapon', weapon, snapshot);
-  const hStat = resolveGearStat('helmet', helmet, snapshot);
-  const cStat = resolveGearStat('chest', chest, snapshot);
-  const gStat = resolveGearStat('gloves', gloves, snapshot);
-  const pStat = resolveGearStat('pants', pants, snapshot);
-  const bStat = resolveGearStat('boots', boots, snapshot);
+  const useAvgFor = (slot) => Boolean(state.gearUseMarketAvg) && !isGearLocked(state, slot);
+  const wStat = resolveGearStat('weapon', weapon, snapshot, { useMarketAvg: useAvgFor('weapon') });
+  const hStat = resolveGearStat('helmet', helmet, snapshot, { useMarketAvg: useAvgFor('helmet') });
+  const cStat = resolveGearStat('chest', chest, snapshot, { useMarketAvg: useAvgFor('chest') });
+  const gStat = resolveGearStat('gloves', gloves, snapshot, { useMarketAvg: useAvgFor('gloves') });
+  const pStat = resolveGearStat('pants', pants, snapshot, { useMarketAvg: useAvgFor('pants') });
+  const bStat = resolveGearStat('boots', boots, snapshot, { useMarketAvg: useAvgFor('boots') });
 
   const weaponPrice = resolveItemPrice('weapon', weapon, snapshot);
   const ammoPrice = resolveItemPrice('ammo', ammo, snapshot);
@@ -489,11 +493,14 @@ export function evaluateBuild(state, snapshot = null) {
   const pillPrice = pill.active ? resolveItemPrice('pill', pill, snapshot) : 0;
 
   const scrapPrice = getScrapPrice(snapshot);
+  // Official WarEra Case 1 expected scrap yield (0.62*6 + 0.30*18 + 0.071*54 + 0.0085*162 + 0.0004*486 + 0.0001*1458)
+  const case1ScrapFloor = 14.6712 * scrapPrice;
   const liveCase1 = Number(snapshot?.prices?.case1);
   const liveCase2 = Number(snapshot?.prices?.case2);
-  const caseEv = Number.isFinite(liveCase1) && liveCase1 > 0
+  const rawCase1 = Number.isFinite(liveCase1) && liveCase1 > 0
     ? liveCase1
     : (Number(snapshot?.caseEv) > 0 ? Number(snapshot.caseEv) : 3.8);
+  const caseEv = Math.max(rawCase1, case1ScrapFloor);
   const eliteCaseEv = Number.isFinite(liveCase2) && liveCase2 > 0
     ? liveCase2
     : (Number(snapshot?.eliteCaseEv) > 0 ? Number(snapshot.eliteCaseEv) : 35.0);
@@ -531,11 +538,11 @@ export function evaluateBuild(state, snapshot = null) {
   // WarEra combat: misses deal 0.5x baseAtk and cannot crit (matches tools/loot/engine.js)
   const avgDmgPerHit = effectiveAtk * ((1 - p) * 0.5 + p * (1 + c * d));
 
-  // Armor & Dodge soft-cap diminishing returns: 100 * raw / (raw + 40), Armor capped at 90%
+  // Armor & Dodge soft-cap diminishing returns: Math.round(100 * raw / (raw + 40)), capped at 90% (matches WarEra totalAfterSoftCap)
   const armorRaw = Math.max(0, statOf('armor') + cStat.value + pStat.value);
-  const armorEff = Math.min(90, (100 * armorRaw) / (armorRaw + 40));
+  const armorEff = Math.round(Math.min(90, (100 * armorRaw) / (armorRaw + 40)));
   const dodgeRaw = Math.max(0, statOf('dodge') + bStat.value);
-  const dodgeEff = Math.min(90, (100 * dodgeRaw) / (dodgeRaw + 40));
+  const dodgeEff = Math.round(Math.min(90, (100 * dodgeRaw) / (dodgeRaw + 40)));
 
   const hpMax = Math.max(10, statOf('health'));
   const hungerCap = Math.max(1, statOf('hunger'));
@@ -748,7 +755,7 @@ export function evaluateBuild(state, snapshot = null) {
     breakdown: {
       formulaBaseAtk: `(${Math.round(skillAtk)} skill + ${Math.round(wStat.value)} weap${wStat.isRolled ? ' [rolled]' : ''} + ${Math.round(overflowAtk)} prec overflow) × (1+${ammoBonusPct}% ammo) × ${pillMult.toFixed(2)}× pill × (1+${milRankBonusPct.toFixed(1)}% rank) × (1+${battleBonusPct + extraBonusPct}% battle) = ${Math.round(effectiveAtk)} eff. ATK`,
       formulaAvgDmg: `${Math.round(effectiveAtk)} × [(1 - ${(p * 100).toFixed(0)}%)×0.5 + ${(p * 100).toFixed(0)}%×(1 + ${critChancePct}%×${critDmgPct}%)] = ${Math.round(avgDmgPerHit)} avg/hit`,
-      formulaHpPerHit: `max(1, 10×(1 - ${armorEff.toFixed(1)}%)) × (1 - ${dodgeEff.toFixed(1)}%) = ${avgHpPerClick.toFixed(2)} HP/hit (100×raw/(raw+40))`,
+      formulaHpPerHit: `max(1, 10×(1 - ${Math.round(armorEff)}%)) × (1 - ${Math.round(dodgeEff)}%) = ${avgHpPerClick.toFixed(2)} HP/hit (round(100×raw/(raw+40)))`,
       formulaDailyHits: `(${Math.round(dailyHpNatural)} natural [${effTicks.toFixed(1)}×] + ${Math.round(dailyHpFood)} food + ${muHelpHp} MU) / ${avgHpPerClick.toFixed(2)} = ${Math.round(hitsPerDay)} hits (${foodUnitsPerDay} food)`,
       formulaCostPer1M: `${fightCost.toFixed(1)}c / ${damageMillions.toFixed(3)}M = ${Math.round(costPer1M)}c per 1M · Cases: ${Math.round(landedHits)} landed × ${lootChancePct.toFixed(1)}% × ${blendedCaseEv.toFixed(2)}c (99% std / 1% elite) = ${casesIncome.toFixed(1)}c/d`,
       note: pill.active
