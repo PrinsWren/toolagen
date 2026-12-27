@@ -194,6 +194,13 @@ export const BUILDER_SCOPED_CSS = `
   padding: 10px 14px;
 }
 
+@media (max-width: 560px) {
+  .bld-quick-bar {
+    gap: 6px 10px;
+    padding: 9px 11px;
+  }
+}
+
 .bld-pill-group {
   display: flex;
   flex-wrap: wrap;

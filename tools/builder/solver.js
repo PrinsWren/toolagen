@@ -19,7 +19,7 @@ import {
   isSkillLocked,
   isGearLocked,
   skillUpgradeCost,
-} from './engine.js?v=1.0.78-dev';
+} from './engine.js?v=1.0.79-dev';
 
 const fmtK = (v) => (v >= 0 ? '+' : '') + (v / 1000).toFixed(1) + 'K';
 const fmtC = (v) => (v >= 0 ? '+' : '') + v.toFixed(1) + 'c';

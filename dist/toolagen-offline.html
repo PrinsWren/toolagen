@@ -10187,7 +10187,7 @@ body.fu-body[data-fu-mode='dark'] .fu-player-pill {
         </div>
 
         <p class="footer-note fu-footer-note mono">
-          <span>Toolagen <span id="footer-version">v1.0.78-dev</span> · WarEra tools by Bornagen</span>
+          <span>Toolagen <span id="footer-version">v1.0.79-dev</span> · WarEra tools by Bornagen</span>
           <span class="footer-sep" id="branch-switch-sep" aria-hidden="true" hidden>·</span>
           <a href="../" class="footer-link" id="branch-switch-link" hidden>Stable (main)</a>
         </p>
@@ -17915,7 +17915,7 @@ const SKILL_DEFS = [
   { id: 'armor', group: 'fight', name: 'Armor', short: 'ARM', base: 0, perLvl: 8, perMast: 5, unit: '', maxLvl: 10 },
   { id: 'dodge', group: 'fight', name: 'Dodge', short: 'DOD', base: 0, perLvl: 8, perMast: 5, unit: '', maxLvl: 10 },
   { id: 'health', group: 'fight', name: 'Health', short: 'HP', base: 50, perLvl: 20, perMast: 15, unit: '', maxLvl: 10 },
-  { id: 'lootChance', group: 'fight', name: 'Loot Chance', short: 'LOOT', base: 5, perLvl: 3, perMast: 2, unit: '%', maxLvl: 10 },
+  { id: 'lootChance', group: 'fight', name: 'Loot Chance', short: 'LOOT', base: 5, perLvl: 1, perMast: 1, unit: '%', maxLvl: 10 },
   { id: 'hunger', group: 'fight', name: 'Hunger', short: 'HUN', base: 4, perLvl: 1, perMast: 0.5, unit: '', maxLvl: 10 },
   // Economy (4)
   { id: 'energy', group: 'eco', name: 'Energy', short: 'ENG', base: 30, perLvl: 10, perMast: 5, unit: '', maxLvl: 10 },
@@ -18300,7 +18300,7 @@ function evaluateBuild(state, snapshot = null) {
   const liveCase2 = Number(snapshot?.prices?.case2);
   const caseEv = Number.isFinite(liveCase1) && liveCase1 > 0
     ? liveCase1
-    : (Number(snapshot?.caseEv) > 0 ? Number(snapshot.caseEv) : 2.15);
+    : (Number(snapshot?.caseEv) > 0 ? Number(snapshot.caseEv) : 3.2);
   const eliteCaseEv = Number.isFinite(liveCase2) && liveCase2 > 0
     ? liveCase2
     : (Number(snapshot?.eliteCaseEv) > 0 ? Number(snapshot.eliteCaseEv) : 28.0);
@@ -18534,7 +18534,7 @@ function evaluateBuild(state, snapshot = null) {
       formulaAvgDmg: `${Math.round(baseAtk)} × [(1 - ${(p * 100).toFixed(0)}%)×0.5 + ${(p * 100).toFixed(0)}%×(1 + ${critChancePct}%×${critDmgPct}%)] × (1+${milRankBonusPct.toFixed(1)}% rank) × (1+${battleBonusPct + extraBonusPct}% battle) × ${pillMult.toFixed(2)}× pill = ${Math.round(avgDmgPerHit)}`,
       formulaHpPerHit: `max(1, 10×(1 - ${armorEff.toFixed(1)}%)) × (1 - ${dodgeEff.toFixed(1)}%) = ${avgHpPerClick.toFixed(2)} HP/hit`,
       formulaDailyHits: `(${Math.round(dailyHpNatural)} natural + ${Math.round(dailyHpFood)} food + ${muHelpHp} MU) / ${avgHpPerClick.toFixed(2)} = ${Math.round(hitsPerDay)} hits/day`,
-      formulaCostPer1M: `${fightCost.toFixed(1)}c / ${damageMillions.toFixed(3)}M = ${Math.round(costPer1M)}c per 1M dmg (0%-break scrap = 2×3^tier)`,
+      formulaCostPer1M: `${fightCost.toFixed(1)}c / ${damageMillions.toFixed(3)}M = ${Math.round(costPer1M)}c per 1M dmg · Cases: ${Math.round(hitsPerDay)}×${lootChancePct.toFixed(1)}%×${caseEv.toFixed(2)}c = ${casesIncome.toFixed(1)}c/d`,
       note: pill.active
         ? 'Pill cycle assumes burst fighting on the 8h +60% buff window (~1.25× effective daily multiplier).'
         : 'All values are clean-room expected daily averages using verified WarEra formulas & live prices.',
@@ -18879,6 +18879,17 @@ async function loadBuilderSnapshot(
       : [];
   const ownedCompaniesCount = compItems.length > 0 ? compItems.length : Math.max(1, 2 + (skills.companies || 0));
 
+  // Calibrate Loot Chance scaling directly from live profile (no gear modifies lootChance)
+  const skillConfig = {};
+  const liveLootLvl = Number(rawUser.skills?.lootChance?.level ?? 0);
+  const liveLootVal = Number(rawUser.skills?.lootChance?.total ?? rawUser.skills?.lootChance?.value ?? 0);
+  if (liveLootLvl > 0 && Number.isFinite(liveLootVal) && liveLootVal > 5) {
+    const inferredPerLvl = (liveLootVal - 5) / liveLootLvl;
+    if (inferredPerLvl > 0 && inferredPerLvl <= 5) {
+      skillConfig.lootChance = { base: 5, perLvl: inferredPerLvl };
+    }
+  }
+
   return {
     source: 'live',
     userId: String(rawUser._id || rawUser.id || userId),
@@ -18890,6 +18901,7 @@ async function loadBuilderSnapshot(
     ownedCompaniesCount,
     skills,
     mastery,
+    skillConfig,
     gear,
     equippedRolledStats: rolled,
     liveApiTotals: extractLiveApiTotals(rawUser),
@@ -19675,6 +19687,13 @@ const BUILDER_SCOPED_CSS = `
   align-items: center;
   gap: 8px 16px;
   padding: 10px 14px;
+}
+
+@media (max-width: 560px) {
+  .bld-quick-bar {
+    gap: 6px 10px;
+    padding: 9px 11px;
+  }
 }
 
 .bld-pill-group {
@@ -20464,7 +20483,7 @@ __exports["BUILDER_SCOPED_CSS"] = BUILDER_SCOPED_CSS;
   // === tools/builder/index.js ===
   __modules["tools/builder/index.js"] = function (__exports, __require) {
 /**
- * Toolagen — Skill Builder & Optimizer Tool Module (v1.0.78-dev)
+ * Toolagen — Skill Builder & Optimizer Tool Module (v1.0.79-dev)
  *
  * Persistent-shell architecture for 60fps surgical DOM updates:
  * 1. Hero Overview (Damage/d, Eco Income, Fight Income, Fight Cost, Net/d, Cost / 1M dmg)
@@ -34748,7 +34767,7 @@ const { isAndroidApp, getAndroidPermissionStatus, requestAndroidNotificationPerm
 const { loadPlayerProfile, refreshPlayerStats, verifyApiKey, resolveApiKeyOwnerId, getRateState, extractFoodConfigs, searchPlayerSuggestions, rankPlayerSuggestions, extractUserIdFromInput } = __require("js/warera-api.js");
 const { REGISTERED_TOOLS } = __require("js/tools-registry.js");
 const { initFieldUnit } = __require("js/field-unit.js");
-const APP_VERSION = 'v1.0.78-dev';
+const APP_VERSION = 'v1.0.79-dev';
 
 const STORAGE_KEYS = {
   token: 'warera_tools_api_key_v1',

@@ -12,8 +12,8 @@
  * - Realistic default bounty rate: 50 cc / 1M dmg (0.05 cc / 1k dmg).
  */
 
-import { SCRAPS_AT_100, FALLBACK_MARKET_MULT } from '../cases/engine.js?v=1.0.78-dev';
-import { getGearIconSvg } from '../loot/engine.js?v=1.0.78-dev';
+import { SCRAPS_AT_100, FALLBACK_MARKET_MULT } from '../cases/engine.js?v=1.0.79-dev';
+import { getGearIconSvg } from '../loot/engine.js?v=1.0.79-dev';
 
 export { SCRAPS_AT_100, FALLBACK_MARKET_MULT, getGearIconSvg };
 
@@ -48,7 +48,7 @@ export const SKILL_DEFS = [
   { id: 'armor', group: 'fight', name: 'Armor', short: 'ARM', base: 0, perLvl: 8, perMast: 5, unit: '', maxLvl: 10 },
   { id: 'dodge', group: 'fight', name: 'Dodge', short: 'DOD', base: 0, perLvl: 8, perMast: 5, unit: '', maxLvl: 10 },
   { id: 'health', group: 'fight', name: 'Health', short: 'HP', base: 50, perLvl: 20, perMast: 15, unit: '', maxLvl: 10 },
-  { id: 'lootChance', group: 'fight', name: 'Loot Chance', short: 'LOOT', base: 5, perLvl: 3, perMast: 2, unit: '%', maxLvl: 10 },
+  { id: 'lootChance', group: 'fight', name: 'Loot Chance', short: 'LOOT', base: 5, perLvl: 1, perMast: 1, unit: '%', maxLvl: 10 },
   { id: 'hunger', group: 'fight', name: 'Hunger', short: 'HUN', base: 4, perLvl: 1, perMast: 0.5, unit: '', maxLvl: 10 },
   // Economy (4)
   { id: 'energy', group: 'eco', name: 'Energy', short: 'ENG', base: 30, perLvl: 10, perMast: 5, unit: '', maxLvl: 10 },
@@ -433,7 +433,7 @@ export function evaluateBuild(state, snapshot = null) {
   const liveCase2 = Number(snapshot?.prices?.case2);
   const caseEv = Number.isFinite(liveCase1) && liveCase1 > 0
     ? liveCase1
-    : (Number(snapshot?.caseEv) > 0 ? Number(snapshot.caseEv) : 2.15);
+    : (Number(snapshot?.caseEv) > 0 ? Number(snapshot.caseEv) : 3.2);
   const eliteCaseEv = Number.isFinite(liveCase2) && liveCase2 > 0
     ? liveCase2
     : (Number(snapshot?.eliteCaseEv) > 0 ? Number(snapshot.eliteCaseEv) : 28.0);
@@ -667,7 +667,7 @@ export function evaluateBuild(state, snapshot = null) {
       formulaAvgDmg: `${Math.round(baseAtk)} × [(1 - ${(p * 100).toFixed(0)}%)×0.5 + ${(p * 100).toFixed(0)}%×(1 + ${critChancePct}%×${critDmgPct}%)] × (1+${milRankBonusPct.toFixed(1)}% rank) × (1+${battleBonusPct + extraBonusPct}% battle) × ${pillMult.toFixed(2)}× pill = ${Math.round(avgDmgPerHit)}`,
       formulaHpPerHit: `max(1, 10×(1 - ${armorEff.toFixed(1)}%)) × (1 - ${dodgeEff.toFixed(1)}%) = ${avgHpPerClick.toFixed(2)} HP/hit`,
       formulaDailyHits: `(${Math.round(dailyHpNatural)} natural + ${Math.round(dailyHpFood)} food + ${muHelpHp} MU) / ${avgHpPerClick.toFixed(2)} = ${Math.round(hitsPerDay)} hits/day`,
-      formulaCostPer1M: `${fightCost.toFixed(1)}c / ${damageMillions.toFixed(3)}M = ${Math.round(costPer1M)}c per 1M dmg (0%-break scrap = 2×3^tier)`,
+      formulaCostPer1M: `${fightCost.toFixed(1)}c / ${damageMillions.toFixed(3)}M = ${Math.round(costPer1M)}c per 1M dmg · Cases: ${Math.round(hitsPerDay)}×${lootChancePct.toFixed(1)}%×${caseEv.toFixed(2)}c = ${casesIncome.toFixed(1)}c/d`,
       note: pill.active
         ? 'Pill cycle assumes burst fighting on the 8h +60% buff window (~1.25× effective daily multiplier).'
         : 'All values are clean-room expected daily averages using verified WarEra formulas & live prices.',

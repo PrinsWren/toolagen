@@ -17,12 +17,12 @@ import {
   sessionCache,
   extractUserIdFromInput,
   searchPlayerSuggestions,
-} from '../../js/warera-api.js?v=1.0.78-dev';
+} from '../../js/warera-api.js?v=1.0.79-dev';
 import {
   GEAR_CATALOG,
   SKILL_DEFS,
   militaryRankBonusPct,
-} from './engine.js?v=1.0.78-dev';
+} from './engine.js?v=1.0.79-dev';
 
 export const DEFAULT_DEMO_SNAPSHOT = {
   source: 'demo',
@@ -314,6 +314,17 @@ export async function loadBuilderSnapshot(
       : [];
   const ownedCompaniesCount = compItems.length > 0 ? compItems.length : Math.max(1, 2 + (skills.companies || 0));
 
+  // Calibrate Loot Chance scaling directly from live profile (no gear modifies lootChance)
+  const skillConfig = {};
+  const liveLootLvl = Number(rawUser.skills?.lootChance?.level ?? 0);
+  const liveLootVal = Number(rawUser.skills?.lootChance?.total ?? rawUser.skills?.lootChance?.value ?? 0);
+  if (liveLootLvl > 0 && Number.isFinite(liveLootVal) && liveLootVal > 5) {
+    const inferredPerLvl = (liveLootVal - 5) / liveLootLvl;
+    if (inferredPerLvl > 0 && inferredPerLvl <= 5) {
+      skillConfig.lootChance = { base: 5, perLvl: inferredPerLvl };
+    }
+  }
+
   return {
     source: 'live',
     userId: String(rawUser._id || rawUser.id || userId),
@@ -325,6 +336,7 @@ export async function loadBuilderSnapshot(
     ownedCompaniesCount,
     skills,
     mastery,
+    skillConfig,
     gear,
     equippedRolledStats: rolled,
     liveApiTotals: extractLiveApiTotals(rawUser),
