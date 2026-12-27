@@ -1,5 +1,5 @@
 /**
- * Toolagen — Skill & Build Optimizer API Loader (v1.0.81-dev)
+ * Toolagen — Skill & Build Optimizer API Loader (v1.0.82-dev)
  *
  * Strictly read-only GET queries via WarEra's official public tRPC API.
  * Auto-loads:
@@ -19,12 +19,12 @@ import {
   sessionCache,
   extractUserIdFromInput,
   searchPlayerSuggestions,
-} from '../../js/warera-api.js?v=1.0.81-dev';
+} from '../../js/warera-api.js?v=1.0.82-dev';
 import {
   GEAR_CATALOG,
   SKILL_DEFS,
   militaryRankBonusPct,
-} from './engine.js?v=1.0.81-dev';
+} from './engine.js?v=1.0.82-dev';
 
 export const DEFAULT_DEMO_SNAPSHOT = {
   source: 'demo',

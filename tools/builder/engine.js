@@ -1,5 +1,5 @@
 /**
- * Toolagen — Skill & Build Optimizer Pure Simulation Engine (v1.0.81-dev)
+ * Toolagen — Skill & Build Optimizer Pure Simulation Engine (v1.0.82-dev)
  *
  * Clean-room daily combat & economy EV model verified against live WarEra mechanics:
  * - Exact 13 skill curves (matched 1:1 to live WarEra profiles):
@@ -14,10 +14,12 @@
  * - Defaults: Bounty 0 cc/1M, Battle Bonus +50%, Active Hours 18h/day.
  */
 
-import { SCRAPS_AT_100, FALLBACK_MARKET_MULT } from '../cases/engine.js?v=1.0.81-dev';
-import { getGearIconSvg } from '../loot/engine.js?v=1.0.81-dev';
+import { SCRAPS_AT_100, FALLBACK_MARKET_MULT } from '../cases/engine.js?v=1.0.82-dev';
+import { getGearIconSvg } from '../loot/engine.js?v=1.0.82-dev';
 
 export { SCRAPS_AT_100, FALLBACK_MARKET_MULT, getGearIconSvg };
+
+export const LEGAL_FIREARM_AMMO = ['lightAmmo', 'ammo', 'heavyAmmo'];
 
 export const SCRAPS_AT_0 = {
   common: 2,
@@ -84,12 +86,12 @@ export function skillUpgradeCost(currentLvl) {
 // Realistic WarEra mid-roll gear catalog (Weapon: ATK + Crit%; Helmet: Crit Damage%)
 export const GEAR_CATALOG = {
   weapon: [
-    { id: 'knife', code: 'knife', label: 'Knife', rarity: 'common', atk: 30, critChance: 1, usesAmmo: false, fallbackPrice: 1.5 },
-    { id: 'gun', code: 'gun', label: 'Gun', rarity: 'uncommon', atk: 65, critChance: 3, usesAmmo: true, fallbackPrice: 4.5 },
-    { id: 'rifle', code: 'rifle', label: 'Rifle', rarity: 'rare', atk: 110, critChance: 6, usesAmmo: true, fallbackPrice: 14.5 },
-    { id: 'sniper', code: 'sniper', label: 'Sniper', rarity: 'epic', atk: 165, critChance: 10, usesAmmo: true, fallbackPrice: 51 },
-    { id: 'tank', code: 'tank', label: 'Tank', rarity: 'legendary', atk: 230, critChance: 15, usesAmmo: true, fallbackPrice: 159 },
-    { id: 'jet', code: 'jet', label: 'Jet', rarity: 'mythic', atk: 300, critChance: 20, usesAmmo: true, fallbackPrice: 405 },
+    { id: 'knife', code: 'knife', label: 'Knife', rarity: 'common', atk: 39, critChance: 2, usesAmmo: false, fallbackPrice: 1.5 },
+    { id: 'gun', code: 'gun', label: 'Gun', rarity: 'uncommon', atk: 62, critChance: 6, usesAmmo: true, fallbackPrice: 4.5 },
+    { id: 'rifle', code: 'rifle', label: 'Rifle', rarity: 'rare', atk: 90, critChance: 11, usesAmmo: true, fallbackPrice: 14.5 },
+    { id: 'sniper', code: 'sniper', label: 'Sniper', rarity: 'epic', atk: 122, critChance: 17, usesAmmo: true, fallbackPrice: 51 },
+    { id: 'tank', code: 'tank', label: 'Tank', rarity: 'legendary', atk: 165, critChance: 24, usesAmmo: true, fallbackPrice: 159 },
+    { id: 'jet', code: 'jet', label: 'Jet', rarity: 'mythic', atk: 220, critChance: 32, usesAmmo: true, fallbackPrice: 405 },
   ],
   ammo: [
     { id: 'none', code: 'none', label: 'No Ammo', rarity: 'common', bonusPct: 0, fallbackPrice: 0 },
@@ -99,48 +101,48 @@ export const GEAR_CATALOG = {
   ],
   helmet: [
     { id: 'none', code: 'helmet1', label: 'None', rarity: 'common', critDamages: 0, fallbackPrice: 0 },
-    { id: 'helmet1', code: 'helmet1', label: 'Common Helm', rarity: 'common', critDamages: 6, fallbackPrice: 1.5 },
-    { id: 'helmet2', code: 'helmet2', label: 'Uncommon Helm', rarity: 'uncommon', critDamages: 12, fallbackPrice: 4.5 },
-    { id: 'helmet3', code: 'helmet3', label: 'Rare Helm', rarity: 'rare', critDamages: 20, fallbackPrice: 14.5 },
-    { id: 'helmet4', code: 'helmet4', label: 'Epic Helm', rarity: 'epic', critDamages: 30, fallbackPrice: 51 },
-    { id: 'helmet5', code: 'helmet5', label: 'Leg. Helm', rarity: 'legendary', critDamages: 42, fallbackPrice: 159 },
-    { id: 'helmet6', code: 'helmet6', label: 'Mythic Helm', rarity: 'mythic', critDamages: 56, fallbackPrice: 405 },
+    { id: 'helmet1', code: 'helmet1', label: 'Common Helm', rarity: 'common', critDamages: 18, fallbackPrice: 1.5 },
+    { id: 'helmet2', code: 'helmet2', label: 'Uncommon Helm', rarity: 'uncommon', critDamages: 35, fallbackPrice: 4.5 },
+    { id: 'helmet3', code: 'helmet3', label: 'Rare Helm', rarity: 'rare', critDamages: 58, fallbackPrice: 14.5 },
+    { id: 'helmet4', code: 'helmet4', label: 'Epic Helm', rarity: 'epic', critDamages: 86, fallbackPrice: 51 },
+    { id: 'helmet5', code: 'helmet5', label: 'Leg. Helm', rarity: 'legendary', critDamages: 120, fallbackPrice: 159 },
+    { id: 'helmet6', code: 'helmet6', label: 'Mythic Helm', rarity: 'mythic', critDamages: 160, fallbackPrice: 405 },
   ],
   chest: [
     { id: 'none', code: 'chest1', label: 'None', rarity: 'common', armor: 0, fallbackPrice: 0 },
-    { id: 'chest1', code: 'chest1', label: 'Common Chest', rarity: 'common', armor: 4, fallbackPrice: 1.5 },
-    { id: 'chest2', code: 'chest2', label: 'Uncommon Chest', rarity: 'uncommon', armor: 8, fallbackPrice: 4.5 },
-    { id: 'chest3', code: 'chest3', label: 'Rare Chest', rarity: 'rare', armor: 12, fallbackPrice: 14.5 },
-    { id: 'chest4', code: 'chest4', label: 'Epic Chest', rarity: 'epic', armor: 18, fallbackPrice: 51 },
-    { id: 'chest5', code: 'chest5', label: 'Leg. Chest', rarity: 'legendary', armor: 25, fallbackPrice: 159 },
-    { id: 'chest6', code: 'chest6', label: 'Mythic Chest', rarity: 'mythic', armor: 34, fallbackPrice: 405 },
+    { id: 'chest1', code: 'chest1', label: 'Common Chest', rarity: 'common', armor: 5, fallbackPrice: 1.5 },
+    { id: 'chest2', code: 'chest2', label: 'Uncommon Chest', rarity: 'uncommon', armor: 9, fallbackPrice: 4.5 },
+    { id: 'chest3', code: 'chest3', label: 'Rare Chest', rarity: 'rare', armor: 14, fallbackPrice: 14.5 },
+    { id: 'chest4', code: 'chest4', label: 'Epic Chest', rarity: 'epic', armor: 24, fallbackPrice: 51 },
+    { id: 'chest5', code: 'chest5', label: 'Leg. Chest', rarity: 'legendary', armor: 40, fallbackPrice: 159 },
+    { id: 'chest6', code: 'chest6', label: 'Mythic Chest', rarity: 'mythic', armor: 60, fallbackPrice: 405 },
   ],
   gloves: [
     { id: 'none', code: 'gloves1', label: 'None', rarity: 'common', precision: 0, fallbackPrice: 0 },
-    { id: 'gloves1', code: 'gloves1', label: 'Common Gloves', rarity: 'common', precision: 4, fallbackPrice: 1.5 },
-    { id: 'gloves2', code: 'gloves2', label: 'Uncommon Gloves', rarity: 'uncommon', precision: 8, fallbackPrice: 4.5 },
-    { id: 'gloves3', code: 'gloves3', label: 'Rare Gloves', rarity: 'rare', precision: 11, fallbackPrice: 14.5 },
-    { id: 'gloves4', code: 'gloves4', label: 'Epic Gloves', rarity: 'epic', precision: 16, fallbackPrice: 51 },
-    { id: 'gloves5', code: 'gloves5', label: 'Leg. Gloves', rarity: 'legendary', precision: 22, fallbackPrice: 159 },
-    { id: 'gloves6', code: 'gloves6', label: 'Mythic Gloves', rarity: 'mythic', precision: 30, fallbackPrice: 405 },
+    { id: 'gloves1', code: 'gloves1', label: 'Common Gloves', rarity: 'common', precision: 5, fallbackPrice: 1.5 },
+    { id: 'gloves2', code: 'gloves2', label: 'Uncommon Gloves', rarity: 'uncommon', precision: 9, fallbackPrice: 4.5 },
+    { id: 'gloves3', code: 'gloves3', label: 'Rare Gloves', rarity: 'rare', precision: 14, fallbackPrice: 14.5 },
+    { id: 'gloves4', code: 'gloves4', label: 'Epic Gloves', rarity: 'epic', precision: 24, fallbackPrice: 51 },
+    { id: 'gloves5', code: 'gloves5', label: 'Leg. Gloves', rarity: 'legendary', precision: 40, fallbackPrice: 159 },
+    { id: 'gloves6', code: 'gloves6', label: 'Mythic Gloves', rarity: 'mythic', precision: 60, fallbackPrice: 405 },
   ],
   pants: [
     { id: 'none', code: 'pants1', label: 'None', rarity: 'common', armor: 0, fallbackPrice: 0 },
-    { id: 'pants1', code: 'pants1', label: 'Common Pants', rarity: 'common', armor: 4, fallbackPrice: 1.5 },
-    { id: 'pants2', code: 'pants2', label: 'Uncommon Pants', rarity: 'uncommon', armor: 8, fallbackPrice: 4.5 },
-    { id: 'pants3', code: 'pants3', label: 'Rare Pants', rarity: 'rare', armor: 11, fallbackPrice: 14.5 },
-    { id: 'pants4', code: 'pants4', label: 'Epic Pants', rarity: 'epic', armor: 17, fallbackPrice: 51 },
-    { id: 'pants5', code: 'pants5', label: 'Leg. Pants', rarity: 'legendary', armor: 24, fallbackPrice: 159 },
-    { id: 'pants6', code: 'pants6', label: 'Mythic Pants', rarity: 'mythic', armor: 32, fallbackPrice: 405 },
+    { id: 'pants1', code: 'pants1', label: 'Common Pants', rarity: 'common', armor: 5, fallbackPrice: 1.5 },
+    { id: 'pants2', code: 'pants2', label: 'Uncommon Pants', rarity: 'uncommon', armor: 9, fallbackPrice: 4.5 },
+    { id: 'pants3', code: 'pants3', label: 'Rare Pants', rarity: 'rare', armor: 14, fallbackPrice: 14.5 },
+    { id: 'pants4', code: 'pants4', label: 'Epic Pants', rarity: 'epic', armor: 23, fallbackPrice: 51 },
+    { id: 'pants5', code: 'pants5', label: 'Leg. Pants', rarity: 'legendary', armor: 39, fallbackPrice: 159 },
+    { id: 'pants6', code: 'pants6', label: 'Mythic Pants', rarity: 'mythic', armor: 58, fallbackPrice: 405 },
   ],
   boots: [
     { id: 'none', code: 'boots1', label: 'None', rarity: 'common', dodge: 0, fallbackPrice: 0 },
-    { id: 'boots1', code: 'boots1', label: 'Common Boots', rarity: 'common', dodge: 4, fallbackPrice: 1.5 },
-    { id: 'boots2', code: 'boots2', label: 'Uncommon Boots', rarity: 'uncommon', dodge: 8, fallbackPrice: 4.5 },
-    { id: 'boots3', code: 'boots3', label: 'Rare Boots', rarity: 'rare', dodge: 13, fallbackPrice: 14.5 },
-    { id: 'boots4', code: 'boots4', label: 'Epic Boots', rarity: 'epic', dodge: 19, fallbackPrice: 51 },
-    { id: 'boots5', code: 'boots5', label: 'Leg. Boots', rarity: 'legendary', dodge: 26, fallbackPrice: 159 },
-    { id: 'boots6', code: 'boots6', label: 'Mythic Boots', rarity: 'mythic', dodge: 35, fallbackPrice: 405 },
+    { id: 'boots1', code: 'boots1', label: 'Common Boots', rarity: 'common', dodge: 5, fallbackPrice: 1.5 },
+    { id: 'boots2', code: 'boots2', label: 'Uncommon Boots', rarity: 'uncommon', dodge: 9, fallbackPrice: 4.5 },
+    { id: 'boots3', code: 'boots3', label: 'Rare Boots', rarity: 'rare', dodge: 14, fallbackPrice: 14.5 },
+    { id: 'boots4', code: 'boots4', label: 'Epic Boots', rarity: 'epic', dodge: 24, fallbackPrice: 51 },
+    { id: 'boots5', code: 'boots5', label: 'Leg. Boots', rarity: 'legendary', dodge: 40, fallbackPrice: 159 },
+    { id: 'boots6', code: 'boots6', label: 'Mythic Boots', rarity: 'mythic', dodge: 60, fallbackPrice: 405 },
   ],
   food: [
     { id: 'bread', code: 'bread', label: 'Bread', rarity: 'common', healPct: 10, fallbackPrice: 1.5 },
@@ -166,6 +168,22 @@ export const GEAR_BY_SLOT_ID = Object.fromEntries(
 
 export function getGearItem(slot, id) {
   return GEAR_BY_SLOT_ID[slot]?.[id] || GEAR_CATALOG[slot]?.[0] || null;
+}
+
+/**
+ * Enforces WarEra's strict weapon+ammo legality rule:
+ * - Knife cannot equip ammo -> 'none'
+ * - Firearms (gun/rifle/sniper/tank/jet) MUST equip lightAmmo, ammo, or heavyAmmo
+ */
+export function normalizeGearAmmo(gear) {
+  if (!gear || typeof gear !== 'object') return gear;
+  const weapon = getGearItem('weapon', gear.weapon);
+  if (!weapon?.usesAmmo) {
+    gear.ammo = 'none';
+  } else if (!LEGAL_FIREARM_AMMO.includes(gear.ammo)) {
+    gear.ammo = 'lightAmmo';
+  }
+  return gear;
 }
 
 export function getScrapPrice(snapshot) {
@@ -326,6 +344,7 @@ export function createDefaultState(snapshot = null) {
         food: 'cookedFish',
         pill: 'on',
       };
+  normalizeGearAmmo(gear);
 
   const level = isLive ? clamp(Math.round(Number(snapshot.level) || 37), 1, 120) : 37;
   const masteryPoints = isLive
@@ -435,10 +454,12 @@ export function evaluateBuild(state, snapshot = null) {
     return def.base + sk(id) * def.perLvl + ms(id) * def.perMast + off;
   };
 
-  // Gear items & live prices
+  // Gear items & live prices (enforce strict weapon+ammo rule without mutating caller)
   const weapon = getGearItem('weapon', state.gear?.weapon);
-  const rawAmmo = getGearItem('ammo', state.gear?.ammo);
-  const ammo = weapon.usesAmmo ? rawAmmo : getGearItem('ammo', 'none');
+  const rawAmmoId = weapon.usesAmmo
+    ? (LEGAL_FIREARM_AMMO.includes(state.gear?.ammo) ? state.gear.ammo : 'lightAmmo')
+    : 'none';
+  const ammo = getGearItem('ammo', rawAmmoId);
   const helmet = getGearItem('helmet', state.gear?.helmet);
   const chest = getGearItem('chest', state.gear?.chest);
   const gloves = getGearItem('gloves', state.gear?.gloves);
@@ -523,7 +544,7 @@ export function evaluateBuild(state, snapshot = null) {
   const regenTicks = activeHours / 10; // 10% regen per hour
   const muHelpHp = clamp(Number(s.muHelpHp) || 0, 0, 40);
   const foodUnitsPerDay = hungerCap * regenTicks;
-  const dailyHpNatural = hpMax * regenTicks;
+  const dailyHpNatural = hpMax * 2.4; // 24h passive HP regen (10% / hour)
   const dailyHpFood = foodUnitsPerDay * (hpMax * (food.healPct / 100));
   const dailyHpTotal = dailyHpNatural + dailyHpFood + muHelpHp;
 

@@ -761,7 +761,7 @@ export const BUILDER_SCOPED_CSS = `
 
 .bld-doll-svg {
   width: 100%;
-  max-width: 146px;
+  max-width: 162px;
   height: auto;
   display: block;
 }

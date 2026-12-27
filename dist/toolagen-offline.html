@@ -10187,7 +10187,7 @@ body.fu-body[data-fu-mode='dark'] .fu-player-pill {
         </div>
 
         <p class="footer-note fu-footer-note mono">
-          <span>Toolagen <span id="footer-version">v1.0.81-dev</span> · WarEra tools by Bornagen</span>
+          <span>Toolagen <span id="footer-version">v1.0.82-dev</span> · WarEra tools by Bornagen</span>
           <span class="footer-sep" id="branch-switch-sep" aria-hidden="true" hidden>·</span>
           <a href="../" class="footer-link" id="branch-switch-link" hidden>Stable (main)</a>
         </p>
@@ -17869,7 +17869,7 @@ __exports["computeCaseLuckStats"] = computeCaseLuckStats;
   // === tools/builder/engine.js ===
   __modules["tools/builder/engine.js"] = function (__exports, __require) {
 /**
- * Toolagen — Skill & Build Optimizer Pure Simulation Engine (v1.0.81-dev)
+ * Toolagen — Skill & Build Optimizer Pure Simulation Engine (v1.0.82-dev)
  *
  * Clean-room daily combat & economy EV model verified against live WarEra mechanics:
  * - Exact 13 skill curves (matched 1:1 to live WarEra profiles):
@@ -17885,6 +17885,8 @@ __exports["computeCaseLuckStats"] = computeCaseLuckStats;
  */
 const { SCRAPS_AT_100, FALLBACK_MARKET_MULT } = __require("tools/cases/engine.js");
 const { getGearIconSvg } = __require("tools/loot/engine.js");
+
+const LEGAL_FIREARM_AMMO = ['lightAmmo', 'ammo', 'heavyAmmo'];
 
 const SCRAPS_AT_0 = {
   common: 2,
@@ -17951,12 +17953,12 @@ function skillUpgradeCost(currentLvl) {
 // Realistic WarEra mid-roll gear catalog (Weapon: ATK + Crit%; Helmet: Crit Damage%)
 const GEAR_CATALOG = {
   weapon: [
-    { id: 'knife', code: 'knife', label: 'Knife', rarity: 'common', atk: 30, critChance: 1, usesAmmo: false, fallbackPrice: 1.5 },
-    { id: 'gun', code: 'gun', label: 'Gun', rarity: 'uncommon', atk: 65, critChance: 3, usesAmmo: true, fallbackPrice: 4.5 },
-    { id: 'rifle', code: 'rifle', label: 'Rifle', rarity: 'rare', atk: 110, critChance: 6, usesAmmo: true, fallbackPrice: 14.5 },
-    { id: 'sniper', code: 'sniper', label: 'Sniper', rarity: 'epic', atk: 165, critChance: 10, usesAmmo: true, fallbackPrice: 51 },
-    { id: 'tank', code: 'tank', label: 'Tank', rarity: 'legendary', atk: 230, critChance: 15, usesAmmo: true, fallbackPrice: 159 },
-    { id: 'jet', code: 'jet', label: 'Jet', rarity: 'mythic', atk: 300, critChance: 20, usesAmmo: true, fallbackPrice: 405 },
+    { id: 'knife', code: 'knife', label: 'Knife', rarity: 'common', atk: 39, critChance: 2, usesAmmo: false, fallbackPrice: 1.5 },
+    { id: 'gun', code: 'gun', label: 'Gun', rarity: 'uncommon', atk: 62, critChance: 6, usesAmmo: true, fallbackPrice: 4.5 },
+    { id: 'rifle', code: 'rifle', label: 'Rifle', rarity: 'rare', atk: 90, critChance: 11, usesAmmo: true, fallbackPrice: 14.5 },
+    { id: 'sniper', code: 'sniper', label: 'Sniper', rarity: 'epic', atk: 122, critChance: 17, usesAmmo: true, fallbackPrice: 51 },
+    { id: 'tank', code: 'tank', label: 'Tank', rarity: 'legendary', atk: 165, critChance: 24, usesAmmo: true, fallbackPrice: 159 },
+    { id: 'jet', code: 'jet', label: 'Jet', rarity: 'mythic', atk: 220, critChance: 32, usesAmmo: true, fallbackPrice: 405 },
   ],
   ammo: [
     { id: 'none', code: 'none', label: 'No Ammo', rarity: 'common', bonusPct: 0, fallbackPrice: 0 },
@@ -17966,48 +17968,48 @@ const GEAR_CATALOG = {
   ],
   helmet: [
     { id: 'none', code: 'helmet1', label: 'None', rarity: 'common', critDamages: 0, fallbackPrice: 0 },
-    { id: 'helmet1', code: 'helmet1', label: 'Common Helm', rarity: 'common', critDamages: 6, fallbackPrice: 1.5 },
-    { id: 'helmet2', code: 'helmet2', label: 'Uncommon Helm', rarity: 'uncommon', critDamages: 12, fallbackPrice: 4.5 },
-    { id: 'helmet3', code: 'helmet3', label: 'Rare Helm', rarity: 'rare', critDamages: 20, fallbackPrice: 14.5 },
-    { id: 'helmet4', code: 'helmet4', label: 'Epic Helm', rarity: 'epic', critDamages: 30, fallbackPrice: 51 },
-    { id: 'helmet5', code: 'helmet5', label: 'Leg. Helm', rarity: 'legendary', critDamages: 42, fallbackPrice: 159 },
-    { id: 'helmet6', code: 'helmet6', label: 'Mythic Helm', rarity: 'mythic', critDamages: 56, fallbackPrice: 405 },
+    { id: 'helmet1', code: 'helmet1', label: 'Common Helm', rarity: 'common', critDamages: 18, fallbackPrice: 1.5 },
+    { id: 'helmet2', code: 'helmet2', label: 'Uncommon Helm', rarity: 'uncommon', critDamages: 35, fallbackPrice: 4.5 },
+    { id: 'helmet3', code: 'helmet3', label: 'Rare Helm', rarity: 'rare', critDamages: 58, fallbackPrice: 14.5 },
+    { id: 'helmet4', code: 'helmet4', label: 'Epic Helm', rarity: 'epic', critDamages: 86, fallbackPrice: 51 },
+    { id: 'helmet5', code: 'helmet5', label: 'Leg. Helm', rarity: 'legendary', critDamages: 120, fallbackPrice: 159 },
+    { id: 'helmet6', code: 'helmet6', label: 'Mythic Helm', rarity: 'mythic', critDamages: 160, fallbackPrice: 405 },
   ],
   chest: [
     { id: 'none', code: 'chest1', label: 'None', rarity: 'common', armor: 0, fallbackPrice: 0 },
-    { id: 'chest1', code: 'chest1', label: 'Common Chest', rarity: 'common', armor: 4, fallbackPrice: 1.5 },
-    { id: 'chest2', code: 'chest2', label: 'Uncommon Chest', rarity: 'uncommon', armor: 8, fallbackPrice: 4.5 },
-    { id: 'chest3', code: 'chest3', label: 'Rare Chest', rarity: 'rare', armor: 12, fallbackPrice: 14.5 },
-    { id: 'chest4', code: 'chest4', label: 'Epic Chest', rarity: 'epic', armor: 18, fallbackPrice: 51 },
-    { id: 'chest5', code: 'chest5', label: 'Leg. Chest', rarity: 'legendary', armor: 25, fallbackPrice: 159 },
-    { id: 'chest6', code: 'chest6', label: 'Mythic Chest', rarity: 'mythic', armor: 34, fallbackPrice: 405 },
+    { id: 'chest1', code: 'chest1', label: 'Common Chest', rarity: 'common', armor: 5, fallbackPrice: 1.5 },
+    { id: 'chest2', code: 'chest2', label: 'Uncommon Chest', rarity: 'uncommon', armor: 9, fallbackPrice: 4.5 },
+    { id: 'chest3', code: 'chest3', label: 'Rare Chest', rarity: 'rare', armor: 14, fallbackPrice: 14.5 },
+    { id: 'chest4', code: 'chest4', label: 'Epic Chest', rarity: 'epic', armor: 24, fallbackPrice: 51 },
+    { id: 'chest5', code: 'chest5', label: 'Leg. Chest', rarity: 'legendary', armor: 40, fallbackPrice: 159 },
+    { id: 'chest6', code: 'chest6', label: 'Mythic Chest', rarity: 'mythic', armor: 60, fallbackPrice: 405 },
   ],
   gloves: [
     { id: 'none', code: 'gloves1', label: 'None', rarity: 'common', precision: 0, fallbackPrice: 0 },
-    { id: 'gloves1', code: 'gloves1', label: 'Common Gloves', rarity: 'common', precision: 4, fallbackPrice: 1.5 },
-    { id: 'gloves2', code: 'gloves2', label: 'Uncommon Gloves', rarity: 'uncommon', precision: 8, fallbackPrice: 4.5 },
-    { id: 'gloves3', code: 'gloves3', label: 'Rare Gloves', rarity: 'rare', precision: 11, fallbackPrice: 14.5 },
-    { id: 'gloves4', code: 'gloves4', label: 'Epic Gloves', rarity: 'epic', precision: 16, fallbackPrice: 51 },
-    { id: 'gloves5', code: 'gloves5', label: 'Leg. Gloves', rarity: 'legendary', precision: 22, fallbackPrice: 159 },
-    { id: 'gloves6', code: 'gloves6', label: 'Mythic Gloves', rarity: 'mythic', precision: 30, fallbackPrice: 405 },
+    { id: 'gloves1', code: 'gloves1', label: 'Common Gloves', rarity: 'common', precision: 5, fallbackPrice: 1.5 },
+    { id: 'gloves2', code: 'gloves2', label: 'Uncommon Gloves', rarity: 'uncommon', precision: 9, fallbackPrice: 4.5 },
+    { id: 'gloves3', code: 'gloves3', label: 'Rare Gloves', rarity: 'rare', precision: 14, fallbackPrice: 14.5 },
+    { id: 'gloves4', code: 'gloves4', label: 'Epic Gloves', rarity: 'epic', precision: 24, fallbackPrice: 51 },
+    { id: 'gloves5', code: 'gloves5', label: 'Leg. Gloves', rarity: 'legendary', precision: 40, fallbackPrice: 159 },
+    { id: 'gloves6', code: 'gloves6', label: 'Mythic Gloves', rarity: 'mythic', precision: 60, fallbackPrice: 405 },
   ],
   pants: [
     { id: 'none', code: 'pants1', label: 'None', rarity: 'common', armor: 0, fallbackPrice: 0 },
-    { id: 'pants1', code: 'pants1', label: 'Common Pants', rarity: 'common', armor: 4, fallbackPrice: 1.5 },
-    { id: 'pants2', code: 'pants2', label: 'Uncommon Pants', rarity: 'uncommon', armor: 8, fallbackPrice: 4.5 },
-    { id: 'pants3', code: 'pants3', label: 'Rare Pants', rarity: 'rare', armor: 11, fallbackPrice: 14.5 },
-    { id: 'pants4', code: 'pants4', label: 'Epic Pants', rarity: 'epic', armor: 17, fallbackPrice: 51 },
-    { id: 'pants5', code: 'pants5', label: 'Leg. Pants', rarity: 'legendary', armor: 24, fallbackPrice: 159 },
-    { id: 'pants6', code: 'pants6', label: 'Mythic Pants', rarity: 'mythic', armor: 32, fallbackPrice: 405 },
+    { id: 'pants1', code: 'pants1', label: 'Common Pants', rarity: 'common', armor: 5, fallbackPrice: 1.5 },
+    { id: 'pants2', code: 'pants2', label: 'Uncommon Pants', rarity: 'uncommon', armor: 9, fallbackPrice: 4.5 },
+    { id: 'pants3', code: 'pants3', label: 'Rare Pants', rarity: 'rare', armor: 14, fallbackPrice: 14.5 },
+    { id: 'pants4', code: 'pants4', label: 'Epic Pants', rarity: 'epic', armor: 23, fallbackPrice: 51 },
+    { id: 'pants5', code: 'pants5', label: 'Leg. Pants', rarity: 'legendary', armor: 39, fallbackPrice: 159 },
+    { id: 'pants6', code: 'pants6', label: 'Mythic Pants', rarity: 'mythic', armor: 58, fallbackPrice: 405 },
   ],
   boots: [
     { id: 'none', code: 'boots1', label: 'None', rarity: 'common', dodge: 0, fallbackPrice: 0 },
-    { id: 'boots1', code: 'boots1', label: 'Common Boots', rarity: 'common', dodge: 4, fallbackPrice: 1.5 },
-    { id: 'boots2', code: 'boots2', label: 'Uncommon Boots', rarity: 'uncommon', dodge: 8, fallbackPrice: 4.5 },
-    { id: 'boots3', code: 'boots3', label: 'Rare Boots', rarity: 'rare', dodge: 13, fallbackPrice: 14.5 },
-    { id: 'boots4', code: 'boots4', label: 'Epic Boots', rarity: 'epic', dodge: 19, fallbackPrice: 51 },
-    { id: 'boots5', code: 'boots5', label: 'Leg. Boots', rarity: 'legendary', dodge: 26, fallbackPrice: 159 },
-    { id: 'boots6', code: 'boots6', label: 'Mythic Boots', rarity: 'mythic', dodge: 35, fallbackPrice: 405 },
+    { id: 'boots1', code: 'boots1', label: 'Common Boots', rarity: 'common', dodge: 5, fallbackPrice: 1.5 },
+    { id: 'boots2', code: 'boots2', label: 'Uncommon Boots', rarity: 'uncommon', dodge: 9, fallbackPrice: 4.5 },
+    { id: 'boots3', code: 'boots3', label: 'Rare Boots', rarity: 'rare', dodge: 14, fallbackPrice: 14.5 },
+    { id: 'boots4', code: 'boots4', label: 'Epic Boots', rarity: 'epic', dodge: 24, fallbackPrice: 51 },
+    { id: 'boots5', code: 'boots5', label: 'Leg. Boots', rarity: 'legendary', dodge: 40, fallbackPrice: 159 },
+    { id: 'boots6', code: 'boots6', label: 'Mythic Boots', rarity: 'mythic', dodge: 60, fallbackPrice: 405 },
   ],
   food: [
     { id: 'bread', code: 'bread', label: 'Bread', rarity: 'common', healPct: 10, fallbackPrice: 1.5 },
@@ -18033,6 +18035,22 @@ const GEAR_BY_SLOT_ID = Object.fromEntries(
 
 function getGearItem(slot, id) {
   return GEAR_BY_SLOT_ID[slot]?.[id] || GEAR_CATALOG[slot]?.[0] || null;
+}
+
+/**
+ * Enforces WarEra's strict weapon+ammo legality rule:
+ * - Knife cannot equip ammo -> 'none'
+ * - Firearms (gun/rifle/sniper/tank/jet) MUST equip lightAmmo, ammo, or heavyAmmo
+ */
+function normalizeGearAmmo(gear) {
+  if (!gear || typeof gear !== 'object') return gear;
+  const weapon = getGearItem('weapon', gear.weapon);
+  if (!weapon?.usesAmmo) {
+    gear.ammo = 'none';
+  } else if (!LEGAL_FIREARM_AMMO.includes(gear.ammo)) {
+    gear.ammo = 'lightAmmo';
+  }
+  return gear;
 }
 
 function getScrapPrice(snapshot) {
@@ -18193,6 +18211,7 @@ function createDefaultState(snapshot = null) {
         food: 'cookedFish',
         pill: 'on',
       };
+  normalizeGearAmmo(gear);
 
   const level = isLive ? clamp(Math.round(Number(snapshot.level) || 37), 1, 120) : 37;
   const masteryPoints = isLive
@@ -18302,10 +18321,12 @@ function evaluateBuild(state, snapshot = null) {
     return def.base + sk(id) * def.perLvl + ms(id) * def.perMast + off;
   };
 
-  // Gear items & live prices
+  // Gear items & live prices (enforce strict weapon+ammo rule without mutating caller)
   const weapon = getGearItem('weapon', state.gear?.weapon);
-  const rawAmmo = getGearItem('ammo', state.gear?.ammo);
-  const ammo = weapon.usesAmmo ? rawAmmo : getGearItem('ammo', 'none');
+  const rawAmmoId = weapon.usesAmmo
+    ? (LEGAL_FIREARM_AMMO.includes(state.gear?.ammo) ? state.gear.ammo : 'lightAmmo')
+    : 'none';
+  const ammo = getGearItem('ammo', rawAmmoId);
   const helmet = getGearItem('helmet', state.gear?.helmet);
   const chest = getGearItem('chest', state.gear?.chest);
   const gloves = getGearItem('gloves', state.gear?.gloves);
@@ -18390,7 +18411,7 @@ function evaluateBuild(state, snapshot = null) {
   const regenTicks = activeHours / 10; // 10% regen per hour
   const muHelpHp = clamp(Number(s.muHelpHp) || 0, 0, 40);
   const foodUnitsPerDay = hungerCap * regenTicks;
-  const dailyHpNatural = hpMax * regenTicks;
+  const dailyHpNatural = hpMax * 2.4; // 24h passive HP regen (10% / hour)
   const dailyHpFood = foodUnitsPerDay * (hpMax * (food.healPct / 100));
   const dailyHpTotal = dailyHpNatural + dailyHpFood + muHelpHp;
 
@@ -18586,6 +18607,7 @@ function evaluateBuild(state, snapshot = null) {
   };
 }
 
+__exports["LEGAL_FIREARM_AMMO"] = LEGAL_FIREARM_AMMO;
 __exports["SCRAPS_AT_0"] = SCRAPS_AT_0;
 __exports["RARITY_ORDER"] = RARITY_ORDER;
 __exports["RARITY_COLORS"] = RARITY_COLORS;
@@ -18600,6 +18622,7 @@ __exports["EQUIP_GEAR_SLOTS"] = EQUIP_GEAR_SLOTS;
 __exports["ALL_GEAR_SLOTS"] = ALL_GEAR_SLOTS;
 __exports["GEAR_BY_SLOT_ID"] = GEAR_BY_SLOT_ID;
 __exports["getGearItem"] = getGearItem;
+__exports["normalizeGearAmmo"] = normalizeGearAmmo;
 __exports["getScrapPrice"] = getScrapPrice;
 __exports["resolveItemPrice"] = resolveItemPrice;
 __exports["getSkillDef"] = getSkillDef;
@@ -18619,7 +18642,7 @@ __exports["getGearIconSvg"] = getGearIconSvg;
   // === tools/builder/api.js ===
   __modules["tools/builder/api.js"] = function (__exports, __require) {
 /**
- * Toolagen — Skill & Build Optimizer API Loader (v1.0.81-dev)
+ * Toolagen — Skill & Build Optimizer API Loader (v1.0.82-dev)
  *
  * Strictly read-only GET queries via WarEra's official public tRPC API.
  * Auto-loads:
@@ -19052,16 +19075,22 @@ __exports["loadBuilderSnapshot"] = loadBuilderSnapshot;
   // === tools/builder/solver.js ===
   __modules["tools/builder/solver.js"] = function (__exports, __require) {
 /**
- * Toolagen — Skill & Build Optimizer Solver Engine
+ * Toolagen — Skill & Build Optimizer Solver Engine (v1.0.82-dev)
  *
- * Pure, fast (<25ms) discrete optimizers:
+ * Pure discrete optimizers with strict WarEra legality:
+ * - Weapon + Ammo rule: knife => 'none'; firearms => lightAmmo/ammo/heavyAmmo ONLY.
+ * - Independent per-slot armor optimization (coordinate ascent across tiers 0..6).
+ * - Multi-seed alternating skill + gear search with 1-down→multi-up & 2-down→1-up swaps.
+ * - Lagrangian λ geometric sweep + binary-search refinement for Max Damage.
+ *
+ * Public API:
  * 1. adviseNextLevelUps()  — Spend Now vs. Save SP (+1..+3 levels lookahead)
- * 2. solveGearOnly()       — Fixed skills, best weapon/ammo/armor/food/pill
- * 3. solveMaxDamage()      — Lagrangian multi-start + 1-opt swap polish
- * 4. solveMaxProfit()      — Joint Economy + Energy split + Loot/Gear ROI
- * 5. computeParetoStrip()  — Quick 4-point Damage-vs-Net frontier chips
+ * 2. solveGearOnly()       — Fixed skills, best legal weapon/ammo/armor/food/pill
+ * 3. solveMaxDamage()      — Multi-seed Lagrangian + binary search + swap polish
+ * 4. solveMaxProfit()      — Multi-seed alternating Economy + Energy + Loot/Gear ROI
+ * 5. computeParetoStrip()  — Fast 4-point Damage-vs-Net frontier chips
  */
-const { SKILL_DEFS, GEAR_CATALOG, ARMOR_SLOTS, cloneState, evaluateBuild, getSkillDef, isSkillLocked, isGearLocked, skillUpgradeCost } = __require("tools/builder/engine.js");
+const { SKILL_DEFS, GEAR_CATALOG, ARMOR_SLOTS, LEGAL_FIREARM_AMMO, cloneState, evaluateBuild, getSkillDef, isSkillLocked, isGearLocked, normalizeGearAmmo, skillUpgradeCost } = __require("tools/builder/engine.js");
 const fmtK = (v) => (v >= 0 ? '+' : '') + (v / 1000).toFixed(1) + 'K';
 const fmtC = (v) => (v >= 0 ? '+' : '') + v.toFixed(1) + 'c';
 
@@ -19071,77 +19100,189 @@ function meetsConstraints(ev, settings) {
   return ev.kpis.netPerDay + 1e-6 >= minNet && ev.kpis.damagePerDay + 1e-6 >= minDmgRaw;
 }
 
+function getLegalWeaponAmmoPairs(state) {
+  const weaponLocked = isGearLocked(state, 'weapon');
+  const ammoLocked = isGearLocked(state, 'ammo');
+  const lockedAmmo = state.gear?.ammo;
+  const weaponOpts = weaponLocked
+    ? [state.gear.weapon]
+    : GEAR_CATALOG.weapon.map((w) => w.id);
+
+  const pairs = [];
+  for (const wId of weaponOpts) {
+    const weapDef = GEAR_CATALOG.weapon.find((w) => w.id === wId);
+    if (!weapDef) continue;
+    if (!weapDef.usesAmmo) {
+      if (ammoLocked && lockedAmmo && lockedAmmo !== 'none') continue;
+      pairs.push([wId, 'none']);
+    } else {
+      if (ammoLocked) {
+        if (!LEGAL_FIREARM_AMMO.includes(lockedAmmo)) {
+          if (weaponLocked) pairs.push([wId, 'lightAmmo']);
+          continue;
+        }
+        pairs.push([wId, lockedAmmo]);
+      } else {
+        for (const aId of LEGAL_FIREARM_AMMO) {
+          pairs.push([wId, aId]);
+        }
+      }
+    }
+  }
+
+  if (pairs.length === 0) {
+    const fallbackGear = normalizeGearAmmo({ ...state.gear });
+    pairs.push([fallbackGear.weapon, fallbackGear.ammo]);
+  }
+  return pairs;
+}
+
+function makeGearScorer(state, goal, lambda) {
+  if (goal === 'profit') {
+    return (ev) => ev.kpis.netPerDay;
+  }
+  if (lambda !== null && Number.isFinite(lambda)) {
+    return (ev) => ev.kpis.damagePerDay + lambda * ev.kpis.netPerDay;
+  }
+  const minNet = Number(state.settings?.minNetPerDay) || 0;
+  const minDmgRaw = Math.max(0, Number(state.settings?.minDamagePerDay) || 0) * 1000;
+  return (ev) => {
+    const okNet = ev.kpis.netPerDay + 1e-6 >= minNet;
+    const okDmg = ev.kpis.damagePerDay + 1e-6 >= minDmgRaw;
+    if (okNet && okDmg) return 1e12 + ev.kpis.damagePerDay + ev.kpis.netPerDay * 1e-3;
+    return -1e12 + ev.kpis.netPerDay * 1e4 + ev.kpis.damagePerDay * 1e-3;
+  };
+}
+
 /**
- * Evaluates all unlocked armor/weapon/ammo/food/pill combinations while holding skills fixed.
+ * Independent per-slot coordinate ascent across armor tiers 0..6.
  */
-function solveGearOnly(state, snapshot = null, { goal = 'damage' } = {}) {
+function optimizeArmorPerSlot(workState, snapshot, scoreFn, unlockedArmorSlots, passes = 2) {
+  let curEv = evaluateBuild(workState, snapshot);
+  let curScore = scoreFn(curEv);
+
+  for (let pass = 0; pass < passes; pass++) {
+    let improved = false;
+    for (let sIdx = 0; sIdx < unlockedArmorSlots.length; sIdx++) {
+      const slot = unlockedArmorSlots[sIdx];
+      const catalog = GEAR_CATALOG[slot];
+      const origId = workState.gear[slot];
+      let bestId = origId;
+      let bestScore = curScore;
+      let bestEv = curEv;
+
+      for (let t = 0; t < catalog.length; t++) {
+        const candId = catalog[t].id;
+        if (candId === origId) continue;
+        workState.gear[slot] = candId;
+        const ev = evaluateBuild(workState, snapshot);
+        const sc = scoreFn(ev);
+        if (sc > bestScore + 1e-6) {
+          bestScore = sc;
+          bestId = candId;
+          bestEv = ev;
+        }
+      }
+
+      workState.gear[slot] = bestId;
+      if (bestId !== origId) {
+        curScore = bestScore;
+        curEv = bestEv;
+        improved = true;
+      }
+    }
+    if (!improved) break;
+  }
+
+  return curEv;
+}
+
+function getArmorStartTier(slot, baseState, goal, lambda) {
+  if (isGearLocked(baseState, slot)) return baseState.gear[slot];
+  if (goal === 'profit') return slot === 'helmet' ? 'none' : GEAR_CATALOG[slot][3].id;
+  if (lambda !== null && lambda >= 6000) return slot === 'helmet' ? 'none' : GEAR_CATALOG[slot][3].id;
+  if (lambda !== null && lambda <= 500) return GEAR_CATALOG[slot][5].id;
+  return GEAR_CATALOG[slot][4].id;
+}
+
+/**
+ * Evaluates all legal (weapon, ammo, food, pill) combos and optimizes each
+ * unlocked armor slot independently via coordinate ascent.
+ */
+function solveGearOnly(state, snapshot = null, { goal = 'damage', lambda = null, fast = false } = {}) {
   const baseEval = evaluateBuild(state, snapshot);
   const workState = cloneState(state);
 
-  const weaponOpts = isGearLocked(state, 'weapon')
-    ? [state.gear.weapon]
-    : GEAR_CATALOG.weapon.map((w) => w.id);
-  const ammoOpts = isGearLocked(state, 'ammo')
-    ? [state.gear.ammo]
-    : GEAR_CATALOG.ammo.map((a) => a.id);
+  const weaponAmmoPairs = getLegalWeaponAmmoPairs(state);
   const foodOpts = isGearLocked(state, 'food')
     ? [state.gear.food]
     : GEAR_CATALOG.food.map((f) => f.id);
   const pillOpts = isGearLocked(state, 'pill')
     ? [state.gear.pill]
     : ['off', 'on'];
+  const unlockedArmorSlots = ARMOR_SLOTS.filter((slot) => !isGearLocked(state, slot));
+  const scoreFn = makeGearScorer(state, goal, lambda);
 
-  const anyArmorUnlocked = ARMOR_SLOTS.some((slot) => !isGearLocked(state, slot));
-  const armorBundles = anyArmorUnlocked ? [0, 1, 2, 3, 4, 5, 6] : [-1];
+  const seedArmor = {};
+  for (const slot of unlockedArmorSlots) {
+    seedArmor[slot] = getArmorStartTier(slot, state, goal, lambda);
+  }
+  const passes = fast ? 1 : 2;
 
   let bestFeasible = null;
   let bestFallback = null;
+  let bestLagrange = null;
 
-  for (const wId of weaponOpts) {
-    const weapDef = GEAR_CATALOG.weapon.find((w) => w.id === wId);
-    const validAmmo = weapDef?.usesAmmo
-      ? ammoOpts
-      : [isGearLocked(state, 'ammo') ? state.gear.ammo : 'none'];
+  for (let i = 0; i < weaponAmmoPairs.length; i++) {
+    const [wId, aId] = weaponAmmoPairs[i];
+    for (let j = 0; j < foodOpts.length; j++) {
+      const fId = foodOpts[j];
+      for (let k = 0; k < pillOpts.length; k++) {
+        const pId = pillOpts[k];
+        workState.gear.weapon = wId;
+        workState.gear.ammo = aId;
+        workState.gear.food = fId;
+        workState.gear.pill = pId;
 
-    for (const aId of validAmmo) {
-      for (const fId of foodOpts) {
-        for (const pId of pillOpts) {
-          for (const tIdx of armorBundles) {
-            workState.gear.weapon = wId;
-            workState.gear.ammo = aId;
-            workState.gear.food = fId;
-            workState.gear.pill = pId;
-            if (tIdx >= 0) {
-              for (const slot of ARMOR_SLOTS) {
-                if (!isGearLocked(state, slot)) {
-                  workState.gear[slot] = GEAR_CATALOG[slot][tIdx].id;
-                }
-              }
-            }
-            const ev = evaluateBuild(workState, snapshot);
-            if (meetsConstraints(ev, state.settings)) {
-              const better =
-                !bestFeasible ||
-                (goal === 'profit'
-                  ? ev.kpis.netPerDay > bestFeasible.ev.kpis.netPerDay + 1e-6
-                  : Math.abs(ev.kpis.damagePerDay - bestFeasible.ev.kpis.damagePerDay) > 1
-                    ? ev.kpis.damagePerDay > bestFeasible.ev.kpis.damagePerDay
-                    : ev.kpis.netPerDay > bestFeasible.ev.kpis.netPerDay);
-              if (better) bestFeasible = { gear: { ...workState.gear }, ev };
-            }
-            if (!bestFallback || ev.kpis.netPerDay > bestFallback.ev.kpis.netPerDay) {
-              bestFallback = { gear: { ...workState.gear }, ev };
-            }
+        for (let sIdx = 0; sIdx < unlockedArmorSlots.length; sIdx++) {
+          const slot = unlockedArmorSlots[sIdx];
+          workState.gear[slot] = seedArmor[slot];
+        }
+
+        const ev = unlockedArmorSlots.length > 0
+          ? optimizeArmorPerSlot(workState, snapshot, scoreFn, unlockedArmorSlots, passes)
+          : evaluateBuild(workState, snapshot);
+
+        if (lambda !== null && Number.isFinite(lambda)) {
+          const sc = scoreFn(ev);
+          if (!bestLagrange || sc > bestLagrange.score + 1e-6) {
+            bestLagrange = { gear: normalizeGearAmmo({ ...workState.gear }), ev, score: sc };
           }
+        }
+
+        if (meetsConstraints(ev, state.settings)) {
+          const better =
+            !bestFeasible ||
+            (goal === 'profit'
+              ? ev.kpis.netPerDay > bestFeasible.ev.kpis.netPerDay + 1e-6
+              : Math.abs(ev.kpis.damagePerDay - bestFeasible.ev.kpis.damagePerDay) > 1
+                ? ev.kpis.damagePerDay > bestFeasible.ev.kpis.damagePerDay
+                : ev.kpis.netPerDay > bestFeasible.ev.kpis.netPerDay);
+          if (better) bestFeasible = { gear: normalizeGearAmmo({ ...workState.gear }), ev };
+        }
+        if (!bestFallback || ev.kpis.netPerDay > bestFallback.ev.kpis.netPerDay + 1e-6) {
+          bestFallback = { gear: normalizeGearAmmo({ ...workState.gear }), ev };
         }
       }
     }
   }
 
-  const chosen = bestFeasible || bestFallback;
-  const feasible = Boolean(bestFeasible);
+  const chosen = (lambda !== null && Number.isFinite(lambda) && bestLagrange)
+    ? bestLagrange
+    : (bestFeasible || bestFallback);
+  const feasible = meetsConstraints(chosen.ev, state.settings);
   const proposedState = cloneState(state);
-  proposedState.gear = { ...chosen.gear };
+  proposedState.gear = normalizeGearAmmo({ ...chosen.gear });
   const proposedEval = chosen.ev;
 
   const changedSlots = Object.keys(proposedState.gear).filter(
@@ -19168,26 +19309,25 @@ function solveGearOnly(state, snapshot = null, { goal = 'damage' } = {}) {
     proposedEval,
     chips: [
       { label: 'WEAPON', value: proposedEval.gearResolved.weapon.label, highlight: proposedState.gear.weapon !== state.gear.weapon },
-      { label: 'AMMO / PILL', value: `${proposedEval.gearResolved.weapon.usesAmmo ? proposedEval.gearResolved.ammo.label : 'N/A'} · ${proposedEval.gearResolved.pill.active ? 'Pill ON' : 'Pill OFF'}`, highlight: proposedState.gear.ammo !== state.gear.ammo || proposedState.gear.pill !== state.gear.pill },
+      { label: 'AMMO / PILL', value: `${proposedEval.gearResolved.weapon.usesAmmo ? proposedEval.gearResolved.ammo.label : 'No Ammo'} · ${proposedEval.gearResolved.pill.active ? 'Pill ON' : 'Pill OFF'}`, highlight: proposedState.gear.ammo !== state.gear.ammo || proposedState.gear.pill !== state.gear.pill },
       { label: 'SKILLS', value: '0 SP changed', highlight: false },
     ],
   };
 }
 
-function optimizeEnergySplit(state, snapshot, goal) {
+function optimizeEnergySplit(state, snapshot, goal, lambda = null) {
   if (!state.settings?.energyAuto) return state.settings?.energyWork ?? 70;
   const probe = cloneState(state);
   const cap = evaluateBuild(probe, snapshot).combatStats.energyWorkCap;
-  let bestE = probe.settings.energyWork;
+  const scoreFn = makeGearScorer(state, goal, lambda);
+  let bestE = Math.min(cap, Math.max(0, probe.settings.energyWork ?? 0));
   let bestVal = -Infinity;
   const steps = 10;
   for (let i = 0; i <= steps; i++) {
     const e = Math.round((cap * i) / steps);
     probe.settings.energyWork = e;
     const ev = evaluateBuild(probe, snapshot);
-    const val = goal === 'profit'
-      ? ev.kpis.netPerDay
-      : (meetsConstraints(ev, state.settings) ? ev.kpis.damagePerDay : -1e9 + ev.kpis.netPerDay);
+    const val = scoreFn(ev);
     if (val > bestVal) {
       bestVal = val;
       bestE = e;
@@ -19196,126 +19336,297 @@ function optimizeEnergySplit(state, snapshot, goal) {
   return bestE;
 }
 
-function runSkillAndGearSearch(state, snapshot, { goal = 'damage', includeFrontier = true } = {}) {
+function getMaxForSkill(state, snapshot, id) {
+  const def = getSkillDef(id, snapshot);
+  if (id === 'companies' && state.settings?.companiesPolicy === 'cap') {
+    const targetCompSkill = Math.max(0, Math.round(Number(state.settings.companiesCap) || 7) - def.base);
+    return Math.min(def.maxLvl, targetCompSkill);
+  }
+  return def.maxLvl;
+}
+
+function applySeedGear(s, seedKind, baseState) {
+  const setIfUnlocked = (slot, val) => {
+    if (!isGearLocked(baseState, slot)) s.gear[slot] = val;
+  };
+  if (seedKind === 'damage') {
+    setIfUnlocked('weapon', 'sniper');
+    setIfUnlocked('ammo', 'lightAmmo');
+    setIfUnlocked('food', 'cookedFish');
+    setIfUnlocked('pill', 'on');
+    for (const slot of ARMOR_SLOTS) {
+      setIfUnlocked(slot, GEAR_CATALOG[slot][4].id); // Epic
+    }
+  } else if (seedKind === 'profit') {
+    setIfUnlocked('weapon', 'knife');
+    setIfUnlocked('ammo', 'none');
+    setIfUnlocked('food', 'cookedFish');
+    setIfUnlocked('pill', 'off');
+    setIfUnlocked('helmet', 'none');
+    for (const slot of ['chest', 'gloves', 'pants', 'boots']) {
+      setIfUnlocked(slot, GEAR_CATALOG[slot][3].id); // Rare
+    }
+  }
+  // Respect locked ammo compatibility if weapon is unlocked
+  if (isGearLocked(baseState, 'ammo') && !isGearLocked(baseState, 'weapon')) {
+    const lockedAmmo = baseState.gear.ammo;
+    if (lockedAmmo === 'none') {
+      s.gear.weapon = 'knife';
+    } else if (LEGAL_FIREARM_AMMO.includes(lockedAmmo) && !GEAR_CATALOG.weapon.find((w) => w.id === s.gear.weapon)?.usesAmmo) {
+      s.gear.weapon = seedKind === 'profit' ? 'gun' : 'sniper';
+    }
+  }
+  normalizeGearAmmo(s.gear);
+}
+
+function greedyFillSkills(s, snapshot, unlockedDefs, spBudget, scoreFn, baseState) {
+  let ev = evaluateBuild(s, snapshot);
+  let curScore = scoreFn(ev);
+  let guard = 100;
+  while (guard-- > 0) {
+    const left = spBudget - ev.sp.used;
+    if (left <= 0) break;
+    let bestId = null;
+    let bestRatio = 0;
+    let bestEv = null;
+    let bestScore = curScore;
+
+    for (let i = 0; i < unlockedDefs.length; i++) {
+      const def = unlockedDefs[i];
+      const curLvl = s.skills[def.id];
+      if (curLvl >= getMaxForSkill(baseState, snapshot, def.id)) continue;
+      const cost = skillUpgradeCost(curLvl);
+      if (cost > left) continue;
+
+      s.skills[def.id] = curLvl + 1;
+      const nextEv = evaluateBuild(s, snapshot);
+      const nextScore = scoreFn(nextEv);
+      s.skills[def.id] = curLvl;
+
+      const delta = nextScore - curScore;
+      const ratio = delta / cost;
+      if (delta > 1e-6 && ratio > bestRatio + 1e-9) {
+        bestRatio = ratio;
+        bestId = def.id;
+        bestEv = nextEv;
+        bestScore = nextScore;
+      }
+    }
+    if (!bestId) break;
+    s.skills[bestId] += 1;
+    ev = bestEv;
+    curScore = bestScore;
+  }
+  return ev;
+}
+
+/**
+ * Polishes skills using:
+ * 1) Greedy fill of any unspent SP
+ * 2) 1-down → multi-up greedy transfer
+ * 3) 2-down → 1-up transfer (breaks local optima like dropping two cheap levels for one expensive one)
+ */
+function polishSkills(s, snapshot, unlockedDefs, spBudget, scoreFn, baseState, { maxPasses = 6, allowTwoDown = true } = {}) {
+  let ev = greedyFillSkills(s, snapshot, unlockedDefs, spBudget, scoreFn, baseState);
+  let curScore = scoreFn(ev);
+  const maxLvlMap = {};
+  for (const d of unlockedDefs) {
+    maxLvlMap[d.id] = getMaxForSkill(baseState, snapshot, d.id);
+  }
+
+  for (let pass = 0; pass < maxPasses; pass++) {
+    let improved = false;
+
+    // 1-down -> multi-up transfer
+    for (let i = 0; i < unlockedDefs.length; i++) {
+      const downId = unlockedDefs[i].id;
+      const origDown = s.skills[downId];
+      if (origDown <= 0) continue;
+
+      const savedSkills = { ...s.skills };
+      s.skills[downId] = origDown - 1;
+      let remSp = spBudget - (ev.sp.used - origDown);
+      let trialEv = evaluateBuild(s, snapshot);
+
+      // Fill freed SP greedily into any OTHER skill (or combo of skills)
+      let fillGuard = 12;
+      let pickedAny = false;
+      while (fillGuard-- > 0 && remSp > 0) {
+        let bestUpId = null;
+        let bestRatio = 0;
+        let bestTrialEv = null;
+        const baseTrialScore = scoreFn(trialEv);
+
+        for (let j = 0; j < unlockedDefs.length; j++) {
+          const upId = unlockedDefs[j].id;
+          if (upId === downId) continue;
+          const upLvl = s.skills[upId];
+          if (upLvl >= maxLvlMap[upId]) continue;
+          const upCost = skillUpgradeCost(upLvl);
+          if (upCost > remSp) continue;
+
+          s.skills[upId] = upLvl + 1;
+          const candEv = evaluateBuild(s, snapshot);
+          const candScore = scoreFn(candEv);
+          s.skills[upId] = upLvl;
+
+          const delta = candScore - baseTrialScore;
+          const ratio = delta / upCost;
+          if (ratio > bestRatio || (!pickedAny && candScore > curScore + 1e-6 && (!bestUpId || ratio > bestRatio))) {
+            if (!bestUpId || ratio > bestRatio + 1e-9) {
+              bestRatio = ratio;
+              bestUpId = upId;
+              bestTrialEv = candEv;
+            }
+          }
+        }
+        if (!bestUpId) break;
+        const usedCost = skillUpgradeCost(s.skills[bestUpId]);
+        s.skills[bestUpId] += 1;
+        remSp -= usedCost;
+        trialEv = bestTrialEv;
+        pickedAny = true;
+      }
+
+      const trialScore = scoreFn(trialEv);
+      if (trialScore > curScore + 1e-4) {
+        ev = trialEv;
+        curScore = trialScore;
+        improved = true;
+        break;
+      }
+      s.skills = savedSkills;
+    }
+
+    if (improved) continue;
+
+    // 2-down -> 1-up transfer
+    if (allowTwoDown && unlockedDefs.length >= 2) {
+      outer: for (let i = 0; i < unlockedDefs.length; i++) {
+        const d1 = unlockedDefs[i].id;
+        const l1 = s.skills[d1];
+        if (l1 <= 0) continue;
+
+        for (let j = i; j < unlockedDefs.length; j++) {
+          const d2 = unlockedDefs[j].id;
+          const l2 = s.skills[d2];
+          if (i === j && l1 < 2) continue;
+          if (l2 <= 0) continue;
+
+          const freed = i === j ? l1 + (l1 - 1) : l1 + l2;
+          const remSp = spBudget - (ev.sp.used - freed);
+
+          s.skills[d1] = l1 - 1;
+          s.skills[d2] = i === j ? l1 - 2 : l2 - 1;
+
+          let bestUpId = null;
+          let bestUpEv = null;
+          let bestUpScore = curScore;
+
+          for (let k = 0; k < unlockedDefs.length; k++) {
+            const upId = unlockedDefs[k].id;
+            if (upId === d1 || upId === d2) continue;
+            const upLvl = s.skills[upId];
+            if (upLvl >= maxLvlMap[upId]) continue;
+            const upCost = skillUpgradeCost(upLvl);
+            if (upCost > remSp) continue;
+
+            s.skills[upId] = upLvl + 1;
+            const candEv = evaluateBuild(s, snapshot);
+            const candScore = scoreFn(candEv);
+            s.skills[upId] = upLvl;
+
+            if (candScore > bestUpScore + 1e-4) {
+              bestUpScore = candScore;
+              bestUpId = upId;
+              bestUpEv = candEv;
+            }
+          }
+
+          if (bestUpId) {
+            s.skills[bestUpId] += 1;
+            ev = bestUpEv;
+            curScore = bestUpScore;
+            improved = true;
+            break outer;
+          }
+
+          s.skills[d1] = l1;
+          s.skills[d2] = l2;
+        }
+      }
+    }
+
+    if (!improved) break;
+  }
+
+  return ev;
+}
+
+function runAlternatingSeed(baseState, snapshot, unlockedDefs, spBudget, seedKind, { goal, lambda, rounds, fast }) {
+  const s = cloneState(baseState);
+  const scoreFn = makeGearScorer(baseState, goal, lambda);
+
+  if (seedKind === 'empty') {
+    for (const def of unlockedDefs) s.skills[def.id] = 0;
+  } else if (seedKind === 'damage') {
+    for (const def of unlockedDefs) s.skills[def.id] = 0;
+    applySeedGear(s, 'damage', baseState);
+  } else if (seedKind === 'profit') {
+    for (const def of unlockedDefs) s.skills[def.id] = 0;
+    applySeedGear(s, 'profit', baseState);
+  } else {
+    normalizeGearAmmo(s.gear);
+  }
+
+  // Clamp skills to policy caps (e.g., companiesCap)
+  for (const def of unlockedDefs) {
+    const cap = getMaxForSkill(baseState, snapshot, def.id);
+    if (s.skills[def.id] > cap) s.skills[def.id] = cap;
+  }
+
+  if (s.settings.energyAuto) {
+    s.settings.energyWork = goal === 'profit' ? 140 : s.settings.energyWork;
+  }
+
+  let ev = evaluateBuild(s, snapshot);
+  for (let r = 0; r < rounds; r++) {
+    ev = polishSkills(s, snapshot, unlockedDefs, spBudget, scoreFn, baseState, {
+      maxPasses: fast ? 2 : 5,
+      allowTwoDown: !fast && r === rounds - 1,
+    });
+    const gearOpt = solveGearOnly(s, snapshot, { goal, lambda, fast: true });
+    s.gear = normalizeGearAmmo({ ...gearOpt.proposedState.gear });
+    if (s.settings.energyAuto) {
+      s.settings.energyWork = optimizeEnergySplit(s, snapshot, goal, lambda);
+    }
+    ev = evaluateBuild(s, snapshot);
+  }
+
+  // Make sure energyWork never exceeds cap
+  if (s.settings.energyWork > ev.combatStats.energyWorkCap) {
+    s.settings.energyWork = Math.round(ev.combatStats.energyWorkCap);
+    ev = evaluateBuild(s, snapshot);
+  }
+
+  return { state: s, ev };
+}
+
+function runSkillAndGearSearch(state, snapshot, { goal = 'damage', includeFrontier = true, fast = false } = {}) {
   const baseEval = evaluateBuild(state, snapshot);
   if (state.locks?.allSkills) {
     return solveGearOnly(state, snapshot, { goal });
   }
 
   const spBudget = baseEval.sp.budget;
-  const lambdas = goal === 'profit'
-    ? [1e6]
-    : [0, 0.1, 0.5, 2, 8, 30, 120, 600];
-
-  const minStateBase = cloneState(state);
-  for (const def of SKILL_DEFS) {
-    if (!isSkillLocked(state, def.id)) {
-      minStateBase.skills[def.id] = 0;
-    }
-  }
-
   const unlockedDefs = SKILL_DEFS.filter((d) => !isSkillLocked(state, d.id));
-  const maxForSkill = (id) => {
-    const def = getSkillDef(id, snapshot);
-    if (id === 'companies' && state.settings?.companiesPolicy === 'cap') {
-      const targetCompSkill = Math.max(0, Math.round(Number(state.settings.companiesCap) || 7) - def.base);
-      return Math.min(def.maxLvl, targetCompSkill);
-    }
-    return def.maxLvl;
-  };
+  const unlockedArmorSlots = ARMOR_SLOTS.filter((slot) => !isGearLocked(state, slot));
 
   let bestFeasible = null;
   let bestFallback = null;
 
-  for (const lambda of lambdas) {
-    const s = cloneState(minStateBase);
-    if (s.settings.energyAuto) {
-      s.settings.energyWork = goal === 'profit' ? 140 : s.settings.energyWork;
-    }
-    let ev = evaluateBuild(s, snapshot);
-
-    // Greedy fill up to SP budget
-    let guard = 120;
-    while (guard-- > 0) {
-      const left = spBudget - ev.sp.used;
-      if (left <= 0) break;
-      let bestPick = null;
-      let bestScore = 0;
-
-      for (let i = 0; i < unlockedDefs.length; i++) {
-        const def = unlockedDefs[i];
-        const curLvl = s.skills[def.id];
-        if (curLvl >= maxForSkill(def.id)) continue;
-        const cost = skillUpgradeCost(curLvl);
-        if (cost > left) continue;
-
-        s.skills[def.id] = curLvl + 1;
-        const nextEv = evaluateBuild(s, snapshot);
-        s.skills[def.id] = curLvl;
-
-        const dDmg = nextEv.kpis.damagePerDay - ev.kpis.damagePerDay;
-        const dNet = nextEv.kpis.netPerDay - ev.kpis.netPerDay;
-        const score = goal === 'profit' ? dNet / cost : (dDmg + lambda * dNet) / cost;
-
-        if (score > bestScore) {
-          bestScore = score;
-          bestPick = def.id;
-        }
-      }
-      if (!bestPick) break;
-      s.skills[bestPick] += 1;
-      ev = evaluateBuild(s, snapshot);
-    }
-
-    // Optimize unlocked gear & consumables + energy split
-    const gearOpt = solveGearOnly(s, snapshot, { goal });
-    s.gear = { ...gearOpt.proposedState.gear };
-    if (s.settings.energyAuto) {
-      s.settings.energyWork = optimizeEnergySplit(s, snapshot, goal);
-    }
-    ev = evaluateBuild(s, snapshot);
-
-    // Fast 1-opt swap polish
-    for (let pass = 0; pass < 2; pass++) {
-      let improved = false;
-      for (const downDef of unlockedDefs) {
-        const origDown = s.skills[downDef.id];
-        if (origDown <= 0) continue;
-        s.skills[downDef.id] = origDown - 1;
-        const freed = origDown;
-
-        for (const upDef of unlockedDefs) {
-          if (upDef.id === downDef.id) continue;
-          const origUp = s.skills[upDef.id];
-          if (origUp >= maxForSkill(upDef.id)) continue;
-          const costUp = skillUpgradeCost(origUp);
-          if (costUp > spBudget - (ev.sp.used - freed)) continue;
-
-          s.skills[upDef.id] = origUp + 1;
-          const nextEv = evaluateBuild(s, snapshot);
-          const curFeas = meetsConstraints(ev, state.settings);
-          const nxtFeas = meetsConstraints(nextEv, state.settings);
-
-          const accept = goal === 'profit'
-            ? nextEv.kpis.netPerDay > ev.kpis.netPerDay + 0.05
-            : (nxtFeas && !curFeas) ||
-              (nxtFeas && curFeas && nextEv.kpis.damagePerDay > ev.kpis.damagePerDay + 5) ||
-              (!nxtFeas && !curFeas && nextEv.kpis.netPerDay > ev.kpis.netPerDay + 0.5);
-
-          if (accept) {
-            ev = nextEv;
-            improved = true;
-            break;
-          }
-          s.skills[upDef.id] = origUp;
-        }
-        if (improved) break;
-        s.skills[downDef.id] = origDown;
-      }
-      if (!improved) break;
-    }
-
-    const cand = { state: s, ev };
+  const consider = (cand) => {
+    const ev = cand.ev;
     if (meetsConstraints(ev, state.settings)) {
       if (
         !bestFeasible ||
@@ -19326,12 +19637,102 @@ function runSkillAndGearSearch(state, snapshot, { goal = 'damage', includeFronti
         bestFeasible = cand;
       }
     }
-    if (!bestFallback || ev.kpis.netPerDay > bestFallback.ev.kpis.netPerDay) {
+    if (!bestFallback || ev.kpis.netPerDay > bestFallback.ev.kpis.netPerDay + 0.01) {
       bestFallback = cand;
+    }
+  };
+
+  if (goal === 'profit') {
+    const seeds = fast ? ['current', 'profit'] : ['current', 'profit', 'empty'];
+    const rounds = fast ? 2 : 3;
+    for (const seedKind of seeds) {
+      const cand = runAlternatingSeed(state, snapshot, unlockedDefs, spBudget, seedKind, {
+        goal: 'profit',
+        lambda: null,
+        rounds,
+        fast,
+      });
+      consider(cand);
+    }
+  } else {
+    // Geometric λ grid covering dmg/coin trade-off from all-out to conservative profit
+    const lambdaGrid = fast
+      ? [0, 1200, 8000, 50000]
+      : [0, 50, 250, 800, 2200, 6000, 18000, 60000];
+    const seeds = fast ? ['damage'] : ['current', 'damage', 'profit'];
+    const rounds = fast ? 1 : 2;
+
+    let lamLow = null; // infeasible (highest λ that failed net floor)
+    let lamHigh = null; // feasible (lowest λ that met net floor)
+
+    for (let li = 0; li < lambdaGrid.length; li++) {
+      const lambda = lambdaGrid[li];
+      const gridSeeds = (!fast && li % 2 === 1) ? [lambda >= 6000 ? 'profit' : 'damage'] : seeds;
+      let gridBest = null;
+      for (const seedKind of gridSeeds) {
+        const cand = runAlternatingSeed(state, snapshot, unlockedDefs, spBudget, seedKind, {
+          goal: 'damage',
+          lambda,
+          rounds,
+          fast: fast || li % 2 === 1,
+        });
+        consider(cand);
+        if (!gridBest || cand.ev.kpis.damagePerDay + lambda * cand.ev.kpis.netPerDay > gridBest.score) {
+          gridBest = { cand, score: cand.ev.kpis.damagePerDay + lambda * cand.ev.kpis.netPerDay };
+        }
+      }
+      if (gridBest) {
+        if (meetsConstraints(gridBest.cand.ev, state.settings)) {
+          if (lamHigh === null || lambda < lamHigh) lamHigh = lambda;
+        } else {
+          if (lamLow === null || lambda > lamLow) lamLow = lambda;
+        }
+      }
+    }
+
+    // 4-step binary-search refinement on λ when floor is bracketed
+    if (!fast && lamLow !== null && lamHigh !== null && lamHigh > lamLow) {
+      let lo = Math.max(1, lamLow);
+      let hi = lamHigh;
+      for (let step = 0; step < 4; step++) {
+        const mid = Math.sqrt(lo * hi); // geometric midpoint
+        const cand = runAlternatingSeed(state, snapshot, unlockedDefs, spBudget, 'damage', {
+          goal: 'damage',
+          lambda: mid,
+          rounds: 2,
+          fast: false,
+        });
+        consider(cand);
+        if (meetsConstraints(cand.ev, state.settings)) {
+          hi = mid;
+        } else {
+          lo = mid;
+        }
+      }
+    }
+
+    // Feasibility-constrained final polish (1-down→multi-up + 2-down→1-up + per-slot armor)
+    if (bestFeasible && !fast) {
+      const s = cloneState(bestFeasible.state);
+      const strictScore = makeGearScorer(state, 'damage', null);
+      polishSkills(s, snapshot, unlockedDefs, spBudget, strictScore, state, {
+        maxPasses: 6,
+        allowTwoDown: true,
+      });
+      if (unlockedArmorSlots.length > 0) {
+        optimizeArmorPerSlot(s, snapshot, strictScore, unlockedArmorSlots, 2);
+      }
+      if (s.settings.energyAuto) {
+        s.settings.energyWork = optimizeEnergySplit(s, snapshot, 'damage', null);
+      }
+      normalizeGearAmmo(s.gear);
+      const ev = evaluateBuild(s, snapshot);
+      consider({ state: s, ev });
     }
   }
 
   const chosen = bestFeasible || bestFallback;
+  normalizeGearAmmo(chosen.state.gear);
   chosen.state.settings.energyWork = Math.round(chosen.ev.combatStats.energyWork);
   const feasible = Boolean(bestFeasible);
   const changedSkills = SKILL_DEFS.filter(
@@ -19389,7 +19790,7 @@ function computeParetoStrip(state, snapshot = null) {
   return floors.map((f) => {
     const probe = cloneState(state);
     probe.settings.minNetPerDay = f.floor;
-    const res = runSkillAndGearSearch(probe, snapshot, { goal: f.goal, includeFrontier: false });
+    const res = runSkillAndGearSearch(probe, snapshot, { goal: f.goal, includeFrontier: false, fast: true });
     return {
       label: f.label,
       floor: f.floor,
@@ -20390,7 +20791,7 @@ const BUILDER_SCOPED_CSS = `
 
 .bld-doll-svg {
   width: 100%;
-  max-width: 146px;
+  max-width: 162px;
   height: auto;
   display: block;
 }
@@ -20617,7 +21018,7 @@ __exports["BUILDER_SCOPED_CSS"] = BUILDER_SCOPED_CSS;
   // === tools/builder/index.js ===
   __modules["tools/builder/index.js"] = function (__exports, __require) {
 /**
- * Toolagen — Skill Builder & Optimizer Tool Module (v1.0.81-dev)
+ * Toolagen — Skill Builder & Optimizer Tool Module (v1.0.82-dev)
  *
  * Persistent-shell architecture for 60fps surgical DOM updates:
  * 1. Hero Overview (Damage/d, Eco Income, Fight Income, Fight Cost, Net/d, Cost / 1M dmg)
@@ -20628,7 +21029,7 @@ __exports["BUILDER_SCOPED_CSS"] = BUILDER_SCOPED_CSS;
  * 6. Collapsible Daily Costs & Income Breakdown
  */
 const { DEFAULT_DEMO_SNAPSHOT, loadBuilderSnapshot } = __require("tools/builder/api.js");
-const { SKILL_DEFS, GEAR_CATALOG, ARMOR_SLOTS, ALL_GEAR_SLOTS, RARITY_COLORS, cloneState, createDefaultState, evaluateBuild, getGearItem, getGearIconSvg, isSkillLocked, isGearLocked, skillUpgradeCost } = __require("tools/builder/engine.js");
+const { SKILL_DEFS, GEAR_CATALOG, ARMOR_SLOTS, ALL_GEAR_SLOTS, LEGAL_FIREARM_AMMO, RARITY_COLORS, cloneState, createDefaultState, evaluateBuild, getGearItem, getGearIconSvg, isSkillLocked, isGearLocked, normalizeGearAmmo, skillUpgradeCost } = __require("tools/builder/engine.js");
 const { adviseNextLevelUps, solveMaxDamage, solveMaxProfit, solveGearOnly } = __require("tools/builder/solver.js");
 const { BUILDER_SCOPED_CSS } = __require("tools/builder/styles.js");
 const PREFS_KEY = 'toolagen_builder_prefs_v3';
@@ -20708,6 +21109,76 @@ function decodeShareCode(code) {
   return raw;
 }
 
+function buildWeaponBaySilhouette(weaponId, stroke, fill) {
+  switch (weaponId) {
+    case 'knife':
+      return `
+        <path d="M40 301 L58 296 L60 306 L40 305 Z" fill="${stroke}" fill-opacity="0.35" stroke="${stroke}" stroke-width="1.5"/>
+        <rect x="60" y="294" width="5" height="14" rx="1.5" fill="${stroke}" stroke="none"/>
+        <path d="M65 296 L128 296 C136 296 142 300 144 303 L122 306 L65 305 Z" fill="${fill}" stroke="${stroke}" stroke-width="1.8"/>
+        <line x1="70" y1="300" x2="124" y2="300" stroke="${stroke}" stroke-width="1" opacity="0.65"/>
+      `;
+    case 'gun':
+      return `
+        <path d="M60 288 H114 L118 292 V298 H88 L81 314 H67 L72 298 H60 Z" fill="${fill}" stroke="${stroke}" stroke-width="1.8"/>
+        <rect x="114" y="290" width="12" height="5" rx="1" fill="${stroke}" stroke="none" opacity="0.85"/>
+        <path d="M84 298 V305 H92 V298" fill="none" stroke="${stroke}" stroke-width="1.2"/>
+        <line x1="65" y1="292" x2="108" y2="292" stroke="${stroke}" stroke-width="1" opacity="0.6"/>
+        <rect x="61" y="285" width="4" height="3" rx="1" fill="${stroke}" stroke="none"/>
+      `;
+    case 'rifle':
+      return `
+        <path d="M28 295 L50 293 H66 V291 H108 V294 H150 V298 H108 V302 H88 L85 314 H76 L79 302 H66 L61 312 H53 L56 301 L28 307 Z" fill="${fill}" stroke="${stroke}" stroke-width="1.6"/>
+        <rect x="148" y="293" width="6" height="6" rx="1" fill="${stroke}" stroke="none"/>
+        <rect x="76" y="286" width="22" height="4" rx="1.5" fill="var(--surface-inset)" stroke="${stroke}" stroke-width="1.2"/>
+        <line x1="112" y1="296" x2="144" y2="296" stroke="${stroke}" stroke-width="1.1" opacity="0.7"/>
+      `;
+    case 'sniper':
+      return `
+        <path d="M20 298 L46 296 H72 V295 H156 V299 H114 L106 303 H88 L83 313 H75 L78 303 H62 L57 311 H49 L52 302 L20 307 Z" fill="${fill}" stroke="${stroke}" stroke-width="1.6"/>
+        <!-- Heavy Scope -->
+        <rect x="62" y="283" width="38" height="8" rx="2.5" fill="var(--surface-inset)" stroke="${stroke}" stroke-width="1.5"/>
+        <line x1="69" y1="291" x2="69" y2="295" stroke="${stroke}" stroke-width="1.6"/>
+        <line x1="92" y1="291" x2="92" y2="295" stroke="${stroke}" stroke-width="1.6"/>
+        <!-- Bipod & Muzzle Brake -->
+        <line x1="118" y1="299" x2="127" y2="313" stroke="${stroke}" stroke-width="1.4" opacity="0.8"/>
+        <rect x="155" y="293" width="8" height="7" rx="1.5" fill="${stroke}" stroke="none"/>
+      `;
+    case 'tank':
+      return `
+        <!-- Barrel -->
+        <rect x="108" y="286" width="48" height="6" rx="2" fill="${fill}" stroke="${stroke}" stroke-width="1.6"/>
+        <rect x="152" y="284" width="6" height="10" rx="1.5" fill="${stroke}" stroke="none"/>
+        <!-- Turret -->
+        <path d="M62 295 L70 282 H104 L112 295 Z" fill="${fill}" stroke="${stroke}" stroke-width="1.8"/>
+        <rect x="78" y="278" width="14" height="4" rx="1" fill="${stroke}" stroke="none" opacity="0.8"/>
+        <!-- Hull & Treads -->
+        <path d="M34 303 L44 295 H128 L138 303 Z" fill="${fill}" stroke="${stroke}" stroke-width="1.6"/>
+        <rect x="30" y="303" width="112" height="12" rx="6" fill="var(--surface-inset)" stroke="${stroke}" stroke-width="1.8"/>
+        <circle cx="42" cy="309" r="3" fill="${stroke}" stroke="none"/>
+        <circle cx="60" cy="309" r="3" fill="${stroke}" stroke="none"/>
+        <circle cx="78" cy="309" r="3" fill="${stroke}" stroke="none"/>
+        <circle cx="96" cy="309" r="3" fill="${stroke}" stroke="none"/>
+        <circle cx="114" cy="309" r="3" fill="${stroke}" stroke="none"/>
+        <circle cx="130" cy="309" r="3" fill="${stroke}" stroke="none"/>
+      `;
+    case 'jet':
+      return `
+        <!-- Fighter Jet Silhouette -->
+        <path d="M26 301 L48 296 L78 294 L118 296 L154 300 L118 305 L78 307 L44 305 Z" fill="${fill}" stroke="${stroke}" stroke-width="1.7"/>
+        <!-- Swept Wing & Tail Fin -->
+        <path d="M74 294 L58 282 H70 L98 294 Z" fill="${fill}" stroke="${stroke}" stroke-width="1.5"/>
+        <path d="M40 297 L30 282 H42 L56 296 Z" fill="${fill}" stroke="${stroke}" stroke-width="1.5"/>
+        <!-- Cockpit Canopy -->
+        <path d="M102 295 C112 287 128 289 135 297" fill="var(--text)" fill-opacity="0.5" stroke="${stroke}" stroke-width="1.4"/>
+        <!-- Afterburner Glow -->
+        <path d="M26 299 L14 301 L26 303" fill="${stroke}" fill-opacity="0.65" stroke="none"/>
+      `;
+    default:
+      return `<g transform="translate(76,286)" stroke="${stroke}" stroke-width="1.8">${getGearIconSvg(weaponId || 'knife', 28).replace(/^<svg[^>]*>|<\/svg>$/g, '')}</g>`;
+  }
+}
+
 function buildOperatorSvg(ev, level) {
   const g = ev.gearResolved;
   const col = (slot) => {
@@ -20722,72 +21193,75 @@ function buildOperatorSvg(ev, level) {
   const p = col('pants');
   const b = col('boots');
   const w = col('weapon');
-  const hasWeapon = g.weapon && g.weapon.id !== 'none';
+  const weapItem = g.weapon || { id: 'knife', label: 'Knife', rarity: 'common' };
+  const weapCaption = `${String(weapItem.label || 'Knife').toUpperCase()} · ${String(weapItem.rarity || 'common').toUpperCase()}`;
 
   return `
-    <svg class="bld-doll-svg" viewBox="0 0 180 285" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" role="img" aria-label="Tactical Operator equipment silhouette">
-      <!-- Subtle tactical floor reticle -->
-      <ellipse cx="90" cy="264" rx="52" ry="8" fill="var(--surface-inset)" stroke="var(--border)" stroke-width="1.2"/>
-      <line x1="28" y1="264" x2="152" y2="264" stroke="var(--border)" stroke-dasharray="3 3" stroke-width="1"/>
+    <svg class="bld-doll-svg" viewBox="0 0 180 342" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" role="img" aria-label="Tactical Operator equipment silhouette">
+      <!-- Top Level Nameplate Pill -->
+      <rect x="54" y="4" width="72" height="19" rx="9.5" fill="var(--surface-inset)" stroke="var(--border-strong)" stroke-width="1.2"/>
+      <text x="90" y="17.5" text-anchor="middle" font-size="11" font-weight="800" letter-spacing="0.06em" font-family="var(--font-mono)" fill="var(--text)">LV.${level}</text>
+
+      <!-- Subtle tactical floor reticle beneath boots -->
+      <ellipse cx="90" cy="259" rx="52" ry="7.5" fill="var(--surface-inset)" stroke="var(--border)" stroke-width="1.2"/>
+      <line x1="28" y1="259" x2="152" y2="259" stroke="var(--border)" stroke-dasharray="3 3" stroke-width="1"/>
 
       <!-- Helmet & Visor -->
       <g class="bld-doll-part" data-doll-part="helmet" opacity="${h.op}">
-        <path d="M66 44 C66 22 114 22 114 44 L116 54 L106 58 L74 58 L64 54 Z" fill="${h.fill}" stroke="${h.stroke}" stroke-dasharray="${h.dash}"/>
-        <path d="M72 41 H108 L104 49 H76 Z" fill="var(--text)" fill-opacity="0.72" stroke="${h.stroke}" stroke-width="1.2"/>
-        <rect x="61" y="42" width="5" height="11" rx="2" fill="${h.stroke}" stroke="none"/>
-        <rect x="114" y="42" width="5" height="11" rx="2" fill="${h.stroke}" stroke="none"/>
-        <path d="M77 60 H103 V66 H77 Z" fill="var(--surface-inset)" stroke="var(--border-strong)" stroke-width="1.2"/>
+        <path d="M66 49 C66 27 114 27 114 49 L116 59 L106 63 L74 63 L64 59 Z" fill="${h.fill}" stroke="${h.stroke}" stroke-dasharray="${h.dash}"/>
+        <path d="M72 46 H108 L104 54 H76 Z" fill="var(--text)" fill-opacity="0.72" stroke="${h.stroke}" stroke-width="1.2"/>
+        <rect x="61" y="47" width="5" height="11" rx="2" fill="${h.stroke}" stroke="none"/>
+        <rect x="114" y="47" width="5" height="11" rx="2" fill="${h.stroke}" stroke="none"/>
+        <path d="M77 65 H103 V71 H77 Z" fill="var(--surface-inset)" stroke="var(--border-strong)" stroke-width="1.2"/>
       </g>
 
       <!-- Chest Armor Rig & Pauldrons -->
       <g class="bld-doll-part" data-doll-part="chest" opacity="${c.op}">
-        <path d="M52 72 L68 65 H112 L128 72 L122 108 L116 138 H64 L58 108 Z" fill="${c.fill}" stroke="${c.stroke}" stroke-dasharray="${c.dash}"/>
+        <path d="M52 77 L68 70 H112 L128 77 L122 113 L116 142 H64 L58 113 Z" fill="${c.fill}" stroke="${c.stroke}" stroke-dasharray="${c.dash}"/>
         <!-- Shoulder Pauldrons -->
-        <path d="M54 71 Q40 73 36 88 L50 96 L58 84 Z" fill="${c.fill}" stroke="${c.stroke}" stroke-dasharray="${c.dash}"/>
-        <path d="M126 71 Q140 73 144 88 L130 96 L122 84 Z" fill="${c.fill}" stroke="${c.stroke}" stroke-dasharray="${c.dash}"/>
+        <path d="M54 76 Q40 78 36 93 L50 101 L58 89 Z" fill="${c.fill}" stroke="${c.stroke}" stroke-dasharray="${c.dash}"/>
+        <path d="M126 76 Q140 78 144 93 L130 101 L122 89 Z" fill="${c.fill}" stroke="${c.stroke}" stroke-dasharray="${c.dash}"/>
         <!-- Modular Plate Carrier Lines -->
-        <rect x="71" y="79" width="38" height="32" rx="4" fill="${c.fill}" stroke="${c.stroke}" stroke-width="1.3"/>
-        <line x1="74" y1="90" x2="106" y2="90" stroke="${c.stroke}" stroke-width="1.1" opacity="0.7"/>
-        <line x1="74" y1="99" x2="106" y2="99" stroke="${c.stroke}" stroke-width="1.1" opacity="0.7"/>
+        <rect x="71" y="84" width="38" height="31" rx="4" fill="${c.fill}" stroke="${c.stroke}" stroke-width="1.3"/>
+        <line x1="74" y1="95" x2="106" y2="95" stroke="${c.stroke}" stroke-width="1.1" opacity="0.7"/>
+        <line x1="74" y1="104" x2="106" y2="104" stroke="${c.stroke}" stroke-width="1.1" opacity="0.7"/>
         <!-- Tactical Belt -->
-        <rect x="63" y="132" width="54" height="9" rx="2" fill="var(--surface-inset)" stroke="${c.stroke}" stroke-width="1.4"/>
-        <rect x="84" y="131" width="12" height="11" rx="2" fill="${c.stroke}" stroke="none" opacity="0.85"/>
+        <rect x="63" y="136" width="54" height="9" rx="2" fill="var(--surface-inset)" stroke="${c.stroke}" stroke-width="1.4"/>
+        <rect x="84" y="135" width="12" height="11" rx="2" fill="${c.stroke}" stroke="none" opacity="0.85"/>
       </g>
 
       <!-- Arms & Tactical Gloves -->
       <g class="bld-doll-part" data-doll-part="gloves" opacity="${gl.op}">
-        <path d="M40 92 L32 126 L46 128 L53 96" fill="var(--surface-inset)" stroke="var(--border-strong)" stroke-width="1.5"/>
-        <path d="M140 92 L148 126 L134 128 L127 96" fill="var(--surface-inset)" stroke="var(--border-strong)" stroke-width="1.5"/>
-        <path d="M30 126 L27 148 L43 151 L48 128 Z" fill="${gl.fill}" stroke="${gl.stroke}" stroke-dasharray="${gl.dash}"/>
-        <path d="M150 126 L153 148 L137 151 L132 128 Z" fill="${gl.fill}" stroke="${gl.stroke}" stroke-dasharray="${gl.dash}"/>
+        <path d="M40 97 L32 130 L46 132 L53 101" fill="var(--surface-inset)" stroke="var(--border-strong)" stroke-width="1.5"/>
+        <path d="M140 97 L148 130 L134 132 L127 101" fill="var(--surface-inset)" stroke="var(--border-strong)" stroke-width="1.5"/>
+        <path d="M30 130 L27 152 L43 155 L48 132 Z" fill="${gl.fill}" stroke="${gl.stroke}" stroke-dasharray="${gl.dash}"/>
+        <path d="M150 130 L153 152 L137 155 L132 132 Z" fill="${gl.fill}" stroke="${gl.stroke}" stroke-dasharray="${gl.dash}"/>
       </g>
 
       <!-- Armored Pants & Greaves -->
       <g class="bld-doll-part" data-doll-part="pants" opacity="${p.op}">
-        <path d="M64 142 H87 L84 222 H62 L58 180 Z" fill="${p.fill}" stroke="${p.stroke}" stroke-dasharray="${p.dash}"/>
-        <path d="M93 142 H116 L122 180 L118 222 H96 Z" fill="${p.fill}" stroke="${p.stroke}" stroke-dasharray="${p.dash}"/>
+        <path d="M64 146 H87 L84 221 H62 L58 182 Z" fill="${p.fill}" stroke="${p.stroke}" stroke-dasharray="${p.dash}"/>
+        <path d="M93 146 H116 L122 182 L118 221 H96 Z" fill="${p.fill}" stroke="${p.stroke}" stroke-dasharray="${p.dash}"/>
         <!-- Knee Pads -->
-        <rect x="63" y="176" width="19" height="15" rx="4" fill="${p.fill}" stroke="${p.stroke}" stroke-width="1.4"/>
-        <rect x="98" y="176" width="19" height="15" rx="4" fill="${p.fill}" stroke="${p.stroke}" stroke-width="1.4"/>
+        <rect x="63" y="179" width="19" height="14" rx="4" fill="${p.fill}" stroke="${p.stroke}" stroke-width="1.4"/>
+        <rect x="98" y="179" width="19" height="14" rx="4" fill="${p.fill}" stroke="${p.stroke}" stroke-width="1.4"/>
       </g>
 
       <!-- Heavy Combat Boots -->
       <g class="bld-doll-part" data-doll-part="boots" opacity="${b.op}">
-        <path d="M62 223 H84 V247 L52 252 Q49 243 59 239 Z" fill="${b.fill}" stroke="${b.stroke}" stroke-dasharray="${b.dash}"/>
-        <path d="M96 223 H118 L121 239 Q131 243 128 252 L96 247 Z" fill="${b.fill}" stroke="${b.stroke}" stroke-dasharray="${b.dash}"/>
+        <path d="M62 222 H84 V245 L52 250 Q49 241 59 237 Z" fill="${b.fill}" stroke="${b.stroke}" stroke-dasharray="${b.dash}"/>
+        <path d="M96 222 H118 L121 237 Q131 241 128 250 L96 245 Z" fill="${b.fill}" stroke="${b.stroke}" stroke-dasharray="${b.dash}"/>
       </g>
 
-      <!-- Equipped Weapon Callout Silhouette -->
-      ${
-        hasWeapon
-          ? `<g class="bld-doll-part" data-doll-part="weapon">
-              <rect x="136" y="16" width="32" height="32" rx="7" fill="${w.fill}" stroke="${w.stroke}" stroke-width="1.6"/>
-              <g transform="translate(142,22)" stroke="${w.stroke}" stroke-width="1.8">${getGearIconSvg(g.weapon.code, 20).replace(/^<svg[^>]*>|<\/svg>$/g, '')}</g>
-            </g>`
-          : ''
-      }
-
-      <text x="90" y="279" text-anchor="middle" font-size="11.5" font-weight="700" font-family="var(--font-mono)" fill="var(--text-muted)">LV.${level}</text>
+      <!-- Detailed Weapon Display Bay beneath feet -->
+      <g class="bld-doll-part bld-weapon-bay" data-doll-part="weapon">
+        <rect x="8" y="272" width="164" height="62" rx="10" fill="var(--surface-inset)" stroke="${w.stroke}" stroke-width="1.5"/>
+        <rect x="11" y="275" width="158" height="56" rx="8" fill="${w.fill}" fill-opacity="0.35" stroke="none"/>
+        <!-- Corner reticle ticks -->
+        <path d="M14 282 V278 H18 M166 282 V278 H162 M14 324 V328 H18 M166 324 V328 H162" stroke="${w.stroke}" stroke-width="1.1" opacity="0.7"/>
+        ${buildWeaponBaySilhouette(weapItem.id, w.stroke, w.fill)}
+        <text x="90" y="328" text-anchor="middle" font-size="8.5" font-weight="800" letter-spacing="0.08em" font-family="var(--font-mono)" fill="${w.stroke}">${weapCaption}</text>
+      </g>
     </svg>
   `;
 }
@@ -21385,6 +21859,10 @@ __exports.default = {
       const propId = st.verdict?.proposedState?.gear?.[slot];
       const propItem = propId && propId !== currentId ? getGearItem(slot, propId) : null;
 
+      const selectOpts = slot === 'ammo' && ev.gearResolved.weapon.usesAmmo
+        ? (GEAR_CATALOG.ammo || []).filter((opt) => LEGAL_FIREARM_AMMO.includes(opt.id))
+        : (GEAR_CATALOG[slot] || []);
+
       return `
         <div class="bld-slot-card is-${item.rarity}" data-bld-hover-slot="${slot}">
           <div class="bld-slot-top">
@@ -21395,7 +21873,7 @@ __exports.default = {
             <button type="button" class="bld-slot-lock${locked ? ' is-locked' : ''}" data-bld-gear-lock="${slot}" title="Lock ${label}">${locked ? '🔒' : '🔓'}</button>
           </div>
           <select class="bld-slot-select" id="bld-sel-${slot}" data-bld-gear-select="${slot}" aria-label="${label}" ${isAmmoDisabled ? 'disabled' : ''}>
-            ${(GEAR_CATALOG[slot] || []).map((opt) => `<option value="${opt.id}"${opt.id === currentId ? ' selected' : ''}>${escapeHtml(opt.label)}</option>`).join('')}
+            ${selectOpts.map((opt) => `<option value="${opt.id}"${opt.id === currentId ? ' selected' : ''}>${escapeHtml(opt.label)}</option>`).join('')}
           </select>
           <div class="bld-slot-meta">
             <span>${isAmmoDisabled ? 'Knife N/A' : slotStatLabel(slot, item, ev)}</span>
@@ -21872,7 +22350,7 @@ __exports.default = {
             st.build.masteryPoints = Number(parsed.mp) || 0;
             st.build.skills = { ...st.build.skills, ...parsed.sk };
             if (parsed.ms) st.build.mastery = { ...st.build.mastery, ...parsed.ms };
-            st.build.gear = { ...st.build.gear, ...parsed.g };
+            st.build.gear = normalizeGearAmmo({ ...st.build.gear, ...parsed.g });
             if (parsed.st) st.build.settings = { ...st.build.settings, ...parsed.st };
             st.inlineDrawer = null;
             refreshHeatmap();
@@ -21928,7 +22406,11 @@ __exports.default = {
         const target = e.target;
         const gearSel = target.closest('[data-bld-gear-select]');
         if (gearSel) {
-          st.build.gear[gearSel.dataset.bldGearSelect] = gearSel.value;
+          const slot = gearSel.dataset.bldGearSelect;
+          st.build.gear[slot] = gearSel.value;
+          if (slot === 'weapon' || slot === 'ammo') {
+            normalizeGearAmmo(st.build.gear);
+          }
           maybeRefreshVerdict();
           return;
         }
@@ -34928,7 +35410,7 @@ const { isAndroidApp, getAndroidPermissionStatus, requestAndroidNotificationPerm
 const { loadPlayerProfile, refreshPlayerStats, verifyApiKey, resolveApiKeyOwnerId, getRateState, extractFoodConfigs, searchPlayerSuggestions, rankPlayerSuggestions, extractUserIdFromInput } = __require("js/warera-api.js");
 const { REGISTERED_TOOLS } = __require("js/tools-registry.js");
 const { initFieldUnit } = __require("js/field-unit.js");
-const APP_VERSION = 'v1.0.81-dev';
+const APP_VERSION = 'v1.0.82-dev';
 
 const STORAGE_KEYS = {
   token: 'warera_tools_api_key_v1',

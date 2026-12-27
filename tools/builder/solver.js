@@ -1,25 +1,33 @@
 /**
- * Toolagen — Skill & Build Optimizer Solver Engine
+ * Toolagen — Skill & Build Optimizer Solver Engine (v1.0.82-dev)
  *
- * Pure, fast (<25ms) discrete optimizers:
+ * Pure discrete optimizers with strict WarEra legality:
+ * - Weapon + Ammo rule: knife => 'none'; firearms => lightAmmo/ammo/heavyAmmo ONLY.
+ * - Independent per-slot armor optimization (coordinate ascent across tiers 0..6).
+ * - Multi-seed alternating skill + gear search with 1-down→multi-up & 2-down→1-up swaps.
+ * - Lagrangian λ geometric sweep + binary-search refinement for Max Damage.
+ *
+ * Public API:
  * 1. adviseNextLevelUps()  — Spend Now vs. Save SP (+1..+3 levels lookahead)
- * 2. solveGearOnly()       — Fixed skills, best weapon/ammo/armor/food/pill
- * 3. solveMaxDamage()      — Lagrangian multi-start + 1-opt swap polish
- * 4. solveMaxProfit()      — Joint Economy + Energy split + Loot/Gear ROI
- * 5. computeParetoStrip()  — Quick 4-point Damage-vs-Net frontier chips
+ * 2. solveGearOnly()       — Fixed skills, best legal weapon/ammo/armor/food/pill
+ * 3. solveMaxDamage()      — Multi-seed Lagrangian + binary search + swap polish
+ * 4. solveMaxProfit()      — Multi-seed alternating Economy + Energy + Loot/Gear ROI
+ * 5. computeParetoStrip()  — Fast 4-point Damage-vs-Net frontier chips
  */
 
 import {
   SKILL_DEFS,
   GEAR_CATALOG,
   ARMOR_SLOTS,
+  LEGAL_FIREARM_AMMO,
   cloneState,
   evaluateBuild,
   getSkillDef,
   isSkillLocked,
   isGearLocked,
+  normalizeGearAmmo,
   skillUpgradeCost,
-} from './engine.js?v=1.0.81-dev';
+} from './engine.js?v=1.0.82-dev';
 
 const fmtK = (v) => (v >= 0 ? '+' : '') + (v / 1000).toFixed(1) + 'K';
 const fmtC = (v) => (v >= 0 ? '+' : '') + v.toFixed(1) + 'c';
@@ -30,77 +38,189 @@ function meetsConstraints(ev, settings) {
   return ev.kpis.netPerDay + 1e-6 >= minNet && ev.kpis.damagePerDay + 1e-6 >= minDmgRaw;
 }
 
+function getLegalWeaponAmmoPairs(state) {
+  const weaponLocked = isGearLocked(state, 'weapon');
+  const ammoLocked = isGearLocked(state, 'ammo');
+  const lockedAmmo = state.gear?.ammo;
+  const weaponOpts = weaponLocked
+    ? [state.gear.weapon]
+    : GEAR_CATALOG.weapon.map((w) => w.id);
+
+  const pairs = [];
+  for (const wId of weaponOpts) {
+    const weapDef = GEAR_CATALOG.weapon.find((w) => w.id === wId);
+    if (!weapDef) continue;
+    if (!weapDef.usesAmmo) {
+      if (ammoLocked && lockedAmmo && lockedAmmo !== 'none') continue;
+      pairs.push([wId, 'none']);
+    } else {
+      if (ammoLocked) {
+        if (!LEGAL_FIREARM_AMMO.includes(lockedAmmo)) {
+          if (weaponLocked) pairs.push([wId, 'lightAmmo']);
+          continue;
+        }
+        pairs.push([wId, lockedAmmo]);
+      } else {
+        for (const aId of LEGAL_FIREARM_AMMO) {
+          pairs.push([wId, aId]);
+        }
+      }
+    }
+  }
+
+  if (pairs.length === 0) {
+    const fallbackGear = normalizeGearAmmo({ ...state.gear });
+    pairs.push([fallbackGear.weapon, fallbackGear.ammo]);
+  }
+  return pairs;
+}
+
+function makeGearScorer(state, goal, lambda) {
+  if (goal === 'profit') {
+    return (ev) => ev.kpis.netPerDay;
+  }
+  if (lambda !== null && Number.isFinite(lambda)) {
+    return (ev) => ev.kpis.damagePerDay + lambda * ev.kpis.netPerDay;
+  }
+  const minNet = Number(state.settings?.minNetPerDay) || 0;
+  const minDmgRaw = Math.max(0, Number(state.settings?.minDamagePerDay) || 0) * 1000;
+  return (ev) => {
+    const okNet = ev.kpis.netPerDay + 1e-6 >= minNet;
+    const okDmg = ev.kpis.damagePerDay + 1e-6 >= minDmgRaw;
+    if (okNet && okDmg) return 1e12 + ev.kpis.damagePerDay + ev.kpis.netPerDay * 1e-3;
+    return -1e12 + ev.kpis.netPerDay * 1e4 + ev.kpis.damagePerDay * 1e-3;
+  };
+}
+
 /**
- * Evaluates all unlocked armor/weapon/ammo/food/pill combinations while holding skills fixed.
+ * Independent per-slot coordinate ascent across armor tiers 0..6.
  */
-export function solveGearOnly(state, snapshot = null, { goal = 'damage' } = {}) {
+function optimizeArmorPerSlot(workState, snapshot, scoreFn, unlockedArmorSlots, passes = 2) {
+  let curEv = evaluateBuild(workState, snapshot);
+  let curScore = scoreFn(curEv);
+
+  for (let pass = 0; pass < passes; pass++) {
+    let improved = false;
+    for (let sIdx = 0; sIdx < unlockedArmorSlots.length; sIdx++) {
+      const slot = unlockedArmorSlots[sIdx];
+      const catalog = GEAR_CATALOG[slot];
+      const origId = workState.gear[slot];
+      let bestId = origId;
+      let bestScore = curScore;
+      let bestEv = curEv;
+
+      for (let t = 0; t < catalog.length; t++) {
+        const candId = catalog[t].id;
+        if (candId === origId) continue;
+        workState.gear[slot] = candId;
+        const ev = evaluateBuild(workState, snapshot);
+        const sc = scoreFn(ev);
+        if (sc > bestScore + 1e-6) {
+          bestScore = sc;
+          bestId = candId;
+          bestEv = ev;
+        }
+      }
+
+      workState.gear[slot] = bestId;
+      if (bestId !== origId) {
+        curScore = bestScore;
+        curEv = bestEv;
+        improved = true;
+      }
+    }
+    if (!improved) break;
+  }
+
+  return curEv;
+}
+
+function getArmorStartTier(slot, baseState, goal, lambda) {
+  if (isGearLocked(baseState, slot)) return baseState.gear[slot];
+  if (goal === 'profit') return slot === 'helmet' ? 'none' : GEAR_CATALOG[slot][3].id;
+  if (lambda !== null && lambda >= 6000) return slot === 'helmet' ? 'none' : GEAR_CATALOG[slot][3].id;
+  if (lambda !== null && lambda <= 500) return GEAR_CATALOG[slot][5].id;
+  return GEAR_CATALOG[slot][4].id;
+}
+
+/**
+ * Evaluates all legal (weapon, ammo, food, pill) combos and optimizes each
+ * unlocked armor slot independently via coordinate ascent.
+ */
+export function solveGearOnly(state, snapshot = null, { goal = 'damage', lambda = null, fast = false } = {}) {
   const baseEval = evaluateBuild(state, snapshot);
   const workState = cloneState(state);
 
-  const weaponOpts = isGearLocked(state, 'weapon')
-    ? [state.gear.weapon]
-    : GEAR_CATALOG.weapon.map((w) => w.id);
-  const ammoOpts = isGearLocked(state, 'ammo')
-    ? [state.gear.ammo]
-    : GEAR_CATALOG.ammo.map((a) => a.id);
+  const weaponAmmoPairs = getLegalWeaponAmmoPairs(state);
   const foodOpts = isGearLocked(state, 'food')
     ? [state.gear.food]
     : GEAR_CATALOG.food.map((f) => f.id);
   const pillOpts = isGearLocked(state, 'pill')
     ? [state.gear.pill]
     : ['off', 'on'];
+  const unlockedArmorSlots = ARMOR_SLOTS.filter((slot) => !isGearLocked(state, slot));
+  const scoreFn = makeGearScorer(state, goal, lambda);
 
-  const anyArmorUnlocked = ARMOR_SLOTS.some((slot) => !isGearLocked(state, slot));
-  const armorBundles = anyArmorUnlocked ? [0, 1, 2, 3, 4, 5, 6] : [-1];
+  const seedArmor = {};
+  for (const slot of unlockedArmorSlots) {
+    seedArmor[slot] = getArmorStartTier(slot, state, goal, lambda);
+  }
+  const passes = fast ? 1 : 2;
 
   let bestFeasible = null;
   let bestFallback = null;
+  let bestLagrange = null;
 
-  for (const wId of weaponOpts) {
-    const weapDef = GEAR_CATALOG.weapon.find((w) => w.id === wId);
-    const validAmmo = weapDef?.usesAmmo
-      ? ammoOpts
-      : [isGearLocked(state, 'ammo') ? state.gear.ammo : 'none'];
+  for (let i = 0; i < weaponAmmoPairs.length; i++) {
+    const [wId, aId] = weaponAmmoPairs[i];
+    for (let j = 0; j < foodOpts.length; j++) {
+      const fId = foodOpts[j];
+      for (let k = 0; k < pillOpts.length; k++) {
+        const pId = pillOpts[k];
+        workState.gear.weapon = wId;
+        workState.gear.ammo = aId;
+        workState.gear.food = fId;
+        workState.gear.pill = pId;
 
-    for (const aId of validAmmo) {
-      for (const fId of foodOpts) {
-        for (const pId of pillOpts) {
-          for (const tIdx of armorBundles) {
-            workState.gear.weapon = wId;
-            workState.gear.ammo = aId;
-            workState.gear.food = fId;
-            workState.gear.pill = pId;
-            if (tIdx >= 0) {
-              for (const slot of ARMOR_SLOTS) {
-                if (!isGearLocked(state, slot)) {
-                  workState.gear[slot] = GEAR_CATALOG[slot][tIdx].id;
-                }
-              }
-            }
-            const ev = evaluateBuild(workState, snapshot);
-            if (meetsConstraints(ev, state.settings)) {
-              const better =
-                !bestFeasible ||
-                (goal === 'profit'
-                  ? ev.kpis.netPerDay > bestFeasible.ev.kpis.netPerDay + 1e-6
-                  : Math.abs(ev.kpis.damagePerDay - bestFeasible.ev.kpis.damagePerDay) > 1
-                    ? ev.kpis.damagePerDay > bestFeasible.ev.kpis.damagePerDay
-                    : ev.kpis.netPerDay > bestFeasible.ev.kpis.netPerDay);
-              if (better) bestFeasible = { gear: { ...workState.gear }, ev };
-            }
-            if (!bestFallback || ev.kpis.netPerDay > bestFallback.ev.kpis.netPerDay) {
-              bestFallback = { gear: { ...workState.gear }, ev };
-            }
+        for (let sIdx = 0; sIdx < unlockedArmorSlots.length; sIdx++) {
+          const slot = unlockedArmorSlots[sIdx];
+          workState.gear[slot] = seedArmor[slot];
+        }
+
+        const ev = unlockedArmorSlots.length > 0
+          ? optimizeArmorPerSlot(workState, snapshot, scoreFn, unlockedArmorSlots, passes)
+          : evaluateBuild(workState, snapshot);
+
+        if (lambda !== null && Number.isFinite(lambda)) {
+          const sc = scoreFn(ev);
+          if (!bestLagrange || sc > bestLagrange.score + 1e-6) {
+            bestLagrange = { gear: normalizeGearAmmo({ ...workState.gear }), ev, score: sc };
           }
+        }
+
+        if (meetsConstraints(ev, state.settings)) {
+          const better =
+            !bestFeasible ||
+            (goal === 'profit'
+              ? ev.kpis.netPerDay > bestFeasible.ev.kpis.netPerDay + 1e-6
+              : Math.abs(ev.kpis.damagePerDay - bestFeasible.ev.kpis.damagePerDay) > 1
+                ? ev.kpis.damagePerDay > bestFeasible.ev.kpis.damagePerDay
+                : ev.kpis.netPerDay > bestFeasible.ev.kpis.netPerDay);
+          if (better) bestFeasible = { gear: normalizeGearAmmo({ ...workState.gear }), ev };
+        }
+        if (!bestFallback || ev.kpis.netPerDay > bestFallback.ev.kpis.netPerDay + 1e-6) {
+          bestFallback = { gear: normalizeGearAmmo({ ...workState.gear }), ev };
         }
       }
     }
   }
 
-  const chosen = bestFeasible || bestFallback;
-  const feasible = Boolean(bestFeasible);
+  const chosen = (lambda !== null && Number.isFinite(lambda) && bestLagrange)
+    ? bestLagrange
+    : (bestFeasible || bestFallback);
+  const feasible = meetsConstraints(chosen.ev, state.settings);
   const proposedState = cloneState(state);
-  proposedState.gear = { ...chosen.gear };
+  proposedState.gear = normalizeGearAmmo({ ...chosen.gear });
   const proposedEval = chosen.ev;
 
   const changedSlots = Object.keys(proposedState.gear).filter(
@@ -127,26 +247,25 @@ export function solveGearOnly(state, snapshot = null, { goal = 'damage' } = {}) 
     proposedEval,
     chips: [
       { label: 'WEAPON', value: proposedEval.gearResolved.weapon.label, highlight: proposedState.gear.weapon !== state.gear.weapon },
-      { label: 'AMMO / PILL', value: `${proposedEval.gearResolved.weapon.usesAmmo ? proposedEval.gearResolved.ammo.label : 'N/A'} · ${proposedEval.gearResolved.pill.active ? 'Pill ON' : 'Pill OFF'}`, highlight: proposedState.gear.ammo !== state.gear.ammo || proposedState.gear.pill !== state.gear.pill },
+      { label: 'AMMO / PILL', value: `${proposedEval.gearResolved.weapon.usesAmmo ? proposedEval.gearResolved.ammo.label : 'No Ammo'} · ${proposedEval.gearResolved.pill.active ? 'Pill ON' : 'Pill OFF'}`, highlight: proposedState.gear.ammo !== state.gear.ammo || proposedState.gear.pill !== state.gear.pill },
       { label: 'SKILLS', value: '0 SP changed', highlight: false },
     ],
   };
 }
 
-function optimizeEnergySplit(state, snapshot, goal) {
+function optimizeEnergySplit(state, snapshot, goal, lambda = null) {
   if (!state.settings?.energyAuto) return state.settings?.energyWork ?? 70;
   const probe = cloneState(state);
   const cap = evaluateBuild(probe, snapshot).combatStats.energyWorkCap;
-  let bestE = probe.settings.energyWork;
+  const scoreFn = makeGearScorer(state, goal, lambda);
+  let bestE = Math.min(cap, Math.max(0, probe.settings.energyWork ?? 0));
   let bestVal = -Infinity;
   const steps = 10;
   for (let i = 0; i <= steps; i++) {
     const e = Math.round((cap * i) / steps);
     probe.settings.energyWork = e;
     const ev = evaluateBuild(probe, snapshot);
-    const val = goal === 'profit'
-      ? ev.kpis.netPerDay
-      : (meetsConstraints(ev, state.settings) ? ev.kpis.damagePerDay : -1e9 + ev.kpis.netPerDay);
+    const val = scoreFn(ev);
     if (val > bestVal) {
       bestVal = val;
       bestE = e;
@@ -155,126 +274,297 @@ function optimizeEnergySplit(state, snapshot, goal) {
   return bestE;
 }
 
-function runSkillAndGearSearch(state, snapshot, { goal = 'damage', includeFrontier = true } = {}) {
+function getMaxForSkill(state, snapshot, id) {
+  const def = getSkillDef(id, snapshot);
+  if (id === 'companies' && state.settings?.companiesPolicy === 'cap') {
+    const targetCompSkill = Math.max(0, Math.round(Number(state.settings.companiesCap) || 7) - def.base);
+    return Math.min(def.maxLvl, targetCompSkill);
+  }
+  return def.maxLvl;
+}
+
+function applySeedGear(s, seedKind, baseState) {
+  const setIfUnlocked = (slot, val) => {
+    if (!isGearLocked(baseState, slot)) s.gear[slot] = val;
+  };
+  if (seedKind === 'damage') {
+    setIfUnlocked('weapon', 'sniper');
+    setIfUnlocked('ammo', 'lightAmmo');
+    setIfUnlocked('food', 'cookedFish');
+    setIfUnlocked('pill', 'on');
+    for (const slot of ARMOR_SLOTS) {
+      setIfUnlocked(slot, GEAR_CATALOG[slot][4].id); // Epic
+    }
+  } else if (seedKind === 'profit') {
+    setIfUnlocked('weapon', 'knife');
+    setIfUnlocked('ammo', 'none');
+    setIfUnlocked('food', 'cookedFish');
+    setIfUnlocked('pill', 'off');
+    setIfUnlocked('helmet', 'none');
+    for (const slot of ['chest', 'gloves', 'pants', 'boots']) {
+      setIfUnlocked(slot, GEAR_CATALOG[slot][3].id); // Rare
+    }
+  }
+  // Respect locked ammo compatibility if weapon is unlocked
+  if (isGearLocked(baseState, 'ammo') && !isGearLocked(baseState, 'weapon')) {
+    const lockedAmmo = baseState.gear.ammo;
+    if (lockedAmmo === 'none') {
+      s.gear.weapon = 'knife';
+    } else if (LEGAL_FIREARM_AMMO.includes(lockedAmmo) && !GEAR_CATALOG.weapon.find((w) => w.id === s.gear.weapon)?.usesAmmo) {
+      s.gear.weapon = seedKind === 'profit' ? 'gun' : 'sniper';
+    }
+  }
+  normalizeGearAmmo(s.gear);
+}
+
+function greedyFillSkills(s, snapshot, unlockedDefs, spBudget, scoreFn, baseState) {
+  let ev = evaluateBuild(s, snapshot);
+  let curScore = scoreFn(ev);
+  let guard = 100;
+  while (guard-- > 0) {
+    const left = spBudget - ev.sp.used;
+    if (left <= 0) break;
+    let bestId = null;
+    let bestRatio = 0;
+    let bestEv = null;
+    let bestScore = curScore;
+
+    for (let i = 0; i < unlockedDefs.length; i++) {
+      const def = unlockedDefs[i];
+      const curLvl = s.skills[def.id];
+      if (curLvl >= getMaxForSkill(baseState, snapshot, def.id)) continue;
+      const cost = skillUpgradeCost(curLvl);
+      if (cost > left) continue;
+
+      s.skills[def.id] = curLvl + 1;
+      const nextEv = evaluateBuild(s, snapshot);
+      const nextScore = scoreFn(nextEv);
+      s.skills[def.id] = curLvl;
+
+      const delta = nextScore - curScore;
+      const ratio = delta / cost;
+      if (delta > 1e-6 && ratio > bestRatio + 1e-9) {
+        bestRatio = ratio;
+        bestId = def.id;
+        bestEv = nextEv;
+        bestScore = nextScore;
+      }
+    }
+    if (!bestId) break;
+    s.skills[bestId] += 1;
+    ev = bestEv;
+    curScore = bestScore;
+  }
+  return ev;
+}
+
+/**
+ * Polishes skills using:
+ * 1) Greedy fill of any unspent SP
+ * 2) 1-down → multi-up greedy transfer
+ * 3) 2-down → 1-up transfer (breaks local optima like dropping two cheap levels for one expensive one)
+ */
+function polishSkills(s, snapshot, unlockedDefs, spBudget, scoreFn, baseState, { maxPasses = 6, allowTwoDown = true } = {}) {
+  let ev = greedyFillSkills(s, snapshot, unlockedDefs, spBudget, scoreFn, baseState);
+  let curScore = scoreFn(ev);
+  const maxLvlMap = {};
+  for (const d of unlockedDefs) {
+    maxLvlMap[d.id] = getMaxForSkill(baseState, snapshot, d.id);
+  }
+
+  for (let pass = 0; pass < maxPasses; pass++) {
+    let improved = false;
+
+    // 1-down -> multi-up transfer
+    for (let i = 0; i < unlockedDefs.length; i++) {
+      const downId = unlockedDefs[i].id;
+      const origDown = s.skills[downId];
+      if (origDown <= 0) continue;
+
+      const savedSkills = { ...s.skills };
+      s.skills[downId] = origDown - 1;
+      let remSp = spBudget - (ev.sp.used - origDown);
+      let trialEv = evaluateBuild(s, snapshot);
+
+      // Fill freed SP greedily into any OTHER skill (or combo of skills)
+      let fillGuard = 12;
+      let pickedAny = false;
+      while (fillGuard-- > 0 && remSp > 0) {
+        let bestUpId = null;
+        let bestRatio = 0;
+        let bestTrialEv = null;
+        const baseTrialScore = scoreFn(trialEv);
+
+        for (let j = 0; j < unlockedDefs.length; j++) {
+          const upId = unlockedDefs[j].id;
+          if (upId === downId) continue;
+          const upLvl = s.skills[upId];
+          if (upLvl >= maxLvlMap[upId]) continue;
+          const upCost = skillUpgradeCost(upLvl);
+          if (upCost > remSp) continue;
+
+          s.skills[upId] = upLvl + 1;
+          const candEv = evaluateBuild(s, snapshot);
+          const candScore = scoreFn(candEv);
+          s.skills[upId] = upLvl;
+
+          const delta = candScore - baseTrialScore;
+          const ratio = delta / upCost;
+          if (ratio > bestRatio || (!pickedAny && candScore > curScore + 1e-6 && (!bestUpId || ratio > bestRatio))) {
+            if (!bestUpId || ratio > bestRatio + 1e-9) {
+              bestRatio = ratio;
+              bestUpId = upId;
+              bestTrialEv = candEv;
+            }
+          }
+        }
+        if (!bestUpId) break;
+        const usedCost = skillUpgradeCost(s.skills[bestUpId]);
+        s.skills[bestUpId] += 1;
+        remSp -= usedCost;
+        trialEv = bestTrialEv;
+        pickedAny = true;
+      }
+
+      const trialScore = scoreFn(trialEv);
+      if (trialScore > curScore + 1e-4) {
+        ev = trialEv;
+        curScore = trialScore;
+        improved = true;
+        break;
+      }
+      s.skills = savedSkills;
+    }
+
+    if (improved) continue;
+
+    // 2-down -> 1-up transfer
+    if (allowTwoDown && unlockedDefs.length >= 2) {
+      outer: for (let i = 0; i < unlockedDefs.length; i++) {
+        const d1 = unlockedDefs[i].id;
+        const l1 = s.skills[d1];
+        if (l1 <= 0) continue;
+
+        for (let j = i; j < unlockedDefs.length; j++) {
+          const d2 = unlockedDefs[j].id;
+          const l2 = s.skills[d2];
+          if (i === j && l1 < 2) continue;
+          if (l2 <= 0) continue;
+
+          const freed = i === j ? l1 + (l1 - 1) : l1 + l2;
+          const remSp = spBudget - (ev.sp.used - freed);
+
+          s.skills[d1] = l1 - 1;
+          s.skills[d2] = i === j ? l1 - 2 : l2 - 1;
+
+          let bestUpId = null;
+          let bestUpEv = null;
+          let bestUpScore = curScore;
+
+          for (let k = 0; k < unlockedDefs.length; k++) {
+            const upId = unlockedDefs[k].id;
+            if (upId === d1 || upId === d2) continue;
+            const upLvl = s.skills[upId];
+            if (upLvl >= maxLvlMap[upId]) continue;
+            const upCost = skillUpgradeCost(upLvl);
+            if (upCost > remSp) continue;
+
+            s.skills[upId] = upLvl + 1;
+            const candEv = evaluateBuild(s, snapshot);
+            const candScore = scoreFn(candEv);
+            s.skills[upId] = upLvl;
+
+            if (candScore > bestUpScore + 1e-4) {
+              bestUpScore = candScore;
+              bestUpId = upId;
+              bestUpEv = candEv;
+            }
+          }
+
+          if (bestUpId) {
+            s.skills[bestUpId] += 1;
+            ev = bestUpEv;
+            curScore = bestUpScore;
+            improved = true;
+            break outer;
+          }
+
+          s.skills[d1] = l1;
+          s.skills[d2] = l2;
+        }
+      }
+    }
+
+    if (!improved) break;
+  }
+
+  return ev;
+}
+
+function runAlternatingSeed(baseState, snapshot, unlockedDefs, spBudget, seedKind, { goal, lambda, rounds, fast }) {
+  const s = cloneState(baseState);
+  const scoreFn = makeGearScorer(baseState, goal, lambda);
+
+  if (seedKind === 'empty') {
+    for (const def of unlockedDefs) s.skills[def.id] = 0;
+  } else if (seedKind === 'damage') {
+    for (const def of unlockedDefs) s.skills[def.id] = 0;
+    applySeedGear(s, 'damage', baseState);
+  } else if (seedKind === 'profit') {
+    for (const def of unlockedDefs) s.skills[def.id] = 0;
+    applySeedGear(s, 'profit', baseState);
+  } else {
+    normalizeGearAmmo(s.gear);
+  }
+
+  // Clamp skills to policy caps (e.g., companiesCap)
+  for (const def of unlockedDefs) {
+    const cap = getMaxForSkill(baseState, snapshot, def.id);
+    if (s.skills[def.id] > cap) s.skills[def.id] = cap;
+  }
+
+  if (s.settings.energyAuto) {
+    s.settings.energyWork = goal === 'profit' ? 140 : s.settings.energyWork;
+  }
+
+  let ev = evaluateBuild(s, snapshot);
+  for (let r = 0; r < rounds; r++) {
+    ev = polishSkills(s, snapshot, unlockedDefs, spBudget, scoreFn, baseState, {
+      maxPasses: fast ? 2 : 5,
+      allowTwoDown: !fast && r === rounds - 1,
+    });
+    const gearOpt = solveGearOnly(s, snapshot, { goal, lambda, fast: true });
+    s.gear = normalizeGearAmmo({ ...gearOpt.proposedState.gear });
+    if (s.settings.energyAuto) {
+      s.settings.energyWork = optimizeEnergySplit(s, snapshot, goal, lambda);
+    }
+    ev = evaluateBuild(s, snapshot);
+  }
+
+  // Make sure energyWork never exceeds cap
+  if (s.settings.energyWork > ev.combatStats.energyWorkCap) {
+    s.settings.energyWork = Math.round(ev.combatStats.energyWorkCap);
+    ev = evaluateBuild(s, snapshot);
+  }
+
+  return { state: s, ev };
+}
+
+function runSkillAndGearSearch(state, snapshot, { goal = 'damage', includeFrontier = true, fast = false } = {}) {
   const baseEval = evaluateBuild(state, snapshot);
   if (state.locks?.allSkills) {
     return solveGearOnly(state, snapshot, { goal });
   }
 
   const spBudget = baseEval.sp.budget;
-  const lambdas = goal === 'profit'
-    ? [1e6]
-    : [0, 0.1, 0.5, 2, 8, 30, 120, 600];
-
-  const minStateBase = cloneState(state);
-  for (const def of SKILL_DEFS) {
-    if (!isSkillLocked(state, def.id)) {
-      minStateBase.skills[def.id] = 0;
-    }
-  }
-
   const unlockedDefs = SKILL_DEFS.filter((d) => !isSkillLocked(state, d.id));
-  const maxForSkill = (id) => {
-    const def = getSkillDef(id, snapshot);
-    if (id === 'companies' && state.settings?.companiesPolicy === 'cap') {
-      const targetCompSkill = Math.max(0, Math.round(Number(state.settings.companiesCap) || 7) - def.base);
-      return Math.min(def.maxLvl, targetCompSkill);
-    }
-    return def.maxLvl;
-  };
+  const unlockedArmorSlots = ARMOR_SLOTS.filter((slot) => !isGearLocked(state, slot));
 
   let bestFeasible = null;
   let bestFallback = null;
 
-  for (const lambda of lambdas) {
-    const s = cloneState(minStateBase);
-    if (s.settings.energyAuto) {
-      s.settings.energyWork = goal === 'profit' ? 140 : s.settings.energyWork;
-    }
-    let ev = evaluateBuild(s, snapshot);
-
-    // Greedy fill up to SP budget
-    let guard = 120;
-    while (guard-- > 0) {
-      const left = spBudget - ev.sp.used;
-      if (left <= 0) break;
-      let bestPick = null;
-      let bestScore = 0;
-
-      for (let i = 0; i < unlockedDefs.length; i++) {
-        const def = unlockedDefs[i];
-        const curLvl = s.skills[def.id];
-        if (curLvl >= maxForSkill(def.id)) continue;
-        const cost = skillUpgradeCost(curLvl);
-        if (cost > left) continue;
-
-        s.skills[def.id] = curLvl + 1;
-        const nextEv = evaluateBuild(s, snapshot);
-        s.skills[def.id] = curLvl;
-
-        const dDmg = nextEv.kpis.damagePerDay - ev.kpis.damagePerDay;
-        const dNet = nextEv.kpis.netPerDay - ev.kpis.netPerDay;
-        const score = goal === 'profit' ? dNet / cost : (dDmg + lambda * dNet) / cost;
-
-        if (score > bestScore) {
-          bestScore = score;
-          bestPick = def.id;
-        }
-      }
-      if (!bestPick) break;
-      s.skills[bestPick] += 1;
-      ev = evaluateBuild(s, snapshot);
-    }
-
-    // Optimize unlocked gear & consumables + energy split
-    const gearOpt = solveGearOnly(s, snapshot, { goal });
-    s.gear = { ...gearOpt.proposedState.gear };
-    if (s.settings.energyAuto) {
-      s.settings.energyWork = optimizeEnergySplit(s, snapshot, goal);
-    }
-    ev = evaluateBuild(s, snapshot);
-
-    // Fast 1-opt swap polish
-    for (let pass = 0; pass < 2; pass++) {
-      let improved = false;
-      for (const downDef of unlockedDefs) {
-        const origDown = s.skills[downDef.id];
-        if (origDown <= 0) continue;
-        s.skills[downDef.id] = origDown - 1;
-        const freed = origDown;
-
-        for (const upDef of unlockedDefs) {
-          if (upDef.id === downDef.id) continue;
-          const origUp = s.skills[upDef.id];
-          if (origUp >= maxForSkill(upDef.id)) continue;
-          const costUp = skillUpgradeCost(origUp);
-          if (costUp > spBudget - (ev.sp.used - freed)) continue;
-
-          s.skills[upDef.id] = origUp + 1;
-          const nextEv = evaluateBuild(s, snapshot);
-          const curFeas = meetsConstraints(ev, state.settings);
-          const nxtFeas = meetsConstraints(nextEv, state.settings);
-
-          const accept = goal === 'profit'
-            ? nextEv.kpis.netPerDay > ev.kpis.netPerDay + 0.05
-            : (nxtFeas && !curFeas) ||
-              (nxtFeas && curFeas && nextEv.kpis.damagePerDay > ev.kpis.damagePerDay + 5) ||
-              (!nxtFeas && !curFeas && nextEv.kpis.netPerDay > ev.kpis.netPerDay + 0.5);
-
-          if (accept) {
-            ev = nextEv;
-            improved = true;
-            break;
-          }
-          s.skills[upDef.id] = origUp;
-        }
-        if (improved) break;
-        s.skills[downDef.id] = origDown;
-      }
-      if (!improved) break;
-    }
-
-    const cand = { state: s, ev };
+  const consider = (cand) => {
+    const ev = cand.ev;
     if (meetsConstraints(ev, state.settings)) {
       if (
         !bestFeasible ||
@@ -285,12 +575,102 @@ function runSkillAndGearSearch(state, snapshot, { goal = 'damage', includeFronti
         bestFeasible = cand;
       }
     }
-    if (!bestFallback || ev.kpis.netPerDay > bestFallback.ev.kpis.netPerDay) {
+    if (!bestFallback || ev.kpis.netPerDay > bestFallback.ev.kpis.netPerDay + 0.01) {
       bestFallback = cand;
+    }
+  };
+
+  if (goal === 'profit') {
+    const seeds = fast ? ['current', 'profit'] : ['current', 'profit', 'empty'];
+    const rounds = fast ? 2 : 3;
+    for (const seedKind of seeds) {
+      const cand = runAlternatingSeed(state, snapshot, unlockedDefs, spBudget, seedKind, {
+        goal: 'profit',
+        lambda: null,
+        rounds,
+        fast,
+      });
+      consider(cand);
+    }
+  } else {
+    // Geometric λ grid covering dmg/coin trade-off from all-out to conservative profit
+    const lambdaGrid = fast
+      ? [0, 1200, 8000, 50000]
+      : [0, 50, 250, 800, 2200, 6000, 18000, 60000];
+    const seeds = fast ? ['damage'] : ['current', 'damage', 'profit'];
+    const rounds = fast ? 1 : 2;
+
+    let lamLow = null; // infeasible (highest λ that failed net floor)
+    let lamHigh = null; // feasible (lowest λ that met net floor)
+
+    for (let li = 0; li < lambdaGrid.length; li++) {
+      const lambda = lambdaGrid[li];
+      const gridSeeds = (!fast && li % 2 === 1) ? [lambda >= 6000 ? 'profit' : 'damage'] : seeds;
+      let gridBest = null;
+      for (const seedKind of gridSeeds) {
+        const cand = runAlternatingSeed(state, snapshot, unlockedDefs, spBudget, seedKind, {
+          goal: 'damage',
+          lambda,
+          rounds,
+          fast: fast || li % 2 === 1,
+        });
+        consider(cand);
+        if (!gridBest || cand.ev.kpis.damagePerDay + lambda * cand.ev.kpis.netPerDay > gridBest.score) {
+          gridBest = { cand, score: cand.ev.kpis.damagePerDay + lambda * cand.ev.kpis.netPerDay };
+        }
+      }
+      if (gridBest) {
+        if (meetsConstraints(gridBest.cand.ev, state.settings)) {
+          if (lamHigh === null || lambda < lamHigh) lamHigh = lambda;
+        } else {
+          if (lamLow === null || lambda > lamLow) lamLow = lambda;
+        }
+      }
+    }
+
+    // 4-step binary-search refinement on λ when floor is bracketed
+    if (!fast && lamLow !== null && lamHigh !== null && lamHigh > lamLow) {
+      let lo = Math.max(1, lamLow);
+      let hi = lamHigh;
+      for (let step = 0; step < 4; step++) {
+        const mid = Math.sqrt(lo * hi); // geometric midpoint
+        const cand = runAlternatingSeed(state, snapshot, unlockedDefs, spBudget, 'damage', {
+          goal: 'damage',
+          lambda: mid,
+          rounds: 2,
+          fast: false,
+        });
+        consider(cand);
+        if (meetsConstraints(cand.ev, state.settings)) {
+          hi = mid;
+        } else {
+          lo = mid;
+        }
+      }
+    }
+
+    // Feasibility-constrained final polish (1-down→multi-up + 2-down→1-up + per-slot armor)
+    if (bestFeasible && !fast) {
+      const s = cloneState(bestFeasible.state);
+      const strictScore = makeGearScorer(state, 'damage', null);
+      polishSkills(s, snapshot, unlockedDefs, spBudget, strictScore, state, {
+        maxPasses: 6,
+        allowTwoDown: true,
+      });
+      if (unlockedArmorSlots.length > 0) {
+        optimizeArmorPerSlot(s, snapshot, strictScore, unlockedArmorSlots, 2);
+      }
+      if (s.settings.energyAuto) {
+        s.settings.energyWork = optimizeEnergySplit(s, snapshot, 'damage', null);
+      }
+      normalizeGearAmmo(s.gear);
+      const ev = evaluateBuild(s, snapshot);
+      consider({ state: s, ev });
     }
   }
 
   const chosen = bestFeasible || bestFallback;
+  normalizeGearAmmo(chosen.state.gear);
   chosen.state.settings.energyWork = Math.round(chosen.ev.combatStats.energyWork);
   const feasible = Boolean(bestFeasible);
   const changedSkills = SKILL_DEFS.filter(
@@ -348,7 +728,7 @@ export function computeParetoStrip(state, snapshot = null) {
   return floors.map((f) => {
     const probe = cloneState(state);
     probe.settings.minNetPerDay = f.floor;
-    const res = runSkillAndGearSearch(probe, snapshot, { goal: f.goal, includeFrontier: false });
+    const res = runSkillAndGearSearch(probe, snapshot, { goal: f.goal, includeFrontier: false, fast: true });
     return {
       label: f.label,
       floor: f.floor,

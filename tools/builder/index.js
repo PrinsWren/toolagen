@@ -1,5 +1,5 @@
 /**
- * Toolagen — Skill Builder & Optimizer Tool Module (v1.0.81-dev)
+ * Toolagen — Skill Builder & Optimizer Tool Module (v1.0.82-dev)
  *
  * Persistent-shell architecture for 60fps surgical DOM updates:
  * 1. Hero Overview (Damage/d, Eco Income, Fight Income, Fight Cost, Net/d, Cost / 1M dmg)
@@ -10,12 +10,13 @@
  * 6. Collapsible Daily Costs & Income Breakdown
  */
 
-import { DEFAULT_DEMO_SNAPSHOT, loadBuilderSnapshot } from './api.js?v=1.0.81-dev';
+import { DEFAULT_DEMO_SNAPSHOT, loadBuilderSnapshot } from './api.js?v=1.0.82-dev';
 import {
   SKILL_DEFS,
   GEAR_CATALOG,
   ARMOR_SLOTS,
   ALL_GEAR_SLOTS,
+  LEGAL_FIREARM_AMMO,
   RARITY_COLORS,
   cloneState,
   createDefaultState,
@@ -24,15 +25,16 @@ import {
   getGearIconSvg,
   isSkillLocked,
   isGearLocked,
+  normalizeGearAmmo,
   skillUpgradeCost,
-} from './engine.js?v=1.0.81-dev';
+} from './engine.js?v=1.0.82-dev';
 import {
   adviseNextLevelUps,
   solveMaxDamage,
   solveMaxProfit,
   solveGearOnly,
-} from './solver.js?v=1.0.81-dev';
-import { BUILDER_SCOPED_CSS } from './styles.js?v=1.0.81-dev';
+} from './solver.js?v=1.0.82-dev';
+import { BUILDER_SCOPED_CSS } from './styles.js?v=1.0.82-dev';
 
 const PREFS_KEY = 'toolagen_builder_prefs_v3';
 const SAVED_KEY = 'toolagen_builder_saved_v1';
@@ -111,6 +113,76 @@ function decodeShareCode(code) {
   return raw;
 }
 
+function buildWeaponBaySilhouette(weaponId, stroke, fill) {
+  switch (weaponId) {
+    case 'knife':
+      return `
+        <path d="M40 301 L58 296 L60 306 L40 305 Z" fill="${stroke}" fill-opacity="0.35" stroke="${stroke}" stroke-width="1.5"/>
+        <rect x="60" y="294" width="5" height="14" rx="1.5" fill="${stroke}" stroke="none"/>
+        <path d="M65 296 L128 296 C136 296 142 300 144 303 L122 306 L65 305 Z" fill="${fill}" stroke="${stroke}" stroke-width="1.8"/>
+        <line x1="70" y1="300" x2="124" y2="300" stroke="${stroke}" stroke-width="1" opacity="0.65"/>
+      `;
+    case 'gun':
+      return `
+        <path d="M60 288 H114 L118 292 V298 H88 L81 314 H67 L72 298 H60 Z" fill="${fill}" stroke="${stroke}" stroke-width="1.8"/>
+        <rect x="114" y="290" width="12" height="5" rx="1" fill="${stroke}" stroke="none" opacity="0.85"/>
+        <path d="M84 298 V305 H92 V298" fill="none" stroke="${stroke}" stroke-width="1.2"/>
+        <line x1="65" y1="292" x2="108" y2="292" stroke="${stroke}" stroke-width="1" opacity="0.6"/>
+        <rect x="61" y="285" width="4" height="3" rx="1" fill="${stroke}" stroke="none"/>
+      `;
+    case 'rifle':
+      return `
+        <path d="M28 295 L50 293 H66 V291 H108 V294 H150 V298 H108 V302 H88 L85 314 H76 L79 302 H66 L61 312 H53 L56 301 L28 307 Z" fill="${fill}" stroke="${stroke}" stroke-width="1.6"/>
+        <rect x="148" y="293" width="6" height="6" rx="1" fill="${stroke}" stroke="none"/>
+        <rect x="76" y="286" width="22" height="4" rx="1.5" fill="var(--surface-inset)" stroke="${stroke}" stroke-width="1.2"/>
+        <line x1="112" y1="296" x2="144" y2="296" stroke="${stroke}" stroke-width="1.1" opacity="0.7"/>
+      `;
+    case 'sniper':
+      return `
+        <path d="M20 298 L46 296 H72 V295 H156 V299 H114 L106 303 H88 L83 313 H75 L78 303 H62 L57 311 H49 L52 302 L20 307 Z" fill="${fill}" stroke="${stroke}" stroke-width="1.6"/>
+        <!-- Heavy Scope -->
+        <rect x="62" y="283" width="38" height="8" rx="2.5" fill="var(--surface-inset)" stroke="${stroke}" stroke-width="1.5"/>
+        <line x1="69" y1="291" x2="69" y2="295" stroke="${stroke}" stroke-width="1.6"/>
+        <line x1="92" y1="291" x2="92" y2="295" stroke="${stroke}" stroke-width="1.6"/>
+        <!-- Bipod & Muzzle Brake -->
+        <line x1="118" y1="299" x2="127" y2="313" stroke="${stroke}" stroke-width="1.4" opacity="0.8"/>
+        <rect x="155" y="293" width="8" height="7" rx="1.5" fill="${stroke}" stroke="none"/>
+      `;
+    case 'tank':
+      return `
+        <!-- Barrel -->
+        <rect x="108" y="286" width="48" height="6" rx="2" fill="${fill}" stroke="${stroke}" stroke-width="1.6"/>
+        <rect x="152" y="284" width="6" height="10" rx="1.5" fill="${stroke}" stroke="none"/>
+        <!-- Turret -->
+        <path d="M62 295 L70 282 H104 L112 295 Z" fill="${fill}" stroke="${stroke}" stroke-width="1.8"/>
+        <rect x="78" y="278" width="14" height="4" rx="1" fill="${stroke}" stroke="none" opacity="0.8"/>
+        <!-- Hull & Treads -->
+        <path d="M34 303 L44 295 H128 L138 303 Z" fill="${fill}" stroke="${stroke}" stroke-width="1.6"/>
+        <rect x="30" y="303" width="112" height="12" rx="6" fill="var(--surface-inset)" stroke="${stroke}" stroke-width="1.8"/>
+        <circle cx="42" cy="309" r="3" fill="${stroke}" stroke="none"/>
+        <circle cx="60" cy="309" r="3" fill="${stroke}" stroke="none"/>
+        <circle cx="78" cy="309" r="3" fill="${stroke}" stroke="none"/>
+        <circle cx="96" cy="309" r="3" fill="${stroke}" stroke="none"/>
+        <circle cx="114" cy="309" r="3" fill="${stroke}" stroke="none"/>
+        <circle cx="130" cy="309" r="3" fill="${stroke}" stroke="none"/>
+      `;
+    case 'jet':
+      return `
+        <!-- Fighter Jet Silhouette -->
+        <path d="M26 301 L48 296 L78 294 L118 296 L154 300 L118 305 L78 307 L44 305 Z" fill="${fill}" stroke="${stroke}" stroke-width="1.7"/>
+        <!-- Swept Wing & Tail Fin -->
+        <path d="M74 294 L58 282 H70 L98 294 Z" fill="${fill}" stroke="${stroke}" stroke-width="1.5"/>
+        <path d="M40 297 L30 282 H42 L56 296 Z" fill="${fill}" stroke="${stroke}" stroke-width="1.5"/>
+        <!-- Cockpit Canopy -->
+        <path d="M102 295 C112 287 128 289 135 297" fill="var(--text)" fill-opacity="0.5" stroke="${stroke}" stroke-width="1.4"/>
+        <!-- Afterburner Glow -->
+        <path d="M26 299 L14 301 L26 303" fill="${stroke}" fill-opacity="0.65" stroke="none"/>
+      `;
+    default:
+      return `<g transform="translate(76,286)" stroke="${stroke}" stroke-width="1.8">${getGearIconSvg(weaponId || 'knife', 28).replace(/^<svg[^>]*>|<\/svg>$/g, '')}</g>`;
+  }
+}
+
 function buildOperatorSvg(ev, level) {
   const g = ev.gearResolved;
   const col = (slot) => {
@@ -125,72 +197,75 @@ function buildOperatorSvg(ev, level) {
   const p = col('pants');
   const b = col('boots');
   const w = col('weapon');
-  const hasWeapon = g.weapon && g.weapon.id !== 'none';
+  const weapItem = g.weapon || { id: 'knife', label: 'Knife', rarity: 'common' };
+  const weapCaption = `${String(weapItem.label || 'Knife').toUpperCase()} · ${String(weapItem.rarity || 'common').toUpperCase()}`;
 
   return `
-    <svg class="bld-doll-svg" viewBox="0 0 180 285" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" role="img" aria-label="Tactical Operator equipment silhouette">
-      <!-- Subtle tactical floor reticle -->
-      <ellipse cx="90" cy="264" rx="52" ry="8" fill="var(--surface-inset)" stroke="var(--border)" stroke-width="1.2"/>
-      <line x1="28" y1="264" x2="152" y2="264" stroke="var(--border)" stroke-dasharray="3 3" stroke-width="1"/>
+    <svg class="bld-doll-svg" viewBox="0 0 180 342" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" role="img" aria-label="Tactical Operator equipment silhouette">
+      <!-- Top Level Nameplate Pill -->
+      <rect x="54" y="4" width="72" height="19" rx="9.5" fill="var(--surface-inset)" stroke="var(--border-strong)" stroke-width="1.2"/>
+      <text x="90" y="17.5" text-anchor="middle" font-size="11" font-weight="800" letter-spacing="0.06em" font-family="var(--font-mono)" fill="var(--text)">LV.${level}</text>
+
+      <!-- Subtle tactical floor reticle beneath boots -->
+      <ellipse cx="90" cy="259" rx="52" ry="7.5" fill="var(--surface-inset)" stroke="var(--border)" stroke-width="1.2"/>
+      <line x1="28" y1="259" x2="152" y2="259" stroke="var(--border)" stroke-dasharray="3 3" stroke-width="1"/>
 
       <!-- Helmet & Visor -->
       <g class="bld-doll-part" data-doll-part="helmet" opacity="${h.op}">
-        <path d="M66 44 C66 22 114 22 114 44 L116 54 L106 58 L74 58 L64 54 Z" fill="${h.fill}" stroke="${h.stroke}" stroke-dasharray="${h.dash}"/>
-        <path d="M72 41 H108 L104 49 H76 Z" fill="var(--text)" fill-opacity="0.72" stroke="${h.stroke}" stroke-width="1.2"/>
-        <rect x="61" y="42" width="5" height="11" rx="2" fill="${h.stroke}" stroke="none"/>
-        <rect x="114" y="42" width="5" height="11" rx="2" fill="${h.stroke}" stroke="none"/>
-        <path d="M77 60 H103 V66 H77 Z" fill="var(--surface-inset)" stroke="var(--border-strong)" stroke-width="1.2"/>
+        <path d="M66 49 C66 27 114 27 114 49 L116 59 L106 63 L74 63 L64 59 Z" fill="${h.fill}" stroke="${h.stroke}" stroke-dasharray="${h.dash}"/>
+        <path d="M72 46 H108 L104 54 H76 Z" fill="var(--text)" fill-opacity="0.72" stroke="${h.stroke}" stroke-width="1.2"/>
+        <rect x="61" y="47" width="5" height="11" rx="2" fill="${h.stroke}" stroke="none"/>
+        <rect x="114" y="47" width="5" height="11" rx="2" fill="${h.stroke}" stroke="none"/>
+        <path d="M77 65 H103 V71 H77 Z" fill="var(--surface-inset)" stroke="var(--border-strong)" stroke-width="1.2"/>
       </g>
 
       <!-- Chest Armor Rig & Pauldrons -->
       <g class="bld-doll-part" data-doll-part="chest" opacity="${c.op}">
-        <path d="M52 72 L68 65 H112 L128 72 L122 108 L116 138 H64 L58 108 Z" fill="${c.fill}" stroke="${c.stroke}" stroke-dasharray="${c.dash}"/>
+        <path d="M52 77 L68 70 H112 L128 77 L122 113 L116 142 H64 L58 113 Z" fill="${c.fill}" stroke="${c.stroke}" stroke-dasharray="${c.dash}"/>
         <!-- Shoulder Pauldrons -->
-        <path d="M54 71 Q40 73 36 88 L50 96 L58 84 Z" fill="${c.fill}" stroke="${c.stroke}" stroke-dasharray="${c.dash}"/>
-        <path d="M126 71 Q140 73 144 88 L130 96 L122 84 Z" fill="${c.fill}" stroke="${c.stroke}" stroke-dasharray="${c.dash}"/>
+        <path d="M54 76 Q40 78 36 93 L50 101 L58 89 Z" fill="${c.fill}" stroke="${c.stroke}" stroke-dasharray="${c.dash}"/>
+        <path d="M126 76 Q140 78 144 93 L130 101 L122 89 Z" fill="${c.fill}" stroke="${c.stroke}" stroke-dasharray="${c.dash}"/>
         <!-- Modular Plate Carrier Lines -->
-        <rect x="71" y="79" width="38" height="32" rx="4" fill="${c.fill}" stroke="${c.stroke}" stroke-width="1.3"/>
-        <line x1="74" y1="90" x2="106" y2="90" stroke="${c.stroke}" stroke-width="1.1" opacity="0.7"/>
-        <line x1="74" y1="99" x2="106" y2="99" stroke="${c.stroke}" stroke-width="1.1" opacity="0.7"/>
+        <rect x="71" y="84" width="38" height="31" rx="4" fill="${c.fill}" stroke="${c.stroke}" stroke-width="1.3"/>
+        <line x1="74" y1="95" x2="106" y2="95" stroke="${c.stroke}" stroke-width="1.1" opacity="0.7"/>
+        <line x1="74" y1="104" x2="106" y2="104" stroke="${c.stroke}" stroke-width="1.1" opacity="0.7"/>
         <!-- Tactical Belt -->
-        <rect x="63" y="132" width="54" height="9" rx="2" fill="var(--surface-inset)" stroke="${c.stroke}" stroke-width="1.4"/>
-        <rect x="84" y="131" width="12" height="11" rx="2" fill="${c.stroke}" stroke="none" opacity="0.85"/>
+        <rect x="63" y="136" width="54" height="9" rx="2" fill="var(--surface-inset)" stroke="${c.stroke}" stroke-width="1.4"/>
+        <rect x="84" y="135" width="12" height="11" rx="2" fill="${c.stroke}" stroke="none" opacity="0.85"/>
       </g>
 
       <!-- Arms & Tactical Gloves -->
       <g class="bld-doll-part" data-doll-part="gloves" opacity="${gl.op}">
-        <path d="M40 92 L32 126 L46 128 L53 96" fill="var(--surface-inset)" stroke="var(--border-strong)" stroke-width="1.5"/>
-        <path d="M140 92 L148 126 L134 128 L127 96" fill="var(--surface-inset)" stroke="var(--border-strong)" stroke-width="1.5"/>
-        <path d="M30 126 L27 148 L43 151 L48 128 Z" fill="${gl.fill}" stroke="${gl.stroke}" stroke-dasharray="${gl.dash}"/>
-        <path d="M150 126 L153 148 L137 151 L132 128 Z" fill="${gl.fill}" stroke="${gl.stroke}" stroke-dasharray="${gl.dash}"/>
+        <path d="M40 97 L32 130 L46 132 L53 101" fill="var(--surface-inset)" stroke="var(--border-strong)" stroke-width="1.5"/>
+        <path d="M140 97 L148 130 L134 132 L127 101" fill="var(--surface-inset)" stroke="var(--border-strong)" stroke-width="1.5"/>
+        <path d="M30 130 L27 152 L43 155 L48 132 Z" fill="${gl.fill}" stroke="${gl.stroke}" stroke-dasharray="${gl.dash}"/>
+        <path d="M150 130 L153 152 L137 155 L132 132 Z" fill="${gl.fill}" stroke="${gl.stroke}" stroke-dasharray="${gl.dash}"/>
       </g>
 
       <!-- Armored Pants & Greaves -->
       <g class="bld-doll-part" data-doll-part="pants" opacity="${p.op}">
-        <path d="M64 142 H87 L84 222 H62 L58 180 Z" fill="${p.fill}" stroke="${p.stroke}" stroke-dasharray="${p.dash}"/>
-        <path d="M93 142 H116 L122 180 L118 222 H96 Z" fill="${p.fill}" stroke="${p.stroke}" stroke-dasharray="${p.dash}"/>
+        <path d="M64 146 H87 L84 221 H62 L58 182 Z" fill="${p.fill}" stroke="${p.stroke}" stroke-dasharray="${p.dash}"/>
+        <path d="M93 146 H116 L122 182 L118 221 H96 Z" fill="${p.fill}" stroke="${p.stroke}" stroke-dasharray="${p.dash}"/>
         <!-- Knee Pads -->
-        <rect x="63" y="176" width="19" height="15" rx="4" fill="${p.fill}" stroke="${p.stroke}" stroke-width="1.4"/>
-        <rect x="98" y="176" width="19" height="15" rx="4" fill="${p.fill}" stroke="${p.stroke}" stroke-width="1.4"/>
+        <rect x="63" y="179" width="19" height="14" rx="4" fill="${p.fill}" stroke="${p.stroke}" stroke-width="1.4"/>
+        <rect x="98" y="179" width="19" height="14" rx="4" fill="${p.fill}" stroke="${p.stroke}" stroke-width="1.4"/>
       </g>
 
       <!-- Heavy Combat Boots -->
       <g class="bld-doll-part" data-doll-part="boots" opacity="${b.op}">
-        <path d="M62 223 H84 V247 L52 252 Q49 243 59 239 Z" fill="${b.fill}" stroke="${b.stroke}" stroke-dasharray="${b.dash}"/>
-        <path d="M96 223 H118 L121 239 Q131 243 128 252 L96 247 Z" fill="${b.fill}" stroke="${b.stroke}" stroke-dasharray="${b.dash}"/>
+        <path d="M62 222 H84 V245 L52 250 Q49 241 59 237 Z" fill="${b.fill}" stroke="${b.stroke}" stroke-dasharray="${b.dash}"/>
+        <path d="M96 222 H118 L121 237 Q131 241 128 250 L96 245 Z" fill="${b.fill}" stroke="${b.stroke}" stroke-dasharray="${b.dash}"/>
       </g>
 
-      <!-- Equipped Weapon Callout Silhouette -->
-      ${
-        hasWeapon
-          ? `<g class="bld-doll-part" data-doll-part="weapon">
-              <rect x="136" y="16" width="32" height="32" rx="7" fill="${w.fill}" stroke="${w.stroke}" stroke-width="1.6"/>
-              <g transform="translate(142,22)" stroke="${w.stroke}" stroke-width="1.8">${getGearIconSvg(g.weapon.code, 20).replace(/^<svg[^>]*>|<\/svg>$/g, '')}</g>
-            </g>`
-          : ''
-      }
-
-      <text x="90" y="279" text-anchor="middle" font-size="11.5" font-weight="700" font-family="var(--font-mono)" fill="var(--text-muted)">LV.${level}</text>
+      <!-- Detailed Weapon Display Bay beneath feet -->
+      <g class="bld-doll-part bld-weapon-bay" data-doll-part="weapon">
+        <rect x="8" y="272" width="164" height="62" rx="10" fill="var(--surface-inset)" stroke="${w.stroke}" stroke-width="1.5"/>
+        <rect x="11" y="275" width="158" height="56" rx="8" fill="${w.fill}" fill-opacity="0.35" stroke="none"/>
+        <!-- Corner reticle ticks -->
+        <path d="M14 282 V278 H18 M166 282 V278 H162 M14 324 V328 H18 M166 324 V328 H162" stroke="${w.stroke}" stroke-width="1.1" opacity="0.7"/>
+        ${buildWeaponBaySilhouette(weapItem.id, w.stroke, w.fill)}
+        <text x="90" y="328" text-anchor="middle" font-size="8.5" font-weight="800" letter-spacing="0.08em" font-family="var(--font-mono)" fill="${w.stroke}">${weapCaption}</text>
+      </g>
     </svg>
   `;
 }
@@ -788,6 +863,10 @@ export default {
       const propId = st.verdict?.proposedState?.gear?.[slot];
       const propItem = propId && propId !== currentId ? getGearItem(slot, propId) : null;
 
+      const selectOpts = slot === 'ammo' && ev.gearResolved.weapon.usesAmmo
+        ? (GEAR_CATALOG.ammo || []).filter((opt) => LEGAL_FIREARM_AMMO.includes(opt.id))
+        : (GEAR_CATALOG[slot] || []);
+
       return `
         <div class="bld-slot-card is-${item.rarity}" data-bld-hover-slot="${slot}">
           <div class="bld-slot-top">
@@ -798,7 +877,7 @@ export default {
             <button type="button" class="bld-slot-lock${locked ? ' is-locked' : ''}" data-bld-gear-lock="${slot}" title="Lock ${label}">${locked ? '🔒' : '🔓'}</button>
           </div>
           <select class="bld-slot-select" id="bld-sel-${slot}" data-bld-gear-select="${slot}" aria-label="${label}" ${isAmmoDisabled ? 'disabled' : ''}>
-            ${(GEAR_CATALOG[slot] || []).map((opt) => `<option value="${opt.id}"${opt.id === currentId ? ' selected' : ''}>${escapeHtml(opt.label)}</option>`).join('')}
+            ${selectOpts.map((opt) => `<option value="${opt.id}"${opt.id === currentId ? ' selected' : ''}>${escapeHtml(opt.label)}</option>`).join('')}
           </select>
           <div class="bld-slot-meta">
             <span>${isAmmoDisabled ? 'Knife N/A' : slotStatLabel(slot, item, ev)}</span>
@@ -1275,7 +1354,7 @@ export default {
             st.build.masteryPoints = Number(parsed.mp) || 0;
             st.build.skills = { ...st.build.skills, ...parsed.sk };
             if (parsed.ms) st.build.mastery = { ...st.build.mastery, ...parsed.ms };
-            st.build.gear = { ...st.build.gear, ...parsed.g };
+            st.build.gear = normalizeGearAmmo({ ...st.build.gear, ...parsed.g });
             if (parsed.st) st.build.settings = { ...st.build.settings, ...parsed.st };
             st.inlineDrawer = null;
             refreshHeatmap();
@@ -1331,7 +1410,11 @@ export default {
         const target = e.target;
         const gearSel = target.closest('[data-bld-gear-select]');
         if (gearSel) {
-          st.build.gear[gearSel.dataset.bldGearSelect] = gearSel.value;
+          const slot = gearSel.dataset.bldGearSelect;
+          st.build.gear[slot] = gearSel.value;
+          if (slot === 'weapon' || slot === 'ammo') {
+            normalizeGearAmmo(st.build.gear);
+          }
           maybeRefreshVerdict();
           return;
         }
