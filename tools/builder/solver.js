@@ -19,7 +19,7 @@ import {
   isSkillLocked,
   isGearLocked,
   skillUpgradeCost,
-} from './engine.js?v=1.0.80-dev';
+} from './engine.js?v=1.0.81-dev';
 
 const fmtK = (v) => (v >= 0 ? '+' : '') + (v / 1000).toFixed(1) + 'K';
 const fmtC = (v) => (v >= 0 ? '+' : '') + v.toFixed(1) + 'c';
@@ -291,6 +291,7 @@ function runSkillAndGearSearch(state, snapshot, { goal = 'damage', includeFronti
   }
 
   const chosen = bestFeasible || bestFallback;
+  chosen.state.settings.energyWork = Math.round(chosen.ev.combatStats.energyWork);
   const feasible = Boolean(bestFeasible);
   const changedSkills = SKILL_DEFS.filter(
     (d) => chosen.state.skills[d.id] !== state.skills[d.id]
@@ -321,7 +322,7 @@ function runSkillAndGearSearch(state, snapshot, { goal = 'damage', includeFronti
     chips: [
       { label: 'KEY SKILLS', value: changedSkills.slice(0, 4).join(' · ') || 'No skill changes', highlight: changedSkills.length > 0 },
       { label: 'WEAPON / AMMO', value: `${chosen.ev.gearResolved.weapon.label} · ${chosen.ev.gearResolved.weapon.usesAmmo ? chosen.ev.gearResolved.ammo.label : 'No Ammo'}`, highlight: chosen.state.gear.weapon !== state.gear.weapon || chosen.state.gear.ammo !== state.gear.ammo },
-      { label: 'WORK SPLIT', value: `${Math.round(chosen.state.settings.energyWork)} / ${Math.round(chosen.ev.combatStats.energyWorkCap)} energy`, highlight: chosen.state.settings.energyWork !== state.settings.energyWork },
+      { label: 'WORK SPLIT', value: `${Math.round(chosen.ev.combatStats.energyWork)} / ${Math.round(chosen.ev.combatStats.energyWorkCap)} energy`, highlight: Math.round(chosen.ev.combatStats.energyWork) !== Math.round(state.settings.energyWork) },
     ],
   };
 }
@@ -479,6 +480,17 @@ export function adviseNextLevelUps(state, snapshot = null, { horizonLevels = 3, 
 
   const fmtGain = (item) => (objective === 'profit' ? fmtC(item.dNet) : fmtK(item.dDmg));
   const fmtEff = (eff) => (objective === 'profit' ? `${fmtC(eff)}/SP` : `${(eff / 1000).toFixed(2)}K/SP`);
+  const summarizePicks = (picks) => {
+    if (!picks || picks.length === 0) return 'Save SP';
+    const byId = new Map();
+    for (const pk of picks) {
+      const def = getSkillDef(pk.id, snapshot);
+      const short = def?.short || pk.name;
+      if (!byId.has(pk.id)) byId.set(pk.id, { short, from: pk.from, to: pk.to });
+      else byId.get(pk.id).to = pk.to;
+    }
+    return Array.from(byId.values()).map((x) => `${x.short} ${x.from}→${x.to}`).join(' · ');
+  };
 
   if (shouldSave) {
     const prop = cloneState(state);
@@ -504,11 +516,10 @@ export function adviseNextLevelUps(state, snapshot = null, { horizonLevels = 3, 
       milestones,
       skillHeatmap,
       chips: milestones.slice(0, 3).map((m) => {
-        const head = m.plan.picks[0];
         const deltaText = objective === 'profit' ? fmtC(m.plan.totalNetDelta) : fmtK(m.plan.totalDmgDelta);
         return {
           label: m.waitLevels === 0 ? `NOW (Lv.${m.level} · ${m.budget} SP)` : `LV.${m.level} (+${m.waitLevels} · ${m.budget} SP)`,
-          value: head ? `${head.name} ${head.from}→${head.to} (${deltaText})` : 'Save SP',
+          value: m.plan.picks.length ? `${summarizePicks(m.plan.picks)} (${deltaText})` : 'Save SP',
           highlight: m.waitLevels === waitLevelsNeeded,
         };
       }),
@@ -518,7 +529,7 @@ export function adviseNextLevelUps(state, snapshot = null, { horizonLevels = 3, 
   if (bestNow) {
     const prop = cloneState(immediatePlan.state);
     const propEval = immediatePlan.ev;
-    const summary = immediatePlan.picks.map((p) => `${p.name} ${p.from}→${p.to}`).join(' + ');
+    const summary = summarizePicks(immediatePlan.picks);
     return {
       mode: 'next',
       objective,
@@ -536,11 +547,10 @@ export function adviseNextLevelUps(state, snapshot = null, { horizonLevels = 3, 
       milestones,
       skillHeatmap,
       chips: milestones.slice(0, 3).map((m) => {
-        const head = m.plan.picks[0];
         const deltaText = objective === 'profit' ? fmtC(m.plan.totalNetDelta) : fmtK(m.plan.totalDmgDelta);
         return {
           label: m.waitLevels === 0 ? `NOW (Lv.${m.level} · ${m.budget} SP)` : `LV.${m.level} (+${m.waitLevels} · ${m.budget} SP)`,
-          value: head ? `${head.name} ${head.from}→${head.to} (${deltaText})` : 'Hold SP',
+          value: m.plan.picks.length ? `${summarizePicks(m.plan.picks)} (${deltaText})` : 'Hold SP',
           highlight: m.waitLevels === 0,
         };
       }),

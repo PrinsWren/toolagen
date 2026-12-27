@@ -1,5 +1,5 @@
 /**
- * Toolagen — Skill Builder & Optimizer Tool Module (v1.0.80-dev)
+ * Toolagen — Skill Builder & Optimizer Tool Module (v1.0.81-dev)
  *
  * Persistent-shell architecture for 60fps surgical DOM updates:
  * 1. Hero Overview (Damage/d, Eco Income, Fight Income, Fight Cost, Net/d, Cost / 1M dmg)
@@ -10,7 +10,7 @@
  * 6. Collapsible Daily Costs & Income Breakdown
  */
 
-import { DEFAULT_DEMO_SNAPSHOT, loadBuilderSnapshot } from './api.js?v=1.0.80-dev';
+import { DEFAULT_DEMO_SNAPSHOT, loadBuilderSnapshot } from './api.js?v=1.0.81-dev';
 import {
   SKILL_DEFS,
   GEAR_CATALOG,
@@ -25,14 +25,14 @@ import {
   isSkillLocked,
   isGearLocked,
   skillUpgradeCost,
-} from './engine.js?v=1.0.80-dev';
+} from './engine.js?v=1.0.81-dev';
 import {
   adviseNextLevelUps,
   solveMaxDamage,
   solveMaxProfit,
   solveGearOnly,
-} from './solver.js?v=1.0.80-dev';
-import { BUILDER_SCOPED_CSS } from './styles.js?v=1.0.80-dev';
+} from './solver.js?v=1.0.81-dev';
+import { BUILDER_SCOPED_CSS } from './styles.js?v=1.0.81-dev';
 
 const PREFS_KEY = 'toolagen_builder_prefs_v3';
 const SAVED_KEY = 'toolagen_builder_saved_v1';
@@ -351,7 +351,7 @@ export default {
       const rollTag = resolved?.isRolled ? ' <span class="bld-rolled-tag" title="Exact stat from your equipped item">ROLLED</span>' : '';
       if (slot === 'weapon') {
         const wCrit = resolved?.critChance ?? item.critChance ?? 0;
-        return `+${Math.round(v)} ATK${wCrit > 0 ? ` · +${Math.round(wCrit)}%` : ''}${rollTag}`;
+        return `+${Math.round(v)} ATK${wCrit > 0 ? ` · ${Math.round(wCrit)}%C` : ''}${rollTag}`;
       }
       if (slot === 'ammo') return item.bonusPct > 0 ? `+${item.bonusPct}% ATK` : '0%';
       if (slot === 'helmet') return v > 0 ? `+${Math.round(v)}% CDmg${rollTag}` : '—';

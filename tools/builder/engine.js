@@ -1,5 +1,5 @@
 /**
- * Toolagen — Skill & Build Optimizer Pure Simulation Engine (v1.0.80-dev)
+ * Toolagen — Skill & Build Optimizer Pure Simulation Engine (v1.0.81-dev)
  *
  * Clean-room daily combat & economy EV model verified against live WarEra mechanics:
  * - Exact 13 skill curves (matched 1:1 to live WarEra profiles):
@@ -14,8 +14,8 @@
  * - Defaults: Bounty 0 cc/1M, Battle Bonus +50%, Active Hours 18h/day.
  */
 
-import { SCRAPS_AT_100, FALLBACK_MARKET_MULT } from '../cases/engine.js?v=1.0.80-dev';
-import { getGearIconSvg } from '../loot/engine.js?v=1.0.80-dev';
+import { SCRAPS_AT_100, FALLBACK_MARKET_MULT } from '../cases/engine.js?v=1.0.81-dev';
+import { getGearIconSvg } from '../loot/engine.js?v=1.0.81-dev';
 
 export { SCRAPS_AT_100, FALLBACK_MARKET_MULT, getGearIconSvg };
 

@@ -10187,7 +10187,7 @@ body.fu-body[data-fu-mode='dark'] .fu-player-pill {
         </div>
 
         <p class="footer-note fu-footer-note mono">
-          <span>Toolagen <span id="footer-version">v1.0.80-dev</span> · WarEra tools by Bornagen</span>
+          <span>Toolagen <span id="footer-version">v1.0.81-dev</span> · WarEra tools by Bornagen</span>
           <span class="footer-sep" id="branch-switch-sep" aria-hidden="true" hidden>·</span>
           <a href="../" class="footer-link" id="branch-switch-link" hidden>Stable (main)</a>
         </p>
@@ -17869,7 +17869,7 @@ __exports["computeCaseLuckStats"] = computeCaseLuckStats;
   // === tools/builder/engine.js ===
   __modules["tools/builder/engine.js"] = function (__exports, __require) {
 /**
- * Toolagen — Skill & Build Optimizer Pure Simulation Engine (v1.0.80-dev)
+ * Toolagen — Skill & Build Optimizer Pure Simulation Engine (v1.0.81-dev)
  *
  * Clean-room daily combat & economy EV model verified against live WarEra mechanics:
  * - Exact 13 skill curves (matched 1:1 to live WarEra profiles):
@@ -18619,7 +18619,7 @@ __exports["getGearIconSvg"] = getGearIconSvg;
   // === tools/builder/api.js ===
   __modules["tools/builder/api.js"] = function (__exports, __require) {
 /**
- * Toolagen — Skill & Build Optimizer API Loader (v1.0.80-dev)
+ * Toolagen — Skill & Build Optimizer API Loader (v1.0.81-dev)
  *
  * Strictly read-only GET queries via WarEra's official public tRPC API.
  * Auto-loads:
@@ -19332,6 +19332,7 @@ function runSkillAndGearSearch(state, snapshot, { goal = 'damage', includeFronti
   }
 
   const chosen = bestFeasible || bestFallback;
+  chosen.state.settings.energyWork = Math.round(chosen.ev.combatStats.energyWork);
   const feasible = Boolean(bestFeasible);
   const changedSkills = SKILL_DEFS.filter(
     (d) => chosen.state.skills[d.id] !== state.skills[d.id]
@@ -19362,7 +19363,7 @@ function runSkillAndGearSearch(state, snapshot, { goal = 'damage', includeFronti
     chips: [
       { label: 'KEY SKILLS', value: changedSkills.slice(0, 4).join(' · ') || 'No skill changes', highlight: changedSkills.length > 0 },
       { label: 'WEAPON / AMMO', value: `${chosen.ev.gearResolved.weapon.label} · ${chosen.ev.gearResolved.weapon.usesAmmo ? chosen.ev.gearResolved.ammo.label : 'No Ammo'}`, highlight: chosen.state.gear.weapon !== state.gear.weapon || chosen.state.gear.ammo !== state.gear.ammo },
-      { label: 'WORK SPLIT', value: `${Math.round(chosen.state.settings.energyWork)} / ${Math.round(chosen.ev.combatStats.energyWorkCap)} energy`, highlight: chosen.state.settings.energyWork !== state.settings.energyWork },
+      { label: 'WORK SPLIT', value: `${Math.round(chosen.ev.combatStats.energyWork)} / ${Math.round(chosen.ev.combatStats.energyWorkCap)} energy`, highlight: Math.round(chosen.ev.combatStats.energyWork) !== Math.round(state.settings.energyWork) },
     ],
   };
 }
@@ -19520,6 +19521,17 @@ function adviseNextLevelUps(state, snapshot = null, { horizonLevels = 3, objecti
 
   const fmtGain = (item) => (objective === 'profit' ? fmtC(item.dNet) : fmtK(item.dDmg));
   const fmtEff = (eff) => (objective === 'profit' ? `${fmtC(eff)}/SP` : `${(eff / 1000).toFixed(2)}K/SP`);
+  const summarizePicks = (picks) => {
+    if (!picks || picks.length === 0) return 'Save SP';
+    const byId = new Map();
+    for (const pk of picks) {
+      const def = getSkillDef(pk.id, snapshot);
+      const short = def?.short || pk.name;
+      if (!byId.has(pk.id)) byId.set(pk.id, { short, from: pk.from, to: pk.to });
+      else byId.get(pk.id).to = pk.to;
+    }
+    return Array.from(byId.values()).map((x) => `${x.short} ${x.from}→${x.to}`).join(' · ');
+  };
 
   if (shouldSave) {
     const prop = cloneState(state);
@@ -19545,11 +19557,10 @@ function adviseNextLevelUps(state, snapshot = null, { horizonLevels = 3, objecti
       milestones,
       skillHeatmap,
       chips: milestones.slice(0, 3).map((m) => {
-        const head = m.plan.picks[0];
         const deltaText = objective === 'profit' ? fmtC(m.plan.totalNetDelta) : fmtK(m.plan.totalDmgDelta);
         return {
           label: m.waitLevels === 0 ? `NOW (Lv.${m.level} · ${m.budget} SP)` : `LV.${m.level} (+${m.waitLevels} · ${m.budget} SP)`,
-          value: head ? `${head.name} ${head.from}→${head.to} (${deltaText})` : 'Save SP',
+          value: m.plan.picks.length ? `${summarizePicks(m.plan.picks)} (${deltaText})` : 'Save SP',
           highlight: m.waitLevels === waitLevelsNeeded,
         };
       }),
@@ -19559,7 +19570,7 @@ function adviseNextLevelUps(state, snapshot = null, { horizonLevels = 3, objecti
   if (bestNow) {
     const prop = cloneState(immediatePlan.state);
     const propEval = immediatePlan.ev;
-    const summary = immediatePlan.picks.map((p) => `${p.name} ${p.from}→${p.to}`).join(' + ');
+    const summary = summarizePicks(immediatePlan.picks);
     return {
       mode: 'next',
       objective,
@@ -19577,11 +19588,10 @@ function adviseNextLevelUps(state, snapshot = null, { horizonLevels = 3, objecti
       milestones,
       skillHeatmap,
       chips: milestones.slice(0, 3).map((m) => {
-        const head = m.plan.picks[0];
         const deltaText = objective === 'profit' ? fmtC(m.plan.totalNetDelta) : fmtK(m.plan.totalDmgDelta);
         return {
           label: m.waitLevels === 0 ? `NOW (Lv.${m.level} · ${m.budget} SP)` : `LV.${m.level} (+${m.waitLevels} · ${m.budget} SP)`,
-          value: head ? `${head.name} ${head.from}→${head.to} (${deltaText})` : 'Hold SP',
+          value: m.plan.picks.length ? `${summarizePicks(m.plan.picks)} (${deltaText})` : 'Hold SP',
           highlight: m.waitLevels === 0,
         };
       }),
@@ -20607,7 +20617,7 @@ __exports["BUILDER_SCOPED_CSS"] = BUILDER_SCOPED_CSS;
   // === tools/builder/index.js ===
   __modules["tools/builder/index.js"] = function (__exports, __require) {
 /**
- * Toolagen — Skill Builder & Optimizer Tool Module (v1.0.80-dev)
+ * Toolagen — Skill Builder & Optimizer Tool Module (v1.0.81-dev)
  *
  * Persistent-shell architecture for 60fps surgical DOM updates:
  * 1. Hero Overview (Damage/d, Eco Income, Fight Income, Fight Cost, Net/d, Cost / 1M dmg)
@@ -20938,7 +20948,7 @@ __exports.default = {
       const rollTag = resolved?.isRolled ? ' <span class="bld-rolled-tag" title="Exact stat from your equipped item">ROLLED</span>' : '';
       if (slot === 'weapon') {
         const wCrit = resolved?.critChance ?? item.critChance ?? 0;
-        return `+${Math.round(v)} ATK${wCrit > 0 ? ` · +${Math.round(wCrit)}%` : ''}${rollTag}`;
+        return `+${Math.round(v)} ATK${wCrit > 0 ? ` · ${Math.round(wCrit)}%C` : ''}${rollTag}`;
       }
       if (slot === 'ammo') return item.bonusPct > 0 ? `+${item.bonusPct}% ATK` : '0%';
       if (slot === 'helmet') return v > 0 ? `+${Math.round(v)}% CDmg${rollTag}` : '—';
@@ -34918,7 +34928,7 @@ const { isAndroidApp, getAndroidPermissionStatus, requestAndroidNotificationPerm
 const { loadPlayerProfile, refreshPlayerStats, verifyApiKey, resolveApiKeyOwnerId, getRateState, extractFoodConfigs, searchPlayerSuggestions, rankPlayerSuggestions, extractUserIdFromInput } = __require("js/warera-api.js");
 const { REGISTERED_TOOLS } = __require("js/tools-registry.js");
 const { initFieldUnit } = __require("js/field-unit.js");
-const APP_VERSION = 'v1.0.80-dev';
+const APP_VERSION = 'v1.0.81-dev';
 
 const STORAGE_KEYS = {
   token: 'warera_tools_api_key_v1',
