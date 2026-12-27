@@ -1,15 +1,17 @@
 /**
- * Toolagen — Skill & Build Optimizer API Loader
+ * Toolagen — Skill & Build Optimizer API Loader (v1.0.80-dev)
  *
  * Strictly read-only GET queries via WarEra's official public tRPC API.
  * Auto-loads:
  * - Player level, all 13 skills & mastery levels, unspent SP
  * - Military Rank & exact damage bonus % (WarEra wiki formula)
+ * - MU membership (`hasMu` -> auto-fills MU Help HP)
  * - Active Buff / Pill status
- * - Equipped gear & actual rolled item stats
- * - Owned company count
+ * - Equipped gear & actual rolled stats (Weapon ATK + Crit%, Helmet CDmg%, Chest/Pants Arm%, Gloves Prec%, Boots Dod%)
+ * - Owned company count (`companiesPolicy: 'cap'` default for live players)
  * - Live official prices (`scraps`, `case1`, `case2`, foods, ammo, `cocain`)
  * - Cached / live fresh `itemMarket` gear prices
+ * - Live `gameConfig` item stat midpoints & passive skill offsets
  */
 
 import {
@@ -17,43 +19,54 @@ import {
   sessionCache,
   extractUserIdFromInput,
   searchPlayerSuggestions,
-} from '../../js/warera-api.js?v=1.0.79-dev';
+} from '../../js/warera-api.js?v=1.0.80-dev';
 import {
   GEAR_CATALOG,
   SKILL_DEFS,
   militaryRankBonusPct,
-} from './engine.js?v=1.0.79-dev';
+} from './engine.js?v=1.0.80-dev';
 
 export const DEFAULT_DEMO_SNAPSHOT = {
   source: 'demo',
   username: 'Demo Commander',
   level: 37,
-  militaryRank: 33,
-  militaryRankBonusPct: militaryRankBonusPct(33), // Sergeant (+20%)
-  hasActiveBuff: false,
-  ownedCompaniesCount: 7,
+  militaryRank: 88,
+  militaryRankBonusPct: militaryRankBonusPct(88), // +54.0%
+  hasMu: true,
+  hasActiveBuff: true,
+  ownedCompaniesCount: 6,
   masteryPoints: 0,
   prices: {
-    scraps: 0.65,
-    case1: 2.15,
-    case2: 28.0,
-    bread: 0.9,
-    steak: 1.9,
-    cookedFish: 3.4,
-    lightAmmo: 0.04,
-    ammo: 0.09,
-    heavyAmmo: 0.22,
-    cocain: 35.0,
+    scraps: 0.25,
+    case1: 3.8,
+    case2: 35.0,
+    bread: 1.5,
+    steak: 4.0,
+    cookedFish: 8.2,
+    lightAmmo: 0.05,
+    ammo: 0.11,
+    heavyAmmo: 0.25,
+    cocain: 34.0,
   },
-  itemMarketByCode: {},
+  itemMarketByCode: {
+    knife: { price: 1.48, n: 10 },
+    chest3: { price: 13.4, n: 10 },
+    gloves3: { price: 13.43, n: 10 },
+    pants3: { price: 13.36, n: 10 },
+    boots3: { price: 13.44, n: 10 },
+    helmet3: { price: 13.4, n: 10 },
+  },
   itemMarketByRarity: {},
-  caseEv: 2.15,
-  eliteCaseEv: 28.0,
-  ppCoinValue: 0.48,
-  companyBaseNetPerDay: 34.0,
-  defaultBountyPer1M: 50,
-  autoLootPer1M: 40,
+  itemCatalogStats: {},
+  caseEv: 3.8,
+  eliteCaseEv: 35.0,
+  ppCoinValue: 0.29,
+  companyBaseNetPerDay: 31.5,
+  defaultBountyPer1M: 0,
+  defaultBattleBonusPct: 50,
+  autoLootPer1M: 240,
   equippedRolledStats: {},
+  liveSkillOffsets: {},
   liveApiTotals: null,
 };
 
@@ -93,7 +106,7 @@ function extractGearAndRolledStats(equip) {
     gloves: matchGearId('gloves', equip.gloves?.code) || 'none',
     pants: matchGearId('pants', equip.pants?.code) || 'none',
     boots: matchGearId('boots', equip.boots?.code) || 'none',
-    food: 'steak',
+    food: 'cookedFish',
     pill: 'off',
   };
 
@@ -104,8 +117,10 @@ function extractGearAndRolledStats(equip) {
   const rolled = {};
   const wAtk = numIfPos(equip.weapon?.skills?.attack);
   if (wAtk !== null) rolled.weapon = wAtk;
-  const hCrit = numIfPos(equip.helmet?.skills?.criticalChance);
-  if (hCrit !== null) rolled.helmet = hCrit;
+  const wCrit = numIfPos(equip.weapon?.skills?.criticalChance);
+  if (wCrit !== null) rolled.weaponCrit = wCrit;
+  const hCdmg = numIfPos(equip.helmet?.skills?.criticalDamages ?? equip.helmet?.skills?.criticalDamage);
+  if (hCdmg !== null) rolled.helmet = hCdmg;
   const cArm = numIfPos(equip.chest?.skills?.armor);
   if (cArm !== null) rolled.chest = cArm;
   const gPrec = numIfPos(equip.gloves?.skills?.precision);
@@ -116,6 +131,33 @@ function extractGearAndRolledStats(equip) {
   if (bDod !== null) rolled.boots = bDod;
 
   return { gear, rolled };
+}
+
+function parseItemCatalogStats(gameConfig) {
+  const items = gameConfig?.items;
+  if (!items || typeof items !== 'object') return {};
+  const out = {};
+  const mid = (spec) => {
+    if (typeof spec === 'number' && Number.isFinite(spec)) return spec;
+    if (spec && typeof spec === 'object') {
+      const lo = Number(spec.min);
+      const hi = Number(spec.max);
+      if (Number.isFinite(lo) && Number.isFinite(hi)) return (lo + hi) / 2;
+      if (Number.isFinite(Number(spec.value))) return Number(spec.value);
+    }
+    return null;
+  };
+  for (const [code, cfg] of Object.entries(items)) {
+    const ds = cfg?.dynamicStats || cfg?.flatStats || cfg?.skills;
+    if (!ds || typeof ds !== 'object') continue;
+    const entry = {};
+    for (const k of ['attack', 'criticalChance', 'criticalDamages', 'armor', 'precision', 'dodge']) {
+      const val = mid(ds[k]);
+      if (val !== null && val > 0) entry[k] = val;
+    }
+    if (Object.keys(entry).length > 0) out[code] = entry;
+  }
+  return out;
 }
 
 function extractLiveApiTotals(rawUser) {
@@ -147,6 +189,34 @@ function normalizePrices(rawPrices) {
     }
   }
   return merged;
+}
+
+function estimatePpCoinValue(gameConfig, prices) {
+  const items = gameConfig?.items;
+  if (!items || typeof items !== 'object') return DEFAULT_DEMO_SNAPSHOT.ppCoinValue;
+  const samples = [];
+  for (const [code, cfg] of Object.entries(items)) {
+    const pp = Number(cfg?.productionPoints);
+    const outPrice = Number(prices?.[code]);
+    if (!Number.isFinite(pp) || pp <= 0 || !Number.isFinite(outPrice) || outPrice <= 0) continue;
+    if (cfg.type !== 'raw' && cfg.type !== 'product') continue;
+    let matCost = 0;
+    let ok = true;
+    for (const [mCode, qty] of Object.entries(cfg.productionNeeds || {})) {
+      const mp = Number(prices?.[mCode]);
+      if (!Number.isFinite(mp) || mp <= 0) {
+        ok = false;
+        break;
+      }
+      matCost += mp * (Number(qty) || 0);
+    }
+    if (!ok) continue;
+    const netPerPp = (outPrice - matCost) / pp;
+    if (netPerPp > 0.05 && netPerPp < 2.0) samples.push(netPerPp);
+  }
+  if (!samples.length) return DEFAULT_DEMO_SNAPSHOT.ppCoinValue;
+  samples.sort((a, b) => a - b);
+  return samples[Math.floor(samples.length * 0.7)];
 }
 
 function trimmedMean(arr) {
@@ -270,13 +340,19 @@ export async function loadBuilderSnapshot(
 
   const prices = normalizePrices(rawPrices);
   const itemMarket = await loadLightItemMarket(clean, gameConfig?.items || {});
+  const itemCatalogStats = parseItemCatalogStats(gameConfig);
+  const ppCoinValue = Number(sessionCache.ppMoneyValue) > 0
+    ? Number(sessionCache.ppMoneyValue)
+    : estimatePpCoinValue(gameConfig, prices);
 
   if (!rawUser || !rawUser.skills) {
     return {
       ...DEFAULT_DEMO_SNAPSHOT,
       prices,
-      itemMarketByCode: itemMarket.byCode,
+      itemMarketByCode: { ...DEFAULT_DEMO_SNAPSHOT.itemMarketByCode, ...itemMarket.byCode },
       itemMarketByRarity: itemMarket.byRarity,
+      itemCatalogStats,
+      ppCoinValue,
       fetchedAt: Date.now(),
     };
   }
@@ -299,6 +375,7 @@ export async function loadBuilderSnapshot(
   );
   const militaryRank = Math.max(1, Math.round(rawRank));
   const milBonusPct = militaryRankBonusPct(militaryRank);
+  const hasMu = Boolean(rawUser.mu);
 
   const buffPct = Number(rawUser.skills?.attack?.buffsPercent ?? 0) || 0;
   const buffEndAtMs = rawUser.buffs?.buffEndAt ? Date.parse(rawUser.buffs.buffEndAt) : 0;
@@ -314,7 +391,7 @@ export async function loadBuilderSnapshot(
       : [];
   const ownedCompaniesCount = compItems.length > 0 ? compItems.length : Math.max(1, 2 + (skills.companies || 0));
 
-  // Calibrate Loot Chance scaling directly from live profile (no gear modifies lootChance)
+  // Calibrate Loot Chance scaling directly from live profile if API returns a slightly different rate
   const skillConfig = {};
   const liveLootLvl = Number(rawUser.skills?.lootChance?.level ?? 0);
   const liveLootVal = Number(rawUser.skills?.lootChance?.total ?? rawUser.skills?.lootChance?.value ?? 0);
@@ -332,6 +409,7 @@ export async function loadBuilderSnapshot(
     level,
     militaryRank,
     militaryRankBonusPct: milBonusPct,
+    hasMu,
     hasActiveBuff,
     ownedCompaniesCount,
     skills,
@@ -339,6 +417,7 @@ export async function loadBuilderSnapshot(
     skillConfig,
     gear,
     equippedRolledStats: rolled,
+    itemCatalogStats,
     liveApiTotals: extractLiveApiTotals(rawUser),
     playerSpBudget,
     masteryPoints,
@@ -348,9 +427,10 @@ export async function loadBuilderSnapshot(
     itemMarketByRarity: itemMarket.byRarity,
     caseEv: Number(prices.case1) > 0 ? Number(prices.case1) : DEFAULT_DEMO_SNAPSHOT.caseEv,
     eliteCaseEv: Number(prices.case2) > 0 ? Number(prices.case2) : DEFAULT_DEMO_SNAPSHOT.eliteCaseEv,
-    ppCoinValue: Number(sessionCache.ppMoneyValue) > 0 ? Number(sessionCache.ppMoneyValue) : DEFAULT_DEMO_SNAPSHOT.ppCoinValue,
+    ppCoinValue,
     companyBaseNetPerDay: DEFAULT_DEMO_SNAPSHOT.companyBaseNetPerDay,
-    defaultBountyPer1M: DEFAULT_DEMO_SNAPSHOT.defaultBountyPer1M,
+    defaultBountyPer1M: 0,
+    defaultBattleBonusPct: DEFAULT_DEMO_SNAPSHOT.defaultBattleBonusPct,
     autoLootPer1M: DEFAULT_DEMO_SNAPSHOT.autoLootPer1M,
     fetchedAt: Date.now(),
   };

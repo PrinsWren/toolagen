@@ -1,19 +1,21 @@
 /**
- * Toolagen — Skill & Build Optimizer Pure Simulation Engine
+ * Toolagen — Skill & Build Optimizer Pure Simulation Engine (v1.0.80-dev)
  *
- * Clean-room daily combat & economy EV model grounded in verified WarEra rules:
- * - Military rank bonus % multiplies with situational battle bonus %.
+ * Clean-room daily combat & economy EV model verified against live WarEra mechanics:
+ * - Exact 13 skill curves (matched 1:1 to live WarEra profiles):
+ *   ATK 100+25L, PREC 50+5L, CRIT 10+5L, CDMG 100+20L, ARM 6L, DOD 4L,
+ *   HP 100+10L, LOOT 5+2L, HUN 4+L, ENG 100+10L, PROD 30+3L, COMP 2+L, MGMT 1+L.
+ * - Weapon boosts BOTH Attack and Crit Chance; Helmet boosts Crit Damage (%).
+ * - Armor & Dodge effective %: 100 * raw / (raw + 40), Armor capped at 90%.
  * - Precision > 100% converts to +4 flat Attack per 1% overflow.
  * - Misses deal 0.5x base Attack and cannot crit (matches tools/loot/engine.js).
- * - Armor & Dodge effectiveness: 100 * val / (val + 40), Armor capped at 90%.
- * - Weapon loses 1% durability per attack; armor wears only on non-dodged hits.
- * - Broken gear yields 6 * 3^tier scraps (matches tools/cases/engine.js).
- * - Derived efficiency metric: Cost / 1M dmg.
- * - Realistic default bounty rate: 50 cc / 1M dmg (0.05 cc / 1k dmg).
+ * - Weapon wears 1%/hit; each armor piece wears 1% per non-dodged hit.
+ * - Broken gear (0% durability) yields 1/3 dismantle scrap (2 * 3^tier scraps).
+ * - Defaults: Bounty 0 cc/1M, Battle Bonus +50%, Active Hours 18h/day.
  */
 
-import { SCRAPS_AT_100, FALLBACK_MARKET_MULT } from '../cases/engine.js?v=1.0.79-dev';
-import { getGearIconSvg } from '../loot/engine.js?v=1.0.79-dev';
+import { SCRAPS_AT_100, FALLBACK_MARKET_MULT } from '../cases/engine.js?v=1.0.80-dev';
+import { getGearIconSvg } from '../loot/engine.js?v=1.0.80-dev';
 
 export { SCRAPS_AT_100, FALLBACK_MARKET_MULT, getGearIconSvg };
 
@@ -43,18 +45,18 @@ export const SKILL_DEFS = [
   // Fighting (9)
   { id: 'attack', group: 'fight', name: 'Attack', short: 'ATK', base: 100, perLvl: 25, perMast: 15, unit: '', maxLvl: 10 },
   { id: 'precision', group: 'fight', name: 'Precision', short: 'PREC', base: 50, perLvl: 5, perMast: 3, unit: '%', maxLvl: 10 },
-  { id: 'criticalChance', group: 'fight', name: 'Crit Chance', short: 'CRIT', base: 5, perLvl: 3, perMast: 2, unit: '%', maxLvl: 10 },
-  { id: 'criticalDamages', group: 'fight', name: 'Crit Damage', short: 'CDMG', base: 60, perLvl: 15, perMast: 10, unit: '%', maxLvl: 10 },
-  { id: 'armor', group: 'fight', name: 'Armor', short: 'ARM', base: 0, perLvl: 8, perMast: 5, unit: '', maxLvl: 10 },
-  { id: 'dodge', group: 'fight', name: 'Dodge', short: 'DOD', base: 0, perLvl: 8, perMast: 5, unit: '', maxLvl: 10 },
-  { id: 'health', group: 'fight', name: 'Health', short: 'HP', base: 50, perLvl: 20, perMast: 15, unit: '', maxLvl: 10 },
-  { id: 'lootChance', group: 'fight', name: 'Loot Chance', short: 'LOOT', base: 5, perLvl: 1, perMast: 1, unit: '%', maxLvl: 10 },
+  { id: 'criticalChance', group: 'fight', name: 'Crit Chance', short: 'CRIT', base: 10, perLvl: 5, perMast: 2, unit: '%', maxLvl: 10 },
+  { id: 'criticalDamages', group: 'fight', name: 'Crit Damage', short: 'CDMG', base: 100, perLvl: 20, perMast: 10, unit: '%', maxLvl: 10 },
+  { id: 'armor', group: 'fight', name: 'Armor', short: 'ARM', base: 0, perLvl: 6, perMast: 3, unit: '', maxLvl: 10 },
+  { id: 'dodge', group: 'fight', name: 'Dodge', short: 'DOD', base: 0, perLvl: 4, perMast: 2, unit: '', maxLvl: 10 },
+  { id: 'health', group: 'fight', name: 'Health', short: 'HP', base: 100, perLvl: 10, perMast: 10, unit: '', maxLvl: 10 },
+  { id: 'lootChance', group: 'fight', name: 'Loot Chance', short: 'LOOT', base: 5, perLvl: 2, perMast: 1, unit: '%', maxLvl: 10 },
   { id: 'hunger', group: 'fight', name: 'Hunger', short: 'HUN', base: 4, perLvl: 1, perMast: 0.5, unit: '', maxLvl: 10 },
   // Economy (4)
-  { id: 'energy', group: 'eco', name: 'Energy', short: 'ENG', base: 30, perLvl: 10, perMast: 5, unit: '', maxLvl: 10 },
-  { id: 'production', group: 'eco', name: 'Production', short: 'PROD', base: 10, perLvl: 3, perMast: 2, unit: ' PP', maxLvl: 10 },
+  { id: 'energy', group: 'eco', name: 'Energy', short: 'ENG', base: 100, perLvl: 10, perMast: 5, unit: '', maxLvl: 10 },
+  { id: 'production', group: 'eco', name: 'Production', short: 'PROD', base: 30, perLvl: 3, perMast: 2, unit: ' PP', maxLvl: 10 },
   { id: 'companies', group: 'eco', name: 'Companies', short: 'COMP', base: 2, perLvl: 1, perMast: 0.5, unit: '', maxLvl: 10 },
-  { id: 'management', group: 'eco', name: 'Management', short: 'MGMT', base: 0, perLvl: 6, perMast: 4, unit: '%', maxLvl: 10 },
+  { id: 'management', group: 'eco', name: 'Management', short: 'MGMT', base: 1, perLvl: 1, perMast: 0.5, unit: '', maxLvl: 10 },
 ];
 
 export const SKILL_BY_ID = Object.fromEntries(SKILL_DEFS.map((s) => [s.id, s]));
@@ -79,74 +81,75 @@ export function skillUpgradeCost(currentLvl) {
   return Math.max(1, Math.floor(Number(currentLvl) || 0) + 1);
 }
 
+// Realistic WarEra mid-roll gear catalog (Weapon: ATK + Crit%; Helmet: Crit Damage%)
 export const GEAR_CATALOG = {
   weapon: [
-    { id: 'knife', code: 'knife', label: 'Knife', rarity: 'common', atk: 65, usesAmmo: false, fallbackPrice: 4 },
-    { id: 'gun', code: 'gun', label: 'Gun', rarity: 'uncommon', atk: 120, usesAmmo: true, fallbackPrice: 12 },
-    { id: 'rifle', code: 'rifle', label: 'Rifle', rarity: 'rare', atk: 185, usesAmmo: true, fallbackPrice: 39 },
-    { id: 'sniper', code: 'sniper', label: 'Sniper', rarity: 'epic', atk: 245, usesAmmo: true, fallbackPrice: 134 },
-    { id: 'tank', code: 'tank', label: 'Tank', rarity: 'legendary', atk: 280, usesAmmo: true, fallbackPrice: 414 },
-    { id: 'jet', code: 'jet', label: 'Jet', rarity: 'mythic', atk: 300, usesAmmo: true, fallbackPrice: 1052 },
+    { id: 'knife', code: 'knife', label: 'Knife', rarity: 'common', atk: 30, critChance: 1, usesAmmo: false, fallbackPrice: 1.5 },
+    { id: 'gun', code: 'gun', label: 'Gun', rarity: 'uncommon', atk: 65, critChance: 3, usesAmmo: true, fallbackPrice: 4.5 },
+    { id: 'rifle', code: 'rifle', label: 'Rifle', rarity: 'rare', atk: 110, critChance: 6, usesAmmo: true, fallbackPrice: 14.5 },
+    { id: 'sniper', code: 'sniper', label: 'Sniper', rarity: 'epic', atk: 165, critChance: 10, usesAmmo: true, fallbackPrice: 51 },
+    { id: 'tank', code: 'tank', label: 'Tank', rarity: 'legendary', atk: 230, critChance: 15, usesAmmo: true, fallbackPrice: 159 },
+    { id: 'jet', code: 'jet', label: 'Jet', rarity: 'mythic', atk: 300, critChance: 20, usesAmmo: true, fallbackPrice: 405 },
   ],
   ammo: [
     { id: 'none', code: 'none', label: 'No Ammo', rarity: 'common', bonusPct: 0, fallbackPrice: 0 },
-    { id: 'lightAmmo', code: 'lightAmmo', label: 'Light Ammo', rarity: 'uncommon', bonusPct: 10, fallbackPrice: 0.04 },
-    { id: 'ammo', code: 'ammo', label: 'Ammo', rarity: 'rare', bonusPct: 20, fallbackPrice: 0.09 },
-    { id: 'heavyAmmo', code: 'heavyAmmo', label: 'Heavy Ammo', rarity: 'epic', bonusPct: 40, fallbackPrice: 0.22 },
+    { id: 'lightAmmo', code: 'lightAmmo', label: 'Light Ammo', rarity: 'uncommon', bonusPct: 10, fallbackPrice: 0.05 },
+    { id: 'ammo', code: 'ammo', label: 'Ammo', rarity: 'rare', bonusPct: 20, fallbackPrice: 0.11 },
+    { id: 'heavyAmmo', code: 'heavyAmmo', label: 'Heavy Ammo', rarity: 'epic', bonusPct: 40, fallbackPrice: 0.25 },
   ],
   helmet: [
-    { id: 'none', code: 'helmet1', label: 'None', rarity: 'common', critChance: 0, fallbackPrice: 0 },
-    { id: 'helmet1', code: 'helmet1', label: 'Common Helm', rarity: 'common', critChance: 4, fallbackPrice: 4 },
-    { id: 'helmet2', code: 'helmet2', label: 'Uncommon Helm', rarity: 'uncommon', critChance: 8, fallbackPrice: 12 },
-    { id: 'helmet3', code: 'helmet3', label: 'Rare Helm', rarity: 'rare', critChance: 14, fallbackPrice: 39 },
-    { id: 'helmet4', code: 'helmet4', label: 'Epic Helm', rarity: 'epic', critChance: 20, fallbackPrice: 134 },
-    { id: 'helmet5', code: 'helmet5', label: 'Leg. Helm', rarity: 'legendary', critChance: 28, fallbackPrice: 414 },
-    { id: 'helmet6', code: 'helmet6', label: 'Mythic Helm', rarity: 'mythic', critChance: 36, fallbackPrice: 1052 },
+    { id: 'none', code: 'helmet1', label: 'None', rarity: 'common', critDamages: 0, fallbackPrice: 0 },
+    { id: 'helmet1', code: 'helmet1', label: 'Common Helm', rarity: 'common', critDamages: 6, fallbackPrice: 1.5 },
+    { id: 'helmet2', code: 'helmet2', label: 'Uncommon Helm', rarity: 'uncommon', critDamages: 12, fallbackPrice: 4.5 },
+    { id: 'helmet3', code: 'helmet3', label: 'Rare Helm', rarity: 'rare', critDamages: 20, fallbackPrice: 14.5 },
+    { id: 'helmet4', code: 'helmet4', label: 'Epic Helm', rarity: 'epic', critDamages: 30, fallbackPrice: 51 },
+    { id: 'helmet5', code: 'helmet5', label: 'Leg. Helm', rarity: 'legendary', critDamages: 42, fallbackPrice: 159 },
+    { id: 'helmet6', code: 'helmet6', label: 'Mythic Helm', rarity: 'mythic', critDamages: 56, fallbackPrice: 405 },
   ],
   chest: [
     { id: 'none', code: 'chest1', label: 'None', rarity: 'common', armor: 0, fallbackPrice: 0 },
-    { id: 'chest1', code: 'chest1', label: 'Common Chest', rarity: 'common', armor: 8, fallbackPrice: 4 },
-    { id: 'chest2', code: 'chest2', label: 'Uncommon Chest', rarity: 'uncommon', armor: 16, fallbackPrice: 12 },
-    { id: 'chest3', code: 'chest3', label: 'Rare Chest', rarity: 'rare', armor: 28, fallbackPrice: 39 },
-    { id: 'chest4', code: 'chest4', label: 'Epic Chest', rarity: 'epic', armor: 40, fallbackPrice: 134 },
-    { id: 'chest5', code: 'chest5', label: 'Leg. Chest', rarity: 'legendary', armor: 55, fallbackPrice: 414 },
-    { id: 'chest6', code: 'chest6', label: 'Mythic Chest', rarity: 'mythic', armor: 72, fallbackPrice: 1052 },
+    { id: 'chest1', code: 'chest1', label: 'Common Chest', rarity: 'common', armor: 4, fallbackPrice: 1.5 },
+    { id: 'chest2', code: 'chest2', label: 'Uncommon Chest', rarity: 'uncommon', armor: 8, fallbackPrice: 4.5 },
+    { id: 'chest3', code: 'chest3', label: 'Rare Chest', rarity: 'rare', armor: 12, fallbackPrice: 14.5 },
+    { id: 'chest4', code: 'chest4', label: 'Epic Chest', rarity: 'epic', armor: 18, fallbackPrice: 51 },
+    { id: 'chest5', code: 'chest5', label: 'Leg. Chest', rarity: 'legendary', armor: 25, fallbackPrice: 159 },
+    { id: 'chest6', code: 'chest6', label: 'Mythic Chest', rarity: 'mythic', armor: 34, fallbackPrice: 405 },
   ],
   gloves: [
     { id: 'none', code: 'gloves1', label: 'None', rarity: 'common', precision: 0, fallbackPrice: 0 },
-    { id: 'gloves1', code: 'gloves1', label: 'Common Gloves', rarity: 'common', precision: 5, fallbackPrice: 4 },
-    { id: 'gloves2', code: 'gloves2', label: 'Uncommon Gloves', rarity: 'uncommon', precision: 10, fallbackPrice: 12 },
-    { id: 'gloves3', code: 'gloves3', label: 'Rare Gloves', rarity: 'rare', precision: 16, fallbackPrice: 39 },
-    { id: 'gloves4', code: 'gloves4', label: 'Epic Gloves', rarity: 'epic', precision: 22, fallbackPrice: 134 },
-    { id: 'gloves5', code: 'gloves5', label: 'Leg. Gloves', rarity: 'legendary', precision: 30, fallbackPrice: 414 },
-    { id: 'gloves6', code: 'gloves6', label: 'Mythic Gloves', rarity: 'mythic', precision: 38, fallbackPrice: 1052 },
+    { id: 'gloves1', code: 'gloves1', label: 'Common Gloves', rarity: 'common', precision: 4, fallbackPrice: 1.5 },
+    { id: 'gloves2', code: 'gloves2', label: 'Uncommon Gloves', rarity: 'uncommon', precision: 8, fallbackPrice: 4.5 },
+    { id: 'gloves3', code: 'gloves3', label: 'Rare Gloves', rarity: 'rare', precision: 11, fallbackPrice: 14.5 },
+    { id: 'gloves4', code: 'gloves4', label: 'Epic Gloves', rarity: 'epic', precision: 16, fallbackPrice: 51 },
+    { id: 'gloves5', code: 'gloves5', label: 'Leg. Gloves', rarity: 'legendary', precision: 22, fallbackPrice: 159 },
+    { id: 'gloves6', code: 'gloves6', label: 'Mythic Gloves', rarity: 'mythic', precision: 30, fallbackPrice: 405 },
   ],
   pants: [
     { id: 'none', code: 'pants1', label: 'None', rarity: 'common', armor: 0, fallbackPrice: 0 },
-    { id: 'pants1', code: 'pants1', label: 'Common Pants', rarity: 'common', armor: 8, fallbackPrice: 4 },
-    { id: 'pants2', code: 'pants2', label: 'Uncommon Pants', rarity: 'uncommon', armor: 16, fallbackPrice: 12 },
-    { id: 'pants3', code: 'pants3', label: 'Rare Pants', rarity: 'rare', armor: 24, fallbackPrice: 39 },
-    { id: 'pants4', code: 'pants4', label: 'Epic Pants', rarity: 'epic', armor: 36, fallbackPrice: 134 },
-    { id: 'pants5', code: 'pants5', label: 'Leg. Pants', rarity: 'legendary', armor: 48, fallbackPrice: 414 },
-    { id: 'pants6', code: 'pants6', label: 'Mythic Pants', rarity: 'mythic', armor: 64, fallbackPrice: 1052 },
+    { id: 'pants1', code: 'pants1', label: 'Common Pants', rarity: 'common', armor: 4, fallbackPrice: 1.5 },
+    { id: 'pants2', code: 'pants2', label: 'Uncommon Pants', rarity: 'uncommon', armor: 8, fallbackPrice: 4.5 },
+    { id: 'pants3', code: 'pants3', label: 'Rare Pants', rarity: 'rare', armor: 11, fallbackPrice: 14.5 },
+    { id: 'pants4', code: 'pants4', label: 'Epic Pants', rarity: 'epic', armor: 17, fallbackPrice: 51 },
+    { id: 'pants5', code: 'pants5', label: 'Leg. Pants', rarity: 'legendary', armor: 24, fallbackPrice: 159 },
+    { id: 'pants6', code: 'pants6', label: 'Mythic Pants', rarity: 'mythic', armor: 32, fallbackPrice: 405 },
   ],
   boots: [
     { id: 'none', code: 'boots1', label: 'None', rarity: 'common', dodge: 0, fallbackPrice: 0 },
-    { id: 'boots1', code: 'boots1', label: 'Common Boots', rarity: 'common', dodge: 6, fallbackPrice: 4 },
-    { id: 'boots2', code: 'boots2', label: 'Uncommon Boots', rarity: 'uncommon', dodge: 12, fallbackPrice: 12 },
-    { id: 'boots3', code: 'boots3', label: 'Rare Boots', rarity: 'rare', dodge: 20, fallbackPrice: 39 },
-    { id: 'boots4', code: 'boots4', label: 'Epic Boots', rarity: 'epic', dodge: 28, fallbackPrice: 134 },
-    { id: 'boots5', code: 'boots5', label: 'Leg. Boots', rarity: 'legendary', dodge: 38, fallbackPrice: 414 },
-    { id: 'boots6', code: 'boots6', label: 'Mythic Boots', rarity: 'mythic', dodge: 50, fallbackPrice: 1052 },
+    { id: 'boots1', code: 'boots1', label: 'Common Boots', rarity: 'common', dodge: 4, fallbackPrice: 1.5 },
+    { id: 'boots2', code: 'boots2', label: 'Uncommon Boots', rarity: 'uncommon', dodge: 8, fallbackPrice: 4.5 },
+    { id: 'boots3', code: 'boots3', label: 'Rare Boots', rarity: 'rare', dodge: 13, fallbackPrice: 14.5 },
+    { id: 'boots4', code: 'boots4', label: 'Epic Boots', rarity: 'epic', dodge: 19, fallbackPrice: 51 },
+    { id: 'boots5', code: 'boots5', label: 'Leg. Boots', rarity: 'legendary', dodge: 26, fallbackPrice: 159 },
+    { id: 'boots6', code: 'boots6', label: 'Mythic Boots', rarity: 'mythic', dodge: 35, fallbackPrice: 405 },
   ],
   food: [
-    { id: 'bread', code: 'bread', label: 'Bread', rarity: 'common', healPct: 10, fallbackPrice: 0.9 },
-    { id: 'steak', code: 'steak', label: 'Steak', rarity: 'uncommon', healPct: 15, fallbackPrice: 1.9 },
-    { id: 'cookedFish', code: 'cookedFish', label: 'Cooked Fish', rarity: 'rare', healPct: 20, fallbackPrice: 3.4 },
+    { id: 'bread', code: 'bread', label: 'Bread', rarity: 'common', healPct: 10, fallbackPrice: 1.5 },
+    { id: 'steak', code: 'steak', label: 'Steak', rarity: 'uncommon', healPct: 15, fallbackPrice: 4.0 },
+    { id: 'cookedFish', code: 'cookedFish', label: 'Cooked Fish', rarity: 'rare', healPct: 20, fallbackPrice: 8.2 },
   ],
   pill: [
     { id: 'off', code: 'cocain', label: 'Off', rarity: 'common', active: false, fallbackPrice: 0 },
-    { id: 'on', code: 'cocain', label: 'Pill Cycle', rarity: 'epic', active: true, fallbackPrice: 35 },
+    { id: 'on', code: 'cocain', label: 'Pill (+60%)', rarity: 'epic', active: true, fallbackPrice: 34 },
   ],
 };
 
@@ -168,7 +171,7 @@ export function getGearItem(slot, id) {
 export function getScrapPrice(snapshot) {
   const p = snapshot?.prices;
   const v = Number(p?.scraps ?? p?.scrap);
-  return Number.isFinite(v) && v > 0 ? v : 0.65;
+  return Number.isFinite(v) && v > 0 ? v : 0.25;
 }
 
 export function resolveItemPrice(slot, item, snapshot = null) {
@@ -206,27 +209,51 @@ export function getSkillDef(id, snapshot = null) {
 }
 
 /**
- * Returns the effective primary stat of a gear slot, using the player's actual
- * rolled item stat when the slot still holds their live equipped item.
+ * Resolves primary (and secondary weapon crit) stat for a gear slot, using:
+ * 1) player's exact rolled item stat when equipped slot matches live snapshot,
+ * 2) gameConfig midpoint if present,
+ * 3) verified GEAR_CATALOG mid-roll default.
  */
 export function resolveGearStat(slot, item, snapshot = null) {
-  if (!item) return { value: 0, isRolled: false };
+  if (!item) return { value: 0, critChance: 0, isRolled: false };
   const rolled = snapshot?.equippedRolledStats?.[slot];
+  const rolledCrit = slot === 'weapon' ? snapshot?.equippedRolledStats?.weaponCrit : null;
   const isEquippedMatch = Boolean(
     snapshot?.source === 'live' &&
     snapshot?.gear?.[slot] &&
-    snapshot.gear[slot] === item.id &&
-    Number.isFinite(Number(rolled))
+    snapshot.gear[slot] === item.id
   );
-  if (isEquippedMatch) {
-    return { value: Number(rolled), isRolled: true };
+  if (isEquippedMatch && Number.isFinite(Number(rolled))) {
+    return {
+      value: Number(rolled),
+      critChance: slot === 'weapon'
+        ? (Number.isFinite(Number(rolledCrit)) ? Number(rolledCrit) : (item.critChance || 0))
+        : 0,
+      isRolled: true,
+    };
   }
-  if (slot === 'weapon') return { value: item.atk || 0, isRolled: false };
-  if (slot === 'helmet') return { value: item.critChance || 0, isRolled: false };
-  if (slot === 'chest' || slot === 'pants') return { value: item.armor || 0, isRolled: false };
-  if (slot === 'gloves') return { value: item.precision || 0, isRolled: false };
-  if (slot === 'boots') return { value: item.dodge || 0, isRolled: false };
-  return { value: 0, isRolled: false };
+
+  const cat = snapshot?.itemCatalogStats?.[item.id];
+  if (slot === 'weapon') {
+    return {
+      value: Number.isFinite(Number(cat?.attack)) ? Number(cat.attack) : (item.atk || 0),
+      critChance: Number.isFinite(Number(cat?.criticalChance)) ? Number(cat.criticalChance) : (item.critChance || 0),
+      isRolled: false,
+    };
+  }
+  if (slot === 'helmet') {
+    return { value: Number.isFinite(Number(cat?.criticalDamages)) ? Number(cat.criticalDamages) : (item.critDamages || 0), critChance: 0, isRolled: false };
+  }
+  if (slot === 'chest' || slot === 'pants') {
+    return { value: Number.isFinite(Number(cat?.armor)) ? Number(cat.armor) : (item.armor || 0), critChance: 0, isRolled: false };
+  }
+  if (slot === 'gloves') {
+    return { value: Number.isFinite(Number(cat?.precision)) ? Number(cat.precision) : (item.precision || 0), critChance: 0, isRolled: false };
+  }
+  if (slot === 'boots') {
+    return { value: Number.isFinite(Number(cat?.dodge)) ? Number(cat.dodge) : (item.dodge || 0), critChance: 0, isRolled: false };
+  }
+  return { value: 0, critChance: 0, isRolled: false };
 }
 
 export function cloneState(state) {
@@ -250,21 +277,21 @@ export function createDefaultState(snapshot = null) {
   const isLive = Boolean(snapshot?.source === 'live' && snapshot?.skills);
   const skills = {};
   const mastery = {};
-  // Realistic Lv.37 sample build: 146 / 148 SP (2 SP unspent)
+  // Realistic Lv.37 sample build: 143 / 148 SP (5 SP unspent)
   const defaultSkills = {
-    attack: 6,
-    precision: 6,
-    criticalChance: 2,
-    criticalDamages: 3,
-    armor: 5,
-    dodge: 3,
-    health: 4,
-    lootChance: 5,
-    hunger: 3,
-    energy: 4,
-    production: 5,
-    companies: 5,
-    management: 2,
+    attack: 0,
+    precision: 5,
+    criticalChance: 0,
+    criticalDamages: 0,
+    armor: 6,
+    dodge: 5,
+    health: 6,
+    lootChance: 9,
+    hunger: 4,
+    energy: 2,
+    production: 2,
+    companies: 4,
+    management: 0,
   };
 
   for (const def of SKILL_DEFS) {
@@ -285,19 +312,19 @@ export function createDefaultState(snapshot = null) {
         gloves: snapshot.gear.gloves || 'none',
         pants: snapshot.gear.pants || 'none',
         boots: snapshot.gear.boots || 'none',
-        food: snapshot.gear.food || 'steak',
+        food: snapshot.gear.food || 'cookedFish',
         pill: snapshot.gear.pill || (snapshot.hasActiveBuff ? 'on' : 'off'),
       }
     : {
         weapon: 'knife',
         ammo: 'none',
-        helmet: 'helmet3',
+        helmet: 'none',
         chest: 'chest3',
-        gloves: 'gloves2',
-        pants: 'pants2',
-        boots: 'boots1',
-        food: 'steak',
-        pill: 'off',
+        gloves: 'gloves3',
+        pants: 'pants3',
+        boots: 'boots3',
+        food: 'cookedFish',
+        pill: 'on',
       };
 
   const level = isLive ? clamp(Math.round(Number(snapshot.level) || 37), 1, 120) : 37;
@@ -307,12 +334,16 @@ export function createDefaultState(snapshot = null) {
 
   const milBonus = Number.isFinite(Number(snapshot?.militaryRankBonusPct))
     ? Number(snapshot.militaryRankBonusPct)
-    : militaryRankBonusPct(snapshot?.militaryRank || 33);
+    : militaryRankBonusPct(snapshot?.militaryRank || 88);
 
   const ownedComp = Number(snapshot?.ownedCompaniesCount);
   const compCapDefault = Number.isFinite(ownedComp) && ownedComp > 0
     ? ownedComp
     : Math.max(1, 2 + (skills.companies || 0));
+
+  const energyCap = 100 + (skills.energy || 0) * 10;
+  const defaultEnergyWork = Math.min(140, energyCap);
+  const hasMu = snapshot?.hasMu !== undefined ? Boolean(snapshot.hasMu) : true;
 
   return {
     level,
@@ -324,22 +355,25 @@ export function createDefaultState(snapshot = null) {
       minNetPerDay: 0,
       minDamagePerDay: 0,
       militaryRankBonusPct: milBonus,
-      battleBonusPct: 20,
+      battleBonusPct: Number.isFinite(Number(snapshot?.defaultBattleBonusPct))
+        ? Number(snapshot.defaultBattleBonusPct)
+        : 50,
       bountyPer1M: Number.isFinite(Number(snapshot?.defaultBountyPer1M))
         ? Number(snapshot.defaultBountyPer1M)
-        : 50,
-      energyWork: 70,
+        : 0,
+      activeHours: 18, // 18h realistic play vs 20h / 24h full regen
+      energyWork: defaultEnergyWork,
       energyAuto: false,
-      companiesPolicy: 'auto', // 'auto' | 'keep' | 'cap'
+      companiesPolicy: 'cap',
       companiesCap: compCapDefault,
-      muHelpHp: 10, // 0 | 10 | 20
+      muHelpHp: hasMu ? 20 : 0, // 0 | 10 | 20
       includeScrap: true,
       includeCases: true,
       includeMissions: true,
       includeLeagues: true,
       autoLootEv: true,
-      customLootPer1M: 40,
-      strategicBonus: false,
+      customLootPer1M: 240,
+      strategicBonus: true,
       tournamentBonus: false,
     },
     locks: {
@@ -388,15 +422,17 @@ export function isGearLocked(state, slot) {
 }
 
 /**
- * Pure deterministic simulation of a WarEra build over 24 hours.
+ * Pure deterministic simulation of a WarEra build over one day.
  */
 export function evaluateBuild(state, snapshot = null) {
   const s = state.settings || {};
+  const offsets = snapshot?.liveSkillOffsets || {};
   const sk = (id) => clamp(Math.round(Number(state.skills?.[id]) || 0), 0, getSkillDef(id, snapshot)?.maxLvl ?? 10);
   const ms = (id) => clamp(Math.round(Number(state.mastery?.[id]) || 0), 0, 10);
   const statOf = (id) => {
     const def = getSkillDef(id, snapshot);
-    return def.base + sk(id) * def.perLvl + ms(id) * def.perMast;
+    const off = Number.isFinite(Number(offsets[id])) ? Number(offsets[id]) : 0;
+    return def.base + sk(id) * def.perLvl + ms(id) * def.perMast + off;
   };
 
   // Gear items & live prices
@@ -433,12 +469,12 @@ export function evaluateBuild(state, snapshot = null) {
   const liveCase2 = Number(snapshot?.prices?.case2);
   const caseEv = Number.isFinite(liveCase1) && liveCase1 > 0
     ? liveCase1
-    : (Number(snapshot?.caseEv) > 0 ? Number(snapshot.caseEv) : 3.2);
+    : (Number(snapshot?.caseEv) > 0 ? Number(snapshot.caseEv) : 3.8);
   const eliteCaseEv = Number.isFinite(liveCase2) && liveCase2 > 0
     ? liveCase2
-    : (Number(snapshot?.eliteCaseEv) > 0 ? Number(snapshot.eliteCaseEv) : 28.0);
-  const ppCoinValue = Number(snapshot?.ppCoinValue) > 0 ? Number(snapshot.ppCoinValue) : 0.48;
-  const companyBaseNetPerDay = Number(snapshot?.companyBaseNetPerDay) > 0 ? Number(snapshot.companyBaseNetPerDay) : 34.0;
+    : (Number(snapshot?.eliteCaseEv) > 0 ? Number(snapshot.eliteCaseEv) : 35.0);
+  const ppCoinValue = Number(snapshot?.ppCoinValue) > 0 ? Number(snapshot.ppCoinValue) : 0.29;
+  const companyBaseNetPerDay = Number(snapshot?.companyBaseNetPerDay) > 0 ? Number(snapshot.companyBaseNetPerDay) : 31.5;
 
   // Derived combat stats
   const skillAtk = statOf('attack');
@@ -446,28 +482,30 @@ export function evaluateBuild(state, snapshot = null) {
   const overflowAtk = Math.max(0, precisionRaw - 100) * 4;
   const p = clamp(precisionRaw, 0, 100) / 100;
 
-  const critChanceRaw = statOf('criticalChance') + hStat.value;
+  // Weapon adds Crit Chance; Helmet adds Crit Damage (exact WarEra wiki rule)
+  const critChanceRaw = statOf('criticalChance') + (wStat.critChance || 0);
   const critChancePct = clamp(critChanceRaw, 0, 100);
   const c = critChancePct / 100;
-  const critDmgPct = Math.max(0, statOf('criticalDamages'));
+  const critDmgPct = Math.max(0, statOf('criticalDamages') + hStat.value);
   const d = critDmgPct / 100;
 
   const ammoBonusPct = weapon.usesAmmo ? ammo.bonusPct : 0;
-  const baseAtk = (skillAtk + wStat.value + overflowAtk) * (1 + ammoBonusPct / 100);
+  const rawBaseAtk = (skillAtk + wStat.value + overflowAtk) * (1 + ammoBonusPct / 100);
 
-  // Military Rank Bonus % multiplies with situational Battle Bonus % (WarEra wiki rule)
+  // Multiplicative WarEra damage modifiers: Pill (+60%) × Military Rank × Battle Bonus
   const milRankBonusPct = Math.max(0, Number(s.militaryRankBonusPct) || 0);
   const battleBonusPct = Number(s.battleBonusPct) || 0;
-  const extraBonusPct = (s.strategicBonus ? 8 : 0) + (s.tournamentBonus ? 12 : 0);
+  const extraBonusPct = s.tournamentBonus ? 12 : 0;
   const milMult = 1 + milRankBonusPct / 100;
   const sitMult = Math.max(0.1, 1 + (battleBonusPct + extraBonusPct) / 100);
+  const pillMult = pill.active ? 1.60 : 1.0;
   const bonusMult = milMult * sitMult;
-  // Pill gives +60% for 8h and -60% for 16h; players fighting timed bursts on buff realize ~1.25x daily effective output
-  const pillMult = pill.active ? 1.25 : 1.0;
+  const effectiveAtk = rawBaseAtk * pillMult * bonusMult;
 
   // WarEra combat: misses deal 0.5x baseAtk and cannot crit (matches tools/loot/engine.js)
-  const avgDmgPerHit = baseAtk * ((1 - p) * 0.5 + p * (1 + c * d)) * bonusMult * pillMult;
+  const avgDmgPerHit = effectiveAtk * ((1 - p) * 0.5 + p * (1 + c * d));
 
+  // Armor & Dodge soft-cap diminishing returns: 100 * raw / (raw + 40), Armor capped at 90%
   const armorRaw = Math.max(0, statOf('armor') + cStat.value + pStat.value);
   const armorEff = Math.min(90, (100 * armorRaw) / (armorRaw + 40));
   const dodgeRaw = Math.max(0, statOf('dodge') + bStat.value);
@@ -480,9 +518,12 @@ export function evaluateBuild(state, snapshot = null) {
   const hpCostPerHit = Math.max(1, 10 * (1 - armorEff / 100));
   const avgHpPerClick = Math.max(0.5, hpCostPerHit * (1 - dodgeEff / 100));
 
+  // Active hours per day (18h realistic default matches Food ×14 on Hunger 8; 24h = full zero-waste regen)
+  const activeHours = clamp(Number(s.activeHours) || 18, 8, 24);
+  const regenTicks = activeHours / 10; // 10% regen per hour
   const muHelpHp = clamp(Number(s.muHelpHp) || 0, 0, 40);
-  const foodUnitsPerDay = hungerCap * 2.4;
-  const dailyHpNatural = hpMax * 2.4;
+  const foodUnitsPerDay = hungerCap * regenTicks;
+  const dailyHpNatural = hpMax * regenTicks;
   const dailyHpFood = foodUnitsPerDay * (hpMax * (food.healPct / 100));
   const dailyHpTotal = dailyHpNatural + dailyHpFood + muHelpHp;
 
@@ -513,23 +554,22 @@ export function evaluateBuild(state, snapshot = null) {
     : 0;
 
   // Economy skills & daily income
-  const energyCap = Math.max(30, statOf('energy'));
-  const dailyEnergy = energyCap * 2.4;
-  const energyWorkCap = Math.min(dailyEnergy, 140);
+  const energyCap = Math.max(100, statOf('energy'));
+  const energyWorkCap = Math.min(energyCap, 140);
   const energyWork = clamp(Number(s.energyWork) || 0, 0, energyWorkCap);
   const productionPp = Math.max(1, statOf('production'));
-  const mgmtPct = Math.max(0, statOf('management'));
+  const mgmtLevelVal = Math.max(1, statOf('management'));
   const companiesOwnedCap = Math.max(1, Math.floor(statOf('companies')));
   const companiesCount = s.companiesPolicy === 'cap'
     ? Math.min(companiesOwnedCap, clamp(Math.round(Number(s.companiesCap) || companiesOwnedCap), 1, 12))
     : companiesOwnedCap;
 
   const selfWorkIncome = (energyWork / 10) * productionPp * ppCoinValue;
-  const companiesIncome = companiesCount * companyBaseNetPerDay * (1 + mgmtPct / 100);
+  const companiesIncome = companiesCount * companyBaseNetPerDay * (1 + (mgmtLevelVal - 1) * 0.08);
   const strategicEco = s.strategicBonus ? companiesIncome * 0.08 : 0;
   const ecoIncome = selfWorkIncome + companiesIncome + strategicEco;
 
-  // Fighting income (bountyPer1M is realistic WarEra cc / 1M dmg, e.g. 50 cc/1M)
+  // Fighting income (bountyPer1M defaults to 0 — user enters active contract rate)
   const bountyPer1M = Math.max(0, Number(s.bountyPer1M) || 0);
   const bountyIncome = damageMillions * bountyPer1M;
   const casesIncome = s.includeCases !== false
@@ -537,11 +577,11 @@ export function evaluateBuild(state, snapshot = null) {
       hitsPerDay * (lootChancePct / 10_000) * eliteCaseEv
     : 0;
   const lootPer1M = s.autoLootEv !== false
-    ? (Number(snapshot?.autoLootPer1M) > 0 ? Number(snapshot.autoLootPer1M) : 40)
+    ? (Number(snapshot?.autoLootPer1M) > 0 ? Number(snapshot.autoLootPer1M) : 240)
     : Math.max(0, Number(s.customLootPer1M) || 0);
   const battleLootIncome = damageMillions * lootPer1M;
-  const missionsIncome = s.includeMissions !== false ? 25 : 0;
-  const leaguesIncome = s.includeLeagues !== false ? 40 : 0;
+  const missionsIncome = s.includeMissions !== false ? 72.9 : 0;
+  const leaguesIncome = s.includeLeagues !== false ? 8.7 : 0;
   const fightIncome = bountyIncome + casesIncome + battleLootIncome + scrapRefund + missionsIncome + leaguesIncome;
 
   const netPerDay = ecoIncome + fightIncome - fightCost;
@@ -570,8 +610,10 @@ export function evaluateBuild(state, snapshot = null) {
     combatStats: {
       skillAtk,
       weaponAtk: wStat.value,
+      weaponCrit: wStat.critChance || 0,
       overflowAtk,
-      baseAtk,
+      baseAtk: rawBaseAtk,
+      effectiveAtk,
       precisionRaw,
       precisionPct: p * 100,
       critChancePct,
@@ -580,6 +622,7 @@ export function evaluateBuild(state, snapshot = null) {
       milRankBonusPct,
       battleBonusPct,
       extraBonusPct,
+      pillMult,
       bonusMult,
       armorRaw,
       armorEff,
@@ -596,13 +639,14 @@ export function evaluateBuild(state, snapshot = null) {
       dailyHpNatural,
       dailyHpFood,
       muHelpHp,
+      activeHours,
       foodUnitsPerDay,
       energyCap,
       energyWork,
       energyWorkCap,
       productionPp,
       companiesCount,
-      mgmtPct,
+      mgmtVal: mgmtLevelVal,
     },
     ledger: {
       foodCost,
@@ -663,14 +707,14 @@ export function evaluateBuild(state, snapshot = null) {
       },
     },
     breakdown: {
-      formulaBaseAtk: `(${Math.round(skillAtk)} skill + ${Math.round(wStat.value)} weap${wStat.isRolled ? ' [rolled]' : ''} + ${Math.round(overflowAtk)} prec overflow) × (1 + ${ammoBonusPct}%) = ${Math.round(baseAtk)}`,
-      formulaAvgDmg: `${Math.round(baseAtk)} × [(1 - ${(p * 100).toFixed(0)}%)×0.5 + ${(p * 100).toFixed(0)}%×(1 + ${critChancePct}%×${critDmgPct}%)] × (1+${milRankBonusPct.toFixed(1)}% rank) × (1+${battleBonusPct + extraBonusPct}% battle) × ${pillMult.toFixed(2)}× pill = ${Math.round(avgDmgPerHit)}`,
-      formulaHpPerHit: `max(1, 10×(1 - ${armorEff.toFixed(1)}%)) × (1 - ${dodgeEff.toFixed(1)}%) = ${avgHpPerClick.toFixed(2)} HP/hit`,
-      formulaDailyHits: `(${Math.round(dailyHpNatural)} natural + ${Math.round(dailyHpFood)} food + ${muHelpHp} MU) / ${avgHpPerClick.toFixed(2)} = ${Math.round(hitsPerDay)} hits/day`,
-      formulaCostPer1M: `${fightCost.toFixed(1)}c / ${damageMillions.toFixed(3)}M = ${Math.round(costPer1M)}c per 1M dmg · Cases: ${Math.round(hitsPerDay)}×${lootChancePct.toFixed(1)}%×${caseEv.toFixed(2)}c = ${casesIncome.toFixed(1)}c/d`,
+      formulaBaseAtk: `(${Math.round(skillAtk)} skill + ${Math.round(wStat.value)} weap${wStat.isRolled ? ' [rolled]' : ''} + ${Math.round(overflowAtk)} prec overflow) × (1+${ammoBonusPct}% ammo) × ${pillMult.toFixed(2)}× pill × (1+${milRankBonusPct.toFixed(1)}% rank) × (1+${battleBonusPct + extraBonusPct}% battle) = ${Math.round(effectiveAtk)} eff. ATK`,
+      formulaAvgDmg: `${Math.round(effectiveAtk)} × [(1 - ${(p * 100).toFixed(0)}%)×0.5 + ${(p * 100).toFixed(0)}%×(1 + ${critChancePct}%×${critDmgPct}%)] = ${Math.round(avgDmgPerHit)} avg/hit`,
+      formulaHpPerHit: `max(1, 10×(1 - ${armorEff.toFixed(1)}%)) × (1 - ${dodgeEff.toFixed(1)}%) = ${avgHpPerClick.toFixed(2)} HP/hit (100×raw/(raw+40))`,
+      formulaDailyHits: `(${Math.round(dailyHpNatural)} natural + ${Math.round(dailyHpFood)} food + ${muHelpHp} MU) / ${avgHpPerClick.toFixed(2)} = ${Math.round(hitsPerDay)} hits (${activeHours}h/d, ${foodUnitsPerDay.toFixed(1)} food)`,
+      formulaCostPer1M: `${fightCost.toFixed(1)}c / ${damageMillions.toFixed(3)}M = ${Math.round(costPer1M)}c per 1M · Cases: ${Math.round(hitsPerDay)}×${lootChancePct.toFixed(1)}%×${caseEv.toFixed(2)}c = ${casesIncome.toFixed(1)}c/d`,
       note: pill.active
-        ? 'Pill cycle assumes burst fighting on the 8h +60% buff window (~1.25× effective daily multiplier).'
-        : 'All values are clean-room expected daily averages using verified WarEra formulas & live prices.',
+        ? 'Pill active (+60% ATK multiplier). Set Battle Bonus to match your front (country, orders, bunker, alliance).'
+        : 'Clean-room WarEra EV model using verified wiki formulas & live market prices.',
     },
   };
 }

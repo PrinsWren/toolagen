@@ -1,5 +1,5 @@
 /**
- * Toolagen — Skill Builder & Optimizer Tool Module (v1.0.79-dev)
+ * Toolagen — Skill Builder & Optimizer Tool Module (v1.0.80-dev)
  *
  * Persistent-shell architecture for 60fps surgical DOM updates:
  * 1. Hero Overview (Damage/d, Eco Income, Fight Income, Fight Cost, Net/d, Cost / 1M dmg)
@@ -10,7 +10,7 @@
  * 6. Collapsible Daily Costs & Income Breakdown
  */
 
-import { DEFAULT_DEMO_SNAPSHOT, loadBuilderSnapshot } from './api.js?v=1.0.79-dev';
+import { DEFAULT_DEMO_SNAPSHOT, loadBuilderSnapshot } from './api.js?v=1.0.80-dev';
 import {
   SKILL_DEFS,
   GEAR_CATALOG,
@@ -25,27 +25,28 @@ import {
   isSkillLocked,
   isGearLocked,
   skillUpgradeCost,
-} from './engine.js?v=1.0.79-dev';
+} from './engine.js?v=1.0.80-dev';
 import {
   adviseNextLevelUps,
   solveMaxDamage,
   solveMaxProfit,
   solveGearOnly,
-} from './solver.js?v=1.0.79-dev';
-import { BUILDER_SCOPED_CSS } from './styles.js?v=1.0.79-dev';
+} from './solver.js?v=1.0.80-dev';
+import { BUILDER_SCOPED_CSS } from './styles.js?v=1.0.80-dev';
 
-const PREFS_KEY = 'toolagen_builder_prefs_v2';
+const PREFS_KEY = 'toolagen_builder_prefs_v3';
 const SAVED_KEY = 'toolagen_builder_saved_v1';
 
 const NET_PRESETS = [
   [-100, 'Burn (-100)'],
   [0, '0c'],
-  [50, '+50c'],
-  [150, '+150c'],
-  [300, '+300c'],
+  [100, '+100c'],
+  [250, '+250c'],
+  [500, '+500c'],
 ];
-const BONUS_PRESETS = [0, 20, 40, 60];
+const BONUS_PRESETS = [0, 20, 50, 75, 100];
 const BOUNTY_PRESETS = [0, 30, 50, 75, 100];
+const ACTIVE_HOURS_PRESETS = [18, 20, 24];
 
 const playerMetaHtml = `
             <span class="meta-chip">Dmg/d <strong class="mono" id="bld-meta-dmg">—</strong></span>
@@ -257,7 +258,16 @@ export default {
       try {
         const prefs = JSON.parse(localStorage.getItem(PREFS_KEY) || 'null');
         if (prefs && typeof prefs === 'object') {
-          const { militaryRankBonusPct: _ignored, ...rest } = prefs;
+          const {
+            militaryRankBonusPct: _r,
+            companiesCap: _c,
+            companiesPolicy: _cp,
+            energyWork: _ew,
+            muHelpHp: _mu,
+            bountyPer1M: _bp,
+            battleBonusPct: _bb,
+            ...rest
+          } = prefs;
           st.build.settings = { ...st.build.settings, ...rest };
         }
       } catch (_) {}
@@ -339,14 +349,17 @@ export default {
       const resolved = ev.gearResolved.stats?.[slot];
       const v = resolved ? resolved.value : 0;
       const rollTag = resolved?.isRolled ? ' <span class="bld-rolled-tag" title="Exact stat from your equipped item">ROLLED</span>' : '';
-      if (slot === 'weapon') return `+${Math.round(v)} ATK${rollTag}`;
+      if (slot === 'weapon') {
+        const wCrit = resolved?.critChance ?? item.critChance ?? 0;
+        return `+${Math.round(v)} ATK${wCrit > 0 ? ` · +${Math.round(wCrit)}%` : ''}${rollTag}`;
+      }
       if (slot === 'ammo') return item.bonusPct > 0 ? `+${item.bonusPct}% ATK` : '0%';
-      if (slot === 'helmet') return v > 0 ? `+${Math.round(v)}% Crit${rollTag}` : '—';
+      if (slot === 'helmet') return v > 0 ? `+${Math.round(v)}% CDmg${rollTag}` : '—';
       if (slot === 'chest' || slot === 'pants') return v > 0 ? `+${Math.round(v)} Arm${rollTag}` : '—';
       if (slot === 'gloves') return v > 0 ? `+${Math.round(v)}% Prec${rollTag}` : '—';
       if (slot === 'boots') return v > 0 ? `+${Math.round(v)} Dod${rollTag}` : '—';
       if (slot === 'food') return `+${item.healPct}% HP`;
-      if (slot === 'pill') return item.active ? '+60%/8h' : 'Off';
+      if (slot === 'pill') return item.active ? '+60% ATK' : 'Off';
       return '';
     }
 
@@ -441,13 +454,13 @@ export default {
         </div>
         <div class="bld-combat-strip">
           <div class="bld-combat-stats" id="bld-combat-stats">
-            <span>ATK <strong>${Math.round(combatStats.baseAtk)}</strong></span>
+            <span>EFF ATK <strong>${Math.round(combatStats.effectiveAtk)}</strong></span>
             <span>PREC <strong class="${combatStats.precisionRaw > 100 ? 'is-over' : ''}">${Math.round(combatStats.precisionRaw)}%${combatStats.overflowAtk > 0 ? ` (+${Math.round(combatStats.overflowAtk)})` : ''}</strong></span>
             <span>CRIT <strong>${Math.round(combatStats.critChancePct)}%/+${Math.round(combatStats.critDmgPct)}%</strong></span>
             <span>ARM <strong>${Math.round(combatStats.armorEff)}%</strong></span>
             <span>DOD <strong>${Math.round(combatStats.dodgeEff)}%</strong></span>
             <span>HP <strong>${Math.round(combatStats.hpMax)}</strong></span>
-            <span>MULT <strong>${combatStats.bonusMult.toFixed(2)}×</strong></span>
+            <span>LOOT <strong>${Math.round(combatStats.lootChancePct)}%</strong></span>
           </div>
           <span id="bld-mix-text">Eco ${ecoPct}% · Fight ${fightPct}% · Burn ${burnPct}%</span>
         </div>
@@ -673,7 +686,7 @@ export default {
             </div>
 
             <div>
-              <div style="margin-bottom:4px;color:var(--text-muted)">Companies Policy</div>
+              <div style="margin-bottom:4px;color:var(--text-muted)">Companies Policy ${st.snapshot.source === 'live' ? '<span class="bld-rolled-tag">AUTO</span>' : ''}</div>
               <div class="bld-pill-group">
                 ${[['auto', 'Auto'], ['keep', 'Keep'], ['cap', 'Cap at']].map(
                   ([k, l]) => `<button type="button" class="bld-pill is-sm${s.companiesPolicy === k ? ' is-active' : ''}" data-bld-comp-policy="${k}">${l}</button>`
@@ -691,7 +704,7 @@ export default {
           <div class="bld-settings-col">
             <div class="bld-col-title">Combat &amp; Income</div>
             <div class="bld-chk-grid">
-              <label><span>Rank Bonus %</span><input type="number" step="0.5" min="0" max="100" class="bld-setting-input" style="width:100%;margin-top:2px" id="bld-num-rank" data-bld-setting="militaryRankBonusPct" value="${s.militaryRankBonusPct}" /></label>
+              <label><span>Rank Bonus % ${st.snapshot.source === 'live' ? '<span class="bld-rolled-tag">AUTO</span>' : ''}</span><input type="number" step="0.5" min="0" max="100" class="bld-setting-input" style="width:100%;margin-top:2px" id="bld-num-rank" data-bld-setting="militaryRankBonusPct" value="${s.militaryRankBonusPct}" /></label>
               <label><span>Battle Bonus %</span><input type="number" step="5" class="bld-setting-input" style="width:100%;margin-top:2px" id="bld-num-bonus" data-bld-setting="battleBonusPct" value="${s.battleBonusPct}" /></label>
             </div>
             <label class="bld-setting-row">
@@ -702,9 +715,15 @@ export default {
             <div class="bld-setting-hint">Typical WarEra contracts: 30–100 cc / 1M dmg</div>
 
             <div class="bld-setting-row">
-              <span>MU Help HP / day</span>
+              <span>MU Help HP / day ${st.snapshot.source === 'live' ? '<span class="bld-rolled-tag">AUTO</span>' : ''}</span>
               <div class="bld-pill-group">
                 ${[0, 10, 20].map((h) => `<button type="button" class="bld-pill is-sm${Number(s.muHelpHp) === h ? ' is-active' : ''}" data-bld-mu-hp="${h}">+${h}</button>`).join('')}
+              </div>
+            </div>
+            <div class="bld-setting-row">
+              <span>Active Hours / day</span>
+              <div class="bld-pill-group">
+                ${ACTIVE_HOURS_PRESETS.map((h) => `<button type="button" class="bld-pill is-sm${Number(s.activeHours) === h ? ' is-active' : ''}" data-bld-active-hrs="${h}">${h}h</button>`).join('')}
               </div>
             </div>
 
@@ -927,9 +946,10 @@ export default {
             <div class="bld-ledger-head is-inc"><span>Daily Income</span><span>+${fmtMoney(ledger.totalIncome, 1)}c</span></div>
             <div class="bld-ledger-row"><span>Self work (${Math.round(combatStats.energyWork)} energy)</span><span>+${fmtMoney(ledger.selfWorkIncome, 1)}c</span></div>
             <div class="bld-ledger-row"><span>Companies (${combatStats.companiesCount} × mgmt)</span><span>+${fmtMoney(ledger.companiesIncome, 1)}c</span></div>
-            <div class="bld-ledger-row"><span>Bounty (${st.build.settings.bountyPer1M}c/1M)</span><span>+${fmtMoney(ledger.bountyIncome, 1)}c</span></div>
-            <div class="bld-ledger-row"><span>Battle loot + Cases</span><span>+${fmtMoney(ledger.battleLootIncome + ledger.casesIncome, 1)}c</span></div>
-            <div class="bld-ledger-row"><span>Missions + Leagues + Scrap</span><span>+${fmtMoney(ledger.missionsIncome + ledger.leaguesIncome + ledger.scrapRefund, 1)}c</span></div>
+            <div class="bld-ledger-row"><span>Missions + Daily + Leagues</span><span>+${fmtMoney(ledger.missionsIncome + ledger.leaguesIncome, 1)}c</span></div>
+            <div class="bld-ledger-row"><span>Cases (${Math.round(combatStats.hitsPerDay)} × ${combatStats.lootChancePct.toFixed(0)}%)</span><span>+${fmtMoney(ledger.casesIncome, 1)}c</span></div>
+            <div class="bld-ledger-row"><span>Battle loot + Bounty (${st.build.settings.bountyPer1M}c/1M)</span><span>+${fmtMoney(ledger.battleLootIncome + ledger.bountyIncome, 1)}c</span></div>
+            <div class="bld-ledger-row"><span>Scrap refund (0%-break)</span><span>+${fmtMoney(ledger.scrapRefund, 1)}c</span></div>
           </div>
         </div>
       `;
@@ -1004,15 +1024,15 @@ export default {
         st.snapshot = snap;
         const keepPrefs = { ...st.build.settings };
         st.build = createDefaultState(snap);
+        // Preserve only non-profile UI toggles; player-derived settings (Rank, Companies, MU Help, Energy, Pill) always auto-load fresh
         st.build.settings = {
           ...st.build.settings,
           minNetPerDay: keepPrefs.minNetPerDay,
-          battleBonusPct: keepPrefs.battleBonusPct,
-          bountyPer1M: keepPrefs.bountyPer1M,
           includeScrap: keepPrefs.includeScrap,
           includeCases: keepPrefs.includeCases,
           includeMissions: keepPrefs.includeMissions,
           includeLeagues: keepPrefs.includeLeagues,
+          activeHours: keepPrefs.activeHours,
         };
         st.loadedUserId = snap.userId || '';
         st.activeSolver = null;
@@ -1070,6 +1090,13 @@ export default {
         const muBtn = target.closest('[data-bld-mu-hp]');
         if (muBtn) {
           st.build.settings.muHelpHp = Number(muBtn.dataset.bldMuHp) || 0;
+          persistPrefs();
+          maybeRefreshVerdict();
+          return;
+        }
+        const hrsBtn = target.closest('[data-bld-active-hrs]');
+        if (hrsBtn) {
+          st.build.settings.activeHours = Number(hrsBtn.dataset.bldActiveHrs) || 18;
           persistPrefs();
           maybeRefreshVerdict();
           return;
