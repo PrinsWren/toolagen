@@ -1,5 +1,5 @@
 /**
- * Toolagen — Skill Builder & Optimizer Tool Module (v1.0.82-dev)
+ * Toolagen — Skill Builder & Optimizer Tool Module (v1.0.83-dev)
  *
  * Persistent-shell architecture for 60fps surgical DOM updates:
  * 1. Hero Overview (Damage/d, Eco Income, Fight Income, Fight Cost, Net/d, Cost / 1M dmg)
@@ -10,7 +10,7 @@
  * 6. Collapsible Daily Costs & Income Breakdown
  */
 
-import { DEFAULT_DEMO_SNAPSHOT, loadBuilderSnapshot } from './api.js?v=1.0.82-dev';
+import { DEFAULT_DEMO_SNAPSHOT, loadBuilderSnapshot } from './api.js?v=1.0.83-dev';
 import {
   SKILL_DEFS,
   GEAR_CATALOG,
@@ -27,14 +27,14 @@ import {
   isGearLocked,
   normalizeGearAmmo,
   skillUpgradeCost,
-} from './engine.js?v=1.0.82-dev';
+} from './engine.js?v=1.0.83-dev';
 import {
   adviseNextLevelUps,
   solveMaxDamage,
   solveMaxProfit,
   solveGearOnly,
-} from './solver.js?v=1.0.82-dev';
-import { BUILDER_SCOPED_CSS } from './styles.js?v=1.0.82-dev';
+} from './solver.js?v=1.0.83-dev';
+import { BUILDER_SCOPED_CSS } from './styles.js?v=1.0.83-dev';
 
 const PREFS_KEY = 'toolagen_builder_prefs_v3';
 const SAVED_KEY = 'toolagen_builder_saved_v1';

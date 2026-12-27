@@ -1,5 +1,5 @@
 /**
- * Toolagen — Skill & Build Optimizer Solver Engine (v1.0.82-dev)
+ * Toolagen — Skill & Build Optimizer Solver Engine (v1.0.83-dev)
  *
  * Pure discrete optimizers with strict WarEra legality:
  * - Weapon + Ammo rule: knife => 'none'; firearms => lightAmmo/ammo/heavyAmmo ONLY.
@@ -27,7 +27,7 @@ import {
   isGearLocked,
   normalizeGearAmmo,
   skillUpgradeCost,
-} from './engine.js?v=1.0.82-dev';
+} from './engine.js?v=1.0.83-dev';
 
 const fmtK = (v) => (v >= 0 ? '+' : '') + (v / 1000).toFixed(1) + 'K';
 const fmtC = (v) => (v >= 0 ? '+' : '') + v.toFixed(1) + 'c';
@@ -562,9 +562,11 @@ function runSkillAndGearSearch(state, snapshot, { goal = 'damage', includeFronti
 
   let bestFeasible = null;
   let bestFallback = null;
+  const candidates = [];
 
-  const consider = (cand) => {
+  const consider = (cand, lambda = null) => {
     const ev = cand.ev;
+    candidates.push({ ev, lambda });
     if (meetsConstraints(ev, state.settings)) {
       if (
         !bestFeasible ||
@@ -593,9 +595,9 @@ function runSkillAndGearSearch(state, snapshot, { goal = 'damage', includeFronti
       consider(cand);
     }
   } else {
-    // Geometric λ grid covering dmg/coin trade-off from all-out to conservative profit
+    // Fast geometric λ grid covering dmg/coin trade-off from all-out to conservative profit
     const lambdaGrid = fast
-      ? [0, 1200, 8000, 50000]
+      ? [0, 300, 1200, 3000, 8000, 25000]
       : [0, 50, 250, 800, 2200, 6000, 18000, 60000];
     const seeds = fast ? ['damage'] : ['current', 'damage', 'profit'];
     const rounds = fast ? 1 : 2;
@@ -614,7 +616,7 @@ function runSkillAndGearSearch(state, snapshot, { goal = 'damage', includeFronti
           rounds,
           fast: fast || li % 2 === 1,
         });
-        consider(cand);
+        consider(cand, lambda);
         if (!gridBest || cand.ev.kpis.damagePerDay + lambda * cand.ev.kpis.netPerDay > gridBest.score) {
           gridBest = { cand, score: cand.ev.kpis.damagePerDay + lambda * cand.ev.kpis.netPerDay };
         }
@@ -628,19 +630,20 @@ function runSkillAndGearSearch(state, snapshot, { goal = 'damage', includeFronti
       }
     }
 
-    // 4-step binary-search refinement on λ when floor is bracketed
-    if (!fast && lamLow !== null && lamHigh !== null && lamHigh > lamLow) {
+    // Binary-search refinement on λ when floor is bracketed (fast: 3 steps, full: 4 steps)
+    if (lamLow !== null && lamHigh !== null && lamHigh > lamLow) {
       let lo = Math.max(1, lamLow);
       let hi = lamHigh;
-      for (let step = 0; step < 4; step++) {
+      const bsSteps = fast ? 3 : 4;
+      for (let step = 0; step < bsSteps; step++) {
         const mid = Math.sqrt(lo * hi); // geometric midpoint
         const cand = runAlternatingSeed(state, snapshot, unlockedDefs, spBudget, 'damage', {
           goal: 'damage',
           lambda: mid,
-          rounds: 2,
-          fast: false,
+          rounds: fast ? 1 : 2,
+          fast,
         });
-        consider(cand);
+        consider(cand, mid);
         if (meetsConstraints(cand.ev, state.settings)) {
           hi = mid;
         } else {
@@ -680,6 +683,15 @@ function runSkillAndGearSearch(state, snapshot, { goal = 'damage', includeFronti
     (slot) => chosen.state.gear[slot] !== state.gear[slot]
   ).length;
 
+  const mainFrontierEntry = includeFrontier
+    ? {
+        goal,
+        floor: Number(state.settings?.minNetPerDay) || 0,
+        ev: chosen.ev,
+        feasible,
+      }
+    : null;
+
   const minNet = Number(state.settings?.minNetPerDay) || 0;
   return {
     mode: goal === 'profit' ? 'max_profit' : 'max_dmg',
@@ -698,7 +710,7 @@ function runSkillAndGearSearch(state, snapshot, { goal = 'damage', includeFronti
     proposedState: chosen.state,
     baseEval,
     proposedEval: chosen.ev,
-    frontier: includeFrontier ? computeParetoStrip(state, snapshot) : [],
+    frontier: includeFrontier ? computeParetoStrip(state, snapshot, { mainEntry: mainFrontierEntry, candidates }) : [],
     chips: [
       { label: 'KEY SKILLS', value: changedSkills.slice(0, 4).join(' · ') || 'No skill changes', highlight: changedSkills.length > 0 },
       { label: 'WEAPON / AMMO', value: `${chosen.ev.gearResolved.weapon.label} · ${chosen.ev.gearResolved.weapon.usesAmmo ? chosen.ev.gearResolved.ammo.label : 'No Ammo'}`, highlight: chosen.state.gear.weapon !== state.gear.weapon || chosen.state.gear.ammo !== state.gear.ammo },
@@ -717,28 +729,155 @@ export function solveMaxProfit(state, snapshot = null) {
 
 /**
  * Compact 4-point trade-off strip across profit floors for 1-click frontier browsing.
+ * Reuses the solver's evaluated candidate pool so All-Out >= Break-Even >= Safe +100c >= Max Profit
+ * is mathematically guaranteed in damage with minimal extra compute.
  */
-export function computeParetoStrip(state, snapshot = null) {
-  const floors = [
+export function computeParetoStrip(state, snapshot = null, opts = {}) {
+  const { mainEntry = null, candidates = [] } = opts && typeof opts === 'object' ? opts : {};
+  const pool = candidates.map((c) => ({ ev: c.ev, lambda: Number.isFinite(c.lambda) ? c.lambda : null }));
+  if (mainEntry?.ev) {
+    pool.push({ ev: mainEntry.ev, lambda: null });
+  }
+
+  const spBudget = evaluateBuild(state, snapshot).sp.budget;
+  const unlockedDefs = SKILL_DEFS.filter((d) => !isSkillLocked(state, d.id));
+
+  // Ensure we have Max Profit first so every damage floor can include it if feasible
+  let maxProfitEntry;
+  if (mainEntry?.goal === 'profit') {
+    maxProfitEntry = {
+      ev: mainEntry.ev,
+      feasible: mainEntry.feasible,
+    };
+  } else {
+    const probe = cloneState(state);
+    probe.settings.minNetPerDay = -1000;
+    const pRes = runSkillAndGearSearch(probe, snapshot, { goal: 'profit', includeFrontier: false, fast: true });
+    pool.push({ ev: pRes.proposedEval, lambda: null });
+    let bestProfEv = pRes.proposedEval;
+    for (let i = 0; i < pool.length; i++) {
+      if (pool[i].ev.kpis.netPerDay > bestProfEv.kpis.netPerDay + 0.01) {
+        bestProfEv = pool[i].ev;
+      }
+    }
+    maxProfitEntry = { ev: bestProfEv, feasible: true };
+  }
+
+  // If called from Max Profit (or standalone) without a damage λ sweep, run ONE fast sweep
+  const hasLambdaPool = pool.some((c) => c.lambda !== null);
+  if (!hasLambdaPool && !state.locks?.allSkills) {
+    const fastGrid = [0, 300, 1200, 3000, 8000, 25000];
+    for (let i = 0; i < fastGrid.length; i++) {
+      const lam = fastGrid[i];
+      const cand = runAlternatingSeed(state, snapshot, unlockedDefs, spBudget, 'damage', {
+        goal: 'damage',
+        lambda: lam,
+        rounds: 1,
+        fast: true,
+      });
+      pool.push({ ev: cand.ev, lambda: lam });
+    }
+  }
+
+  const pickBestForFloor = (floor) => {
+    let bestFeas = null;
+    let bestFall = null;
+    for (let i = 0; i < pool.length; i++) {
+      const ev = pool[i].ev;
+      if (ev.kpis.netPerDay + 1e-6 >= floor) {
+        if (
+          !bestFeas ||
+          (ev.kpis.damagePerDay > bestFeas.kpis.damagePerDay + 1) ||
+          (Math.abs(ev.kpis.damagePerDay - bestFeas.kpis.damagePerDay) <= 1 && ev.kpis.netPerDay > bestFeas.kpis.netPerDay)
+        ) {
+          bestFeas = ev;
+        }
+      }
+      if (!bestFall || ev.kpis.netPerDay > bestFall.kpis.netPerDay + 0.01) {
+        bestFall = ev;
+      }
+    }
+    return { ev: bestFeas || bestFall, feasible: Boolean(bestFeas) };
+  };
+
+  const tightenFloor = (floor) => {
+    if (state.locks?.allSkills) return;
+    let lamLo = null;
+    let lamHi = null;
+    for (let i = 0; i < pool.length; i++) {
+      const c = pool[i];
+      if (c.lambda === null) continue;
+      if (c.ev.kpis.netPerDay + 1e-6 >= floor) {
+        if (lamHi === null || c.lambda < lamHi) lamHi = c.lambda;
+      } else {
+        if (lamLo === null || c.lambda > lamLo) lamLo = c.lambda;
+      }
+    }
+    if (lamLo !== null && lamHi !== null && lamHi > lamLo) {
+      let lo = Math.max(1, lamLo);
+      let hi = lamHi;
+      for (let step = 0; step < 2; step++) {
+        const mid = Math.sqrt(lo * hi);
+        const cand = runAlternatingSeed(state, snapshot, unlockedDefs, spBudget, 'damage', {
+          goal: 'damage',
+          lambda: mid,
+          rounds: 1,
+          fast: true,
+        });
+        pool.push({ ev: cand.ev, lambda: mid });
+        if (cand.ev.kpis.netPerDay + 1e-6 >= floor) hi = mid;
+        else lo = mid;
+      }
+    }
+  };
+
+  const damageFloors = [
     { label: 'All-Out', floor: -100, goal: 'damage' },
     { label: 'Break-Even', floor: 0, goal: 'damage' },
     { label: 'Safe +100c', floor: 100, goal: 'damage' },
-    { label: 'Max Profit', floor: -1000, goal: 'profit' },
   ];
-  return floors.map((f) => {
-    const probe = cloneState(state);
-    probe.settings.minNetPerDay = f.floor;
-    const res = runSkillAndGearSearch(probe, snapshot, { goal: f.goal, includeFrontier: false, fast: true });
+
+  // Tighten any non-main floor that has a wide (>150c) gap above its target floor
+  for (let i = 0; i < damageFloors.length; i++) {
+    const f = damageFloors[i];
+    const isMain = mainEntry?.goal === 'damage' && Math.abs(mainEntry.floor - f.floor) < 1e-6;
+    if (isMain) continue;
+    const cur = pickBestForFloor(f.floor);
+    if (!cur.feasible || cur.ev.kpis.netPerDay - f.floor > 150) {
+      tightenFloor(f.floor);
+    }
+  }
+
+  // Final monotonic pick pass (higher floor subsets lower floors, guaranteeing All-Out >= Break-Even >= Safe +100c >= Max Profit)
+  const out = damageFloors.map((f) => {
+    const best = pickBestForFloor(f.floor);
+    const isMain = mainEntry?.goal === 'damage' && Math.abs(mainEntry.floor - f.floor) < 1e-6;
+    const chosenEv = (isMain && mainEntry.ev.kpis.damagePerDay >= best.ev.kpis.damagePerDay - 1)
+      ? mainEntry.ev
+      : best.ev;
+    const feasible = isMain ? mainEntry.feasible : best.feasible;
     return {
       label: f.label,
       floor: f.floor,
       goal: f.goal,
-      damageK: res.proposedEval.kpis.damageK,
-      netPerDay: res.proposedEval.kpis.netPerDay,
-      costPer1M: res.proposedEval.kpis.costPer1M,
-      feasible: res.feasible,
+      damageK: chosenEv.kpis.damageK,
+      netPerDay: chosenEv.kpis.netPerDay,
+      costPer1M: chosenEv.kpis.costPer1M,
+      feasible,
     };
   });
+
+  out.push({
+    label: 'Max Profit',
+    floor: -1000,
+    goal: 'profit',
+    damageK: maxProfitEntry.ev.kpis.damageK,
+    netPerDay: maxProfitEntry.ev.kpis.netPerDay,
+    costPer1M: maxProfitEntry.ev.kpis.costPer1M,
+    feasible: maxProfitEntry.feasible,
+  });
+
+  return out;
 }
 
 function findBestUpgradeForBudget(state, snapshot, spAvailable, objective = 'damage') {
