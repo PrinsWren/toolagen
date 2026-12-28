@@ -321,11 +321,14 @@ export default {
       undoStack: [],
       loadedUserId: '',
       loading: false,
-      activeSolver: null, // null | 'next' | 'max_dmg' | 'max_profit' | 'gear_only'
-      nextObjective: 'damage', // 'damage' | 'profit'
-      verdict: null,
+      activePreset: null, // null | 'max_dmg' | 'max_profit' | 'sust_dmg' | 'gear_only'
+      lastApplied: null,  // { preset, tone, label, beforeEval, afterEval, changedSkills, note }
+      nextOpen: false,
+      nextObjective: 'war', // 'war' | 'sust' | 'eco'
+      nextHorizon: 3,       // 1 | 2 | 3 | 5 | 8
+      nextPlan: null,
       showMath: false,
-      inlineDrawer: null, // null | 'save' | 'saved' | 'share'
+      inlineDrawer: null,   // null | 'save' | 'saved' | 'share'
       savedBuilds: [],
       heatmap: null,
     };
@@ -370,50 +373,124 @@ export default {
     function refreshHeatmap() {
       try {
         const adv = adviseNextLevelUps(st.build, st.snapshot, {
-          horizonLevels: 2,
+          horizonLevels: st.nextHorizon,
           objective: st.nextObjective,
         });
         st.heatmap = adv.skillHeatmap;
+        if (st.nextOpen) st.nextPlan = adv;
       } catch (_) {
         st.heatmap = null;
+        if (st.nextOpen) st.nextPlan = null;
       }
     }
 
-    function runSolver(mode) {
-      if (st.activeSolver === mode && mode !== 'refresh') {
-        st.activeSolver = null;
-        st.verdict = null;
+    function pushUndo() {
+      st.undoStack.push(cloneState(st.build));
+      if (st.undoStack.length > 10) st.undoStack.shift();
+    }
+
+    function computeChangedSkills(beforeState, afterState) {
+      const map = {};
+      for (const def of SKILL_DEFS) {
+        const dLvl = (afterState.skills[def.id] || 0) - (beforeState.skills[def.id] || 0);
+        const dMast = (afterState.mastery[def.id] || 0) - (beforeState.mastery[def.id] || 0);
+        if (dLvl !== 0 || dMast !== 0) map[def.id] = { dLvl, dMast };
+      }
+      return map;
+    }
+
+    function applyPreset(preset) {
+      if (preset === 'next') {
+        st.nextOpen = !st.nextOpen;
+        if (st.nextOpen) {
+          st.nextPlan = adviseNextLevelUps(st.build, st.snapshot, {
+            horizonLevels: st.nextHorizon,
+            objective: st.nextObjective,
+          });
+          st.heatmap = st.nextPlan.skillHeatmap;
+        }
         renderAllZones();
         return;
       }
-      const targetMode = mode === 'refresh' ? st.activeSolver : mode;
-      if (!targetMode) return;
-      st.activeSolver = targetMode;
 
-      if (targetMode === 'next') {
-        const res = adviseNextLevelUps(st.build, st.snapshot, {
-          horizonLevels: 3,
-          objective: st.nextObjective,
-        });
-        st.verdict = res;
-        st.heatmap = res.skillHeatmap;
-      } else if (targetMode === 'max_dmg') {
-        st.verdict = solveMaxDamage(st.build, st.snapshot);
-      } else if (targetMode === 'max_profit') {
-        st.verdict = solveMaxProfit(st.build, st.snapshot);
-      } else if (targetMode === 'gear_only') {
-        st.verdict = solveGearOnly(st.build, st.snapshot, { goal: 'damage' });
+      const beforeState = cloneState(st.build);
+      const beforeEval = evaluateBuild(st.build, st.snapshot);
+      pushUndo();
+      st.nextOpen = false;
+      st.showMath = false;
+
+      let res = null;
+      let label = '';
+      let tone = 'war';
+      let note = '';
+
+      if (preset === 'max_dmg') {
+        const probe = cloneState(st.build);
+        probe.settings.minNetPerDay = -10000;
+        res = solveMaxDamage(probe, st.snapshot);
+        label = 'Max Damage';
+        tone = 'war';
+        note = 'All-out war preset (ignores Net/d floor)';
+      } else if (preset === 'max_profit') {
+        res = solveMaxProfit(st.build, st.snapshot);
+        label = 'Max Profit';
+        tone = 'eco';
+        note = 'Highest sustainable Net/d';
+      } else if (preset === 'sust_dmg') {
+        st.build.settings.minNetPerDay = 0;
+        persistPrefs();
+        res = solveMaxDamage(st.build, st.snapshot);
+        label = 'Sust Damage';
+        tone = 'sust';
+        note = 'Max damage at ≥ 0c/d break-even';
+      } else if (preset === 'gear_only') {
+        let pulledLive = false;
+        let keptLocked = 0;
+        if (st.snapshot.source === 'live' && st.snapshot.skills) {
+          pulledLive = true;
+          for (const def of SKILL_DEFS) {
+            if (isSkillLocked(st.build, def.id)) {
+              keptLocked += 1;
+              continue;
+            }
+            st.build.skills[def.id] = st.snapshot.skills[def.id] || 0;
+            st.build.mastery[def.id] = st.snapshot.mastery?.[def.id] || 0;
+          }
+        }
+        res = solveGearOnly(st.build, st.snapshot, { goal: 'damage' });
+        label = 'Gear Only';
+        tone = 'gear';
+        note = pulledLive
+          ? `Pulled live skills${keptLocked > 0 ? ` (${keptLocked} locked kept)` : ''} & solved gear`
+          : 'No live player loaded — solved gear for current skills';
       }
+
+      if (res?.proposedState) {
+        st.build.skills = { ...res.proposedState.skills };
+        st.build.mastery = { ...res.proposedState.mastery };
+        st.build.gear = { ...res.proposedState.gear };
+      }
+
+      const afterEval = evaluateBuild(st.build, st.snapshot);
+      st.activePreset = preset;
+      st.lastApplied = {
+        preset,
+        tone,
+        label,
+        beforeEval,
+        afterEval,
+        changedSkills: computeChangedSkills(beforeState, st.build),
+        note: res?.feasible === false ? `${note} · constraint could not be fully met` : note,
+      };
+      refreshHeatmap();
       renderAllZones();
     }
 
-    function maybeRefreshVerdict() {
-      if (st.activeSolver) {
-        runSolver('refresh');
-      } else {
-        refreshHeatmap();
-        renderAllZones();
-      }
+    function onManualBuildEdit() {
+      st.activePreset = null;
+      st.lastApplied = null;
+      refreshHeatmap();
+      renderAllZones();
     }
 
     function countLocks() {
@@ -450,14 +527,14 @@ export default {
       const { escapeHtml } = host.ui;
       const { kpis, combatStats, ledger, sp } = ev;
       const s = st.build.settings;
-      const prev = st.verdict;
+      const last = st.lastApplied;
 
       if (els.metaDmg) els.metaDmg.textContent = fmtDmgCompact(kpis.damagePerDay);
       if (els.metaNet) els.metaNet.textContent = `${fmtSigned(kpis.netPerDay, 0)}c`;
 
-      const dDmg = prev ? prev.proposedEval.kpis.damagePerDay - kpis.damagePerDay : 0;
-      const dNet = prev ? prev.proposedEval.kpis.netPerDay - kpis.netPerDay : 0;
-      const dCost1M = prev ? prev.proposedEval.kpis.costPer1M - kpis.costPer1M : 0;
+      const dDmg = last ? last.afterEval.kpis.damagePerDay - last.beforeEval.kpis.damagePerDay : 0;
+      const dNet = last ? last.afterEval.kpis.netPerDay - last.beforeEval.kpis.netPerDay : 0;
+      const dCost1M = last ? last.afterEval.kpis.costPer1M - last.beforeEval.kpis.costPer1M : 0;
 
       const totalInc = Math.max(1, ledger.totalIncome);
       const ecoPct = Math.round((ledger.ecoIncome / totalInc) * 100);
@@ -487,7 +564,7 @@ export default {
             <div class="bld-kpi-label">Damage / day</div>
             <div class="bld-kpi-val-row">
               <span class="bld-kpi-val" id="bld-kpi-dmg">${fmtDmgCompact(kpis.damagePerDay)}</span>
-              ${prev && Math.abs(dDmg) >= 50 ? `<span class="bld-delta-pill ${dDmg >= 0 ? 'is-pos' : 'is-neg'}">${dDmg < 0 ? '-' : '+'}${fmtDmgCompact(Math.abs(dDmg))}</span>` : ''}
+              ${last && Math.abs(dDmg) >= 50 ? `<span class="bld-delta-pill ${dDmg >= 0 ? 'is-pos' : 'is-neg'}">${dDmg < 0 ? '-' : '+'}${fmtDmgCompact(Math.abs(dDmg))}</span>` : ''}
             </div>
             <div class="bld-kpi-sub" id="bld-kpi-dmg-sub">${Math.round(combatStats.hitsPerDay)} hits · ${Math.round(combatStats.avgDmgPerHit)} avg</div>
           </div>
@@ -520,7 +597,7 @@ export default {
             <div class="bld-kpi-label">Net / day</div>
             <div class="bld-kpi-val-row">
               <span class="bld-kpi-val ${kpis.netPerDay >= 0 ? 'is-pos' : 'is-neg'}" id="bld-kpi-net">${fmtSigned(kpis.netPerDay, 1)}c</span>
-              ${prev && Math.abs(dNet) >= 0.5 ? `<span class="bld-delta-pill ${dNet >= 0 ? 'is-pos' : 'is-neg'}">${fmtSigned(dNet, 0)}</span>` : ''}
+              ${last && Math.abs(dNet) >= 0.5 ? `<span class="bld-delta-pill ${dNet >= 0 ? 'is-pos' : 'is-neg'}">${fmtSigned(dNet, 0)}</span>` : ''}
             </div>
             <div class="bld-kpi-sub" id="bld-kpi-net-sub">min target ${minNetLabel}</div>
           </div>
@@ -529,7 +606,7 @@ export default {
             <div class="bld-kpi-label">Cost / 1M dmg</div>
             <div class="bld-kpi-val-row">
               <span class="bld-kpi-val" id="bld-kpi-c1m">${fmtMoney(kpis.costPer1M, 0)}c</span>
-              ${prev && Math.abs(dCost1M) >= 2 ? `<span class="bld-delta-pill ${dCost1M <= 0 ? 'is-pos' : 'is-neg'}">${fmtSigned(dCost1M, 0)}</span>` : ''}
+              ${last && Math.abs(dCost1M) >= 2 ? `<span class="bld-delta-pill ${dCost1M <= 0 ? 'is-pos' : 'is-neg'}">${fmtSigned(dCost1M, 0)}</span>` : ''}
             </div>
             <div class="bld-kpi-sub">fight cost per 1M</div>
           </div>
@@ -585,18 +662,7 @@ export default {
     function renderSolverZone(ev) {
       if (!els.solver) return;
       const { escapeHtml } = host.ui;
-      const s = st.build.settings;
-      const prev = st.verdict;
-      const minNetLabel = `${s.minNetPerDay >= 0 ? '+' : ''}${Math.round(s.minNetPerDay)}c`;
-      const verdictToneClass = prev
-        ? (prev.mode === 'next' && prev.verdict === 'SAVE_SP'
-            ? 'is-warn'
-            : prev.feasible === false
-              ? 'is-neg'
-              : prev.mode === 'max_profit'
-                ? 'is-pos'
-                : 'is-pri')
-        : 'is-pri';
+      const last = st.lastApplied;
 
       const drawerHtml = st.inlineDrawer === 'save'
         ? `<div class="bld-inline-drawer">
@@ -640,103 +706,164 @@ export default {
         ? `<div style="border-top:1px solid var(--border);margin-top:4px;padding-top:4px;color:var(--text-muted)">API Check → ATK ${calib.attack ?? '—'} · PREC ${calib.precision ?? '—'}% · ARM ${calib.armor ?? '—'}% · DOD ${calib.dodge ?? '—'}% · HP ${calib.health ?? '—'}</div>`
         : '';
 
-      const frontierHtml = prev?.frontier?.length
-        ? `<div class="bld-frontier-strip">
-            ${prev.frontier.map((f) => {
-              const isAct = prev.mode === 'max_profit' ? f.goal === 'profit' : (f.goal === 'damage' && Number(s.minNetPerDay) === f.floor);
-              return `<button type="button" class="bld-frontier-btn${isAct ? ' is-active' : ''}" data-bld-frontier-floor="${f.floor}" data-bld-frontier-goal="${f.goal}">
-                <div class="bld-frontier-lbl">${escapeHtml(f.label)}</div>
-                <div class="bld-frontier-vals">${f.damageK.toFixed(0)}K · ${fmtSigned(f.netPerDay, 0)}c</div>
-              </button>`;
-            }).join('')}
-          </div>`
+      const tonePillClass = last?.tone === 'eco'
+        ? 'is-pos'
+        : last?.tone === 'gear'
+          ? 'is-info'
+          : last?.tone === 'sust'
+            ? 'is-info'
+            : 'is-pri';
+
+      const appliedStripHtml = last
+        ? (() => {
+            const dDmg = last.afterEval.kpis.damagePerDay - last.beforeEval.kpis.damagePerDay;
+            const dNet = last.afterEval.kpis.netPerDay - last.beforeEval.kpis.netPerDay;
+            const dmgText = Math.abs(dDmg) >= 50 ? `${dDmg >= 0 ? '+' : '-'}${fmtDmgCompact(Math.abs(dDmg))}` : '±0';
+            const netText = Math.abs(dNet) >= 0.05 ? `${fmtSigned(dNet, 1)}c` : '±0c';
+            return `<section class="bld-applied-strip is-${last.tone}" aria-live="polite">
+              <div class="bld-applied-left">
+                <span class="bld-delta-pill ${tonePillClass}">APPLIED · ${escapeHtml(last.label.toUpperCase())}</span>
+                <span class="bld-applied-meta">Dmg <strong>${fmtDmgCompact(last.afterEval.kpis.damagePerDay)}</strong> (${dmgText}) · Net <strong>${fmtSigned(last.afterEval.kpis.netPerDay, 1)}c/d</strong> (${netText})</span>
+                ${last.note ? `<span class="bld-applied-note">${escapeHtml(last.note)}</span>` : ''}
+              </div>
+              <div class="bld-head-right">
+                ${st.undoStack.length > 0 ? `<button type="button" class="btn btn-ghost dt-mini-btn" id="btn-bld-undo-strip">↩ Undo</button>` : ''}
+                <button type="button" class="btn btn-ghost dt-mini-btn" id="btn-bld-math">${st.showMath ? 'Hide Math ▴' : 'Math ▾'}</button>
+                <button type="button" class="btn btn-ghost dt-mini-btn" id="btn-bld-dismiss" aria-label="Dismiss">×</button>
+              </div>
+            </section>
+            ${
+              st.showMath
+                ? (() => {
+                    const bd = ev.breakdown;
+                    return `<div class="bld-math-box">
+                      <div class="bld-math-title">Formula Inspector (Clean-Room WarEra EV)</div>
+                      <div>BaseAtk = ${escapeHtml(bd.formulaBaseAtk)}</div>
+                      <div>AvgDmg/Hit = ${escapeHtml(bd.formulaAvgDmg)}</div>
+                      <div>HP/Hit = ${escapeHtml(bd.formulaHpPerHit)}</div>
+                      <div>Hits/Day = ${escapeHtml(bd.formulaDailyHits)}</div>
+                      <div>Cost/1M = ${escapeHtml(bd.formulaCostPer1M)}</div>
+                      <div style="color:var(--text-muted);font-family:var(--font-sans);margin-top:2px;">${escapeHtml(bd.note)}</div>
+                      ${calibHtml}
+                    </div>`;
+                  })()
+                : ''
+            }`;
+          })()
+        : '';
+
+      const nextDropdownHtml = st.nextOpen && st.nextPlan
+        ? (() => {
+            const np = st.nextPlan;
+            const steps = np.pathSteps || [];
+            const modeLabel = st.nextObjective === 'eco' ? 'Eco' : st.nextObjective === 'sust' ? 'Sust' : 'War';
+            const rowsHtml = steps.length
+              ? steps.map((step) => {
+                  const resBadge = step.k === 0
+                    ? `${ev.sp.left > 0 ? `<span class="bld-next-res">${ev.sp.left} SP</span>` : ''}${ev.sp.masteryLeft > 0 ? `<span class="bld-next-res is-mast">★${ev.sp.masteryLeft}</span>` : ''}`
+                    : `${step.spGained > 0 ? `<span class="bld-next-res">+${step.spGained} SP</span>` : ''}${step.mastGained > 0 ? `<span class="bld-next-res is-mast">+${step.mastGained} ★</span>` : ''}`;
+
+                  let picksHtml = '';
+                  if (step.action === 'UPGRADE') {
+                    picksHtml = step.picks.map((pk) => {
+                      if (pk.kind === 'mastery') {
+                        return `<span class="bld-pick-chip is-mast">★ ${escapeHtml(pk.short || pk.name)} ${pk.from}→${pk.to}</span>`;
+                      }
+                      return `<span class="bld-pick-chip">${escapeHtml(pk.short || pk.name)} ${pk.from}→${pk.to} <span style="opacity:0.75">(${pk.cost}SP)</span></span>`;
+                    }).join('');
+                  } else if (step.action === 'HOLD' && step.holdTarget) {
+                    picksHtml = `<span class="bld-pick-chip is-hold">Hold ${step.spLeftAfter} SP → save for ${escapeHtml(step.holdTarget.short || step.holdTarget.name)} ${step.holdTarget.from}→${step.holdTarget.to} (${step.holdTarget.cost} SP)</span>`;
+                  } else {
+                    picksHtml = `<span style="color:var(--text-dim);font-size:11px">No improving unlocked upgrade</span>`;
+                  }
+
+                  const dmgDelta = Math.abs(step.dDmg) >= 50 ? `<span style="color:${step.dDmg >= 0 ? 'var(--safe-text,var(--safe))' : 'var(--health-text,var(--health))'}">${step.dDmg >= 0 ? '+' : '-'}${fmtDmgCompact(Math.abs(step.dDmg))}</span>` : `<span style="color:var(--text-dim)">—</span>`;
+                  const netDelta = Math.abs(step.dNet) >= 0.05 ? `<span style="color:${step.dNet >= 0 ? 'var(--safe-text,var(--safe))' : 'var(--health-text,var(--health))'}">${fmtSigned(step.dNet, 1)}c</span>` : `<span style="color:var(--text-dim)">0c</span>`;
+                  const applyNowBtn = step.k === 0 && step.action === 'UPGRADE'
+                    ? `<button type="button" class="btn btn-primary dt-mini-btn" id="btn-bld-next-apply-now">Apply Now</button>`
+                    : '';
+
+                  return `<div class="bld-next-row">
+                    <div class="bld-next-lvl-col">
+                      <span class="bld-next-lvl-badge">${escapeHtml(step.label)}</span>
+                      ${resBadge}
+                    </div>
+                    <div class="bld-next-picks">${picksHtml}</div>
+                    <div class="bld-next-right">${dmgDelta}${netDelta}${applyNowBtn}</div>
+                  </div>`;
+                }).join('')
+              : `<div style="font-size:12px;color:var(--text-muted);padding:4px 0">No upcoming upgrades available with current locks.</div>`;
+
+            return `<section class="bld-next-dropdown" aria-label="Next Level-Up path planner">
+              <div class="bld-next-head">
+                <div class="bld-next-title-wrap">
+                  <span class="bld-next-title">Next Level-Up Path</span>
+                  <span class="bld-delta-pill is-warn">Lv.${st.build.level} · ${modeLabel}</span>
+                </div>
+                <div class="bld-next-controls">
+                  <div class="bld-seg" role="group" aria-label="Level-up target">
+                    <button type="button" class="bld-seg-btn is-war${st.nextObjective === 'war' ? ' is-active' : ''}" data-bld-next-obj="war">War</button>
+                    <button type="button" class="bld-seg-btn is-sust${st.nextObjective === 'sust' ? ' is-active' : ''}" data-bld-next-obj="sust">Sust</button>
+                    <button type="button" class="bld-seg-btn is-eco${st.nextObjective === 'eco' ? ' is-active' : ''}" data-bld-next-obj="eco">Eco</button>
+                  </div>
+                  <select id="bld-next-horizon" class="bld-next-select" aria-label="Levels ahead">
+                    ${[1, 2, 3, 5, 8].map((n) => `<option value="${n}"${st.nextHorizon === n ? ' selected' : ''}>Next ${n} ${n === 1 ? 'level' : 'levels'}</option>`).join('')}
+                  </select>
+                  <button type="button" class="btn btn-ghost dt-mini-btn" id="btn-bld-next-close" aria-label="Close">×</button>
+                </div>
+              </div>
+              ${np.overBudget ? `<div class="bld-delta-pill is-neg" style="align-self:flex-start">${escapeHtml(np.title)}</div>` : ''}
+              <div class="bld-next-list">${rowsHtml}</div>
+              ${
+                np.finalEval
+                  ? `<div class="bld-next-foot">
+                      <span>Projected at Lv.${st.build.level + st.nextHorizon}: <strong style="color:var(--text)">${fmtDmgCompact(np.finalEval.kpis.damagePerDay)} dmg/d</strong> · <strong style="color:${np.finalEval.kpis.netPerDay >= 0 ? 'var(--safe-text,var(--safe))' : 'var(--health-text,var(--health))'}">${fmtSigned(np.finalEval.kpis.netPerDay, 1)}c/d</strong></span>
+                      <span>${st.build.level >= 50 ? 'Lv.50+ awards +1 ★ Mastery per level' : '+4 SP per level up to Lv.50, then +1 ★ Mastery'}</span>
+                    </div>`
+                  : ''
+              }
+            </section>`;
+          })()
         : '';
 
       els.solver.innerHTML = `
-        <div class="bld-solver-deck" role="group" aria-label="Optimizer actions">
-          <button type="button" class="bld-solver-btn${st.activeSolver === 'next' ? ' is-active' : ''}" data-bld-solve="next">
-            <div class="bld-solver-btn-top"><span class="bld-solver-title">Next Level-Up</span><span class="bld-solver-dot" style="background:var(--warn)"></span></div>
-            <div class="bld-solver-sub">Spend now vs. Save SP</div>
-          </button>
-          <button type="button" class="bld-solver-btn${st.activeSolver === 'max_dmg' ? ' is-active' : ''}" data-bld-solve="max_dmg">
-            <div class="bld-solver-btn-top"><span class="bld-solver-title">Max Damage</span><span class="bld-solver-dot" style="background:var(--accent)"></span></div>
-            <div class="bld-solver-sub">Min Net ${minNetLabel}/d</div>
-          </button>
-          <button type="button" class="bld-solver-btn${st.activeSolver === 'max_profit' ? ' is-active' : ''}" data-bld-solve="max_profit">
-            <div class="bld-solver-btn-top"><span class="bld-solver-title">Max Profit</span><span class="bld-solver-dot" style="background:var(--safe)"></span></div>
-            <div class="bld-solver-sub">Highest Net / day</div>
-          </button>
-          <button type="button" class="bld-solver-btn${st.activeSolver === 'gear_only' ? ' is-active' : ''}" data-bld-solve="gear_only">
-            <div class="bld-solver-btn-top"><span class="bld-solver-title">Gear Only</span><span class="bld-solver-dot" style="background:#3b82f6"></span></div>
-            <div class="bld-solver-sub">Keep skills fixed</div>
-          </button>
-          <div class="bld-solver-utils">
-            ${st.undoStack.length > 0 ? `<button type="button" class="btn btn-ghost dt-mini-btn" id="btn-bld-undo">↩ Undo</button>` : ''}
-            <button type="button" class="btn btn-ghost dt-mini-btn" id="btn-bld-save">Save</button>
-            <button type="button" class="btn btn-ghost dt-mini-btn" id="btn-bld-saved-toggle">Saved (${st.savedBuilds.length})</button>
-            <button type="button" class="btn btn-ghost dt-mini-btn" id="btn-bld-share">Code</button>
-            <button type="button" class="btn btn-ghost dt-mini-btn" id="btn-bld-reset">Reset</button>
+        <div class="bld-solver-deck">
+          <div class="bld-preset-grid" role="group" aria-label="One-click optimizer presets">
+            <button type="button" class="bld-solver-btn${st.activePreset === 'max_dmg' ? ' is-active' : ''}" style="--preset-tone:var(--accent)" data-bld-preset="max_dmg">
+              <div class="bld-solver-btn-top"><span class="bld-solver-title">Max Damage</span><span class="bld-solver-dot" style="background:var(--accent)"></span></div>
+              <div class="bld-solver-sub">All-out war</div>
+            </button>
+            <button type="button" class="bld-solver-btn${st.activePreset === 'max_profit' ? ' is-active' : ''}" style="--preset-tone:var(--safe)" data-bld-preset="max_profit">
+              <div class="bld-solver-btn-top"><span class="bld-solver-title">Max Profit</span><span class="bld-solver-dot" style="background:var(--safe)"></span></div>
+              <div class="bld-solver-sub">Highest Net / day</div>
+            </button>
+            <button type="button" class="bld-solver-btn${st.activePreset === 'sust_dmg' ? ' is-active' : ''}" style="--preset-tone:#06b6d4" data-bld-preset="sust_dmg">
+              <div class="bld-solver-btn-top"><span class="bld-solver-title">Sust Damage</span><span class="bld-solver-dot" style="background:#06b6d4"></span></div>
+              <div class="bld-solver-sub">0c sustained war</div>
+            </button>
+            <button type="button" class="bld-solver-btn${st.activePreset === 'gear_only' ? ' is-active' : ''}" style="--preset-tone:#3b82f6" data-bld-preset="gear_only">
+              <div class="bld-solver-btn-top"><span class="bld-solver-title">Gear Only</span><span class="bld-solver-dot" style="background:#3b82f6"></span></div>
+              <div class="bld-solver-sub">Live skills + gear</div>
+            </button>
+            <button type="button" class="bld-solver-btn${st.nextOpen ? ' is-active' : ''}" style="--preset-tone:var(--warn)" data-bld-preset="next" aria-expanded="${st.nextOpen ? 'true' : 'false'}">
+              <div class="bld-solver-btn-top"><span class="bld-solver-title">Next Levels</span><span class="bld-solver-caret">${st.nextOpen ? '▴' : '▾'}</span></div>
+              <div class="bld-solver-sub">War · Sust · Eco</div>
+            </button>
+          </div>
+          <div class="bld-util-bar">
+            <div style="font-size:11px;color:var(--text-dim)">Presets apply immediately — use <strong>Undo</strong> to revert.</div>
+            <div class="bld-solver-utils">
+              ${st.undoStack.length > 0 ? `<button type="button" class="btn btn-ghost dt-mini-btn" id="btn-bld-undo">↩ Undo</button>` : ''}
+              <button type="button" class="btn btn-ghost dt-mini-btn" id="btn-bld-save">Save</button>
+              <button type="button" class="btn btn-ghost dt-mini-btn" id="btn-bld-saved-toggle">Saved (${st.savedBuilds.length})</button>
+              <button type="button" class="btn btn-ghost dt-mini-btn" id="btn-bld-share">Code</button>
+              <button type="button" class="btn btn-ghost dt-mini-btn" id="btn-bld-reset">Reset</button>
+            </div>
           </div>
         </div>
+        ${nextDropdownHtml}
         ${drawerHtml}
-        ${
-          prev
-            ? `<section class="bld-verdict" aria-live="polite">
-                <div class="bld-verdict-head">
-                  <div class="bld-verdict-title-wrap">
-                    <span class="bld-delta-pill ${verdictToneClass}">${escapeHtml(prev.badge)}</span>
-                    <span class="bld-verdict-title">${escapeHtml(prev.title)}</span>
-                  </div>
-                  <div class="bld-head-right">
-                    ${
-                      prev.mode === 'next'
-                        ? `<div class="bld-pill-group">
-                            <button type="button" class="bld-pill is-sm${st.nextObjective === 'damage' ? ' is-active' : ''}" data-bld-next-obj="damage">Dmg</button>
-                            <button type="button" class="bld-pill is-sm${st.nextObjective === 'profit' ? ' is-active' : ''}" data-bld-next-obj="profit">Profit</button>
-                          </div>`
-                        : ''
-                    }
-                    <button type="button" class="btn btn-ghost dt-mini-btn" id="btn-bld-math">${st.showMath ? 'Hide Math ▴' : 'Show Math ▾'}</button>
-                    <button type="button" class="btn btn-ghost dt-mini-btn" id="btn-bld-dismiss">Dismiss</button>
-                    ${prev.verdict === 'SAVE_SP' ? '' : '<button type="button" class="btn btn-primary dt-mini-btn" id="btn-bld-apply">Apply Plan</button>'}
-                  </div>
-                </div>
-                <p class="bld-verdict-body">${escapeHtml(prev.body)}</p>
-                ${
-                  prev.chips?.length
-                    ? `<div class="bld-verdict-chips">
-                        ${prev.chips.map((c) => `<div class="bld-vchip${c.highlight ? ' is-hi' : ''}">
-                          <div class="bld-vchip-lbl">${escapeHtml(c.label)}</div>
-                          <div class="bld-vchip-val">${escapeHtml(c.value)}</div>
-                        </div>`).join('')}
-                      </div>`
-                    : ''
-                }
-                ${frontierHtml}
-                ${
-                  st.showMath
-                    ? (() => {
-                        const isPropChange = prev.proposedEval && prev.proposedEval !== prev.baseEval && prev.verdict !== 'SAVE_SP';
-                        const bd = isPropChange ? prev.proposedEval.breakdown : ev.breakdown;
-                        const label = isPropChange
-                          ? 'Proposed Plan Formula Inspector (Clean-Room WarEra EV)'
-                          : 'Formula Inspector (Clean-Room WarEra EV)';
-                        return `<div class="bld-math-box">
-                        <div class="bld-math-title">${label}</div>
-                        <div>BaseAtk = ${escapeHtml(bd.formulaBaseAtk)}</div>
-                        <div>AvgDmg/Hit = ${escapeHtml(bd.formulaAvgDmg)}</div>
-                        <div>HP/Hit = ${escapeHtml(bd.formulaHpPerHit)}</div>
-                        <div>Hits/Day = ${escapeHtml(bd.formulaDailyHits)}</div>
-                        <div>Cost/1M = ${escapeHtml(bd.formulaCostPer1M)}</div>
-                        <div style="color:var(--text-muted);font-family:var(--font-sans);margin-top:2px;">${escapeHtml(bd.note)}</div>
-                        ${calibHtml}
-                      </div>`;
-                      })()
-                    : ''
-                }
-              </section>`
-            : ''
-        }
+        ${appliedStripHtml}
       `;
     }
 
@@ -881,8 +1008,8 @@ export default {
           ? (item.active ? `${fmtMoney(price, 0)}c/d` : '0c')
           : `${fmtMoney(price, price < 10 ? 1 : 0)}c`;
 
-      const propId = st.verdict?.proposedState?.gear?.[slot];
-      const propItem = propId && propId !== currentId ? getGearItem(slot, propId) : null;
+      const propId = null;
+      const propItem = null;
 
       const selectOpts = slot === 'ammo' && ev.gearResolved.weapon.usesAmmo
         ? (GEAR_CATALOG.ammo || []).filter((opt) => LEGAL_FIREARM_AMMO.includes(opt.id))
@@ -949,19 +1076,20 @@ export default {
     function renderSkillsZone(ev) {
       if (!els.skills) return;
       const { sp } = ev;
-      const prev = st.verdict;
+      const changedMap = st.lastApplied?.changedSkills || null;
+      const nextFirstPick = st.nextOpen && st.nextPlan?.recommendedSkill ? st.nextPlan : null;
 
       const renderRow = (def) => {
         const lvl = st.build.skills[def.id] || 0;
-        const propLvl = prev?.proposedState?.skills?.[def.id];
-        const diff = propLvl != null ? propLvl - lvl : 0;
         const mast = st.build.mastery[def.id] || 0;
+        const ch = changedMap?.[def.id];
+        const diff = ch ? ch.dLvl : 0;
+        const dMast = ch ? ch.dMast : 0;
         const locked = isSkillLocked(st.build, def.id);
         const isRecTarget =
-          st.activeSolver === 'next' &&
-          prev &&
-          prev.recommendedSkill === def.id &&
-          prev.recommendedToLevel > lvl;
+          Boolean(nextFirstPick) &&
+          nextFirstPick.recommendedSkill === def.id &&
+          nextFirstPick.recommendedToLevel > lvl;
 
         const heatInfo = st.heatmap?.[def.id];
         const heatPct = heatInfo ? heatInfo.heat : 0;
@@ -971,17 +1099,16 @@ export default {
         for (let i = 1; i <= def.maxLvl; i++) {
           let cls = 'bld-pip';
           if (i <= lvl) {
-            if (diff < 0 && i > propLvl) cls = 'bld-pip is-ghost-rem';
-            else cls = def.group === 'eco' ? 'bld-pip is-eco' : 'bld-pip is-on';
-          } else if (diff > 0 && i <= propLvl) {
-            cls = isRecTarget ? 'bld-pip is-rec' : 'bld-pip is-ghost-add';
-          } else if (isRecTarget && i === prev.recommendedToLevel) {
+            cls = def.group === 'eco' ? 'bld-pip is-eco' : 'bld-pip is-on';
+          } else if (isRecTarget && i === nextFirstPick.recommendedToLevel) {
             cls = 'bld-pip is-rec';
           }
           pipsHtml += `<button type="button" class="${cls}" data-bld-skill="${def.id}" data-bld-lvl="${i}" title="Set ${def.name} to Lv.${i}"></button>`;
         }
 
         const nextCost = lvl < def.maxLvl ? `${skillUpgradeCost(lvl)}SP` : 'MAX';
+        const mastBonusM1 = def.perLvl >= 1 ? def.perLvl : def.perLvl.toFixed(1);
+        const mastBonusM2 = (def.perLvl * 0.5) >= 1 ? (def.perLvl * 0.5) : (def.perLvl * 0.5).toFixed(1);
         return `
           <div class="bld-skill-row">
             <div class="bld-skill-top">
@@ -989,11 +1116,15 @@ export default {
                 <button type="button" class="bld-slot-lock${locked ? ' is-locked' : ''}" data-bld-skill-lock="${def.id}" title="Lock ${def.name}">${locked ? '🔒' : '🔓'}</button>
                 <span class="bld-skill-name">${def.name}</span>
                 <span class="bld-skill-lvl">Lv.${lvl}</span>
-                ${diff > 0 ? `<span class="bld-delta-pill ${isRecTarget ? 'is-warn' : 'is-pos'}">+${diff}</span>` : diff < 0 ? `<span class="bld-delta-pill is-neg">${diff}</span>` : ''}
+                ${diff > 0 ? `<span class="bld-delta-pill is-pos">+${diff}</span>` : diff < 0 ? `<span class="bld-delta-pill is-neg">${diff}</span>` : ''}
+                ${dMast > 0 ? `<span class="bld-delta-pill is-warn">★+${dMast}</span>` : dMast < 0 ? `<span class="bld-delta-pill is-neg">★${dMast}</span>` : ''}
               </div>
               <div class="bld-skill-right">
-                <span>${nextCost}</span>
-                <button type="button" class="bld-mast-btn" data-bld-mast="${def.id}" title="Click to add Mastery (Shift+click to subtract)">◆${mast}</button>
+                <span class="bld-skill-cost">${nextCost}</span>
+                <button type="button" class="bld-step-btn" data-bld-skill-dec="${def.id}" title="Decrease ${def.name} (-1)" ${lvl <= 0 ? 'disabled' : ''}>−</button>
+                <button type="button" class="bld-step-btn is-plus" data-bld-skill-inc="${def.id}" title="Increase ${def.name} (+1 · ${nextCost})" ${lvl >= def.maxLvl ? 'disabled' : ''}>+</button>
+                ${mast > 0 ? `<button type="button" class="bld-mast-badge" data-bld-mast-dec="${def.id}" title="Mastery Lv.${mast} — click to subtract 1">★${mast}</button>` : ''}
+                <button type="button" class="bld-mast-plus" data-bld-mast-inc="${def.id}" title="Add Mastery ★ (+1) · M1 +${mastBonusM1}, M2+ +${mastBonusM2}" ${mast >= 10 ? 'disabled' : ''}>★+</button>
               </div>
             </div>
             <div class="bld-pips">${pipsHtml}</div>
@@ -1010,7 +1141,7 @@ export default {
           <span class="bld-eyebrow">SKILLS &amp; MASTERY PIPS</span>
           <div class="bld-head-right">
             <span class="bld-delta-pill ${sp.left >= 0 ? 'is-warn' : 'is-neg'}">SP ${sp.used}/${sp.budget} (${sp.left >= 0 ? `${sp.left} left` : sp.left})</span>
-            <span class="bld-delta-pill is-pri">◆ ${sp.masteryUsed}/${sp.masteryBudget}</span>
+            <span class="bld-delta-pill is-warn">★ ${sp.masteryUsed}/${sp.masteryBudget}</span>
           </div>
         </div>
         <div class="bld-skills-split">
@@ -1120,12 +1251,22 @@ export default {
 
     async function syncPlayer({ overridePlayer = null, playerIdentifier = '', apiKeyOverride = null, force = false } = {}) {
       if (st.loading) return;
+      const effectiveIdentifier =
+        (playerIdentifier || '').trim() ||
+        st.loadedUserId ||
+        (host.state.mode === 'live' ? host.state.player.userId : '') ||
+        (st.snapshot?.source === 'live' ? st.snapshot.username : '');
+      const targetPlayer = overridePlayer || (host.state.mode === 'live' ? host.state.player : null);
+      if (force && !targetPlayer && !effectiveIdentifier) {
+        host.ui.showBanner('Enter a player in the top bar first to sync.', 'warn');
+        return;
+      }
+
       st.loading = true;
       renderHeroZone(evaluateBuild(st.build, st.snapshot));
       try {
         const apiKey = apiKeyOverride ?? host.api.getActiveApiKey?.() ?? '';
-        const targetPlayer = overridePlayer || (host.state.mode === 'live' ? host.state.player : null);
-        const snap = await loadBuilderSnapshot(targetPlayer, apiKey, { playerIdentifier, force });
+        const snap = await loadBuilderSnapshot(targetPlayer, apiKey, { playerIdentifier: effectiveIdentifier, force });
         st.snapshot = snap;
         const keepPrefs = { ...st.build.settings };
         st.build = createDefaultState(snap);
@@ -1148,11 +1289,21 @@ export default {
           energyAuto: keepPrefs.energyAuto,
           ...(keepPrefs.energyAuto === false ? { energyWork: keepPrefs.energyWork } : {}),
         };
+        // Set loadedUserId BEFORE applyLoadedPlayerResult so onPlayerLoaded does not double-sync
         st.loadedUserId = snap.userId || '';
-        st.activeSolver = null;
-        st.verdict = null;
+        st.activePreset = null;
+        st.lastApplied = null;
+        st.nextPlan = null;
         st.undoStack = [];
         refreshHeatmap();
+        if (snap.source === 'live' && snap.normalizedPlayer && host.player?.applyLoadedPlayerResult) {
+          host.player.applyLoadedPlayerResult(
+            { player: snap.normalizedPlayer, foods: snap.foods, fetchedAt: snap.fetchedAt },
+            apiKey,
+            'Loaded live stats for',
+            { showStatus: false }
+          );
+        }
         if (snap.source === 'live') {
           host.ui.showBanner(`Loaded ${snap.username} (Lv.${snap.level} · Rank #${snap.militaryRank} +${snap.militaryRankBonusPct.toFixed(1)}%).`, 'ok');
         }
@@ -1184,42 +1335,42 @@ export default {
         if (minNetBtn) {
           st.build.settings.minNetPerDay = Number(minNetBtn.dataset.bldMinNet) || 0;
           persistPrefs();
-          maybeRefreshVerdict();
+          onManualBuildEdit();
           return;
         }
         const bonusBtn = target.closest('[data-bld-bonus]');
         if (bonusBtn) {
           st.build.settings.battleBonusPct = Number(bonusBtn.dataset.bldBonus) || 0;
           persistPrefs();
-          maybeRefreshVerdict();
+          onManualBuildEdit();
           return;
         }
         const bountyBtn = target.closest('[data-bld-bounty]');
         if (bountyBtn) {
           st.build.settings.bountyPer1M = Number(bountyBtn.dataset.bldBounty) || 0;
           persistPrefs();
-          maybeRefreshVerdict();
+          onManualBuildEdit();
           return;
         }
         const muBtn = target.closest('[data-bld-mu-hp]');
         if (muBtn) {
           st.build.settings.muHelpHp = Number(muBtn.dataset.bldMuHp) || 0;
           persistPrefs();
-          maybeRefreshVerdict();
+          onManualBuildEdit();
           return;
         }
         const hrsBtn = target.closest('[data-bld-active-hrs]');
         if (hrsBtn) {
           st.build.settings.activeHours = Number(hrsBtn.dataset.bldActiveHrs) || 24;
           persistPrefs();
-          maybeRefreshVerdict();
+          onManualBuildEdit();
           return;
         }
         const compBtn = target.closest('[data-bld-comp-policy]');
         if (compBtn) {
           st.build.settings.companiesPolicy = compBtn.dataset.bldCompPolicy;
           persistPrefs();
-          maybeRefreshVerdict();
+          onManualBuildEdit();
           return;
         }
         const tierBtn = target.closest('[data-bld-all-tier]');
@@ -1230,32 +1381,42 @@ export default {
               st.build.gear[slot] = GEAR_CATALOG[slot][t].id;
             }
           }
-          maybeRefreshVerdict();
+          onManualBuildEdit();
           return;
         }
-        const solveBtn = target.closest('[data-bld-solve]');
-        if (solveBtn) {
-          runSolver(solveBtn.dataset.bldSolve);
+        const presetBtn = target.closest('[data-bld-preset]');
+        if (presetBtn) {
+          applyPreset(presetBtn.dataset.bldPreset);
           return;
         }
         const nextObjBtn = target.closest('[data-bld-next-obj]');
         if (nextObjBtn) {
           st.nextObjective = nextObjBtn.dataset.bldNextObj;
-          runSolver('refresh');
+          st.nextPlan = adviseNextLevelUps(st.build, st.snapshot, {
+            horizonLevels: st.nextHorizon,
+            objective: st.nextObjective,
+          });
+          st.heatmap = st.nextPlan.skillHeatmap;
+          renderAllZones();
           return;
         }
-        const frontierBtn = target.closest('[data-bld-frontier-floor]');
-        if (frontierBtn) {
-          const goal = frontierBtn.dataset.bldFrontierGoal;
-          if (goal === 'profit') {
-            st.activeSolver = 'max_profit';
-            runSolver('refresh');
-          } else {
-            st.build.settings.minNetPerDay = Number(frontierBtn.dataset.bldFrontierFloor) || 0;
-            persistPrefs();
-            st.activeSolver = 'max_dmg';
-            runSolver('refresh');
-          }
+        if (target.closest('#btn-bld-next-close')) {
+          st.nextOpen = false;
+          renderAllZones();
+          return;
+        }
+        if (target.closest('#btn-bld-next-apply-now') && st.nextPlan?.proposedState) {
+          pushUndo();
+          st.build.skills = { ...st.nextPlan.proposedState.skills };
+          st.build.mastery = { ...st.nextPlan.proposedState.mastery };
+          st.activePreset = null;
+          st.lastApplied = null;
+          st.nextPlan = adviseNextLevelUps(st.build, st.snapshot, {
+            horizonLevels: st.nextHorizon,
+            objective: st.nextObjective,
+          });
+          st.heatmap = st.nextPlan.skillHeatmap;
+          renderAllZones();
           return;
         }
         const pipBtn = target.closest('[data-bld-skill]');
@@ -1263,39 +1424,61 @@ export default {
           const id = pipBtn.dataset.bldSkill;
           const lvl = Number(pipBtn.dataset.bldLvl) || 0;
           st.build.skills[id] = st.build.skills[id] === lvl ? Math.max(0, lvl - 1) : lvl;
-          maybeRefreshVerdict();
+          onManualBuildEdit();
           return;
         }
-        const mastBtn = target.closest('[data-bld-mast]');
-        if (mastBtn) {
-          const id = mastBtn.dataset.bldMast;
-          const cur = st.build.mastery[id] || 0;
-          st.build.mastery[id] = e.shiftKey ? Math.max(0, cur - 1) : Math.min(10, cur + 1);
-          maybeRefreshVerdict();
+        const skDecBtn = target.closest('[data-bld-skill-dec]');
+        if (skDecBtn) {
+          const id = skDecBtn.dataset.bldSkillDec;
+          st.build.skills[id] = Math.max(0, (st.build.skills[id] || 0) - 1);
+          onManualBuildEdit();
+          return;
+        }
+        const skIncBtn = target.closest('[data-bld-skill-inc]');
+        if (skIncBtn) {
+          const id = skIncBtn.dataset.bldSkillInc;
+          const def = SKILL_DEFS.find((d) => d.id === id);
+          const maxL = def ? def.maxLvl : 10;
+          st.build.skills[id] = Math.min(maxL, (st.build.skills[id] || 0) + 1);
+          onManualBuildEdit();
+          return;
+        }
+        const mastIncBtn = target.closest('[data-bld-mast-inc]');
+        if (mastIncBtn) {
+          const id = mastIncBtn.dataset.bldMastInc;
+          st.build.mastery[id] = Math.min(10, (st.build.mastery[id] || 0) + 1);
+          onManualBuildEdit();
+          return;
+        }
+        const mastDecBtn = target.closest('[data-bld-mast-dec]');
+        if (mastDecBtn) {
+          const id = mastDecBtn.dataset.bldMastDec;
+          st.build.mastery[id] = Math.max(0, (st.build.mastery[id] || 0) - 1);
+          onManualBuildEdit();
           return;
         }
         const skLockBtn = target.closest('[data-bld-skill-lock]');
         if (skLockBtn) {
           const id = skLockBtn.dataset.bldSkillLock;
           st.build.locks.skills[id] = !st.build.locks.skills[id];
-          maybeRefreshVerdict();
+          onManualBuildEdit();
           return;
         }
         const grLockBtn = target.closest('[data-bld-gear-lock]');
         if (grLockBtn) {
           const slot = grLockBtn.dataset.bldGearLock;
           st.build.locks.gear[slot] = !st.build.locks.gear[slot];
-          maybeRefreshVerdict();
+          onManualBuildEdit();
           return;
         }
         if (target.closest('#btn-bld-pill-toggle')) {
           st.build.gear.pill = st.build.gear.pill === 'on' ? 'off' : 'on';
-          maybeRefreshVerdict();
+          onManualBuildEdit();
           return;
         }
         if (target.closest('#btn-bld-roll-mode')) {
           st.build.gearUseMarketAvg = !st.build.gearUseMarketAvg;
-          maybeRefreshVerdict();
+          onManualBuildEdit();
           return;
         }
         if (target.closest('#btn-bld-sync')) {
@@ -1308,46 +1491,36 @@ export default {
           return;
         }
         if (target.closest('#btn-bld-dismiss')) {
-          st.activeSolver = null;
-          st.verdict = null;
+          st.lastApplied = null;
+          st.showMath = false;
           renderAllZones();
           return;
         }
-        if (target.closest('#btn-bld-apply') && st.verdict?.proposedState) {
-          st.undoStack.push(cloneState(st.build));
-          if (st.undoStack.length > 10) st.undoStack.shift();
-          st.build = cloneState(st.verdict.proposedState);
-          st.activeSolver = null;
-          st.verdict = null;
-          refreshHeatmap();
-          host.ui.showBanner('Applied optimized build plan. Click ↩ Undo to revert.', 'ok');
-          renderAllZones();
-          return;
-        }
-        if (target.closest('#btn-bld-undo') && st.undoStack.length > 0) {
+        if ((target.closest('#btn-bld-undo') || target.closest('#btn-bld-undo-strip')) && st.undoStack.length > 0) {
           st.build = st.undoStack.pop();
-          st.activeSolver = null;
-          st.verdict = null;
+          st.activePreset = null;
+          st.lastApplied = null;
+          st.showMath = false;
           refreshHeatmap();
           renderAllZones();
           return;
         }
         if (target.closest('#btn-bld-lock-all-skills')) {
           st.build.locks.allSkills = !st.build.locks.allSkills;
-          maybeRefreshVerdict();
+          onManualBuildEdit();
           return;
         }
         if (target.closest('#btn-bld-lock-all-gear') || target.closest('[data-bld-toggle-gear-all]')) {
           st.build.locks.allGear = !st.build.locks.allGear;
-          maybeRefreshVerdict();
+          onManualBuildEdit();
           return;
         }
         if (target.closest('#btn-bld-reset')) {
-          st.undoStack.push(cloneState(st.build));
-          if (st.undoStack.length > 10) st.undoStack.shift();
+          pushUndo();
           st.build = createDefaultState(st.snapshot);
-          st.activeSolver = null;
-          st.verdict = null;
+          st.activePreset = null;
+          st.lastApplied = null;
+          st.showMath = false;
           refreshHeatmap();
           renderAllZones();
           return;
@@ -1433,8 +1606,8 @@ export default {
                 }
               }
             }
-            st.activeSolver = null;
-            st.verdict = null;
+            st.activePreset = null;
+            st.lastApplied = null;
             st.inlineDrawer = null;
             refreshHeatmap();
             host.ui.showBanner('Imported build code.', 'ok');
@@ -1453,11 +1626,10 @@ export default {
         if (loadSavedBtn) {
           const item = st.savedBuilds[Number(loadSavedBtn.dataset.bldLoadSaved)];
           if (item?.state) {
-            st.undoStack.push(cloneState(st.build));
-            if (st.undoStack.length > 10) st.undoStack.shift();
+            pushUndo();
             st.build = cloneState(item.state);
-            st.activeSolver = null;
-            st.verdict = null;
+            st.activePreset = null;
+            st.lastApplied = null;
             st.inlineDrawer = null;
             refreshHeatmap();
             renderAllZones();
@@ -1488,6 +1660,16 @@ export default {
 
       els.root.addEventListener('change', (e) => {
         const target = e.target;
+        if (target.id === 'bld-next-horizon') {
+          st.nextHorizon = Math.max(1, Math.min(10, Number(target.value) || 3));
+          st.nextPlan = adviseNextLevelUps(st.build, st.snapshot, {
+            horizonLevels: st.nextHorizon,
+            objective: st.nextObjective,
+          });
+          st.heatmap = st.nextPlan.skillHeatmap;
+          renderAllZones();
+          return;
+        }
         const gearSel = target.closest('[data-bld-gear-select]');
         if (gearSel) {
           const slot = gearSel.dataset.bldGearSelect;
@@ -1495,14 +1677,14 @@ export default {
           if (slot === 'weapon' || slot === 'ammo') {
             normalizeGearAmmo(st.build.gear);
           }
-          maybeRefreshVerdict();
+          onManualBuildEdit();
           return;
         }
         const setInput = target.closest('[data-bld-setting]');
         if (setInput) {
           st.build.settings[setInput.dataset.bldSetting] = Number(setInput.value) || 0;
           persistPrefs();
-          maybeRefreshVerdict();
+          onManualBuildEdit();
           return;
         }
         const setRange = target.closest('[data-bld-setting-range]');
@@ -1510,7 +1692,7 @@ export default {
           st.build.settings[setRange.dataset.bldSettingRange] = Number(setRange.value) || 0;
           if (setRange.dataset.bldSettingRange === 'energyWork') st.build.settings.energyAuto = false;
           persistPrefs();
-          maybeRefreshVerdict();
+          onManualBuildEdit();
           return;
         }
         const flagChk = target.closest('[data-bld-flag]');
@@ -1521,18 +1703,18 @@ export default {
           }
           st.build.settings[flag] = flagChk.checked;
           persistPrefs();
-          maybeRefreshVerdict();
+          onManualBuildEdit();
           return;
         }
         if (target.id === 'bld-input-level') {
           const rawLvl = Number(target.value);
           st.build.level = Math.max(1, Math.min(120, target.value !== '' && Number.isFinite(rawLvl) ? Math.round(rawLvl) : 37));
-          maybeRefreshVerdict();
+          onManualBuildEdit();
           return;
         }
         if (target.id === 'bld-input-mastery') {
           st.build.masteryPoints = Math.max(0, Math.min(50, Number(target.value) || 0));
-          maybeRefreshVerdict();
+          onManualBuildEdit();
         }
       });
 
@@ -1583,6 +1765,15 @@ export default {
           playerIdentifier: identifier || '',
           apiKeyOverride: apiKey,
         });
+      },
+      hasLoadedData() {
+        return st.snapshot?.source === 'live';
+      },
+      getDisplayUsername() {
+        return st.snapshot?.source === 'live' ? st.snapshot.username : '';
+      },
+      getRefreshIdentifier() {
+        return st.loadedUserId || (st.snapshot?.source === 'live' ? st.snapshot.username : '');
       },
       isBusy() {
         return st.loading;

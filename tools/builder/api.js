@@ -20,6 +20,8 @@ import {
   sessionCache,
   extractUserIdFromInput,
   searchPlayerSuggestions,
+  normalizePlayer,
+  extractFoodConfigs,
 } from '../../js/warera-api.js?v=1.0.87-dev';
 import {
   SCRAPS_AT_100,
@@ -892,6 +894,8 @@ export async function loadBuilderSnapshot(
     defaultBountyPer1M: 0,
     defaultBattleBonusPct: DEFAULT_DEMO_SNAPSHOT.defaultBattleBonusPct,
     autoLootPer1M: DEFAULT_DEMO_SNAPSHOT.autoLootPer1M,
+    normalizedPlayer: normalizePlayer(rawUser),
+    foods: extractFoodConfigs(gameConfig),
     fetchedAt: Date.now(),
   };
 }
