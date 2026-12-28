@@ -117,6 +117,11 @@ function decodeShareCode(code) {
 
 function buildWeaponBaySilhouette(weaponId, stroke, fill) {
   switch (weaponId) {
+    case 'none':
+      return `
+        <rect x="44" y="290" width="92" height="22" rx="6" fill="none" stroke="${stroke}" stroke-width="1.3" stroke-dasharray="4 4" opacity="0.55"/>
+        <text x="90" y="305" text-anchor="middle" fill="${stroke}" font-size="9" font-family="ui-monospace,monospace" opacity="0.7" letter-spacing="1.2">UNARMED</text>
+      `;
     case 'knife':
       return `
         <path d="M40 301 L58 296 L60 306 L40 305 Z" fill="${stroke}" fill-opacity="0.35" stroke="${stroke}" stroke-width="1.5"/>
@@ -1040,14 +1045,14 @@ export default {
           </div>
           <div class="bld-ledger-col">
             <div class="bld-ledger-head is-inc"><span>Economy Income</span><span>+${fmtMoney(ledger.ecoIncome, 1)}c</span></div>
-            <div class="bld-ledger-row"><span>Companies (AE, ×${combatStats.companiesCount})</span><span>+${fmtMoney(ledger.autoEngineIncome, 1)}c</span></div>
-            <div class="bld-ledger-row"><span>Employees (MGMT ${combatStats.mgmtVal})</span><span>+${fmtMoney(ledger.employeesIncome, 1)}c</span></div>
+            <div class="bld-ledger-row"><span>Companies (AE, ×${combatStats.companiesCount}${ledger.companiesIsLive ? ' · live' : ''})</span><span>+${fmtMoney(ledger.autoEngineIncome, 1)}c</span></div>
+            <div class="bld-ledger-row"><span>Employees (MGMT ${combatStats.mgmtVal}${ledger.companiesIsLive ? (ledger.companiesHasLiveEmployees ? ' · live' : ' · est.') : ''})</span><span>+${fmtMoney(ledger.employeesIncome, 1)}c</span></div>
             <div class="bld-ledger-row"><span>Self work (${Math.round(combatStats.energyWork)}/${Math.round(combatStats.energyWorkCap)} eng × ${(combatStats.activeHours / 10).toFixed(1)})</span><span>+${fmtMoney(ledger.selfWorkIncome, 1)}c</span></div>
             <div class="bld-ledger-row"><span>Missions + Daily</span><span>+${fmtMoney(ledger.missionsIncome, 1)}c</span></div>
             <div class="bld-ledger-row"><span>Weekly Leagues</span><span>+${fmtMoney(ledger.leaguesIncome, 1)}c</span></div>
             <div class="bld-ledger-head is-inc" style="margin-top:8px"><span>Fight Income</span><span>+${fmtMoney(ledger.fightIncome, 1)}c</span></div>
             <div class="bld-ledger-row"><span>Cases (${Math.round(combatStats.hitsPerDay * combatStats.precisionPct / 100)} hit × ${combatStats.lootChancePct.toFixed(0)}%)</span><span>+${fmtMoney(ledger.casesIncome, 1)}c</span></div>
-            <div class="bld-ledger-row"><span>Battle loot</span><span>+${fmtMoney(ledger.battleLootIncome, 1)}c</span></div>
+            <div class="bld-ledger-row"><span>Battle loot${st.build.settings.autoLootEv !== false && st.snapshot?.battleLootPer1M > 0 ? ' (history)' : ''}</span><span>+${fmtMoney(ledger.battleLootIncome, 1)}c</span></div>
             <div class="bld-ledger-row"><span>Bounty (${st.build.settings.bountyPer1M}c/1M)</span><span>+${fmtMoney(ledger.bountyIncome, 1)}c</span></div>
             <div class="bld-ledger-row"><span>Scrap refund (0%-break)</span><span>+${fmtMoney(ledger.scrapRefund, 1)}c</span></div>
           </div>
