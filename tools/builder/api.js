@@ -1,5 +1,5 @@
 /**
- * Toolagen — Skill & Build Optimizer API Loader (v1.0.86-dev)
+ * Toolagen — Skill & Build Optimizer API Loader (v1.0.87-dev)
  *
  * Strictly read-only GET queries via WarEra's official public tRPC API.
  * Auto-loads:
@@ -19,13 +19,13 @@ import {
   sessionCache,
   extractUserIdFromInput,
   searchPlayerSuggestions,
-} from '../../js/warera-api.js?v=1.0.86-dev';
+} from '../../js/warera-api.js?v=1.0.87-dev';
 import {
   SCRAPS_AT_100,
   GEAR_CATALOG,
   SKILL_DEFS,
   militaryRankBonusPct,
-} from './engine.js?v=1.0.86-dev';
+} from './engine.js?v=1.0.87-dev';
 
 export const DEFAULT_DEMO_SNAPSHOT = {
   source: 'demo',
@@ -80,7 +80,6 @@ export const DEFAULT_DEMO_SNAPSHOT = {
     lootChance: 4,
     energy: 20,
     production: 6,
-    management: 1,
   },
   liveApiTotals: null,
 };

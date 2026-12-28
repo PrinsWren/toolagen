@@ -13,7 +13,7 @@ import {
   normalizePlayer,
   extractUserIdFromInput,
   searchPlayerSuggestions,
-} from '../../js/warera-api.js?v=1.0.86-dev';
+} from '../../js/warera-api.js?v=1.0.87-dev';
 
 const ITEM_MARKET_CACHE_TTL_MS = 5 * 60_000;
 const CASE_HIST_CACHE_KEY = 'toolagen_case_hist_v4';

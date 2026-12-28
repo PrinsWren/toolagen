@@ -11,15 +11,15 @@
  *   python3 scripts/manage-tool.py disable <toolId>
  */
 
-import edgingTool from '../tools/edging/index.js?v=1.0.86-dev';
-import bountyTool from '../tools/bounty/index.js?v=1.0.86-dev';
-import giveawaysTool from '../tools/giveaways/index.js?v=1.0.86-dev';
-import lootTool from '../tools/loot/index.js?v=1.0.86-dev';
-import builderTool from '../tools/builder/index.js?v=1.0.86-dev';
-import marketTool from '../tools/market/index.js?v=1.0.86-dev';
-import optimizerTool from '../tools/optimizer/index.js?v=1.0.86-dev';
-import casesTool from '../tools/cases/index.js?v=1.0.86-dev';
-import pressroomTool from '../tools/pressroom/index.js?v=1.0.86-dev';
+import edgingTool from '../tools/edging/index.js?v=1.0.87-dev';
+import bountyTool from '../tools/bounty/index.js?v=1.0.87-dev';
+import giveawaysTool from '../tools/giveaways/index.js?v=1.0.87-dev';
+import lootTool from '../tools/loot/index.js?v=1.0.87-dev';
+import builderTool from '../tools/builder/index.js?v=1.0.87-dev';
+import marketTool from '../tools/market/index.js?v=1.0.87-dev';
+import optimizerTool from '../tools/optimizer/index.js?v=1.0.87-dev';
+import casesTool from '../tools/cases/index.js?v=1.0.87-dev';
+import pressroomTool from '../tools/pressroom/index.js?v=1.0.87-dev';
 
 export const REGISTERED_TOOLS = [
   bountyTool,

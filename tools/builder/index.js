@@ -1,5 +1,5 @@
 /**
- * Toolagen — Skill Builder & Optimizer Tool Module (v1.0.86-dev)
+ * Toolagen — Skill Builder & Optimizer Tool Module (v1.0.87-dev)
  *
  * Persistent-shell architecture for 60fps surgical DOM updates:
  * 1. Hero Overview (Damage/d, Eco Income, Fight Income, Fight Cost, Net/d, Cost / 1M dmg)
@@ -10,7 +10,7 @@
  * 6. Collapsible Daily Costs & Income Breakdown
  */
 
-import { DEFAULT_DEMO_SNAPSHOT, loadBuilderSnapshot } from './api.js?v=1.0.86-dev';
+import { DEFAULT_DEMO_SNAPSHOT, loadBuilderSnapshot } from './api.js?v=1.0.87-dev';
 import {
   SKILL_DEFS,
   GEAR_CATALOG,
@@ -27,14 +27,14 @@ import {
   isGearLocked,
   normalizeGearAmmo,
   skillUpgradeCost,
-} from './engine.js?v=1.0.86-dev';
+} from './engine.js?v=1.0.87-dev';
 import {
   adviseNextLevelUps,
   solveMaxDamage,
   solveMaxProfit,
   solveGearOnly,
-} from './solver.js?v=1.0.86-dev';
-import { BUILDER_SCOPED_CSS } from './styles.js?v=1.0.86-dev';
+} from './solver.js?v=1.0.87-dev';
+import { BUILDER_SCOPED_CSS } from './styles.js?v=1.0.87-dev';
 
 const PREFS_KEY = 'toolagen_builder_prefs_v3';
 const SAVED_KEY = 'toolagen_builder_saved_v1';
@@ -94,9 +94,10 @@ function fmtDmgCompact(v) {
 
 function encodeShareCode(state) {
   const payload = {
-    v: 2,
+    v: 3,
     l: state.level,
     mp: state.masteryPoints,
+    avg: Boolean(state.gearUseMarketAvg),
     sk: state.skills,
     ms: state.mastery,
     g: state.gear,
@@ -109,7 +110,8 @@ function decodeShareCode(code) {
   const clean = String(code || '').trim();
   if (!clean) return null;
   const raw = JSON.parse(decodeURIComponent(escape(atob(clean))));
-  if (!raw || typeof raw !== 'object' || !raw.sk || !raw.g) return null;
+  const isPlainObj = (v) => Boolean(v && typeof v === 'object' && !Array.isArray(v));
+  if (!isPlainObj(raw) || !isPlainObj(raw.sk) || !isPlainObj(raw.g)) return null;
   return raw;
 }
 
@@ -708,16 +710,23 @@ export default {
                 ${frontierHtml}
                 ${
                   st.showMath
-                    ? `<div class="bld-math-box">
-                        <div class="bld-math-title">Formula Inspector (Clean-Room WarEra EV)</div>
-                        <div>BaseAtk = ${escapeHtml(ev.breakdown.formulaBaseAtk)}</div>
-                        <div>AvgDmg/Hit = ${escapeHtml(ev.breakdown.formulaAvgDmg)}</div>
-                        <div>HP/Hit = ${escapeHtml(ev.breakdown.formulaHpPerHit)}</div>
-                        <div>Hits/Day = ${escapeHtml(ev.breakdown.formulaDailyHits)}</div>
-                        <div>Cost/1M = ${escapeHtml(ev.breakdown.formulaCostPer1M)}</div>
-                        <div style="color:var(--text-muted);font-family:var(--font-sans);margin-top:2px;">${escapeHtml(ev.breakdown.note)}</div>
+                    ? (() => {
+                        const isPropChange = prev.proposedEval && prev.proposedEval !== prev.baseEval && prev.verdict !== 'SAVE_SP';
+                        const bd = isPropChange ? prev.proposedEval.breakdown : ev.breakdown;
+                        const label = isPropChange
+                          ? 'Proposed Plan Formula Inspector (Clean-Room WarEra EV)'
+                          : 'Formula Inspector (Clean-Room WarEra EV)';
+                        return `<div class="bld-math-box">
+                        <div class="bld-math-title">${label}</div>
+                        <div>BaseAtk = ${escapeHtml(bd.formulaBaseAtk)}</div>
+                        <div>AvgDmg/Hit = ${escapeHtml(bd.formulaAvgDmg)}</div>
+                        <div>HP/Hit = ${escapeHtml(bd.formulaHpPerHit)}</div>
+                        <div>Hits/Day = ${escapeHtml(bd.formulaDailyHits)}</div>
+                        <div>Cost/1M = ${escapeHtml(bd.formulaCostPer1M)}</div>
+                        <div style="color:var(--text-muted);font-family:var(--font-sans);margin-top:2px;">${escapeHtml(bd.note)}</div>
                         ${calibHtml}
-                      </div>`
+                      </div>`;
+                      })()
                     : ''
                 }
               </section>`
@@ -750,6 +759,12 @@ export default {
             </label>
             <input type="range" class="bld-range" id="bld-rng-minnet" min="-250" max="600" step="25" data-bld-setting-range="minNetPerDay" value="${Math.max(-250, Math.min(600, s.minNetPerDay))}" />
             <div class="bld-setting-hint">Floor respected by Max Damage &amp; Gear Only</div>
+
+            <label class="bld-setting-row" style="margin-top:4px">
+              <span>Min Damage / day (K)</span>
+              <input type="number" class="bld-setting-input" id="bld-num-mindmg" min="0" step="50" data-bld-setting="minDamagePerDay" value="${Math.max(0, Math.round(Number(s.minDamagePerDay) || 0))}" />
+            </label>
+            <div class="bld-setting-hint">Optional floor respected by Max Profit, Max Damage &amp; Gear Only</div>
 
             <div class="bld-setting-row" style="margin-top:2px">
               <span>Work Energy</span>
@@ -1113,6 +1128,9 @@ export default {
         st.build.settings = {
           ...st.build.settings,
           minNetPerDay: keepPrefs.minNetPerDay,
+          minDamagePerDay: keepPrefs.minDamagePerDay,
+          battleBonusPct: keepPrefs.battleBonusPct,
+          bountyPer1M: keepPrefs.bountyPer1M,
           includeScrap: keepPrefs.includeScrap,
           includeCases: keepPrefs.includeCases,
           includeMissions: keepPrefs.includeMissions,
@@ -1225,7 +1243,8 @@ export default {
         if (frontierBtn) {
           const goal = frontierBtn.dataset.bldFrontierGoal;
           if (goal === 'profit') {
-            runSolver('max_profit');
+            st.activeSolver = 'max_profit';
+            runSolver('refresh');
           } else {
             st.build.settings.minNetPerDay = Number(frontierBtn.dataset.bldFrontierFloor) || 0;
             persistPrefs();
@@ -1320,6 +1339,7 @@ export default {
         }
         if (target.closest('#btn-bld-reset')) {
           st.undoStack.push(cloneState(st.build));
+          if (st.undoStack.length > 10) st.undoStack.shift();
           st.build = createDefaultState(st.snapshot);
           st.activeSolver = null;
           st.verdict = null;
@@ -1336,6 +1356,7 @@ export default {
           const inp = document.getElementById('bld-save-name');
           const name = (inp?.value || `Lv.${st.build.level} Build`).trim().slice(0, 32);
           st.savedBuilds.unshift({ name, state: cloneState(st.build), savedAt: Date.now() });
+          if (st.savedBuilds.length > 12) st.savedBuilds.length = 12;
           persistSaved();
           st.inlineDrawer = 'saved';
           host.ui.showBanner(`Saved "${name}".`, 'ok');
@@ -1367,8 +1388,13 @@ export default {
             const parsed = decodeShareCode(inp?.value);
             if (!parsed) throw new Error('Invalid');
             st.undoStack.push(cloneState(st.build));
-            st.build.level = Number(parsed.l) || st.build.level;
-            st.build.masteryPoints = Number(parsed.mp) || 0;
+            if (st.undoStack.length > 10) st.undoStack.shift();
+            const rawL = parsed.l != null && parsed.l !== '' ? Number(parsed.l) : NaN;
+            st.build.level = Number.isFinite(rawL) ? Math.max(1, Math.min(120, Math.round(rawL))) : st.build.level;
+            // v2 share codes stored unspent mastery in mp; v3 stores extra bonus mastery above level-50
+            const rawMp = Number(parsed.v || 0) >= 3 && parsed.mp != null && parsed.mp !== '' ? Number(parsed.mp) : 0;
+            st.build.masteryPoints = Number.isFinite(rawMp) ? Math.max(0, Math.min(50, Math.round(rawMp))) : 0;
+            st.build.gearUseMarketAvg = Boolean(parsed.avg);
             if (parsed.sk && typeof parsed.sk === 'object') {
               for (const def of SKILL_DEFS) {
                 if (parsed.sk[def.id] != null) {
@@ -1383,8 +1409,25 @@ export default {
                 }
               }
             }
-            st.build.gear = normalizeGearAmmo({ ...st.build.gear, ...parsed.g });
-            if (parsed.st) st.build.settings = { ...st.build.settings, ...parsed.st };
+            if (parsed.g && typeof parsed.g === 'object') {
+              const cleanGear = { ...st.build.gear };
+              for (const slot of ALL_GEAR_SLOTS) {
+                if (typeof parsed.g[slot] === 'string' && GEAR_CATALOG[slot]?.some((x) => x.id === parsed.g[slot])) {
+                  cleanGear[slot] = parsed.g[slot];
+                }
+              }
+              st.build.gear = normalizeGearAmmo(cleanGear);
+            }
+            if (parsed.st && typeof parsed.st === 'object' && !Array.isArray(parsed.st)) {
+              const allowedKeys = Object.keys(st.build.settings);
+              for (const k of allowedKeys) {
+                if (k in parsed.st && typeof parsed.st[k] === typeof st.build.settings[k]) {
+                  if (k === 'companiesPolicy' && !['auto', 'keep', 'cap'].includes(parsed.st[k])) continue;
+                  if (typeof parsed.st[k] === 'number' && !Number.isFinite(parsed.st[k])) continue;
+                  st.build.settings[k] = parsed.st[k];
+                }
+              }
+            }
             st.activeSolver = null;
             st.verdict = null;
             st.inlineDrawer = null;
@@ -1406,6 +1449,7 @@ export default {
           const item = st.savedBuilds[Number(loadSavedBtn.dataset.bldLoadSaved)];
           if (item?.state) {
             st.undoStack.push(cloneState(st.build));
+            if (st.undoStack.length > 10) st.undoStack.shift();
             st.build = cloneState(item.state);
             st.activeSolver = null;
             st.verdict = null;
@@ -1466,13 +1510,18 @@ export default {
         }
         const flagChk = target.closest('[data-bld-flag]');
         if (flagChk) {
-          st.build.settings[flagChk.dataset.bldFlag] = flagChk.checked;
+          const flag = flagChk.dataset.bldFlag;
+          if (flag === 'energyAuto' && !flagChk.checked) {
+            st.build.settings.energyWork = Math.round(evaluateBuild(st.build, st.snapshot).combatStats.energyWork);
+          }
+          st.build.settings[flag] = flagChk.checked;
           persistPrefs();
           maybeRefreshVerdict();
           return;
         }
         if (target.id === 'bld-input-level') {
-          st.build.level = Math.max(1, Math.min(120, Number(target.value) || 37));
+          const rawLvl = Number(target.value);
+          st.build.level = Math.max(1, Math.min(120, target.value !== '' && Number.isFinite(rawLvl) ? Math.round(rawLvl) : 37));
           maybeRefreshVerdict();
           return;
         }

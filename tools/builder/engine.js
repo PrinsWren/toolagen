@@ -1,5 +1,5 @@
 /**
- * Toolagen — Skill & Build Optimizer Pure Simulation Engine (v1.0.86-dev)
+ * Toolagen — Skill & Build Optimizer Pure Simulation Engine (v1.0.87-dev)
  *
  * Clean-room daily combat & economy EV model verified against live WarEra mechanics:
  * - Exact 13 skill curves (matched 1:1 to live WarEra profiles):
@@ -14,8 +14,8 @@
  * - Defaults: Bounty 0 cc/1M, Battle Bonus +50%, Active Hours 18h/day.
  */
 
-import { SCRAPS_AT_100, FALLBACK_MARKET_MULT } from '../cases/engine.js?v=1.0.86-dev';
-import { getGearIconSvg } from '../loot/engine.js?v=1.0.86-dev';
+import { SCRAPS_AT_100, FALLBACK_MARKET_MULT } from '../cases/engine.js?v=1.0.87-dev';
+import { getGearIconSvg } from '../loot/engine.js?v=1.0.87-dev';
 
 export { SCRAPS_AT_100, FALLBACK_MARKET_MULT, getGearIconSvg };
 
@@ -58,7 +58,7 @@ export const SKILL_DEFS = [
   { id: 'energy', group: 'eco', name: 'Energy', short: 'ENG', base: 100, perLvl: 10, perMast: 5, unit: '', maxLvl: 10 },
   { id: 'production', group: 'eco', name: 'Production', short: 'PROD', base: 30, perLvl: 3, perMast: 2, unit: ' PP', maxLvl: 10 },
   { id: 'companies', group: 'eco', name: 'Companies', short: 'COMP', base: 2, perLvl: 1, perMast: 0.5, unit: '', maxLvl: 10 },
-  { id: 'management', group: 'eco', name: 'Management', short: 'MGMT', base: 0, perLvl: 1, perMast: 0.5, unit: '', maxLvl: 10 },
+  { id: 'management', group: 'eco', name: 'Management', short: 'MGMT', base: 1, perLvl: 1, perMast: 0.5, unit: '', maxLvl: 10 },
 ];
 
 export const SKILL_BY_ID = Object.fromEntries(SKILL_DEFS.map((s) => [s.id, s]));
@@ -351,9 +351,8 @@ export function createDefaultState(snapshot = null) {
   normalizeGearAmmo(gear);
 
   const level = isLive ? clamp(Math.round(Number(snapshot.level) || 37), 1, 120) : 37;
-  const masteryPoints = isLive
-    ? Math.max(0, Math.round(Number(snapshot.masteryPoints) || 0))
-    : Math.max(0, level - 50);
+  // masteryPoints represents EXTRA bonus mastery points on top of level-derived (max(0, level - 50))
+  const masteryPoints = 0;
 
   const milBonus = Number.isFinite(Number(snapshot?.militaryRankBonusPct))
     ? Number(snapshot.militaryRankBonusPct)
@@ -425,11 +424,10 @@ export function computeSpBudget(level, snapshot = null) {
 export function computeMasteryBudget(level, extraMastery = 0, snapshot = null) {
   const lvl = clamp(Math.round(Number(level) || 1), 1, 120);
   const extra = Math.max(0, Math.round(Number(extraMastery) || 0));
-  if (snapshot?.source === 'live' && Number.isFinite(Number(snapshot.masteryPointsTotal))) {
+  if (snapshot?.source === 'live' && snapshot.masteryPointsTotal != null && Number.isFinite(Number(snapshot.masteryPointsTotal))) {
     const snapLvl = Math.round(Number(snapshot.level) || lvl);
-    const baseExtra = Math.max(0, Math.round(Number(snapshot.masteryPoints) || 0));
     const lvlDelta = Math.max(0, lvl - 50) - Math.max(0, snapLvl - 50);
-    return Math.max(0, Math.round(Number(snapshot.masteryPointsTotal)) + lvlDelta + Math.max(0, extra - baseExtra));
+    return Math.max(0, Math.round(Number(snapshot.masteryPointsTotal)) + lvlDelta + extra);
   }
   return Math.max(0, lvl - 50) + extra;
 }
@@ -553,7 +551,8 @@ export function evaluateBuild(state, snapshot = null) {
 
   // Active hours & Pill 8h buff window:
   // HP & Hunger regen 10%/h (bar holds 10h). Pill ON caps burst window to 1 full bar + 8h = 1.8x.
-  const activeHours = clamp(Number(s.activeHours) || 24, 8, 24);
+  const rawHrs = Number(s.activeHours);
+  const activeHours = clamp(s.activeHours !== '' && s.activeHours != null && Number.isFinite(rawHrs) ? rawHrs : 24, 8, 24);
   const rawTicks = activeHours / 10;
   const effTicks = pill.active ? Math.min(rawTicks, 1.8) : rawTicks;
   const muHelpHp = clamp(Number(s.muHelpHp) || 0, 0, 40);
@@ -593,8 +592,10 @@ export function evaluateBuild(state, snapshot = null) {
   const energyWorkCap = energyCap;
   const mgmtLevelVal = Math.max(0, statOf('management'));
   const companiesOwnedCap = Math.max(1, Math.floor(statOf('companies')));
+  const rawCompCap = Number(s.companiesCap);
+  const compCapInput = s.companiesCap !== '' && s.companiesCap != null && Number.isFinite(rawCompCap) ? rawCompCap : companiesOwnedCap;
   const companiesCount = s.companiesPolicy === 'cap'
-    ? Math.min(companiesOwnedCap, clamp(Math.round(Number(s.companiesCap) || companiesOwnedCap), 1, 12))
+    ? Math.min(companiesOwnedCap, clamp(Math.round(compCapInput), 1, 12))
     : companiesOwnedCap;
   const autoEnergyReserve = companiesCount > 0 ? 21 : 0;
   const energyWork = s.energyAuto
